@@ -160,6 +160,7 @@ private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<Enabled
             EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
             EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
             EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
+            EnabledModelsSortUi.CATEGORY -> compareBy { it.ui.categoryLabel.lowercase(Locale.US) }
         }
     val sorted =
         if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {

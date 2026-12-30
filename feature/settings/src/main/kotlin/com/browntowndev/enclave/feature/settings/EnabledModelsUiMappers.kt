@@ -169,8 +169,6 @@ internal fun buildEnabledModelsUiState(
         enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
         models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
-        // Headline counts span all subsections (unfiltered), so the
-        // headline moves with BYOK/Local/Media toggles as well as Provided ones.
         enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mediaEnabledCount,
         totalCount = rows.size + byokSortableRows.size + localSortableRows.size + mediaSortableRows.size,
         providedEnabledCount = providedEnabledCount,
@@ -186,6 +184,52 @@ internal fun buildEnabledModelsUiState(
         mediaEnabledCount = mediaEnabledCount,
         mediaTotalCount = mediaSortableRows.size,
         mediaCatalogStatus = mediaCatalogStatusUi(mediaCatalogState),
+        enabledModels = rows.filter { it.ui.isEnabled }.sortedBy { it.ui.displayName.lowercase(Locale.US) }.map { it.ui },
+        trendingModels = buildCloudTrendingModels(rows, catalogState),
+        byokEnabledModels = byokSortableRows.filter { it.ui.isEnabled }.map { it.ui },
+        localEnabledModels = localSortableRows.filter { it.ui.isEnabled }.map { it.ui },
+        mediaEnabledModels = mediaSortableRows.filter { it.ui.isEnabled }.map { it.ui },
+        mediaTrendingModels = mediaSortableRows.take(MAX_TRENDING_ROWS).mapIndexed { i, r -> r.ui.copy(trendingRank = i + 1) },
+        mediaSearch = buildMediaSearchUiState(transient, mediaState, mediaCatalogState),
+    )
+}
+
+private fun buildCloudTrendingModels(
+    rows: List<SortableEnabledModelRow>,
+    catalogState: ProvidedCatalogLoadState,
+): List<EnabledModelUi> {
+    val trendingIds = (catalogState as? ProvidedCatalogLoadState.Loaded)?.trendingModelIds.orEmpty()
+    val rowsById = rows.associateBy { it.ui.id }
+    return trendingIds
+        .mapNotNull { rowsById[it]?.ui }
+        .take(MAX_TRENDING_ROWS)
+        .mapIndexed { index, row -> row.copy(trendingRank = index + 1) }
+}
+
+private fun buildMediaSearchUiState(
+    transient: EnabledModelsTransientState,
+    mediaState: ProvidedMediaEnabledModelsState,
+    mediaCatalogState: ProvidedMediaCatalogLoadState,
+): MediaSearchUiState {
+    val fallbackIds =
+        (mediaCatalogState as? ProvidedMediaCatalogLoadState.Loaded)
+            ?.models
+            ?.mapTo(HashSet()) { it.id }
+            .orEmpty()
+    val searchRows = buildMediaEnabledModelRows(transient.mediaSearchResults, mediaState, fallbackIds)
+    val sortOption =
+        if (transient.sortOption.sort in allowedEnabledModelsSortFields(EnabledModelsSourceTabUi.MEDIA)) {
+            transient.sortOption
+        } else {
+            EnabledModelsSortOptionUi.NAME_ASCENDING
+        }
+    return MediaSearchUiState(
+        query = transient.mediaSearchQuery,
+        category = transient.mediaSearchCategory,
+        statusFilter = transient.mediaSearchStatusFilter,
+        status = transient.mediaSearchStatus,
+        results = searchRows.sortedByEnabledModelsSort(sortOption).map { it.ui },
+        message = transient.mediaSearchMessage,
     )
 }
 
@@ -215,6 +259,8 @@ private fun mediaCatalogStatusUi(state: ProvidedMediaCatalogLoadState): EnabledM
         ProvidedMediaCatalogLoadState.Failed -> EnabledModelsCatalogStatusUi.FAILED
     }
 
+private const val MAX_TRENDING_ROWS = 10
+
 internal fun mediaTaskLabel(task: MediaTask): String =
     when (task) {
         MediaTask.TEXT_TO_IMAGE -> "Text to Image"
@@ -223,17 +269,51 @@ internal fun mediaTaskLabel(task: MediaTask): String =
         MediaTask.IMAGE_TO_VIDEO -> "Image to Video"
     }
 
+private val MEDIA_CATEGORY_LABELS: Map<String, String> =
+    mapOf(
+        "text-to-image" to "Text to image",
+        "image-to-image" to "Image editing",
+        "text-to-video" to "Text to video",
+        "image-to-video" to "Image to video",
+        "text-to-speech" to "Text to speech",
+        "text-to-audio" to "Text to audio",
+        "speech-to-text" to "Speech to text",
+    )
+
+private val MEDIA_TASK_CATEGORY_LABELS: Map<MediaTask, String> =
+    mapOf(
+        MediaTask.TEXT_TO_IMAGE to "Text to image",
+        MediaTask.EDIT_IMAGE to "Image editing",
+        MediaTask.TEXT_TO_VIDEO to "Text to video",
+        MediaTask.IMAGE_TO_VIDEO to "Image to video",
+    )
+
+internal fun mediaCategoryLabel(
+    category: String?,
+    tasks: Set<MediaTask> = emptySet(),
+): String {
+    val normalized = category?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (normalized.isEmpty()) {
+        return tasks.firstOrNull()?.let { MEDIA_TASK_CATEGORY_LABELS[it] }.orEmpty()
+    }
+    return MEDIA_CATEGORY_LABELS[normalized]
+        ?: normalized
+            .replace('-', ' ')
+            .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString() }
+}
+
 /**
  * Provided-media subsection rows (ENC-1158): live Fal catalog models.
  * Unseeded enables every catalog model, seeded membership is authoritative.
- * Media rows carry no price/context/capability detail beyond the task list.
  */
 private fun buildMediaEnabledModelRows(
     catalog: List<DiscoveredApiModel>,
     state: ProvidedMediaEnabledModelsState,
+    fallbackCatalogIds: Set<String> = catalog.mapTo(HashSet()) { it.id },
 ): List<SortableEnabledModelRow> {
-    val effectiveIds = state.effectiveEnabledIds(catalog.map { it.id }.toSet())
+    val effectiveIds = state.effectiveEnabledIds(fallbackCatalogIds)
     return catalog.map { model ->
+        val categoryChip = mediaCategoryLabel(model.category, model.tasks)
         SortableEnabledModelRow(
             ui =
                 EnabledModelUi(
@@ -242,9 +322,9 @@ private fun buildMediaEnabledModelRows(
                     lab = model.id.substringBefore('/').trim(),
                     priceLabel = "",
                     contextLabel = "",
-                    capabilityLabel =
-                        model.tasks.joinToString(" · ") { mediaTaskLabel(it) },
+                    capabilityLabel = model.tasks.joinToString(" · ") { mediaTaskLabel(it) },
                     isEnabled = model.id in effectiveIds,
+                    categoryLabel = categoryChip,
                 ),
             priceSortKey = 0.0,
             contextSortKey = 0,
@@ -387,6 +467,9 @@ private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: Enab
             EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
             EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
             EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
+            EnabledModelsSortUi.CATEGORY ->
+                compareBy<SortableEnabledModelRow> { it.ui.categoryLabel.lowercase(Locale.US) }
+                    .thenBy { it.ui.displayName.lowercase(Locale.US) }
         }
     return if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {
         sortedWith(comparator)

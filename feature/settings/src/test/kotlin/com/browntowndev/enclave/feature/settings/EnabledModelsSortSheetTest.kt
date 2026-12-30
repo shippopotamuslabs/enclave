@@ -83,11 +83,9 @@ class EnabledModelsSortSheetTest {
             }
         }
 
-        // Rows in order: Name (selected, Ascending), Price (Ascending),
-        // Context (Descending) — assert that state first, then tap the
-        // selected row's arrow.
-        composeExtension.onAllNodesWithContentDescription("Ascending").assertCountEquals(2)
-        composeExtension.onAllNodesWithContentDescription("Descending").assertCountEquals(1)
+        // Only the selected field (Name) carries the direction arrow.
+        composeExtension.onAllNodesWithContentDescription("Ascending").assertCountEquals(1)
+        composeExtension.onAllNodesWithContentDescription("Descending").assertCountEquals(0)
         composeExtension.onAllNodesWithContentDescription("Ascending")[0].performClick()
 
         assertEquals(
@@ -95,5 +93,25 @@ class EnabledModelsSortSheetTest {
             flippedOptions,
         )
         assertEquals(emptyList<EnabledModelsSortOptionUi>(), selectedOptions)
+    }
+
+    @Test
+    fun mediaSortSheetShowsNameAndCategoryOnlyWithFooterNote() {
+        val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
+        composeExtension.setContent {
+            EnclaveTheme {
+                EnabledModelsSortContent(
+                    sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
+                    sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                    onSelect = { selectedOptions.add(it) },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithText("Name").assertIsDisplayed()
+        composeExtension.onNodeWithText("Category").assertIsDisplayed().performClick()
+        composeExtension.onNodeWithText(ENABLED_MODELS_SORT_FOOTER_NOTE).assertIsDisplayed()
+        assertEquals(listOf(EnabledModelsSortOptionUi.CATEGORY_ASCENDING), selectedOptions)
     }
 }

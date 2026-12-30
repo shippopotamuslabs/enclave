@@ -195,6 +195,12 @@ internal data class EnabledModelsTransientState(
     val enabledOnly: Boolean = false,
     val sortOption: EnabledModelsSortOptionUi = EnabledModelsSortOptionUi.NAME_ASCENDING,
     val blockedMessage: String? = null,
+    val mediaSearchQuery: String = "",
+    val mediaSearchCategory: String? = null,
+    val mediaSearchStatusFilter: String = "active",
+    val mediaSearchStatus: MediaSearchStatusUi = MediaSearchStatusUi.IDLE,
+    val mediaSearchResults: List<com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel> = emptyList(),
+    val mediaSearchMessage: String? = null,
 )
 
 internal data class DeletionTransientState(

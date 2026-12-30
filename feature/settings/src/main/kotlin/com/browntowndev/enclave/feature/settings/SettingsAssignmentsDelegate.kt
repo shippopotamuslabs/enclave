@@ -90,7 +90,7 @@ internal class SettingsAssignmentsDelegate
         fun onEnabledModelsSourceTabChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             sourceTab: EnabledModelsSourceTabUi,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(sourceTab = sourceTab) }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { withSourceTabClampedSort(it, sourceTab) }
 
         fun onEnabledModelsSearchQueryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
@@ -285,6 +285,11 @@ internal class SettingsAssignmentsDelegate
                 assignmentUseCases.observeProvidedMediaCatalog.refresh()
             }
         }
+
+        fun onMediaSearchSubmit(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) = submitProvidedMediaSearch(scope, assignmentUseCases.observeProvidedMediaCatalog, errorHandler, enabledModelsTransient)
 
         /**
          * Toggles one provided media model through its allowlist use case

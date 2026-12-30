@@ -391,6 +391,7 @@ enum class EnabledModelsSortUi(
     NAME(EnabledModelsSortDirectionUi.ASCENDING),
     PRICE(EnabledModelsSortDirectionUi.ASCENDING),
     CONTEXT(EnabledModelsSortDirectionUi.DESCENDING),
+    CATEGORY(EnabledModelsSortDirectionUi.ASCENDING),
     ;
 
     /** The option this field selects at its [defaultDirection]. */
@@ -400,6 +401,16 @@ enum class EnabledModelsSortUi(
                 option.sort == this && option.direction == defaultDirection
             }
 }
+
+/** Sort fields available for each Enabled Models source tab. */
+internal fun allowedEnabledModelsSortFields(sourceTab: EnabledModelsSourceTabUi): List<EnabledModelsSortUi> =
+    when (sourceTab) {
+        EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+        EnabledModelsSourceTabUi.BYOK,
+        -> listOf(EnabledModelsSortUi.NAME, EnabledModelsSortUi.PRICE, EnabledModelsSortUi.CONTEXT)
+        EnabledModelsSourceTabUi.LOCAL -> listOf(EnabledModelsSortUi.NAME, EnabledModelsSortUi.CONTEXT)
+        EnabledModelsSourceTabUi.MEDIA -> listOf(EnabledModelsSortUi.NAME, EnabledModelsSortUi.CATEGORY)
+    }
 
 /** Sort direction for the Enabled Models list (ENC-1075). */
 @Immutable
@@ -425,6 +436,8 @@ enum class EnabledModelsSortOptionUi(
     PRICE_DESCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.DESCENDING, "Price descending"),
     CONTEXT_ASCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.ASCENDING, "Context ascending"),
     CONTEXT_DESCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.DESCENDING, "Context descending"),
+    CATEGORY_ASCENDING(EnabledModelsSortUi.CATEGORY, EnabledModelsSortDirectionUi.ASCENDING, "Category ascending"),
+    CATEGORY_DESCENDING(EnabledModelsSortUi.CATEGORY, EnabledModelsSortDirectionUi.DESCENDING, "Category descending"),
     ;
 
     val fieldLabel: String
@@ -433,6 +446,7 @@ enum class EnabledModelsSortOptionUi(
                 EnabledModelsSortUi.NAME -> "Name"
                 EnabledModelsSortUi.PRICE -> "Price"
                 EnabledModelsSortUi.CONTEXT -> "Context"
+                EnabledModelsSortUi.CATEGORY -> "Category"
             }
 
     /** Same field, opposite direction (the sort sheet's tap-to-flip, ENC-1075). */
@@ -455,6 +469,30 @@ data class EnabledModelUi(
     val allProvidersDown: Boolean = false,
     /** True when every live endpoint requires data collection (ENC-1306, Provided rows only). */
     val requiresDataCollection: Boolean = false,
+    /** Media category chip text (e.g. "Text to image"); blank for non-media rows. */
+    val categoryLabel: String = "",
+    /** 1-based rank badge when displayed inside the Trending section. */
+    val trendingRank: Int? = null,
+)
+
+/** Explicit state of the server-side Fal search section on the Media tab. */
+@Immutable
+enum class MediaSearchStatusUi {
+    IDLE,
+    LOADING,
+    LOADED,
+    BACKOFF,
+    FAILED,
+}
+
+@Immutable
+data class MediaSearchUiState(
+    val query: String = "",
+    val category: String? = null,
+    val statusFilter: String = "active",
+    val status: MediaSearchStatusUi = MediaSearchStatusUi.IDLE,
+    val results: List<EnabledModelUi> = emptyList(),
+    val message: String? = null,
 )
 
 /** Explicit catalog load state shown on Enabled Models (ENC-1081). */
@@ -512,6 +550,14 @@ data class EnabledModelsUiState(
     val mediaTotalCount: Int = 0,
     /** Fal catalog load state for the Media tab (ENC-1158). */
     val mediaCatalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
+    /** Pinned enabled rows displayed above Trending/Browse per source. */
+    val enabledModels: List<EnabledModelUi> = emptyList(),
+    val trendingModels: List<EnabledModelUi> = emptyList(),
+    val byokEnabledModels: List<EnabledModelUi> = emptyList(),
+    val localEnabledModels: List<EnabledModelUi> = emptyList(),
+    val mediaEnabledModels: List<EnabledModelUi> = emptyList(),
+    val mediaTrendingModels: List<EnabledModelUi> = emptyList(),
+    val mediaSearch: MediaSearchUiState = MediaSearchUiState(),
 )
 
 @Immutable

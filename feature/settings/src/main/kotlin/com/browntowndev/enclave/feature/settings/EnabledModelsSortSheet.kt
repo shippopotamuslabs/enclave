@@ -10,16 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
@@ -29,54 +29,48 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusShapeScale
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
+internal const val ENABLED_MODELS_SORT_FOOTER_NOTE =
+    "Price sort is Cloud-only: Fal returns no pricing, so Media sorts by Name and Category instead."
+
 @Composable
 internal fun EnabledModelsSortIfVisible(
     show: Boolean,
     sortOption: EnabledModelsSortOptionUi,
-    onSelect: (EnabledModelsSortOptionUi) -> Unit,
-    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
+    sourceTab: EnabledModelsSourceTabUi,
+    onSelection: (EnabledModelsSortOptionUi, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (show) {
         EnabledModelsSortSheet(
             sortOption = sortOption,
-            onSelect = onSelect,
-            onFlipDirection = onFlipDirection,
+            sourceTab = sourceTab,
+            onSelection = onSelection,
             onDismiss = onDismiss,
         )
     }
 }
 
-/**
- * Sort sheet (ENC-1075): one grouped list of sort fields. Tapping an
- * unselected field fires [onSelect] and dismisses (the wrapper owns
- * dismissal); tapping the selected row flips its direction in place via
- * [onFlipDirection] and the sheet stays open.
- */
 @Composable
 private fun EnabledModelsSortSheet(
     sortOption: EnabledModelsSortOptionUi,
-    onSelect: (EnabledModelsSortOptionUi) -> Unit,
-    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
+    sourceTab: EnabledModelsSourceTabUi,
+    onSelection: (EnabledModelsSortOptionUi, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     EnabledModelsSheet(onDismiss = onDismiss) {
         EnabledModelsSortContent(
             sortOption = sortOption,
-            onSelect = onSelect,
-            onFlipDirection = onFlipDirection,
+            sourceTab = sourceTab,
+            onSelect = { option -> onSelection(option, true) },
+            onFlipDirection = { option -> onSelection(option, false) },
             onDismiss = onDismiss,
         )
     }
 }
 
 /**
- * Sort sheet body (ENC-1075): three field rows in one grouped container.
- * Each row leads with a radio (selected iff it is the current field) and
- * ends with a direction arrow: the selected row shows the live direction
- * at full strength; unselected rows preview their field's default
- * direction, faded. Split from the sheet wrapper so previews and
- * screenshot tests can stage the body over a full page.
+ * Sort sheet body with source-scoped fields and a single 48dp circular
+ * direction-flip control rendered on the selected row only.
  */
 @Composable
 internal fun EnabledModelsSortContent(
@@ -84,10 +78,11 @@ internal fun EnabledModelsSortContent(
     onSelect: (EnabledModelsSortOptionUi) -> Unit,
     onFlipDirection: (EnabledModelsSortOptionUi) -> Unit = {},
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
+    sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
 ) {
+    val fields = allowedEnabledModelsSortFields(sourceTab)
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
     ) {
         EnclaveSheetHeader(
@@ -103,10 +98,8 @@ internal fun EnabledModelsSortContent(
                     .clip(groupShape)
                     .background(EnclaveThemeAccessor.colors.surfaceSunken),
         ) {
-            EnabledModelsSortUi.entries.forEachIndexed { index, sort ->
+            fields.forEachIndexed { index, sort ->
                 if (index > 0) {
-                    // Inset past the radio so the divider starts under the
-                    // row text, like a platform grouped list.
                     EnclaveDivider(modifier = Modifier.padding(start = SORT_DIVIDER_INSET))
                 }
                 EnabledModelsSortRow(
@@ -117,12 +110,18 @@ internal fun EnabledModelsSortContent(
                 )
             }
         }
+        Text(
+            text = ENABLED_MODELS_SORT_FOOTER_NOTE,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.padding(top = ShippopotamusSpacing.s4),
+        )
     }
 }
 
 private val SORT_DIVIDER_INSET = ShippopotamusSpacing.s16 + 20.dp + ShippopotamusSpacing.s8
-
-private const val SORT_UNSELECTED_ARROW_ALPHA = 0.5f
+private val SORT_DIRECTION_TARGET_SIZE = 48.dp
+private const val SORT_DIRECTION_CONTAINER_ALPHA = 0.18f
 
 @Composable
 private fun EnabledModelsSortRow(
@@ -132,8 +131,6 @@ private fun EnabledModelsSortRow(
     onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
 ) {
     val isSelected = sortOption.sort == sort
-    val displayDirection = if (isSelected) sortOption.direction else sort.defaultDirection
-    val isAscending = displayDirection == EnabledModelsSortDirectionUi.ASCENDING
     val onTap: () -> Unit =
         if (isSelected) {
             { onFlipDirection(sortOption.flipped) }
@@ -144,9 +141,9 @@ private fun EnabledModelsSortRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(56.dp)
+                .height(60.dp)
                 .selectable(selected = isSelected, role = Role.RadioButton, onClick = onTap)
-                .padding(horizontal = ShippopotamusSpacing.s16),
+                .padding(start = ShippopotamusSpacing.s16, end = ShippopotamusSpacing.s8),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
     ) {
@@ -161,12 +158,28 @@ private fun EnabledModelsSortRow(
             color = EnclaveThemeAccessor.colors.textPrimary,
             modifier = Modifier.weight(1f),
         )
-        EnclaveIconButton(
-            onClick = onTap,
-            icon = if (isAscending) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-            contentDescription = if (isAscending) "Ascending" else "Descending",
-            modifier = if (isSelected) Modifier else Modifier.alpha(SORT_UNSELECTED_ARROW_ALPHA),
-            iconTint = EnclaveThemeAccessor.colors.textPrimary,
-        )
+        if (isSelected) {
+            SortDirectionButton(
+                direction = sortOption.direction,
+                onClick = onTap,
+            )
+        }
     }
+}
+
+@Composable
+private fun SortDirectionButton(
+    direction: EnabledModelsSortDirectionUi,
+    onClick: () -> Unit,
+) {
+    val isAscending = direction == EnabledModelsSortDirectionUi.ASCENDING
+    EnclaveIconButton(
+        onClick = onClick,
+        icon = if (isAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+        contentDescription = if (isAscending) "Ascending" else "Descending",
+        size = SORT_DIRECTION_TARGET_SIZE,
+        backgroundColor = EnclaveThemeAccessor.colors.accent.copy(alpha = SORT_DIRECTION_CONTAINER_ALPHA),
+        iconTint = EnclaveThemeAccessor.colors.accent,
+        borderColor = Color.Transparent,
+    )
 }
