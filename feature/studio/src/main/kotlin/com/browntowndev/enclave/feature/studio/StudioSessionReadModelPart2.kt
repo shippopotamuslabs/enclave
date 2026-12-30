@@ -3,6 +3,8 @@ package com.browntowndev.enclave.feature.studio
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
+import com.browntowndev.enclave.domain.model.media.studioCapability
+import com.browntowndev.enclave.domain.model.media.studioRequiredMediaTask
 import com.browntowndev.enclave.feature.studio.coordinators.CapabilitiesPlaybackInputs
 import com.browntowndev.enclave.feature.studio.coordinators.GenerationInputs
 import com.browntowndev.enclave.feature.studio.coordinators.OptionalPackInputs
@@ -186,7 +188,22 @@ internal class StudioSessionPlaybackFlows(
             .distinctUntilChanged()
             .flatMapLatest { modelType ->
                 if (modelType != null) {
-                    sessionInputs.getStudioCapablePresetsUseCase(modelType).map { it.toPickerUi() }
+                    // ENC-1315: local + non-Fal preset rows stay on the capable-presets
+                    // flow; Fal rows come from the enabled-models picker source,
+                    // filtered by the slot's capability and required task (the same
+                    // mapping GetStudioCapablePresetsUseCase applies to presets).
+                    val falModels =
+                        kotlinx.coroutines.flow.flow {
+                            emit(
+                                sessionInputs.observeEnabledMediaPickerModelsUseCase(
+                                    capability = modelType.studioCapability,
+                                    requiredTask = modelType.studioRequiredMediaTask(),
+                                ),
+                            )
+                        }
+                    combine(sessionInputs.getStudioCapablePresetsUseCase(modelType), falModels) { presets, fal ->
+                        presets.toPickerUi(fal)
+                    }
                 } else {
                     flowOf(StudioCapablePresetsUi.EMPTY)
                 }

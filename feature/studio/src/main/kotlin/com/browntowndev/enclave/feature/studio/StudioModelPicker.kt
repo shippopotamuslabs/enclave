@@ -36,6 +36,14 @@ data class StudioModelOptionUi(
     val subtitle: String,
     val kind: StudioOverrideKind,
     val displayName: String,
+    /** Fal catalog model id when this row came from the enabled-models picker source (ENC-1315). */
+    val falModelId: String? = null,
+    /** Blank for Enclave Cloud (Provided) Fal rows; `vaulted:<id>` for BYOK rows. */
+    val falCredentialAlias: String = "",
+    /** Comma-joined [com.browntowndev.enclave.domain.model.config.MediaTask] names for materialization. */
+    val falTasks: String = "",
+    /** True when no preset row exists yet and selecting must save one before generation can resolve it. */
+    val requiresMaterialization: Boolean = false,
 )
 
 @Immutable
