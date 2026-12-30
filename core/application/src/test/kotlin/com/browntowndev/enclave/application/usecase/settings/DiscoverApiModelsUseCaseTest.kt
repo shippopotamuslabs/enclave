@@ -98,6 +98,37 @@ class DiscoverApiModelsUseCaseTest {
         }
 
     @Test
+    fun `invoke fetches model detail for FAL when summary has tasks but no inputSchema`() =
+        runTest {
+            val request =
+                ApiModelDiscoveryRequest(
+                    provider = ApiProvider.FAL,
+                    currentApiKey = "key",
+                    credentialAlias = null,
+                    baseUrl = null,
+                    selectedModelId = "fal-ai/flux/dev",
+                )
+            val summary =
+                DiscoveredApiModel(
+                    id = "fal-ai/flux/dev",
+                    tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                    inputSchema = null,
+                )
+            val detailedModel =
+                DiscoveredApiModel(
+                    id = "fal-ai/flux/dev",
+                    tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+                    inputSchema = com.browntowndev.enclave.domain.model.media.ModelGenerationInputSchema(),
+                )
+            fetchApiProviderModelsUseCase.result = ApiModelCatalogResult(listOf(summary))
+            fetchApiProviderModelDetailUseCase.detail = detailedModel
+
+            val result = useCase(request)
+
+            assertEquals(setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE), result.models.single().tasks)
+        }
+
+    @Test
     fun `invoke adds selected model if not in the discovered list`() =
         runTest {
             val request =

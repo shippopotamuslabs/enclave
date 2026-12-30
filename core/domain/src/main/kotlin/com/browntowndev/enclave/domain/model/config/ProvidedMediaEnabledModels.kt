@@ -24,6 +24,9 @@ data class ProvidedMediaEnabledModelsState(
         require(disabledModelIds.all { it.isNotEmpty() && it == it.trim() }) {
             "disabledModelIds must contain only non-blank, trimmed model ids"
         }
+        require(!isSeeded || disabledModelIds.isEmpty()) {
+            "disabledModelIds must be empty when isSeeded is true"
+        }
     }
 
     /** Returns the authoritative allowlist when seeded, or [fallbackModelIds] minus [disabledModelIds] otherwise. */
@@ -95,7 +98,8 @@ data class ProvidedMediaEnabledModelsState(
             ProvidedMediaEnabledModelsState(
                 enabledModelIds = ProvidedMediaEnabledModelsPolicy.normalizeIds(rawIds),
                 isSeeded = isSeeded,
-                disabledModelIds = ProvidedMediaEnabledModelsPolicy.normalizeIds(rawDisabledIds),
+                disabledModelIds =
+                    if (isSeeded) emptySet() else ProvidedMediaEnabledModelsPolicy.normalizeIds(rawDisabledIds),
             )
     }
 }

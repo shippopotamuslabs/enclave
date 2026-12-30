@@ -305,11 +305,9 @@ internal class SettingsAssignmentsDelegate
                 ),
             ) {
                 val outcome =
-                    assignmentUseCases.setProvidedMediaModelEnabled(
+                    assignmentUseCases.setProvidedMediaModelEnabled.setOverride(
                         modelId = modelId,
                         enabled = enabled,
-                        // Partial trending pages must not seed an authoritative allowlist.
-                        baselineModelIds = emptySet(),
                     )
                 enabledModelsTransient.update { current ->
                     when (outcome) {

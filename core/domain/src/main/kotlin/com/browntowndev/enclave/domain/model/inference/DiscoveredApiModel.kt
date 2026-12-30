@@ -23,4 +23,7 @@ data class DiscoveredApiModel(
     val status: String? = null,
     val inputSchema: ModelGenerationInputSchema? = null,
     val outputSchema: ModelGenerationOutputSchema? = null,
-)
+) {
+    /** True when Fal detail hydration has fetched both schema constraints and derived tasks. */
+    val hasResolvedFalDetail: Boolean get() = inputSchema != null && tasks.isNotEmpty()
+}

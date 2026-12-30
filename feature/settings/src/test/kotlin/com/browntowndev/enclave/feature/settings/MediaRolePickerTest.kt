@@ -38,26 +38,8 @@ class MediaRolePickerTest {
     private val vaultAlias = "vaulted:fal-cred-1"
 
     private fun catalogPort(modelsByCredential: Map<String, List<DiscoveredApiModel>>) =
-        object : ApiModelCatalogPort {
-            override suspend fun fetchModels(
-                provider: ApiProvider,
-                credential: String,
-                baseUrl: String?,
-            ): ApiModelCatalogResult = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
-
-            override suspend fun fetchModel(
-                provider: ApiProvider,
-                credential: String,
-                modelId: String,
-                baseUrl: String?,
-            ): DiscoveredApiModel? = null
-
-            override suspend fun fetchFalCatalogPage(
-                credential: String,
-                category: String?,
-                query: String?,
-                status: String,
-            ): ApiModelCatalogResult = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
+        com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort().apply {
+            falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
         }
 
     private fun imageModel(id: String) =

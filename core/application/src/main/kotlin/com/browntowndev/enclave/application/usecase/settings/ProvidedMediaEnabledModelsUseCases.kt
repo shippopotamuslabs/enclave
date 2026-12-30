@@ -4,13 +4,13 @@ import com.browntowndev.enclave.application.port.repository.ApiModelCatalogError
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ProvidedMediaEnabledModelsPort
+import com.browntowndev.enclave.application.usecase.media.FalCatalogCallOutcome
 import com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.SetProvidedMediaModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,13 +53,6 @@ class SetProvidedMediaModelEnabledUseCase
                 return SetProvidedMediaModelEnabledOutcome.InvalidModelId
             }
             val currentState = providedMediaEnabledModelsPort.getState()
-            if (!currentState.isSeeded && baselineModelIds.isEmpty()) {
-                providedMediaEnabledModelsPort.setModelDisabledOverride(
-                    modelId = normalized,
-                    disabled = !enabled,
-                )
-                return SetProvidedMediaModelEnabledOutcome.Updated
-            }
             val unseededBaselineIds =
                 if (currentState.isSeeded) {
                     emptySet()
@@ -73,7 +66,41 @@ class SetProvidedMediaModelEnabledUseCase
             )
             return SetProvidedMediaModelEnabledOutcome.Updated
         }
+
+        /**
+         * Records a per-model enabled override without seeding an authoritative
+         * allowlist from a partial catalog page.
+         */
+        suspend fun setOverride(
+            modelId: String,
+            enabled: Boolean,
+        ): SetProvidedMediaModelEnabledOutcome {
+            val normalized = modelId.trim()
+            if (normalized.isEmpty()) {
+                return SetProvidedMediaModelEnabledOutcome.InvalidModelId
+            }
+            providedMediaEnabledModelsPort.setModelDisabledOverride(
+                modelId = normalized,
+                disabled = !enabled,
+            )
+            return SetProvidedMediaModelEnabledOutcome.Updated
+        }
     }
+
+/** Distinct search outcome distinguishing local backoff (not attempted) from attempted failures. */
+sealed interface ProvidedMediaSearchOutcome {
+    data class Loaded(
+        val models: List<DiscoveredApiModel>,
+    ) : ProvidedMediaSearchOutcome
+
+    data class BackoffActive(
+        val retryAfterMs: Long,
+    ) : ProvidedMediaSearchOutcome
+
+    data class Failed(
+        val error: ApiModelCatalogException,
+    ) : ProvidedMediaSearchOutcome
+}
 
 /**
  * Loads the live provided-media catalog from Fal (ENC-1158).
@@ -119,64 +146,54 @@ class ObserveProvidedMediaCatalogUseCase
             query: String,
             category: String? = null,
             status: String = "active",
-        ): Result<List<DiscoveredApiModel>> {
-            if (backoff.isRateLimited()) {
-                return Result.failure(
-                    ApiModelCatalogException(
-                        errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
-                        message = "Model catalog is temporarily rate-limited. Please try again shortly.",
-                        retryAfterMs = backoff.remainingMs(),
-                    ),
-                )
+        ): ProvidedMediaSearchOutcome =
+            when (
+                val outcome =
+                    backoff.runGuarded {
+                        apiModelCatalogPort.fetchFalCatalogPage(
+                            credential = "",
+                            category = category,
+                            query = query.trim().takeIf { it.isNotBlank() },
+                            status = status,
+                        ).models
+                    }
+            ) {
+                is FalCatalogCallOutcome.Success -> ProvidedMediaSearchOutcome.Loaded(outcome.value)
+                is FalCatalogCallOutcome.BackoffActive -> ProvidedMediaSearchOutcome.BackoffActive(outcome.remainingMs)
+                is FalCatalogCallOutcome.Failed -> ProvidedMediaSearchOutcome.Failed(outcome.error)
             }
-            return try {
-                val result =
-                    apiModelCatalogPort.fetchFalCatalogPage(
-                        credential = "",
-                        category = category,
-                        query = query.trim().takeIf { it.isNotBlank() },
-                        status = status,
-                    )
-                Result.success(result.models)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: ApiModelCatalogException) {
-                if (error.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
-                    backoff.record(error.retryAfterMs)
-                }
-                Result.failure(error)
-            }
-        }
 
         private suspend fun fetchCatalog(): Boolean {
             val cached = state.value as? ProvidedMediaCatalogLoadState.Loaded
-            if (backoff.isRateLimited()) {
-                return false
-            }
             state.value = cached ?: ProvidedMediaCatalogLoadState.Loading
-            return try {
-                val result =
-                    apiModelCatalogPort.fetchFalCatalogPage(
-                        credential = "",
-                        category = null,
-                        query = null,
-                        status = "active",
-                    )
-                state.value = ProvidedMediaCatalogLoadState.Loaded(models = result.models)
-                true
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: ApiModelCatalogException) {
-                if (error.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
-                    backoff.record(error.retryAfterMs)
-                    state.value = cached ?: ProvidedMediaCatalogLoadState.Failed
-                } else {
-                    state.value = ProvidedMediaCatalogLoadState.Failed
+            return when (
+                val outcome =
+                    backoff.runGuarded {
+                        apiModelCatalogPort.fetchFalCatalogPage(
+                            credential = "",
+                            category = null,
+                            query = null,
+                            status = "active",
+                        ).models
+                    }
+            ) {
+                is FalCatalogCallOutcome.Success -> {
+                    state.value = ProvidedMediaCatalogLoadState.Loaded(models = outcome.value)
+                    true
                 }
-                false
-            } catch (_: Exception) {
-                state.value = ProvidedMediaCatalogLoadState.Failed
-                false
+                is FalCatalogCallOutcome.BackoffActive -> {
+                    state.value = cached ?: ProvidedMediaCatalogLoadState.Failed
+                    false
+                }
+                is FalCatalogCallOutcome.Failed -> {
+                    state.value =
+                        if (outcome.error.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
+                            cached ?: ProvidedMediaCatalogLoadState.Failed
+                        } else {
+                            ProvidedMediaCatalogLoadState.Failed
+                        }
+                    false
+                }
             }
         }
 

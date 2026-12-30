@@ -1,9 +1,27 @@
 package com.browntowndev.enclave.application.usecase.media
 
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.domain.util.Clock
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Outcome of running one Fal catalog call through [FalCatalogRateLimitBackoff]. */
+sealed interface FalCatalogCallOutcome<out T> {
+    data class Success<T>(
+        val value: T,
+    ) : FalCatalogCallOutcome<T>
+
+    data class BackoffActive(
+        val remainingMs: Long,
+    ) : FalCatalogCallOutcome<Nothing>
+
+    data class Failed(
+        val error: ApiModelCatalogException,
+    ) : FalCatalogCallOutcome<Nothing>
+}
 
 /**
  * Shared thread-safe cooldown tracker for the per-uid Fal catalog rate-limit
@@ -28,6 +46,22 @@ class FalCatalogRateLimitBackoff
             val deadline =
                 if (Long.MAX_VALUE - now < delayMs) Long.MAX_VALUE else now + delayMs
             rateLimitedUntilMs.updateAndGet { current -> maxOf(current, deadline) }
+        }
+
+        suspend fun <T> runGuarded(block: suspend () -> T): FalCatalogCallOutcome<T> {
+            if (isRateLimited()) {
+                return FalCatalogCallOutcome.BackoffActive(remainingMs())
+            }
+            return try {
+                FalCatalogCallOutcome.Success(block())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiModelCatalogException) {
+                if (e.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
+                    record(e.retryAfterMs)
+                }
+                FalCatalogCallOutcome.Failed(e)
+            }
         }
 
         private companion object {

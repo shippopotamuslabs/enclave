@@ -375,26 +375,8 @@ class ModelConfigurationViewModelTest {
     ) =
         com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase(
             apiModelCatalogPort =
-                object : com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort {
-                    override suspend fun fetchModels(
-                        provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
-                        credential: String,
-                        baseUrl: String?,
-                    ) = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
-
-                    override suspend fun fetchModel(
-                        provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
-                        credential: String,
-                        modelId: String,
-                        baseUrl: String?,
-                    ): DiscoveredApiModel? = null
-
-                    override suspend fun fetchFalCatalogPage(
-                        credential: String,
-                        category: String?,
-                        query: String?,
-                        status: String,
-                    ) = ApiModelCatalogResult(modelsByCredential[credential].orEmpty())
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
                 },
             mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(presets),
             providedMediaEnabledModelsPort = mediaEnabledModelsPort,
@@ -686,7 +668,11 @@ class ModelConfigurationViewModelTest {
     fun `media catalog failure shows failed status and retry reloads`() =
         runTest {
             advanceUntilIdle()
-            mediaCatalogPort.fetchModelsFailure = IllegalStateException("offline")
+            mediaCatalogPort.fetchModelsFailure =
+                com.browntowndev.enclave.application.port.repository.ApiModelCatalogException(
+                    errorCode = com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode.NETWORK_ERROR,
+                    message = "offline",
+                )
 
             viewModel.enabledModelsHandlers.onRetryProvidedMediaCatalog()
             advanceUntilIdle()

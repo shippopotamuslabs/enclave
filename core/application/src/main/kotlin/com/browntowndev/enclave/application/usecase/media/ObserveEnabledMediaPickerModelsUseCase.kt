@@ -14,7 +14,6 @@ import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -171,33 +170,30 @@ class ObserveEnabledMediaPickerModelsUseCase
         private suspend fun fetchSingleFalCategory(
             credential: String,
             category: String,
-        ): CategoryFetchOutcome {
-            if (backoff.isRateLimited()) return CategoryFetchOutcome.StopAll
-            return try {
-                val models =
-                    apiModelCatalogPort.fetchFalCatalogPage(
-                        credential = credential,
-                        category = category,
-                    ).models
-                CategoryFetchOutcome.Loaded(models)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: ApiModelCatalogException) {
-                classifyCategoryFailure(e)
+        ): CategoryFetchOutcome =
+            when (
+                val outcome =
+                    backoff.runGuarded {
+                        apiModelCatalogPort.fetchFalCatalogPage(
+                            credential = credential,
+                            category = category,
+                        ).models
+                    }
+            ) {
+                is FalCatalogCallOutcome.Success -> CategoryFetchOutcome.Loaded(outcome.value)
+                is FalCatalogCallOutcome.BackoffActive -> CategoryFetchOutcome.StopAll
+                is FalCatalogCallOutcome.Failed -> classifyCategoryFailure(outcome.error)
             }
-        }
 
         private fun classifyCategoryFailure(error: ApiModelCatalogException): CategoryFetchOutcome =
             when (error.errorCode) {
-                ApiModelCatalogErrorCode.RATE_LIMITED -> {
-                    backoff.record(error.retryAfterMs)
-                    CategoryFetchOutcome.StopAll
-                }
+                ApiModelCatalogErrorCode.RATE_LIMITED,
                 ApiModelCatalogErrorCode.UNAUTHENTICATED,
                 ApiModelCatalogErrorCode.NOT_ENTITLED,
-                ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
                 -> CategoryFetchOutcome.StopAll
-                ApiModelCatalogErrorCode.INVALID_CREDENTIAL -> CategoryFetchOutcome.StopCredential
+                ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
+                -> CategoryFetchOutcome.StopCredential
                 ApiModelCatalogErrorCode.NETWORK_ERROR,
                 ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
                 ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR,

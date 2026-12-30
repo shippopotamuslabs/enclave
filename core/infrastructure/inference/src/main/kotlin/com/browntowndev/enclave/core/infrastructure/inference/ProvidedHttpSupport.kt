@@ -234,11 +234,13 @@ internal object ProvidedHttpSupport {
         tag: String,
     ): Pair<String?, ProvidedHttpErrorInfo?> {
         val response = executeCall(client.newCall(request))
-        return response.use { resp ->
-            if (resp.isSuccessful) {
-                withContext(Dispatchers.IO) { resp.body.string() } to null
-            } else {
-                null to readErrorInfo(resp, tag)
+        return withContext(Dispatchers.IO) {
+            response.use { resp ->
+                if (resp.isSuccessful) {
+                    resp.body.string() to null
+                } else {
+                    null to readErrorInfo(resp, tag)
+                }
             }
         }
     }

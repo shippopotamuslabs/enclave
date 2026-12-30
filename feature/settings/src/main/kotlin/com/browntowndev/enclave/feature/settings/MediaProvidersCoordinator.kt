@@ -239,7 +239,7 @@ internal class MediaProvidersCoordinator
             draft: MediaProviderAssetUi,
         ) {
             val catalogModel = mediaState.value.discoveredApiModels.find { it.id == draft.modelName }
-            if (catalogModel?.inputSchema != null && catalogModel.tasks.isNotEmpty()) return
+            if (catalogModel?.hasResolvedFalDetail == true) return
             val credentialAlias = mediaState.value.resolveCredentialAlias(draft)
             if (currentApiKey.value.isBlank() && credentialAlias == null) return
             scope.launch(

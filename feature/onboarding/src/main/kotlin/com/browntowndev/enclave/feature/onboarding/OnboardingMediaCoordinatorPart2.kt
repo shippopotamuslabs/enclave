@@ -114,7 +114,7 @@ internal fun shouldEnrichFalMediaTasks(
     if (asset.provider.toDomain() != ApiProvider.FAL) return false
     val catalogModel =
         uiState.value.mediaDiscovery.models.find { it.modelId == asset.modelName }
-    if (catalogModel != null && catalogModel.tasks.isNotEmpty()) return false
+    if (catalogModel != null && catalogModel.hasInputSchema && catalogModel.tasks.isNotEmpty()) return false
     if (uiState.value.mediaApiKey.isBlank() && asset.credentialAlias.isBlank()) return false
     return true
 }

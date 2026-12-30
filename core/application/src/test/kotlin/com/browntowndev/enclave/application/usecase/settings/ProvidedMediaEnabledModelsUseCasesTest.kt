@@ -60,7 +60,11 @@ class ProvidedMediaEnabledModelsUseCasesTest {
     fun `catalog refresh failure sets Failed and retry re-invokes fetch`() =
         runTest {
             val catalog = FakeApiModelCatalogPort()
-            catalog.fetchModelsFailure = IllegalStateException("offline")
+            catalog.fetchModelsFailure =
+                ApiModelCatalogException(
+                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+                    message = "offline",
+                )
             val useCase = ObserveProvidedMediaCatalogUseCase(catalog, FalCatalogRateLimitBackoff(TestClock()))
 
             assertFalse(useCase.refresh())
@@ -86,7 +90,11 @@ class ProvidedMediaEnabledModelsUseCasesTest {
             val useCase = ObserveProvidedMediaCatalogUseCase(catalog, FalCatalogRateLimitBackoff(TestClock()))
             assertTrue(useCase.refresh())
 
-            catalog.fetchModelsFailure = IllegalStateException("offline")
+            catalog.fetchModelsFailure =
+                ApiModelCatalogException(
+                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+                    message = "offline",
+                )
             assertTrue(useCase.refreshIfNotLoaded())
 
             assertEquals(
@@ -217,7 +225,7 @@ class ProvidedMediaEnabledModelsUseCasesTest {
             // Huge Retry-After must not overflow Long; clamped to 15 min max.
             clock.advanceTime(5_000L)
             assertFalse(useCase.refresh())
-            assertTrue(useCase.search("flux").isFailure)
+            assertTrue(useCase.search("flux") is ProvidedMediaSearchOutcome.BackoffActive)
             assertEquals(2, port.fetchFalCatalogPageCalls.size)
 
             clock.advanceTime(15 * 60_000L)
@@ -242,7 +250,11 @@ class ProvidedMediaEnabledModelsUseCasesTest {
                                     message = "rate limited",
                                     retryAfterMs = 10_000L,
                                 )
-                            else -> error("offline")
+                            else ->
+                                throw ApiModelCatalogException(
+                                    errorCode = ApiModelCatalogErrorCode.NETWORK_ERROR,
+                                    message = "offline",
+                                )
                         }
                     }
                 }
@@ -268,11 +280,25 @@ class ProvidedMediaEnabledModelsUseCasesTest {
 
             assertEquals(
                 SetProvidedMediaModelEnabledOutcome.Updated,
-                setEnabled(modelId = "fal-ai/flux/schnell", enabled = false, baselineModelIds = emptySet()),
+                setEnabled.setOverride(modelId = "fal-ai/flux/schnell", enabled = false),
             )
             val state = port.getState()
             assertFalse(state.isSeeded)
             assertFalse(state.isEnabled("fal-ai/flux/schnell", setOf("fal-ai/flux/schnell", "fal-ai/other")))
             assertTrue(state.isEnabled("fal-ai/other", setOf("fal-ai/flux/schnell", "fal-ai/other")))
+        }
+
+    @Test
+    fun `initial load under active backoff transitions to Failed instead of staying Loading`() =
+        runTest {
+            val clock = TestClock(1_000L)
+            val backoff = FalCatalogRateLimitBackoff(clock)
+            backoff.record(30_000L)
+            val port = FakeApiModelCatalogPort()
+            val useCase = ObserveProvidedMediaCatalogUseCase(port, backoff)
+
+            assertFalse(useCase.refreshIfNotLoaded())
+            assertEquals(ProvidedMediaCatalogLoadState.Failed, useCase.loadState.value)
+            assertEquals(0, port.fetchFalCatalogPageCalls.size)
         }
 }

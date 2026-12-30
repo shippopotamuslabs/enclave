@@ -227,4 +227,33 @@ class ObserveEnabledMediaPickerModelsUseCaseTest {
                 port.fetchFalCatalogPageCalls.map { it.credential to it.category },
             )
         }
+
+    @Test
+    fun `catalog not configured on Provided branch still loads BYOK Fal models`() =
+        runTest {
+            val byokModel = imageModel("fal-ai/byok-flux")
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = { call ->
+                        if (call.credential.isEmpty()) {
+                            throw ApiModelCatalogException(
+                                errorCode = ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED,
+                                message = "server key unset",
+                            )
+                        }
+                        ApiModelCatalogResult(listOf(byokModel))
+                    }
+                }
+            val uc =
+                ObserveEnabledMediaPickerModelsUseCase(
+                    apiModelCatalogPort = port,
+                    mediaProviderRepository = FakeMediaProviderPort(listOf(presetRow())),
+                    providedMediaEnabledModelsPort = FakeProvidedMediaEnabledModelsPort(),
+                    byokFalMediaEnabledModelsPort = FakeByokFalMediaEnabledModelsPort(),
+                    backoff = FalCatalogRateLimitBackoff(TestClock()),
+                )
+
+            val rows = uc(MediaCapability.IMAGE, requiredTask = MediaTask.TEXT_TO_IMAGE)
+            assertTrue(rows.any { it.source == MediaPickerModelSource.BYOK_FAL && it.modelId == byokModel.id })
+        }
 }

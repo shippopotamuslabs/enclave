@@ -134,7 +134,13 @@ class ApiModelCatalogRepositoryImpl
                 postAndExtractModels(
                     endpoint = endpoint,
                     token = token,
-                    body = falCatalogBody(vaultCredentialId, credential, modelId, request),
+                    body =
+                        falCatalogBody(
+                            vaultCredentialId = vaultCredentialId,
+                            credential = credential,
+                            modelId = modelId,
+                            request = request,
+                        ),
                     failureLabel = "fal model catalog failed",
                     malformedMessage = "Malformed fal model catalog response.",
                 ) ?: return emptyList()
@@ -215,7 +221,12 @@ class ApiModelCatalogRepositoryImpl
                     .header("Content-Type", "application/json")
                     .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
                     .build()
-            val (text, errorInfo) = executeCatalogRequest(okHttpClient, request, TAG)
+            val (text, errorInfo) =
+                executeCatalogRequest(
+                    okHttpClient = okHttpClient,
+                    request = request,
+                    tag = TAG,
+                )
             if (errorInfo != null) {
                 val displayCode = errorInfo.code.ifBlank { "http_${errorInfo.status}" }
                 val detail = errorInfo.message.ifBlank { "request failed with HTTP ${errorInfo.status}" }
