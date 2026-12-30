@@ -1,8 +1,9 @@
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import * as logger from 'firebase-functions/logger';
 import { defineSecret } from 'firebase-functions/params';
 import { onRequest } from 'firebase-functions/v2/https';
 import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
+import { parseBearerToken } from '../security/httpProxyGuard';
 import { EntitlementDocs, getEntitlementDocs, resolveEntitlementVerdict } from './assertEntitled';
 
 export const cacEntitlementTokenSecret = defineSecret('CAC_ENTITLEMENT_TOKEN');
@@ -32,10 +33,9 @@ export interface CacEntitlementCheckRequest {
     body: unknown;
 }
 
-export interface CacEntitlementCheckResult {
-    status: number;
-    entitled?: boolean;
-}
+export type CacEntitlementCheckResult =
+    | { status: 200; entitled: boolean }
+    | { status: 400 | 401 | 404 | 405 | 500 };
 
 function defaultCacEntitlementCheckDeps(): CacEntitlementCheckDeps {
     return {
@@ -66,21 +66,16 @@ function bearerToken(headers: Record<string, string | string[] | undefined>): st
     if (typeof raw !== 'string') {
         return null;
     }
-    const match = /^Bearer\s+(.+)$/i.exec(raw.trim());
-    if (!match) {
-        return null;
-    }
-    const token = match[1].trim();
-    return token.length > 0 ? token : null;
+    return parseBearerToken(raw);
 }
 
 function tokenMatches(provided: string, expected: string): boolean {
-    const providedBuffer = Buffer.from(provided);
-    const expectedBuffer = Buffer.from(expected);
-    if (providedBuffer.length === 0 || providedBuffer.length !== expectedBuffer.length) {
+    if (provided.length === 0) {
         return false;
     }
-    return timingSafeEqual(providedBuffer, expectedBuffer);
+    const providedDigest = createHash('sha256').update(provided, 'utf8').digest();
+    const expectedDigest = createHash('sha256').update(expected, 'utf8').digest();
+    return timingSafeEqual(providedDigest, expectedDigest);
 }
 
 export async function runCacEntitlementCheck(
@@ -100,7 +95,12 @@ export async function runCacEntitlementCheck(
         return { status: 400 };
     }
     const uid = (body as { uid?: unknown }).uid;
-    if (typeof uid !== 'string' || uid.length === 0) {
+    if (
+        typeof uid !== 'string' ||
+        uid.trim().length === 0 ||
+        uid.includes('/') ||
+        uid.includes('\\')
+    ) {
         return { status: 400 };
     }
     try {
@@ -117,13 +117,24 @@ export async function runCacEntitlementCheck(
 }
 
 export const cacEntitlementCheck = onRequest(cacEntitlementCheckOptions, async (req, res) => {
+    let expectedToken: string;
+    try {
+        expectedToken = cacEntitlementTokenSecret.value();
+    } catch (error) {
+        logger.error('cacEntitlementCheck failed', {
+            fn: 'cacEntitlementCheck',
+            code: errorCodeOf(error),
+        });
+        res.status(500).end();
+        return;
+    }
     const result = await runCacEntitlementCheck(
         { method: req.method, headers: req.headers, body: req.body },
-        cacEntitlementTokenSecret.value(),
+        expectedToken,
         defaultCacEntitlementCheckDeps(),
     );
     if (result.status === 200) {
-        res.status(200).json({ entitled: result.entitled ?? false });
+        res.status(200).json({ entitled: result.entitled });
     } else {
         res.status(result.status).end();
     }

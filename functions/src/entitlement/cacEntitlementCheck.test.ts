@@ -41,6 +41,7 @@ describe('cacEntitlementCheck', () => {
         const { deps, logs } = makeDeps();
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(200);
+        if (result.status !== 200) throw new Error('expected status 200');
         expect(result.entitled).to.equal(true);
         expect(Object.keys(result)).to.deep.equal(['status', 'entitled']);
         expect(logs).to.deep.equal([]);
@@ -54,6 +55,7 @@ describe('cacEntitlementCheck', () => {
         });
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(200);
+        if (result.status !== 200) throw new Error('expected status 200');
         expect(result.entitled).to.equal(true);
         expect(Object.keys(result)).to.deep.equal(['status', 'entitled']);
     });
@@ -64,6 +66,7 @@ describe('cacEntitlementCheck', () => {
         });
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(200);
+        if (result.status !== 200) throw new Error('expected status 200');
         expect(result.entitled).to.equal(false);
         expect(Object.keys(result)).to.deep.equal(['status', 'entitled']);
         expect(logs).to.deep.equal([]);
@@ -77,6 +80,7 @@ describe('cacEntitlementCheck', () => {
         });
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(200);
+        if (result.status !== 200) throw new Error('expected status 200');
         expect(result.entitled).to.equal(false);
     });
 
@@ -89,6 +93,7 @@ describe('cacEntitlementCheck', () => {
         });
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(200);
+        if (result.status !== 200) throw new Error('expected status 200');
         expect(result.entitled).to.equal(false);
     });
 
@@ -98,7 +103,6 @@ describe('cacEntitlementCheck', () => {
         });
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(404);
-        expect(result.entitled).to.equal(undefined);
         expect(Object.keys(result)).to.deep.equal(['status']);
         expect(logs).to.deep.equal([]);
     });
@@ -111,6 +115,7 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(missing.status).to.equal(200);
+        if (missing.status !== 200) throw new Error('expected status 200');
         expect(missing.entitled).to.equal(true);
 
         const wrongType = await runCacEntitlementCheck(
@@ -119,6 +124,7 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(wrongType.status).to.equal(200);
+        if (wrongType.status !== 200) throw new Error('expected status 200');
         expect(wrongType.entitled).to.equal(true);
     });
 
@@ -136,7 +142,27 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(result.status).to.equal(401);
-        expect(result.entitled).to.equal(undefined);
+        expect(Object.keys(result)).to.deep.equal(['status']);
+        expect(docsRead).to.equal(false);
+        expect(logs).to.deep.equal([]);
+    });
+
+    it('returns 401 for a same-length wrong token', async () => {
+        let docsRead = false;
+        const { deps, logs } = makeDeps({
+            getEntitlementDocs: async () => {
+                docsRead = true;
+                return { override: { freeAccess: true } };
+            },
+        });
+        const wrongToken = 'xest-cac-entitlement-token';
+        expect(wrongToken).to.have.lengthOf(TOKEN.length);
+        const result = await runCacEntitlementCheck(
+            makeReq({ headers: { authorization: `Bearer ${wrongToken}` } }),
+            TOKEN,
+            deps,
+        );
+        expect(result.status).to.equal(401);
         expect(Object.keys(result)).to.deep.equal(['status']);
         expect(docsRead).to.equal(false);
         expect(logs).to.deep.equal([]);
@@ -146,7 +172,6 @@ describe('cacEntitlementCheck', () => {
         const { deps } = makeDeps();
         const result = await runCacEntitlementCheck(makeReq({ headers: {} }), TOKEN, deps);
         expect(result.status).to.equal(401);
-        expect(result.entitled).to.equal(undefined);
         expect(Object.keys(result)).to.deep.equal(['status']);
     });
 
@@ -158,7 +183,7 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(noScheme.status).to.equal(401);
-        expect(noScheme.entitled).to.equal(undefined);
+        expect(Object.keys(noScheme)).to.deep.equal(['status']);
 
         const noToken = await runCacEntitlementCheck(
             makeReq({ headers: { authorization: 'Bearer ' } }),
@@ -166,7 +191,7 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(noToken.status).to.equal(401);
-        expect(noToken.entitled).to.equal(undefined);
+        expect(Object.keys(noToken)).to.deep.equal(['status']);
     });
 
     it('accepts the Bearer scheme case-insensitively with surrounding whitespace', async () => {
@@ -177,6 +202,7 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(result.status).to.equal(200);
+        if (result.status !== 200) throw new Error('expected status 200');
         expect(result.entitled).to.equal(true);
     });
 
@@ -192,14 +218,13 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(result.status).to.equal(401);
-        expect(result.entitled).to.equal(undefined);
+        expect(Object.keys(result)).to.deep.equal(['status']);
     });
 
     it('returns 405 for non-POST methods with a valid token', async () => {
         const { deps, logs } = makeDeps();
         const result = await runCacEntitlementCheck(makeReq({ method: 'GET' }), TOKEN, deps);
         expect(result.status).to.equal(405);
-        expect(result.entitled).to.equal(undefined);
         expect(Object.keys(result)).to.deep.equal(['status']);
         expect(logs).to.deep.equal([]);
     });
@@ -212,7 +237,6 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(result.status).to.equal(400);
-        expect(result.entitled).to.equal(undefined);
         expect(Object.keys(result)).to.deep.equal(['status']);
     });
 
@@ -224,7 +248,6 @@ describe('cacEntitlementCheck', () => {
             deps,
         );
         expect(result.status).to.equal(400);
-        expect(result.entitled).to.equal(undefined);
         expect(Object.keys(result)).to.deep.equal(['status']);
     });
 
@@ -234,7 +257,25 @@ describe('cacEntitlementCheck', () => {
         for (const body of bodies) {
             const result = await runCacEntitlementCheck(makeReq({ body }), TOKEN, deps);
             expect(result.status).to.equal(400);
-            expect(result.entitled).to.equal(undefined);
+            expect(Object.keys(result)).to.deep.equal(['status']);
+        }
+    });
+
+    it('returns 400 for uid containing a slash, a backslash, or only whitespace', async () => {
+        const badUids = ['a/b', 'a\\b', '   '];
+        for (const uid of badUids) {
+            let docsRead = false;
+            const { deps, logs } = makeDeps({
+                getEntitlementDocs: async () => {
+                    docsRead = true;
+                    return { override: { freeAccess: true } };
+                },
+            });
+            const result = await runCacEntitlementCheck(makeReq({ body: { uid } }), TOKEN, deps);
+            expect(result.status).to.equal(400);
+            expect(Object.keys(result)).to.deep.equal(['status']);
+            expect(docsRead).to.equal(false);
+            expect(logs).to.deep.equal([]);
         }
     });
 
@@ -246,7 +287,6 @@ describe('cacEntitlementCheck', () => {
         });
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(500);
-        expect(result.entitled).to.equal(undefined);
         expect(Object.keys(result)).to.deep.equal(['status']);
         expect(logs).to.deep.equal([
             { fn: 'cacEntitlementCheck', uid: 'alice', code: 'deadline-exceeded' },
@@ -263,7 +303,7 @@ describe('cacEntitlementCheck', () => {
         });
         const result = await runCacEntitlementCheck(makeReq(), TOKEN, deps);
         expect(result.status).to.equal(500);
-        expect(result.entitled).to.equal(undefined);
+        expect(Object.keys(result)).to.deep.equal(['status']);
         expect(logs).to.deep.equal([{ fn: 'cacEntitlementCheck', uid: 'alice', code: 'internal' }]);
         expect(JSON.stringify(logs)).to.not.contain(TOKEN);
     });
