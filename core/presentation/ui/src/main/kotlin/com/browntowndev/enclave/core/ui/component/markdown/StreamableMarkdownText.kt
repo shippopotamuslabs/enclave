@@ -1,54 +1,50 @@
 package com.browntowndev.enclave.core.ui.component.markdown
 
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.Text
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
-import com.browntowndev.enclave.core.ui.theme.LlmBodyTextStyle
+import com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec
 import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.markdownTheme
-import com.hrm.markdown.parser.MarkdownParser
-import com.hrm.markdown.parser.ast.Document
-import com.hrm.markdown.renderer.Markdown
-import com.hrm.markdown.renderer.MarkdownInteractions
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
-
-private val boldRegex = Regex("\\*\\*(.+?)\\*\\*")
-private val codeRegex = Regex("`([^`]+)`")
+import com.mikepenz.markdown.compose.Markdown
+import com.mikepenz.markdown.model.rememberStreamingMarkdownState
 
 /**
- * Process-lifetime cache of pre-parsed markdown ASTs. Survives LazyColumn composition
- * cache eviction, so items re-entering the viewport render synchronously without the
- * async-parse spinner.
- */
-private val markdownDocumentCache = ConcurrentHashMap<String, Document>(64)
-
-/**
- * A composable that renders markdown text.
- * Uses the huarangmeng Markdown library for full markdown parsing and rendering.
+ * A composable that renders streaming markdown text with mikepenz
+ * multiplatform-markdown-renderer.
  *
- * Features:
- * - Theme support (light/dark mode)
- * - Link handling with click callback
+ * One slot keeps one rendering path for its whole lifetime: the
+ * append-only streaming state. Flipping [isStreaming] never swaps the
+ * subtree. New text is fed by appending only the delta when the new
+ * markdown extends the already-fed text; any other change reseeds the
+ * state. Previews and inspection mode render synchronously through the
+ * immediate content path instead.
+ *
+ * When [enableScroll] is true, the rendered column scrolls internally;
+ * callers inside another scrollable pass false.
  *
  * @param markdown The markdown text to render
  * @param isStreaming Whether the text is currently being streamed
  * @param modifier Modifier for the composable
- * @param enableScroll Whether to enable internal scrolling. Set to false when placed inside
- *        another scrollable container (e.g., LazyColumn) to avoid nested scroll issues.
- * @param onLinkClick Optional callback for link clicks
- * @param isPreview When true, renders plain text instead of markdown (for Compose Preview compatibility)
+ * @param enableScroll Whether the rendered column scrolls internally
+ * @param onLinkClick Optional callback for link clicks; when null, links open in the browser
+ * @param isPreview When true, renders through the immediate path used for previews
  */
 // ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
@@ -59,27 +55,16 @@ fun StreamableMarkdownText(
     isStreaming: Boolean = false,
     enableScroll: Boolean = true,
     onLinkClick: ((String) -> Unit)? = null,
-    isPreview: Boolean = false, // Default to false for production; pass true for previews
+    isPreview: Boolean = false,
     bodyStyle: TextStyle? = null,
     // Allows tests to inject a tracked factory and assert it is called only once per lifetime.
     themeFactory: MarkdownThemeFactory? = null,
 ) {
-    if (markdown.isEmpty()) return // Prevents spinner from showing when text is empty
+    if (markdown.isEmpty()) return // Renders nothing for empty markdown.
 
-    // ENC-38: reading style comes from the active spec (both families carry
-    // Source Serif 4, so the value matches the former LlmBodyTextStyle).
+    // ENC-38: reading style comes from the active spec.
     val spec = LocalEnclaveTheme.current
     val resolvedBodyStyle = bodyStyle ?: spec.typography.readingTextStyle
-
-    // In preview mode, use SimpleMarkdownText to avoid library initialization issues
-    if (isPreview) {
-        SimpleMarkdownText(
-            text = markdown,
-            modifier = modifier,
-            bodyStyle = resolvedBodyStyle,
-        )
-        return
-    }
 
     val theme =
         rememberStreamableTheme(
@@ -88,46 +73,100 @@ fun StreamableMarkdownText(
             spec = spec,
             resolvedBodyStyle = resolvedBodyStyle,
         )
+    // jlatexmath needs one process-wide context init before first prepare.
+    LatexMathRenderer.ensureInitialized(LocalContext.current.applicationContext)
+    val components = remember { enclaveMarkdownComponents() }
+    val linkCallback = onLinkClick
+    val defaultUriHandler = LocalUriHandler.current
+    val uriHandler =
+        remember(linkCallback, defaultUriHandler) {
+            object : UriHandler {
+                override fun openUri(uri: String) {
+                    val callback = linkCallback
+                    if (callback != null) {
+                        callback(uri)
+                    } else {
+                        defaultUriHandler.openUri(uri)
+                    }
+                }
+            }
+        }
 
-    // Always register the effect (unconditional placement avoids slot-order
-    // violations). Populates the cache in the background without triggering a
-    // recompose, so there is no subtree swap for the currently visible item.
-    LaunchedEffect(markdown, isStreaming) {
-        if (!isStreaming && markdownDocumentCache[markdown] == null) {
-            val parsed = withContext(Dispatchers.Default) { MarkdownParser().parse(markdown) }
-            markdownDocumentCache[markdown] = parsed
+    val scrollState = rememberScrollState()
+    val contentModifier = if (enableScroll) Modifier.verticalScroll(scrollState) else Modifier
+
+    CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+        if (isPreview || LocalInspectionMode.current) {
+            SelectionContainer(modifier = modifier) {
+                Markdown(
+                    content = markdown,
+                    colors = theme.colors,
+                    typography = theme.typography,
+                    modifier = contentModifier,
+                    padding = theme.padding,
+                    dimens = theme.dimens,
+                    components = components,
+                    immediate = true,
+                )
+            }
+        } else {
+            StreamableMarkdown(
+                args =
+                    StreamableMarkdownArgs(
+                        markdown = markdown,
+                        isStreaming = isStreaming,
+                        contentModifier = contentModifier,
+                        theme = theme,
+                        components = components,
+                    ),
+                modifier = modifier,
+            )
         }
     }
+}
 
-    // Capture the overload choice once, at slot birth, and hold it for the
-    // slot lifetime. A slot born streaming (or before the cache is populated)
-    // keeps the markdown= overload after streaming ends, so there is no
-    // subtree swap that remeasures the LazyColumn row. A fresh slot for a
-    // completed message with a cache hit renders synchronously via document=.
-    val cachedDocumentAtBirth =
-        remember {
-            if (!isStreaming) markdownDocumentCache[markdown] else null
+private data class StreamableMarkdownArgs(
+    val markdown: String,
+    val isStreaming: Boolean,
+    val contentModifier: Modifier,
+    val theme: EnclaveMarkdownTheme,
+    val components: com.mikepenz.markdown.compose.components.MarkdownComponents,
+)
+
+@Composable
+private fun StreamableMarkdown(args: StreamableMarkdownArgs, modifier: Modifier) {
+    val markdown = args.markdown
+    val isStreaming = args.isStreaming
+    val theme = args.theme
+    var fedMarkdown by remember { mutableStateOf("") }
+    var generation by remember { mutableIntStateOf(0) }
+
+    key(generation) {
+        val streamingState = rememberStreamingMarkdownState()
+        LaunchedEffect(markdown, generation, isStreaming) {
+            if (markdown == fedMarkdown) return@LaunchedEffect
+            if (markdown.startsWith(fedMarkdown)) {
+                val delta = markdown.removePrefix(fedMarkdown)
+                if (delta.isNotEmpty()) {
+                    streamingState.append(delta)
+                }
+                fedMarkdown = markdown
+            } else {
+                fedMarkdown = ""
+                generation++
+            }
         }
-
-    if (cachedDocumentAtBirth != null) {
-        StreamableCachedMarkdown(
-            modifier = modifier,
-            cachedDocument = cachedDocumentAtBirth,
-            theme = theme,
-            enableScroll = enableScroll,
-            onLinkClick = onLinkClick,
-        )
-    } else {
-        StreamableStreamingMarkdown(
-            streamableStreamingMarkdownArgs = StreamableStreamingMarkdownArgs(
-                markdown = markdown,
-                isStreaming = isStreaming,
-                theme = theme,
-                enableScroll = enableScroll,
-                onLinkClick = onLinkClick,
-            ),
-            modifier = modifier,
-        )
+        SelectionContainer(modifier = modifier) {
+            Markdown(
+                streamingMarkdownState = streamingState,
+                colors = theme.colors,
+                typography = theme.typography,
+                modifier = args.contentModifier,
+                padding = theme.padding,
+                dimens = theme.dimens,
+                components = args.components,
+            )
+        }
     }
 }
 
@@ -135,9 +174,9 @@ fun StreamableMarkdownText(
 private fun rememberStreamableTheme(
     bodyStyle: TextStyle?,
     themeFactory: MarkdownThemeFactory?,
-    spec: com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec,
+    spec: EnclaveThemeSpec,
     resolvedBodyStyle: TextStyle,
-): com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme =
+): EnclaveMarkdownTheme =
     remember(bodyStyle, themeFactory, spec) {
         if (themeFactory != null) {
             themeFactory.create()
@@ -148,131 +187,5 @@ private fun rememberStreamableTheme(
                 spec = spec,
                 bodyStyle = resolvedBodyStyle.copy(color = spec.colors.textPrimary),
             )
-        }
-    }
-
-@Composable
-private fun StreamableCachedMarkdown(
-    modifier: Modifier,
-    cachedDocument: com.hrm.markdown.parser.ast.Document,
-    theme: com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme,
-    enableScroll: Boolean,
-    onLinkClick: ((String) -> Unit)?,
-) {
-    SelectionContainer(modifier = modifier) {
-        Markdown(
-            document = cachedDocument,
-            colors = theme.colors,
-            typography = theme.typography,
-            layout = theme.layout,
-            codeColors = theme.codeColors,
-            codeTypography = theme.codeTypography,
-            codeLayout = theme.codeLayout,
-            latexConfig = theme.latexConfig,
-            components = theme.components,
-            enableScroll = enableScroll,
-            interactions = MarkdownInteractions(onLinkClick = onLinkClick),
-        )
-    }
-}
-
-private data class StreamableStreamingMarkdownArgs(
-    val markdown: String,
-    val isStreaming: Boolean,
-    val theme: com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme,
-    val enableScroll: Boolean,
-    val onLinkClick: ((String) -> Unit)?,
-)
-
-@Composable
-private fun StreamableStreamingMarkdown(
-    streamableStreamingMarkdownArgs: StreamableStreamingMarkdownArgs,
-    modifier: Modifier,
-) {
-    SelectionContainer(modifier = modifier) {
-        Markdown(
-            markdown = streamableStreamingMarkdownArgs.markdown,
-            isStreaming = streamableStreamingMarkdownArgs.isStreaming,
-            colors = streamableStreamingMarkdownArgs.theme.colors,
-            typography = streamableStreamingMarkdownArgs.theme.typography,
-            layout = streamableStreamingMarkdownArgs.theme.layout,
-            codeColors = streamableStreamingMarkdownArgs.theme.codeColors,
-            codeTypography = streamableStreamingMarkdownArgs.theme.codeTypography,
-            codeLayout = streamableStreamingMarkdownArgs.theme.codeLayout,
-            latexConfig = streamableStreamingMarkdownArgs.theme.latexConfig,
-            components = streamableStreamingMarkdownArgs.theme.components,
-            enableScroll = streamableStreamingMarkdownArgs.enableScroll,
-            interactions = MarkdownInteractions(onLinkClick = streamableStreamingMarkdownArgs.onLinkClick),
-        )
-    }
-}
-
-/**
- * Simple markdown rendering using AnnotatedString.
- * Supports: **bold** and `code`
- *
- * This is a fallback renderer that doesn't require the external library.
- * Use this for previews when StreamingMarkdownText has initialization issues.
- */
-@Composable
-fun SimpleMarkdownText(
-    text: String,
-    modifier: Modifier = Modifier,
-    bodyStyle: TextStyle = LlmBodyTextStyle,
-) {
-    val annotatedString =
-        remember(text) {
-            parseSimpleMarkdown(text)
-        }
-    val spec = LocalEnclaveTheme.current
-    Text(
-        text = annotatedString,
-        style =
-            bodyStyle.copy(
-                color = spec.colors.textPrimary,
-            ),
-        modifier = modifier,
-    )
-}
-
-private fun parseSimpleMarkdown(text: String): AnnotatedString =
-    buildAnnotatedString {
-        var currentIndex = 0
-        val processedText = text
-
-        val allMatches = mutableListOf<Pair<IntRange, () -> Unit>>()
-
-        boldRegex.findAll(processedText).forEach { match ->
-            allMatches.add(
-                match.range to {
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                        append(match.groupValues[1])
-                    }
-                },
-            )
-        }
-
-        codeRegex.findAll(processedText).forEach { match ->
-            allMatches.add(
-                match.range to {
-                    withStyle(SpanStyle(fontFamily = FontFamily.Monospace)) {
-                        append(match.groupValues[1])
-                    }
-                },
-            )
-        }
-
-        allMatches.sortBy { it.first.first }
-
-        for ((range, styleAction) in allMatches) {
-            if (range.first >= currentIndex) {
-                append(processedText.substring(currentIndex, range.first))
-                styleAction()
-                currentIndex = range.last + 1
-            }
-        }
-
-        if (currentIndex < processedText.length) {
-            append(processedText.substring(currentIndex))
         }
     }

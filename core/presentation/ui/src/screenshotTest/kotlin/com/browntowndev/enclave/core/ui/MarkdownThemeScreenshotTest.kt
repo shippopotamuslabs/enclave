@@ -5,15 +5,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.markdownTheme
-import com.hrm.markdown.parser.MarkdownParser
-import com.hrm.markdown.renderer.Markdown
 
 /** ENC-422: markdown-rich sample pinning every markdown color slot, both families x modes. */
 
@@ -25,7 +22,13 @@ private val MarkdownSample =
 
     ##### Heading Five
 
-    Body with **bold**, `inline code`, a [link](https://example.com) and ==highlighted text==.
+    Body with **bold**, `inline code`, a [link](https://example.com), ==highlighted text== and ~~struck text~~.
+
+    Inline math ${'$'}x^2 + y^2 = z^2${'$'} in a sentence.
+
+    $$
+    \int_0^1 t^2 dt = \frac{1}{3}
+    $$
 
     > A blockquote line.
 
@@ -49,7 +52,7 @@ private val MarkdownSample =
     """.trimIndent()
 
 @PreviewTest
-@Preview(name = "Markdown Tonal Light", showBackground = true, widthDp = 320, heightDp = 840)
+@Preview(name = "Markdown Tonal Light", showBackground = true, widthDp = 320, heightDp = 1360)
 @Composable
 fun MarkdownTonalLightPreview() {
     ThemedSample(darkTheme = false) {
@@ -58,7 +61,7 @@ fun MarkdownTonalLightPreview() {
 }
 
 @PreviewTest
-@Preview(name = "Markdown Tonal Dark", showBackground = true, widthDp = 320, heightDp = 840)
+@Preview(name = "Markdown Tonal Dark", showBackground = true, widthDp = 320, heightDp = 1360)
 @Composable
 fun MarkdownTonalDarkPreview() {
     ThemedSample(darkTheme = true) {
@@ -69,21 +72,12 @@ fun MarkdownTonalDarkPreview() {
 @Composable
 private fun MarkdownSample() {
     val spec = EnclaveThemeAccessor.spec
-    val theme = remember(spec) { markdownTheme(spec) }
-    val document = remember { MarkdownParser().parse(MarkdownSample) }
     Surface(color = spec.colors.surfaceBase) {
         Column(modifier = Modifier.width(320.dp).padding(16.dp)) {
-            Markdown(
-                document = document,
-                colors = theme.colors,
-                typography = theme.typography,
-                layout = theme.layout,
-                codeColors = theme.codeColors,
-                codeTypography = theme.codeTypography,
-                codeLayout = theme.codeLayout,
-                latexConfig = theme.latexConfig,
-                components = theme.components,
+            StreamableMarkdownText(
+                markdown = MarkdownSample,
                 enableScroll = false,
+                isPreview = true,
             )
         }
     }

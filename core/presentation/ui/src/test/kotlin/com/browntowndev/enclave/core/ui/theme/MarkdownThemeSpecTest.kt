@@ -1,22 +1,19 @@
 package com.browntowndev.enclave.core.ui.theme
 
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hrm.codehigh.renderer.CodeDefaults
-import com.hrm.latex.renderer.model.LatexTheme
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-422 (remapped in ENC-623): markdown colors read `spec.colors`
- * in both Tonal modes via the single `markdownTheme` entry point, now
- * returning the 1.8.1 slot bundle. Code colors are the documented
- * exception: OneDarkPro in both modes (see
- * `markdownTheme_codePaletteIsOneDarkProInBothModes`).
+ * ENC-422 remapped to mikepenz slots (ENC-1326): markdown colors read
+ * `spec.colors` in both modes via the single `markdownTheme` entry
+ * point. Code surfaces keep the documented OneDarkPro exception in both
+ * modes. Slots with no mikepenz counterpart (admonitions, highlight,
+ * footnote, spoiler, task, containers, the code title style, and the
+ * LaTeX config) are covered by the degradation test below.
  */
 class MarkdownThemeSpecTest {
     private val specs: List<EnclaveThemeSpec> =
@@ -26,7 +23,7 @@ class MarkdownThemeSpecTest {
         )
 
     @Test
-    fun markdownTheme_everySlotReadsSpecColorsBothModes() {
+    fun markdownTheme_everyMappableSlotReadsSpecColorsBothModes() {
         for (spec in specs) {
             val colors = spec.colors
             val theme = markdownTheme(spec)
@@ -47,60 +44,30 @@ class MarkdownThemeSpecTest {
             headings.drop(4).forEach { style ->
                 assertEquals(colors.textMuted, style.color, "h5-h6 $spec")
             }
-            assertEquals(colors.textPrimary, mdColors.heading)
             assertEquals(colors.textPrimary, theme.typography.text.color)
             assertEquals(colors.textPrimary, mdColors.text)
-            assertEquals(18.dp, theme.layout.blockSpacing)
-            assertEquals(colors.borderSubtle, mdColors.blockQuoteBorder)
-            assertEquals(colors.textMuted, mdColors.blockQuoteText)
-            assertEquals(colors.borderSubtle, mdColors.divider)
-            assertEquals(colors.accent, mdColors.link)
-            assertEquals(colors.textPrimary, mdColors.listBullet)
-            assertEquals(colors.borderSubtle, mdColors.tableBorder)
-            assertEquals(colors.surfaceSunken, mdColors.tableHeaderBackground)
-            assertEquals(colors.accentMuted.copy(alpha = 0.35f), mdColors.highlight)
-            assertEquals(colors.accent, mdColors.taskChecked)
-            assertEquals(colors.borderSubtle, mdColors.taskUnchecked)
-            assertEquals(colors.textPrimary, mdColors.footnote)
-            assertEquals(colors.surfaceSunken, mdColors.kbdBackground)
-            assertEquals(colors.textMuted, mdColors.spoiler)
-            assertEquals(colors.surfaceSunken, mdColors.containerBackground)
-            assertEquals(colors.surfaceRaised, mdColors.containerHeaderBackground)
-            assertEquals(19.2.sp, theme.latexConfig.fontSize)
-            assertEquals(
-                LatexTheme.light(color = colors.textPrimary, backgroundColor = colors.surfaceSunken),
-                theme.latexConfig.theme,
-            )
+            assertEquals(18.dp, theme.padding.block)
+            assertEquals(colors.textMuted, theme.typography.quote.color)
+            assertEquals(colors.borderSubtle, mdColors.dividerColor)
+            assertEquals(colors.accent, theme.typography.textLink.style?.color)
+            assertEquals(colors.textPrimary, theme.typography.bullet.color)
+            assertEquals(colors.surfaceSunken, mdColors.tableBackground)
         }
     }
 
     @Test
-    fun markdownTheme_admonitionBordersReadSpecColorsBothModes() {
+    fun markdownTheme_unmappableSlotsDegradeToTextAndDividerColors() {
         for (spec in specs) {
             val colors = spec.colors
             val theme = markdownTheme(spec)
-            val styles = theme.colors.admonitions
 
-            assertEquals(setOf("TIP", "WARNING", "DANGER", "INFO", "NOTE"), styles.keys)
-            assertEquals(colors.accent, styles.getValue("TIP").borderColor)
-            assertEquals(colors.accentMuted, styles.getValue("WARNING").borderColor)
-            assertEquals(colors.error, styles.getValue("DANGER").borderColor)
-            assertEquals(colors.borderStrong, styles.getValue("INFO").borderColor)
-            assertEquals(colors.textMuted, styles.getValue("NOTE").borderColor)
-            styles.values.forEach { style ->
-                assertEquals(colors.surfaceRaised, style.backgroundColor)
-                assertEquals(colors.textPrimary, style.titleColor)
-            }
-            assertEquals(
-                mapOf(
-                    "TIP" to "✨",
-                    "WARNING" to "⚠️",
-                    "DANGER" to "❌",
-                    "INFO" to "ℹ️",
-                    "NOTE" to "📝",
-                ),
-                theme.components.admonitionIcons,
-            )
+            // No admonition, highlight, task, footnote, spoiler, kbd, or
+            // container slots exist in mikepenz 0.43.0. Those elements
+            // render with the text color, so the theme exposes no other
+            // spec colors beyond the mapped divider and table slots.
+            assertEquals(colors.textPrimary, theme.colors.text)
+            assertEquals(colors.borderSubtle, theme.colors.dividerColor)
+            assertEquals(colors.surfaceSunken, theme.colors.tableBackground)
         }
     }
 
@@ -109,14 +76,11 @@ class MarkdownThemeSpecTest {
         for (spec in specs) {
             val theme = markdownTheme(spec)
 
-            // ENC-623 round 2: 1.2.8 rendered fenced/inline code through the
-            // unconditional OneDarkProTheme default in both modes, so the
-            // whole code palette (dark block + chip + light tokens) is the
-            // upstream dark palette with no spec overrides, in both modes.
-            assertEquals(CodeDefaults.darkColors(), theme.codeColors, "codeColors $spec")
-            assertEquals(CodeDefaults.darkColors().background, theme.codeColors.background)
-            assertEquals(CodeDefaults.darkColors().inlineBackground, theme.codeColors.inlineBackground)
-            assertEquals(CodeDefaults.darkColors().inlineText, theme.codeColors.inlineText)
+            // The former whole-palette equality maps to the two surface
+            // slots mikepenz exposes; token colors come from the Atom
+            // One Dark highlighting theme in the code components.
+            assertEquals(EnclaveCodeBlockBackground, theme.colors.codeBackground, "codeBackground $spec")
+            assertEquals(EnclaveInlineCodeBackground, theme.colors.inlineCodeBackground, "inlineBackground $spec")
         }
     }
 
@@ -125,22 +89,19 @@ class MarkdownThemeSpecTest {
         for (spec in specs) {
             val theme = markdownTheme(spec)
 
-            assertEquals(FontFamily.Monospace, theme.codeTypography.text.fontFamily)
-            assertEquals(13.sp, theme.codeTypography.text.fontSize)
-            assertEquals(20.sp, theme.codeTypography.text.lineHeight)
-            assertEquals(FontFamily.Monospace, theme.codeTypography.inlineCode.fontFamily)
-            assertEquals(13.sp, theme.codeTypography.inlineCode.fontSize)
-            assertEquals(20.sp, theme.codeTypography.inlineCode.lineHeight)
-            assertEquals(FontFamily.Monospace, theme.codeTypography.title.fontFamily)
-            assertEquals(12.sp, theme.codeTypography.title.fontSize)
-            assertEquals(FontWeight.Medium, theme.codeTypography.title.fontWeight)
+            assertEquals(FontFamily.Monospace, theme.typography.code.fontFamily)
+            assertEquals(13.sp, theme.typography.code.fontSize)
+            assertEquals(20.sp, theme.typography.code.lineHeight)
+            assertEquals(FontFamily.Monospace, theme.typography.inlineCode.fontFamily)
+            assertEquals(13.sp, theme.typography.inlineCode.fontSize)
+            assertEquals(20.sp, theme.typography.inlineCode.lineHeight)
 
-            val padding = theme.codeLayout.contentPadding
+            val padding = theme.padding.codeBlock
             assertEquals(12.dp, padding.calculateLeftPadding(LayoutDirection.Ltr))
             assertEquals(12.dp, padding.calculateRightPadding(LayoutDirection.Ltr))
             assertEquals(8.dp, padding.calculateTopPadding())
             assertEquals(8.dp, padding.calculateBottomPadding())
-            assertEquals(RoundedCornerShape(8.dp), theme.codeLayout.shape)
+            assertEquals(8.dp, theme.dimens.codeBackgroundCornerSize)
         }
     }
 }

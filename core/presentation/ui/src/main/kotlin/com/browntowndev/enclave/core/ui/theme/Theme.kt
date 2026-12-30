@@ -20,17 +20,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.hrm.codehigh.renderer.CodeColors
-import com.hrm.codehigh.renderer.CodeDefaults
-import com.hrm.codehigh.renderer.CodeLayout
-import com.hrm.codehigh.renderer.CodeTypography
-import com.hrm.latex.renderer.model.LatexConfig
-import com.hrm.latex.renderer.model.LatexTheme
-import com.hrm.markdown.renderer.MarkdownAdmonitionColors
-import com.hrm.markdown.renderer.MarkdownColors
-import com.hrm.markdown.renderer.MarkdownComponents
-import com.hrm.markdown.renderer.MarkdownLayout
-import com.hrm.markdown.renderer.MarkdownTypography
+import com.mikepenz.markdown.model.DefaultMarkdownColors
+import com.mikepenz.markdown.model.DefaultMarkdownTypography
+import com.mikepenz.markdown.model.MarkdownColors
+import com.mikepenz.markdown.model.MarkdownDimens
+import com.mikepenz.markdown.model.MarkdownPadding
+import com.mikepenz.markdown.model.MarkdownTypography
 
 val LocalEnclaveTheme =
     staticCompositionLocalOf {
@@ -169,156 +164,75 @@ private fun headingStyles(
         ),
     )
 
-private fun admonitionColors(colors: EnclaveColors): Map<String, MarkdownAdmonitionColors> =
-    mapOf(
-        "TIP" to
-            MarkdownAdmonitionColors(
-                borderColor = colors.accent,
-                backgroundColor = colors.surfaceRaised,
-                titleColor = colors.textPrimary,
-            ),
-        "WARNING" to
-            MarkdownAdmonitionColors(
-                borderColor = colors.accentMuted,
-                backgroundColor = colors.surfaceRaised,
-                titleColor = colors.textPrimary,
-            ),
-        "DANGER" to
-            MarkdownAdmonitionColors(
-                borderColor = colors.error,
-                backgroundColor = colors.surfaceRaised,
-                titleColor = colors.textPrimary,
-            ),
-        "INFO" to
-            MarkdownAdmonitionColors(
-                borderColor = colors.borderStrong,
-                backgroundColor = colors.surfaceRaised,
-                titleColor = colors.textPrimary,
-            ),
-        "NOTE" to
-            MarkdownAdmonitionColors(
-                borderColor = colors.textMuted,
-                backgroundColor = colors.surfaceRaised,
-                titleColor = colors.textPrimary,
-            ),
-    )
+@Immutable
+private data class EnclaveMarkdownPadding(
+    override val block: Dp,
+    override val list: Dp,
+    override val listItemTop: Dp,
+    override val listItemBottom: Dp,
+    override val listIndent: Dp,
+    override val codeBlock: PaddingValues,
+    override val blockQuote: PaddingValues,
+    override val blockQuoteText: PaddingValues,
+    override val blockQuoteBar: PaddingValues.Absolute,
+) : MarkdownPadding
+
+@Immutable
+private data class EnclaveMarkdownDimens(
+    override val dividerThickness: Dp,
+    override val codeBackgroundCornerSize: Dp,
+    override val blockQuoteThickness: Dp,
+    override val tableMaxWidth: Dp,
+    override val tableCellWidth: Dp,
+    override val tableCellPadding: Dp,
+    override val tableCornerSize: Dp,
+) : MarkdownDimens
+
+/** OneDarkPro block background, preserved from the former code palette. */
+val EnclaveCodeBlockBackground: Color = Color(0xFF282C34)
+
+/** OneDarkPro inline-code chip background, preserved from the former code palette. */
+val EnclaveInlineCodeBackground: Color = Color(0xFF30363D)
+
+/** OneDarkPro base text color for code runs without a token color. */
+val EnclaveCodeTextColor: Color = Color(0xFFABB2BF)
 
 /**
- * ENC-623 admonition icons, preserved verbatim from the 1.2.8
- * AdmonitionStyle.iconText values. Renderer 1.8.1 dropped iconText
- * from the colors slot but renders the same title-row emoji from
- * MarkdownComponents.admonitionIcons (falling back to "ℹ️"), so the
- * 1.2.8 visuals survive with no admonition redesign -- this map is the
- * only place the icons now live.
- */
-private fun admonitionIcons(): Map<String, String> =
-    mapOf(
-        "TIP" to "✨",
-        "WARNING" to "⚠️",
-        "DANGER" to "❌",
-        "INFO" to "ℹ️",
-        "NOTE" to "📝",
-    )
-
-/**
- * The 1.8.1 markdown slots (ENC-623) as one bundle: Markdown() now takes
- * colors/typography/layout plus separate code-block
- * colors/typography/layout, a LaTeX config and components, so the
- * ENC-422 single entry point returns them together instead of the
- * removed MarkdownTheme. Callers pass each field to the matching
- * Markdown() parameter.
+ * The mikepenz markdown slots as one bundle (ENC-1326). The former
+ * huarangmeng-only slots have no counterpart here: layout block spacing
+ * maps to [MarkdownPadding.block], the code layout shape maps to
+ * [MarkdownDimens.codeBackgroundCornerSize], and the LaTeX config is
+ * replaced by the jlatexmath renderer in the markdown components.
+ * Admonitions and the fenced-code header have no slot either; both are
+ * restored as custom mikepenz components in EnclaveMarkdownComponents
+ * (GitHub `[!TYPE]` blockquotes coloured from the spec, and the
+ * language label plus copy button over the code background). Highlight,
+ * footnote, spoiler, task, and container colors still have no slot in
+ * mikepenz 0.43.0; those elements render with the text and divider
+ * colors instead.
  */
 @Immutable
 data class EnclaveMarkdownTheme(
     val colors: MarkdownColors,
     val typography: MarkdownTypography,
-    val layout: MarkdownLayout,
-    val codeColors: CodeColors,
-    val codeTypography: CodeTypography,
-    val codeLayout: CodeLayout,
-    val latexConfig: LatexConfig,
-    val components: MarkdownComponents,
+    val padding: MarkdownPadding,
+    val dimens: MarkdownDimens,
 )
 
 /**
- * The single markdown entry point (ENC-422, remapped in ENC-623):
- * typography comes from [spec] (ENC-38) and every markdown color reads
- * `spec.colors`, so both families render on-palette in light and dark.
- * A null [bodyStyle] falls back to the spec reading style tinted with
- * `textPrimary`. Code surfaces are the one deliberate exception (see
- * the ENC-623 code-surface note below).
+ * The single markdown entry point: typography comes from [spec] and
+ * every markdown color reads `spec.colors`, so markdown renders
+ * on-palette in light and dark. A null [bodyStyle] falls back to the
+ * spec reading style tinted with `textPrimary`.
  *
- * Slot to role (1.2.8 MarkdownTheme slot -> 1.8.1 slot): headings 1-4
- * (headingStyles[0..3] -> typography h1-h4, colors.heading) and body
- * (bodyStyle -> typography.text, colors.text) -> `textPrimary`;
- * headings 5-6 -> `textMuted`; blockquote text -> `textMuted`; math
- * text (mathColor -> latexConfig theme color) -> `textPrimary`; links
- * and task-checked -> `accent`; inset surfaces (math block ->
- * latexConfig theme background, kbdBackground, tableHeaderBackground,
- * and codeBlockBackground in its container role ->
- * colors.containerBackground) -> `surfaceSunken`; borders
- * (blockQuoteBorder, divider, tableBorder, taskUnchecked) ->
- * `borderSubtle`; admonition background -> `surfaceRaised`. The 1.2.8
- * codeBlockTitleBackground only ever painted the tab-block header
- * strip (the fenced-code header had no such slot), so it lands on
- * colors.containerHeaderBackground -> `surfaceRaised`; the 1.8.1
- * fenced-code toolbar is transparent over codeColors.background.
- * Highlight is `accentMuted` at 35% over the page surface: opaque
- * `accentMuted` behind `textPrimary` text is only about 3.0-3.5:1
- * under Neo, while the translucent wash stays above 8:1 in all four
- * family-by-mode combos. Admonition borders: tip `accent`, warning
- * `accentMuted`, danger `error` (identical to the former Neo
- * constants); info `borderStrong` and note `textMuted` replace the
- * former hex literals, which had no spec counterpart. Keys are
- * uppercase: the renderer uppercases the parsed type before its map
- * lookup, so the former lowercase keys never matched and admonitions
- * were dropped.
- *
- * ENC-623 admonition decision: icons are preserved, not dropped.
- * MarkdownAdmonitionColors has no iconText, but MarkdownComponents.
- * admonitionIcons renders the same title-row emoji (see
- * admonitionIcons), so no admonition visual redesign was needed.
- * Types the bundle does not list (CAUTION, IMPORTANT) fall back to
- * NOTE colors/icons, exactly as in 1.2.8.
- *
- * ENC-623 code-surface note (round 2, from the 1.2.8 goldens and
- * sources): fenced and inline code render on the upstream OneDarkPro
- * palette in BOTH modes and families -- dark block, dark inline chip,
- * light tokens -- via CodeDefaults.darkColors() with no spec
- * overrides, fixed 13sp/20sp Monospace typography (title 12sp
- * Medium), and CodeLayout horizontal 12.dp / vertical 8.dp with an
- * 8.dp rounded shape. That replicates what 1.2.8 actually rendered:
- * its LocalCodeTheme defaulted unconditionally to OneDarkProTheme,
- * this entry point never passed a code theme, and its production
- * paths ignored the MarkdownTheme code slots above (fenced code
- * painted through the codehigh CodeTheme; inline code through
- * InlineCodeDefaults with a fixed 13sp/20sp style on a dark chip --
- * the MarkdownTheme inline/code slots were only null-measurer
- * fallbacks). The 1.8.1 OneDarkProColors carry identical token
- * hexes to OneDarkProTheme, and the layout matches the old codehigh
- * geometry (vertical 8.dp around lines, horizontal 12.dp per line)
- * plus the old markdown clip radius default (8.dp, never overridden
- * here). Typography colors are left unspecified on purpose: the 1.8.1
- * painters apply CodeColors per token / as inlineText, and a
- * typography color would win the merge over inlineText.
- *
- * Slots with no ENC-422 counterpart: footnote reads `textPrimary`
- * (the 1.2.8 footnoteStyle carried no color over the body style);
- * spoiler reads `textMuted`, the nearest muted role for the obscuring
- * bar (ENC-422 never themed spoiler). Math has no block-background
- * slot in 1.8.1 (the block paints no background box), so
- * surfaceSunken rides on the LaTeX theme background; the 19.2.sp
- * size preserves the 1.2.8 effective size (default mathFontSize 16,
- * scaled by 1.2).
- *
- * Known 1.8.1 limits (no theming slot exists): tables always stretch
- * to the viewport width (AutoTableViewport pins a viewport minimum
- * width and the auto column algorithm distributes the extra equally;
- * MarkdownLayout.tableCellPadding is the only table geometry slot),
- * and the task-checkbox marker gap is the internal
- * TaskListMarkerGap (8.dp) with no public slot (listIndent shifts
- * the whole row, not the checkbox-to-label gap). Neither table nor
- * list rendering is replaceable through MarkdownRenderKeys.
+ * Slot mapping: text, paragraph, list, and table styles carry the body
+ * style; headings 1-4 use `textPrimary` and headings 5-6 use
+ * `textMuted`; the quote style carries `textMuted`; links use `accent`
+ * with bold underline; the divider uses `borderSubtle`; the table
+ * background uses `surfaceSunken`. Code surfaces keep the OneDarkPro
+ * exception in both modes: block background `#282C34`, inline chip
+ * `#30363D`, fixed 13sp/20sp monospace, code padding 12dp horizontal
+ * and 8dp vertical, and an 8dp corner. Block spacing stays 18dp.
  */
 fun markdownTheme(
     spec: EnclaveThemeSpec,
@@ -327,79 +241,86 @@ fun markdownTheme(
     val colors = spec.colors
     val typography = TypographyResolver.resolve(spec)
     val headings = headingStyles(spec, typography, colors.textPrimary, colors.textMuted)
+    val body =
+        bodyStyle ?: spec.typography.readingTextStyle.copy(color = colors.textPrimary)
     return EnclaveMarkdownTheme(
         colors = markdownColors(colors),
-        typography =
-            MarkdownTypography(
-                h1 = headings[0],
-                h2 = headings[1],
-                h3 = headings[2],
-                h4 = headings[3],
-                h5 = headings[4],
-                h6 = headings[5],
-                text = bodyStyle ?: spec.typography.readingTextStyle.copy(color = colors.textPrimary),
-            ),
-        layout = MarkdownLayout(blockSpacing = 18.dp),
-        codeColors = CodeDefaults.darkColors(),
-        codeTypography = markdownCodeTypography(),
-        codeLayout =
-            CodeLayout(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(8.dp),
-            ),
-        latexConfig =
-            LatexConfig(
-                fontSize = 19.2.sp,
-                theme =
-                    LatexTheme.light(
-                        color = colors.textPrimary,
-                        backgroundColor = colors.surfaceSunken,
-                    ),
-            ),
-        components = MarkdownComponents(admonitionIcons = admonitionIcons()),
+        typography = markdownTypography(colors, headings, body),
+        padding = markdownPadding(),
+        dimens = markdownDimens(),
     )
 }
 
 private fun markdownColors(colors: EnclaveColors): MarkdownColors =
-    MarkdownColors(
+    DefaultMarkdownColors(
         text = colors.textPrimary,
-        heading = colors.textPrimary,
-        link = colors.accent,
-        blockQuoteBorder = colors.borderSubtle,
-        blockQuoteText = colors.textMuted,
-        divider = colors.borderSubtle,
-        listBullet = colors.textPrimary,
-        tableBorder = colors.borderSubtle,
-        tableHeaderBackground = colors.surfaceSunken,
-        highlight = colors.accentMuted.copy(alpha = 0.35f),
-        taskChecked = colors.accent,
-        taskUnchecked = colors.borderSubtle,
-        footnote = colors.textPrimary,
-        kbdBackground = colors.surfaceSunken,
-        spoiler = colors.textMuted,
-        containerBackground = colors.surfaceSunken,
-        containerHeaderBackground = colors.surfaceRaised,
-        admonitions = admonitionColors(colors),
+        codeBackground = EnclaveCodeBlockBackground,
+        inlineCodeBackground = EnclaveInlineCodeBackground,
+        dividerColor = colors.borderSubtle,
+        tableBackground = colors.surfaceSunken,
     )
 
-private fun markdownCodeTypography(): CodeTypography =
-    CodeTypography(
-        text =
-            TextStyle(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
+private fun markdownTypography(
+    colors: EnclaveColors,
+    headings: List<TextStyle>,
+    body: TextStyle,
+): MarkdownTypography {
+    val codeStyle =
+        TextStyle(
+            color = EnclaveCodeTextColor,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+        )
+    return DefaultMarkdownTypography(
+        h1 = headings[0],
+        h2 = headings[1],
+        h3 = headings[2],
+        h4 = headings[3],
+        h5 = headings[4],
+        h6 = headings[5],
+        text = body,
+        code = codeStyle,
+        inlineCode = codeStyle,
+        quote = body.copy(color = colors.textMuted),
+        paragraph = body,
+        ordered = body,
+        bullet = body,
+        list = body,
+        textLink =
+            androidx.compose.ui.text.TextLinkStyles(
+                style =
+                    androidx.compose.ui.text.SpanStyle(
+                        color = colors.accent,
+                        fontWeight = FontWeight.Bold,
+                        textDecoration = TextDecoration.Underline,
+                    ),
             ),
-        inlineCode =
-            TextStyle(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-            ),
-        title =
-            TextStyle(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            ),
+        table = body,
+    )
+}
+
+private fun markdownPadding(): MarkdownPadding =
+    EnclaveMarkdownPadding(
+        block = 18.dp,
+        list = 4.dp,
+        listItemTop = 4.dp,
+        listItemBottom = 4.dp,
+        listIndent = 8.dp,
+        codeBlock = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        blockQuote = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+        blockQuoteText = PaddingValues(vertical = 4.dp),
+        blockQuoteBar =
+            PaddingValues.Absolute(left = 4.dp, top = 2.dp, right = 4.dp, bottom = 2.dp),
+    )
+
+private fun markdownDimens(): MarkdownDimens =
+    EnclaveMarkdownDimens(
+        dividerThickness = 1.dp,
+        codeBackgroundCornerSize = 8.dp,
+        blockQuoteThickness = 2.dp,
+        tableMaxWidth = Dp.Unspecified,
+        tableCellWidth = 160.dp,
+        tableCellPadding = 16.dp,
+        tableCornerSize = 8.dp,
     )
