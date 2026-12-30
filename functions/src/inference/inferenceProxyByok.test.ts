@@ -1,6 +1,5 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from 'chai';
-import { logger } from 'firebase-functions';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
@@ -19,6 +18,7 @@ import {
     handleByokCredentialEnroll,
 } from './byokVault';
 import { handleInferenceProxyRequest, InferenceProxyDeps } from './inferenceProxy';
+import { captureWarnLogs } from './inferenceTestFakes';
 import {
     InferenceProxyRequestLike,
     InferenceProxyResponseLike,
@@ -339,26 +339,8 @@ describe('inferenceProxy BYOK branch execution', () => {
         await expectLedgerUntouched(harness);
     });
 
-    async function captureWarnLogs<T>(
-        fn: (logged: Array<{ msg: unknown; meta: Record<string, unknown> }>) => Promise<T>,
-    ): Promise<T> {
-        const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
-        const origWarn = logger.warn;
-        (logger as { warn: typeof logger.warn }).warn = ((
-            msg: unknown,
-            meta: Record<string, unknown>,
-        ) => {
-            logged.push({ msg, meta });
-        }) as typeof logger.warn;
-        try {
-            return await fn(logged);
-        } finally {
-            (logger as { warn: typeof logger.warn }).warn = origWarn;
-        }
-    }
-
     it('normalizes BYOK upstream 400 error to byok_upstream_error, logs bounded excerpt, and stays unmetered', async () => {
-        await captureWarnLogs(async (logged) => {
+        const { logged } = await captureWarnLogs(async () => {
             const harness = await makeHarness();
             const upstreamBody = JSON.stringify({
                 error: { message: `bad model echoing ${API_KEY} ${'x'.repeat(700)}` },
@@ -382,21 +364,21 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(res.errorBody().error.message).to.include('bad model');
             expect(res.errorBody().error.message).to.not.include(API_KEY);
             expect(res.errorBody().error.message).to.include('[redacted]');
-            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
-            expect(upstreamLog).to.not.equal(undefined);
-            expect(upstreamLog?.meta.branch).to.equal('byok');
-            expect(upstreamLog?.meta.code).to.equal('byok_upstream_error');
-            expect(upstreamLog?.meta.status).to.equal(400);
-            const excerpt = String(upstreamLog?.meta.upstreamBody ?? '');
-            expect(excerpt).to.not.include(API_KEY);
-            expect(excerpt).to.include('[redacted]');
-            expect(excerpt).to.include('…[truncated:');
             await expectLedgerUntouched(harness);
         });
+        const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+        expect(upstreamLog).to.not.equal(undefined);
+        expect(upstreamLog?.meta.branch).to.equal('byok');
+        expect(upstreamLog?.meta.code).to.equal('byok_upstream_error');
+        expect(upstreamLog?.meta.status).to.equal(400);
+        const excerpt = String(upstreamLog?.meta.upstreamBody ?? '');
+        expect(excerpt).to.not.include(API_KEY);
+        expect(excerpt).to.include('[redacted]');
+        expect(excerpt).to.include('…[truncated:');
     });
 
     it('maps BYOK upstream 429 with provider_error_code rate_limited to rate_limited, forwards Retry-After, and logs rate_limited (ENC-1190)', async () => {
-        await captureWarnLogs(async (logged) => {
+        const { logged } = await captureWarnLogs(async () => {
             const harness = await makeHarness();
             harness.fetch.responseFactory = () =>
                 new Response(
@@ -430,13 +412,13 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(res.statusCode).to.equal(429);
             expect(res.errorBody().error.code).to.equal('rate_limited');
             expect(res.headers['Retry-After']).to.equal('23');
-            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
-            expect(upstreamLog).to.not.equal(undefined);
-            expect(upstreamLog?.meta.branch).to.equal('byok');
-            expect(upstreamLog?.meta.code).to.equal('rate_limited');
-            expect(upstreamLog?.meta.status).to.equal(429);
             await expectLedgerUntouched(harness);
         });
+        const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+        expect(upstreamLog).to.not.equal(undefined);
+        expect(upstreamLog?.meta.branch).to.equal('byok');
+        expect(upstreamLog?.meta.code).to.equal('rate_limited');
+        expect(upstreamLog?.meta.status).to.equal(429);
     });
 
     it('maps BYOK upstream 401/403 to byok_key_rejected and 404 to byok_model_not_found', async () => {
@@ -492,7 +474,7 @@ describe('inferenceProxy BYOK branch execution', () => {
     });
 
     it('normalizes a 302 upstream to 502 byok_upstream_error without following the redirect', async () => {
-        await captureWarnLogs(async (logged) => {
+        const { logged } = await captureWarnLogs(async () => {
             const harness = await makeHarness();
             const upstreamBody = '{"redirect":true}';
             harness.fetch.responseFactory = () =>
@@ -513,11 +495,11 @@ describe('inferenceProxy BYOK branch execution', () => {
             expect(harness.fetch.calls[0].init.redirect).to.equal('manual');
             expect(res.statusCode).to.equal(502);
             expect(res.errorBody().error.code).to.equal('byok_upstream_error');
-            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
-            expect(upstreamLog?.meta.status).to.equal(502);
-            expect(upstreamLog?.meta.upstreamStatus).to.equal(302);
             await expectLedgerUntouched(harness);
         });
+        const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+        expect(upstreamLog?.meta.status).to.equal(502);
+        expect(upstreamLog?.meta.upstreamStatus).to.equal(302);
     });
 });
 

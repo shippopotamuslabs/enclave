@@ -1,12 +1,12 @@
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
-import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     enforceCallableRateLimit,
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import { httpErrorCode, rawBodyFromRequest, rejectGateRejection, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import { CatalogModel, CatalogSource } from './providedRoster';
 import {
     getDefaultProvidedLiveModelResolver,
@@ -1156,27 +1156,23 @@ export async function handleInferenceProxyRequest(
         const byokBranch = isByokEnvelope(callerBody);
 
         if (!gate.ok) {
-            if (gate.code === 'unauthenticated') {
-                sendError(
-                    res,
-                    401,
-                    'unauthenticated',
-                    byokBranch
+            // ENC-1327: log the gate's refusal classification via
+            // the shared helper, so a refused call is diagnosable
+            // from logs alone.
+            rejectGateRejection(
+                res,
+                gate,
+                {
+                    unauthenticated: byokBranch
                         ? 'User must be logged in to use BYOK proxy.'
                         : 'User must be logged in to use inference.',
-                );
-            } else if (gate.code === 'permission-denied') {
-                sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-            } else {
-                sendError(
-                    res,
-                    429,
-                    'rate_limited',
-                    byokBranch
+                    'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+                    'resource-exhausted': byokBranch
                         ? 'BYOK proxy rate limit exceeded. Please try again later.'
                         : 'Inference rate limit exceeded. Please try again later.',
-                );
-            }
+                },
+                { log: (fields) => logger.warn('inference proxy: gate rejected', fields) },
+            );
             return;
         }
         uid = gate.uid;

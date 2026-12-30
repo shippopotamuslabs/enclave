@@ -116,6 +116,84 @@ export type HttpProxyGateOutcome =
     | { ok: false; code: 'permission-denied' }
     | { ok: false; code: 'resource-exhausted' };
 
+export type HttpProxyGateRejection = Extract<HttpProxyGateOutcome, { ok: false }>;
+
+/** The log meta `describeGateRejection` builds for a gate rejection. */
+export interface GateRejectionLogFields {
+    status: number;
+    gateCode: HttpProxyGateRejectionCode;
+    reason: UnauthenticatedReason | HttpProxyGateRejectionCode;
+    authErrorCode?: string;
+}
+
+const GATE_REJECTION_WIRE: Record<
+    HttpProxyGateRejectionCode,
+    { status: number; errorCode: 'unauthenticated' | 'entitlement_required' | 'rate_limited' }
+> = {
+    unauthenticated: { status: 401, errorCode: 'unauthenticated' },
+    'permission-denied': { status: 403, errorCode: 'entitlement_required' },
+    'resource-exhausted': { status: 429, errorCode: 'rate_limited' },
+};
+
+/**
+ * The one direct gate-rejection lookup (ENC-1327): computes the
+ * status once, then builds the log fields and the wire
+ * status/errorCode/message from that same derivation, so a site
+ * cannot log one status and send another. Callers supply all
+ * three messages (Record<HttpProxyGateRejectionCode, string>);
+ * this module stays import-free of entitlement. `logFields` is
+ * the complete log meta: status, gateCode, reason (the
+ * unauthenticated reason, else the gate code), and
+ * authErrorCode only when present. Bounded enum/code values
+ * only; never token material.
+ */
+export function describeGateRejection(
+    gate: HttpProxyGateRejection,
+    messages: Record<HttpProxyGateRejectionCode, string>,
+) {
+    const { status, errorCode } = GATE_REJECTION_WIRE[gate.code];
+    const reason: UnauthenticatedReason | HttpProxyGateRejectionCode =
+        gate.code === 'unauthenticated' ? gate.reason : gate.code;
+    const logFields: GateRejectionLogFields = {
+        status,
+        gateCode: gate.code,
+        reason,
+        ...(gate.code === 'unauthenticated' && gate.authErrorCode
+            ? { authErrorCode: gate.authErrorCode }
+            : {}),
+    };
+    return {
+        status,
+        errorCode,
+        message: messages[gate.code],
+        rateLimited: gate.code === 'resource-exhausted',
+        logFields,
+    };
+}
+
+/**
+ * Logs a gate rejection via the caller's `log` hook, then sends the
+ * mapped error. When `onRateLimited` is set, it runs after the log
+ * and before the send, only for rate-limit rejections — the order
+ * the BYOK gate has always used.
+ */
+export function rejectGateRejection(
+    res: HttpProxyResponseLike,
+    gate: HttpProxyGateRejection,
+    messages: Record<HttpProxyGateRejectionCode, string>,
+    hooks: {
+        log: (logFields: GateRejectionLogFields) => void;
+        onRateLimited?: () => void;
+    },
+): void {
+    const d = describeGateRejection(gate, messages);
+    hooks.log(d.logFields);
+    if (d.rateLimited) {
+        hooks.onRateLimited?.();
+    }
+    sendError(res, d.status, d.errorCode, d.message);
+}
+
 export interface HttpProxyGateDeps {
     authorization: string | string[] | undefined;
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;

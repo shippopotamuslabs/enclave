@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CAC_GATEWAY_RATE_LIMIT,
     CallableRateLimiter,
@@ -10,9 +10,13 @@ import {
 } from '../security/callableGuard';
 import {
     HttpProxyGateOutcome,
+    HttpProxyGateRejection,
+    HttpProxyGateRejectionCode,
+    UnauthenticatedReason,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rawBodyFromRequest,
+    rejectGateRejection,
     runHttpProxyGate,
     sendError,
     verifyIdTokenRevocationChecked,
@@ -60,14 +64,40 @@ export interface CacDaemonClient {
     fetch: typeof fetch;
 }
 
-export interface CacGatewayCallEvent {
-    // Null on pre-auth refusals, where no uid has been verified yet —
-    // never an empty-string sentinel.
+export type CacGatewayCallEvent = CacGatewayRefusedCallEvent | CacGatewayForwardedCallEvent | CacGatewayUpstreamErrorCallEvent;
+
+// Null on pre-auth refusals, where no uid has been verified yet —
+// never an empty-string sentinel.
+// ENC-1327: the refused variant requires `reason` (the gate's
+// unauthenticated reason, the gate code for entitlement/rate-limit
+// refusals, or the structural refusal code); only it may carry
+// `authErrorCode`. Forwarded/upstream_error variants omit both.
+export interface CacGatewayRefusedCallEvent {
     uid: string | null;
     tenant: string | null;
     method: string | null;
-    outcome: 'forwarded' | 'refused' | 'upstream_error';
-    status?: number;
+    outcome: 'refused';
+    status: number;
+    reason: UnauthenticatedReason | HttpProxyGateRejectionCode | StructuralRefusalCode;
+    // Firebase auth error code from a failed ID-token verification
+    // (e.g. auth/id-token-expired); absent when none was supplied.
+    authErrorCode?: string;
+}
+
+export interface CacGatewayForwardedCallEvent {
+    uid: string | null;
+    tenant: string | null;
+    method: string | null;
+    outcome: 'forwarded';
+    status: number;
+}
+
+export interface CacGatewayUpstreamErrorCallEvent {
+    uid: string | null;
+    tenant: string | null;
+    method: string | null;
+    outcome: 'upstream_error';
+    status: number;
 }
 
 export interface CacGatewaySecurityEvent {
@@ -208,33 +238,71 @@ function scanIdentity(
     return sanitized;
 }
 
-function logRefused(deps: CacGatewayDeps, method: string | null, status: number): void {
-    deps.onCallLog({ uid: null, tenant: null, method, outcome: 'refused', status });
+// Refusal fields for logRefused: the gate adapter passes the
+// guard's GateRejectionLogFields structurally (its gateCode is not
+// read here); structural refusals pass their code as the reason
+// through this same signature.
+interface RefusedLogFields {
+    status: number;
+    reason: CacGatewayRefusedCallEvent['reason'];
+    authErrorCode?: string;
+}
+
+function logRefused(deps: CacGatewayDeps, method: string | null, fields: RefusedLogFields): void {
+    deps.onCallLog({
+        uid: null,
+        tenant: null,
+        method,
+        outcome: 'refused',
+        status: fields.status,
+        reason: fields.reason,
+        ...(fields.authErrorCode ? { authErrorCode: fields.authErrorCode } : {}),
+    });
+}
+
+const STRUCTURAL_REFUSALS = {
+    not_found: { status: 404, message: 'Not found.' },
+    method_not_allowed: { status: 405, message: 'Method not allowed.' },
+    invalid_request: { status: 400, message: 'Invalid request.' },
+} as const;
+
+export type StructuralRefusalCode = keyof typeof STRUCTURAL_REFUSALS;
+
+/** Logs a structural refusal and sends its error from the code's table entry. */
+function refuseStructural(
+    deps: CacGatewayDeps,
+    res: HttpProxyResponseLike,
+    method: string | null,
+    code: StructuralRefusalCode,
+): void {
+    const { status, message } = STRUCTURAL_REFUSALS[code];
+    logRefused(deps, method, { status, reason: code });
+    sendError(res, status, code, message);
 }
 
 /** Maps a gate rejection to its call-log line and error response. */
 function rejectGate(
-    gate: Extract<HttpProxyGateOutcome, { ok: false }>,
+    gate: HttpProxyGateRejection,
     method: string | null,
     deps: CacGatewayDeps,
     res: HttpProxyResponseLike,
 ): void {
-    if (gate.code === 'unauthenticated') {
-        logRefused(deps, method, 401);
-        sendError(res, 401, 'unauthenticated', 'User must be logged in to use CAC.');
-    } else if (gate.code === 'permission-denied') {
-        logRefused(deps, method, 403);
-        sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-    } else {
-        logRefused(deps, method, 429);
-        sendError(
-            res,
-            429,
-            'rate_limited',
-            CAC_GATEWAY_RATE_LIMIT.errorMessage ??
+    rejectGateRejection(
+        res,
+        gate,
+        {
+            unauthenticated: 'User must be logged in to use CAC.',
+            'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+            'resource-exhausted':
+                CAC_GATEWAY_RATE_LIMIT.errorMessage ??
                 'CAC gateway rate limit exceeded. Please try again later.',
-        );
-    }
+        },
+        {
+            // gateCode is dropped at this boundary: RefusedLogFields
+            // does not read it from the guard's logFields.
+            log: (fields) => logRefused(deps, method, fields),
+        },
+    );
 }
 
 // MCP Streamable HTTP headers the gateway passes through, via an
@@ -616,13 +684,11 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
     const { req, res, deps, pathname, httpMethod } = request;
     const classification = classifyManagement(pathname, httpMethod);
     if (classification.kind === 'not_found') {
-        logRefused(deps, null, 404);
-        sendError(res, 404, 'not_found', 'Not found.');
+        refuseStructural(deps, res, null, 'not_found');
         return;
     }
     if (classification.kind === 'method_not_allowed') {
-        logRefused(deps, `${httpMethod} ${classification.pathTemplate}`, 405);
-        sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+        refuseStructural(deps, res, `${httpMethod} ${classification.pathTemplate}`, 'method_not_allowed');
         return;
     }
     const route = classification.route;
@@ -639,8 +705,7 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
                 body = undefined;
             }
             if (!isRecord(body)) {
-                logRefused(deps, template, 400);
-                sendError(res, 400, 'invalid_request', 'Invalid request.');
+                refuseStructural(deps, res, template, 'invalid_request');
                 return;
             }
             parsed = body;
@@ -727,13 +792,12 @@ export async function handleCacGatewayRequest(
             return;
         }
         if (pathname === '/' && httpMethod !== 'POST') {
-            logRefused(deps, null, 404);
-            sendError(res, 404, 'not_found', 'Not found.');
+            refuseStructural(deps, res, null, 'not_found');
             return;
         }
 
         if (req.method !== 'POST') {
-            sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+            refuseStructural(deps, res, null, 'method_not_allowed');
             return;
         }
 
@@ -744,8 +808,7 @@ export async function handleCacGatewayRequest(
             parsed = undefined;
         }
         if (!isRecord(parsed)) {
-            logRefused(deps, null, 400);
-            sendError(res, 400, 'invalid_request', 'Invalid request.');
+            refuseStructural(deps, res, null, 'invalid_request');
             return;
         }
         const method = typeof parsed.method === 'string' ? parsed.method : null;

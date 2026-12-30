@@ -5,6 +5,7 @@ import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
 } from '../security/httpProxyGuard';
+import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
 import { handleProvidedUsageRequest, ProvidedUsageDeps } from './providedUsage';
 import { createInMemoryUsageLedgerRepository, UsageLedgerRepository } from './usageLedger';
 
@@ -161,6 +162,65 @@ describe('providedUsage auth', () => {
                 });
             }
         }
+    });
+
+    it('logs gate rejection reason and authErrorCode on 401/403/429 (ENC-1327)', async () => {
+        const { logged } = await captureWarnLogs(async () => {
+            const missingBearerRes = new FakeResponse();
+            await handleProvidedUsageRequest(request({ headers: {} }), missingBearerRes, makeDeps());
+            expect(missingBearerRes.statusCode).to.equal(401);
+            const badTokenRes = new FakeResponse();
+            await handleProvidedUsageRequest(
+                request({ headers: { authorization: 'Bearer bad-token' } }),
+                badTokenRes,
+                makeDeps({
+                    verifyIdToken: async () => {
+                        throw Object.assign(new Error('revoked'), { code: 'auth/id-token-revoked' });
+                    },
+                }),
+            );
+            expect(badTokenRes.statusCode).to.equal(401);
+        });
+        const gateLogs = expectGateRejectionLogs(logged, 'provided usage: gate rejected', [
+            { status: 401, gateCode: 'unauthenticated', reason: 'missing_bearer' },
+            {
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'verify_failed',
+                authErrorCode: 'auth/id-token-revoked',
+            },
+        ]);
+        expect(JSON.stringify(gateLogs)).to.not.include('bad-token');
+        const { logged: refusedLogs } = await captureWarnLogs(async () => {
+            const notEntitledRes = new FakeResponse();
+            await handleProvidedUsageRequest(
+                request(),
+                notEntitledRes,
+                makeDeps({
+                    assertEntitled: async () => {
+                        throw new functions.https.HttpsError('permission-denied', 'Enclave subscription required.');
+                    },
+                }),
+            );
+            expect(notEntitledRes.statusCode).to.equal(403);
+            const rateLimitedRes = new FakeResponse();
+            await handleProvidedUsageRequest(
+                request(),
+                rateLimitedRes,
+                makeDeps({
+                    rateLimiter: {
+                        assertAndRecord: async () => {
+                            throw new functions.https.HttpsError('resource-exhausted', 'slow down');
+                        },
+                    },
+                }),
+            );
+            expect(rateLimitedRes.statusCode).to.equal(429);
+        });
+        expectGateRejectionLogs(refusedLogs, 'provided usage: gate rejected', [
+            { status: 403, gateCode: 'permission-denied', reason: 'permission-denied' },
+            { status: 429, gateCode: 'resource-exhausted', reason: 'resource-exhausted' },
+        ]);
     });
 
     it('405 for non-GET', async () => {

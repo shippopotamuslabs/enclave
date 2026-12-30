@@ -1,14 +1,14 @@
 import * as admin from 'firebase-admin';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     createFirestoreCallableRateLimiter,
     InMemoryCallableRateLimiter,
     OTEL_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import { describeGateRejection, parseBearerToken, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import {
     buildProxyDropCounterPayload,
     filterStaleLogs,
@@ -205,18 +205,6 @@ export function buildOtlpAuthHeader(apiKey: string, instanceId: string): string 
     return `Basic ${trimmed}`;
 }
 
-const GATE_REJECTION_RESPONSES: Record<
-    import('../security/httpProxyGuard').HttpProxyGateRejectionCode,
-    { status: number; message: string }
-> = {
-    unauthenticated: { status: 401, message: 'User must be logged in to upload telemetry.' },
-    'permission-denied': { status: 403, message: 'Enclave subscription required.' },
-    'resource-exhausted': {
-        status: 429,
-        message: 'Telemetry upload rate limit exceeded. Please try again later.',
-    },
-};
-
 /**
  * Forward failures were silent before ENC-1143: every branch returned a bare
  * 502 with no log line, which kept a 100% upload failure invisible for a
@@ -349,21 +337,20 @@ export async function handleOtlpProxyRequest(
         nowMs: () => deps.nowMs,
     });
     if (!gate.ok) {
-        const { status, message } = GATE_REJECTION_RESPONSES[gate.code];
+        const d = describeGateRejection(gate, {
+            unauthenticated: 'User must be logged in to upload telemetry.',
+            'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+            'resource-exhausted': 'Telemetry upload rate limit exceeded. Please try again later.',
+        });
         // Token-free diagnostic: never log Authorization header or token material.
         console.warn(
             JSON.stringify({
                 event: 'otel_proxy_gate_rejected',
                 signal,
-                status,
-                gateCode: gate.code,
-                reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
-                ...(gate.code === 'unauthenticated' && gate.authErrorCode
-                    ? { authErrorCode: gate.authErrorCode }
-                    : {}),
+                ...d.logFields,
             }),
         );
-        return errorResponse(status, message);
+        return errorResponse(d.status, d.message);
     }
 
     let upstreamUrl: string;

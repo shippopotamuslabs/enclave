@@ -1,3 +1,5 @@
+import { expect } from 'chai';
+import { logger } from 'firebase-functions';
 import {
     OpenRouterKeyInfo,
     OpenRouterKeySummary,
@@ -138,4 +140,54 @@ export class FakeSecretStore extends InMemoryUserKeySecretStore {
         }
         return summaries;
     }
+}
+
+export interface CapturedWarnLog {
+    msg: unknown;
+    meta: Record<string, unknown>;
+}
+
+/**
+ * Runs `fn` with `logger.warn` stubbed to capture {msg, meta} entries,
+ * restoring the original warn even when `fn` throws. Resolves with
+ * both the callback's result and the captured entries, so callers
+ * assert on logs after the callback completes (single channel).
+ */
+export async function captureWarnLogs<T>(
+    fn: () => Promise<T> | T,
+): Promise<{ result: T; logged: CapturedWarnLog[] }> {
+    const logged: CapturedWarnLog[] = [];
+    const origWarn = logger.warn;
+    (logger as { warn: typeof logger.warn }).warn = ((
+        msg: unknown,
+        meta: Record<string, unknown>,
+    ) => {
+        logged.push({ msg, meta });
+    }) as typeof logger.warn;
+    try {
+        const result = await fn();
+        return { result, logged };
+    } finally {
+        (logger as { warn: typeof logger.warn }).warn = origWarn;
+    }
+}
+
+/**
+ * Asserts the ENC-1327 gate-rejection log entries under `msg` match
+ * `expectedMetas` exactly, in order (length and each meta deep-equal).
+ * Callers spell out every expected meta, including any extras
+ * (e.g. `operation`). Returns the matched entries so callers can
+ * keep token-absence assertions.
+ */
+export function expectGateRejectionLogs(
+    logged: CapturedWarnLog[],
+    msg: string,
+    expectedMetas: Array<Record<string, unknown>>,
+): CapturedWarnLog[] {
+    const gateLogs = logged.filter((entry) => entry.msg === msg);
+    expect(gateLogs).to.have.lengthOf(expectedMetas.length);
+    expectedMetas.forEach((meta, index) => {
+        expect(gateLogs[index]!.meta).to.deep.equal(meta);
+    });
+    return gateLogs;
 }

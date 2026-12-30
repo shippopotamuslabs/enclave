@@ -1,9 +1,10 @@
 import { logger } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
-import { EntitlementDocs } from '../entitlement/assertEntitled';
+import { EntitlementDocs, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
+    rejectGateRejection,
     runHttpProxyGate,
     sendError,
 } from '../security/httpProxyGuard';
@@ -129,13 +130,21 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
             nowMs: deps.nowMs,
         });
         if (!gate.ok) {
-            if (gate.code === 'unauthenticated') {
-                sendError(res, 401, 'unauthenticated', config.unauthenticatedMessage);
-            } else if (gate.code === 'permission-denied') {
-                sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-            } else {
-                sendError(res, 429, 'rate_limited', config.rateLimitedMessage);
-            }
+            // ENC-1327: log the gate's refusal classification via
+            // the shared helper.
+            rejectGateRejection(
+                res,
+                gate,
+                {
+                    unauthenticated: config.unauthenticatedMessage,
+                    'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+                    'resource-exhausted': config.rateLimitedMessage,
+                },
+                {
+                    log: (fields) =>
+                        logger.warn(`${label}: gate rejected`, { operation: operationId, ...fields }),
+                },
+            );
             return;
         }
         uid = gate.uid;

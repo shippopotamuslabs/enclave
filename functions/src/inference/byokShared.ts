@@ -1,4 +1,6 @@
 import * as admin from 'firebase-admin';
+import { logger } from 'firebase-functions';
+import { ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     CallableRateLimitPolicy,
@@ -8,8 +10,8 @@ import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rawBodyFromRequest,
+    rejectGateRejection,
     runHttpProxyGate,
-    sendError,
 } from '../security/httpProxyGuard';
 import {
     byokKmsKey,
@@ -116,14 +118,23 @@ export async function runByokGate(
     if (gate.ok) {
         return gate.uid;
     }
-    if (gate.code === 'unauthenticated') {
-        sendError(res, 401, 'unauthenticated', messages.unauthenticated);
-    } else if (gate.code === 'permission-denied') {
-        sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
-    } else {
-        options?.onRateLimited?.(policy.bucket);
-        sendError(res, 429, 'rate_limited', messages.rateLimited);
-    }
+    // ENC-1327: carry the gate's refusal classification into the log
+    // via the shared helper, so a refused BYOK/fal-catalog call is
+    // diagnosable from logs alone. Hook order is warn, then the
+    // rate-limit metric, then the send.
+    rejectGateRejection(
+        res,
+        gate,
+        {
+            unauthenticated: messages.unauthenticated,
+            'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
+            'resource-exhausted': messages.rateLimited,
+        },
+        {
+            log: (fields) => logger.warn('byok gate: rejected', fields),
+            onRateLimited: () => options?.onRateLimited?.(policy.bucket),
+        },
+    );
     return undefined;
 }
 

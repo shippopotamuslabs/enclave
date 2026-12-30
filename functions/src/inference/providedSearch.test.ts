@@ -13,6 +13,7 @@ import {
     TAVILY_SEARCH_COST_MICRO_USD,
     X_SEARCH_COST_MICRO_USD,
 } from './providedSearch';
+import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
 import { createInMemoryUsageLedgerRepository, UsageLedgerRepository } from './usageLedger';
 
 const NOW = Date.UTC(2026, 11, 15);
@@ -158,6 +159,39 @@ describe('providedSearch gates', () => {
             expect(res.statusCode).to.equal(401);
             expect((res.body as { error: { code: string } }).error.code).to.equal('unauthenticated');
         }
+    });
+
+    it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
+        const { logged } = await captureWarnLogs(async () => {
+            const missingBearerRes = await run(makeDeps(), 'tavily_search', request({ query: 'cats' }, { headers: {} }));
+            expect(missingBearerRes.statusCode).to.equal(401);
+            const expiredError = Object.assign(new Error('expired'), { code: 'auth/id-token-expired' });
+            const verifyFailedRes = await run(
+                makeDeps({
+                    verifyIdToken: async () => {
+                        throw expiredError;
+                    },
+                }),
+                'tavily_search',
+                request({ query: 'cats' }),
+            );
+            expect(verifyFailedRes.statusCode).to.equal(401);
+        });
+        expectGateRejectionLogs(logged, 'provided search: gate rejected', [
+            {
+                operation: 'tavily_search',
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'missing_bearer',
+            },
+            {
+                operation: 'tavily_search',
+                status: 401,
+                gateCode: 'unauthenticated',
+                reason: 'verify_failed',
+                authErrorCode: 'auth/id-token-expired',
+            },
+        ]);
     });
 
     it('403 entitlement_required when not entitled', async () => {

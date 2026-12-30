@@ -1,5 +1,4 @@
 import { expect } from 'chai';
-import { logger } from 'firebase-functions';
 import { EventEmitter } from 'node:events';
 import 'mocha';
 import { InMemoryCallableRateLimiter } from '../security/callableGuard';
@@ -32,6 +31,7 @@ import {
     normalizeOpenRouterLiveModels,
     ProvidedLiveModelResolver,
 } from './providedLiveCatalog';
+import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
@@ -355,6 +355,34 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
+        it('logs gate rejection reason and authErrorCode on 401 (ENC-1327)', async () => {
+            const { logged } = await captureWarnLogs(async () => {
+                const missing = makeDeps();
+                const missingRes = await run(makeRequest({ headers: {} }), missing.deps);
+                expect(missingRes.statusCode).to.equal(401);
+                const revoked = makeDeps({
+                    verifyIdToken: async () => {
+                        throw codedError('auth/id-token-revoked');
+                    },
+                });
+                const revokedRes = await run(
+                    makeRequest({ headers: { authorization: 'Bearer ' + 'revoked-token' } }),
+                    revoked.deps,
+                );
+                expect(revokedRes.statusCode).to.equal(401);
+            });
+            const gateLogs = expectGateRejectionLogs(logged, 'inference proxy: gate rejected', [
+                { status: 401, gateCode: 'unauthenticated', reason: 'missing_bearer' },
+                {
+                    status: 401,
+                    gateCode: 'unauthenticated',
+                    reason: 'verify_failed',
+                    authErrorCode: 'auth/id-token-revoked',
+                },
+            ]);
+            expect(JSON.stringify(gateLogs)).to.not.include('revoked-token');
+        });
+
         it('rejects unentitled callers with 403 entitlement_required', async () => {
             const { deps, fetch } = makeDeps({
                 assertEntitled: async () => {
@@ -579,26 +607,8 @@ describe('inferenceProxy (ENC-740)', () => {
             res.expectNoRawKey();
         });
 
-        async function captureWarnLogs<T>(
-            fn: (logged: Array<{ msg: unknown; meta: Record<string, unknown> }>) => Promise<T>,
-        ): Promise<T> {
-            const logged: Array<{ msg: unknown; meta: Record<string, unknown> }> = [];
-            const origWarn = logger.warn;
-            (logger as { warn: typeof logger.warn }).warn = ((
-                msg: unknown,
-                meta: Record<string, unknown>,
-            ) => {
-                logged.push({ msg, meta });
-            }) as typeof logger.warn;
-            try {
-                return await fn(logged);
-            } finally {
-                (logger as { warn: typeof logger.warn }).warn = origWarn;
-            }
-        }
-
         it('maps upstream 404 to provided_model_not_found and logs bounded redacted body excerpt with providerRouting (ENC-1145)', async () => {
-            await captureWarnLogs(async (logged) => {
+            const { result: res, logged } = await captureWarnLogs(async () => {
                 const longBody = JSON.stringify({
                     error: { message: `No endpoints found matching policy key=${RAW_KEY} ${'y'.repeat(700)}` },
                 });
@@ -621,23 +631,24 @@ describe('inferenceProxy (ENC-740)', () => {
                 expect(res.statusCode).to.equal(404);
                 expect(res.errorBody().error.code).to.equal('provided_model_not_found');
                 expect(usageEvents).to.have.lengthOf(0);
-                const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
-                expect(upstreamLog).to.not.equal(undefined);
-                expect(upstreamLog?.meta.branch).to.equal('provided');
-                expect(upstreamLog?.meta.code).to.equal('provided_model_not_found');
-                expect(upstreamLog?.meta.status).to.equal(404);
-                expect(upstreamLog?.meta.upstreamModel).to.equal(VALID_MODEL);
-                expect(upstreamLog?.meta.providerRouting).to.deep.equal({ data_collection: 'deny' });
-                const excerpt = String(upstreamLog?.meta.upstreamBody ?? '');
-                expect(excerpt).to.not.include(RAW_KEY);
-                expect(excerpt).to.include('[redacted]');
-                expect(excerpt).to.include('…[truncated:');
-                res.expectNoRawKey();
+                return res;
             });
+            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+            expect(upstreamLog).to.not.equal(undefined);
+            expect(upstreamLog?.meta.branch).to.equal('provided');
+            expect(upstreamLog?.meta.code).to.equal('provided_model_not_found');
+            expect(upstreamLog?.meta.status).to.equal(404);
+            expect(upstreamLog?.meta.upstreamModel).to.equal(VALID_MODEL);
+            expect(upstreamLog?.meta.providerRouting).to.deep.equal({ data_collection: 'deny' });
+            const excerpt = String(upstreamLog?.meta.upstreamBody ?? '');
+            expect(excerpt).to.not.include(RAW_KEY);
+            expect(excerpt).to.include('[redacted]');
+            expect(excerpt).to.include('…[truncated:');
+            res.expectNoRawKey();
         });
 
         it('maps upstream 429 with provider_error_code rate_limited to rate_limited, forwards Retry-After, and logs rate_limited (ENC-1190)', async () => {
-            await captureWarnLogs(async (logged) => {
+            const { result: res, logged } = await captureWarnLogs(async () => {
                 const { deps, usageEvents, ledger } = makeDeps({}, [
                     new Response(
                         JSON.stringify({
@@ -665,13 +676,14 @@ describe('inferenceProxy (ENC-740)', () => {
                 expect(res.headers['Retry-After']).to.equal('17');
                 expect(usageEvents).to.have.lengthOf(0);
                 expect(await ledger.getHold('alice', PERIOD_KEY, 'res-1')).to.equal(undefined);
-                const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
-                expect(upstreamLog).to.not.equal(undefined);
-                expect(upstreamLog?.meta.branch).to.equal('provided');
-                expect(upstreamLog?.meta.code).to.equal('rate_limited');
-                expect(upstreamLog?.meta.status).to.equal(429);
-                res.expectNoRawKey();
+                return res;
             });
+            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+            expect(upstreamLog).to.not.equal(undefined);
+            expect(upstreamLog?.meta.branch).to.equal('provided');
+            expect(upstreamLog?.meta.code).to.equal('rate_limited');
+            expect(upstreamLog?.meta.status).to.equal(429);
+            res.expectNoRawKey();
         });
 
         it('keeps generic provided_upstream_error for a 429 whose provider_error_code is not rate_limited (ENC-1190)', async () => {
@@ -700,7 +712,7 @@ describe('inferenceProxy (ENC-740)', () => {
             const freshKey = 'fresh-rotated-key-value';
             const maskedKey = 'sk-proj-abcd****wxyz';
             const email = 'user@example.com';
-            await captureWarnLogs(async (logged) => {
+            const { result: res, logged } = await captureWarnLogs(async () => {
                 const { deps } = makeDeps(
                     {
                         upstreamKey: async (_uid, options) => ({
@@ -720,16 +732,17 @@ describe('inferenceProxy (ENC-740)', () => {
                 const res = await run(makeRequest(), deps);
                 expect(res.statusCode).to.equal(400);
                 expect(res.errorBody().error.code).to.equal('provided_upstream_error');
-                const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
-                expect(upstreamLog).to.not.equal(undefined);
-                // ENC-1306: routing is always set server-side, so the
-                // log carries the catalog decision even with no caller provider.
-                expect(upstreamLog?.meta.providerRouting).to.deep.equal({ data_collection: 'deny' });
-                const combined = `${String(upstreamLog?.meta.upstreamBody ?? '')} ${res.errorBody().error.message}`;
-                for (const sensitive of [staleKey, freshKey, maskedKey, email]) {
-                    expect(combined).to.not.include(sensitive);
-                }
+                return res;
             });
+            const upstreamLog = logged.find((entry) => entry.msg === 'inference proxy: upstream error');
+            expect(upstreamLog).to.not.equal(undefined);
+            // ENC-1306: routing is always set server-side, so the
+            // log carries the catalog decision even with no caller provider.
+            expect(upstreamLog?.meta.providerRouting).to.deep.equal({ data_collection: 'deny' });
+            const combined = `${String(upstreamLog?.meta.upstreamBody ?? '')} ${res.errorBody().error.message}`;
+            for (const sensitive of [staleKey, freshKey, maskedKey, email]) {
+                expect(combined).to.not.include(sensitive);
+            }
         });
 
         it('normalizes a non-JSON upstream error body to the generic message', async () => {

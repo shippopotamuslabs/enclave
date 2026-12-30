@@ -52,11 +52,42 @@ describe('cacGateway (ENC-1030)', () => {
         });
 
         it('rejects missing Authorization with 401 and never fetches', async () => {
-            const { deps, daemonFetch } = makeDeps();
+            const { deps, daemonFetch, callEvents } = makeDeps();
             const res = await run(makeRequest({ headers: {} }), deps);
             expect(res.statusCode).to.equal(401);
             expect(res.errorBody().error.code).to.equal('unauthenticated');
             expect(daemonFetch.calls).to.have.lengthOf(0);
+            // ENC-1327: the refused log line carries the gate reason so
+            // the refusal is diagnosable from logs alone.
+            expect(callEvents).to.have.lengthOf(1);
+            expect(callEvents[0]).to.deep.include({
+                uid: null,
+                tenant: null,
+                outcome: 'refused',
+                status: 401,
+                reason: 'missing_bearer',
+            });
+            expect(callEvents[0]).to.not.have.property('authErrorCode');
+        });
+
+        it('logs verify_failed with the Firebase authErrorCode on refusal (ENC-1327)', async () => {
+            const { deps, daemonFetch, callEvents } = makeDeps({
+                verifyIdToken: async () => {
+                    throw codedError('auth/id-token-expired');
+                },
+            });
+            const res = await run(makeRequest(), deps);
+            expect(res.statusCode).to.equal(401);
+            expect(daemonFetch.calls).to.have.lengthOf(0);
+            expect(callEvents).to.have.lengthOf(1);
+            expect(callEvents[0]).to.deep.include({
+                uid: null,
+                tenant: null,
+                outcome: 'refused',
+                status: 401,
+                reason: 'verify_failed',
+                authErrorCode: 'auth/id-token-expired',
+            });
         });
 
         it('rejects a bad ID token with 401 and never fetches', async () => {
@@ -71,7 +102,7 @@ describe('cacGateway (ENC-1030)', () => {
         });
 
         it('rejects unentitled callers with 403 entitlement_required and never fetches', async () => {
-            const { deps, daemonFetch } = makeDeps({
+            const { deps, daemonFetch, callEvents } = makeDeps({
                 assertEntitled: async () => {
                     throw codedError('permission-denied');
                 },
@@ -80,6 +111,14 @@ describe('cacGateway (ENC-1030)', () => {
             expect(res.statusCode).to.equal(403);
             expect(res.errorBody().error.code).to.equal('entitlement_required');
             expect(daemonFetch.calls).to.have.lengthOf(0);
+            // ENC-1327: non-unauthenticated gate refusals carry the gate
+            // code as reason, mirroring otelProxy.
+            expect(callEvents).to.have.lengthOf(1);
+            expect(callEvents[0]).to.deep.include({
+                outcome: 'refused',
+                status: 403,
+                reason: 'permission-denied',
+            });
         });
 
         it('rejects malformed JSON with 400 invalid_request and never fetches', async () => {
