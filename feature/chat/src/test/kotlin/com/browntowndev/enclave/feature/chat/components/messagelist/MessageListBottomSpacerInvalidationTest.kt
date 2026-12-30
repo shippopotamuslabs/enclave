@@ -148,7 +148,7 @@ private fun Modifier.fixedSizePx(
     widthPx: Int,
     heightPx: Int,
 ): Modifier =
-    Modifier.layout { measurable, _ ->
+    layout { measurable, _ ->
         val placeable =
             measurable.measure(
                 Constraints(
