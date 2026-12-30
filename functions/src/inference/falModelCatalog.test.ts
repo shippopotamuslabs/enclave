@@ -775,6 +775,7 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         expect(blocked.statusCode).to.equal(429);
         expect(blocked.errorBody().error.code).to.equal('rate_limited');
         expect(blocked.headers['x-enclave-rate-limit-source']).to.equal('own_bucket');
+        expect(blocked.headers['retry-after']).to.equal('60');
         const logEntry = warnLogs.find((l) => l.msg === 'fal model catalog: rate limited');
         expect(logEntry?.meta.limiter).to.equal('own_bucket');
         expect(logEntry?.meta.bucket).to.equal(FAL_MODEL_CATALOG_RATE_LIMIT.bucket);

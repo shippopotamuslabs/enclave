@@ -1110,6 +1110,7 @@ export async function handleFalModelCatalogRequest(
             rateLimitPolicy: FAL_MODEL_CATALOG_RATE_LIMIT,
             onRateLimited: (bucket) => {
                 res.setHeader?.('X-Enclave-Rate-Limit-Source', 'own_bucket');
+                res.setHeader?.('Retry-After', String(Math.ceil(FAL_MODEL_CATALOG_RATE_LIMIT.windowMs / 1000)));
                 logger.warn('fal model catalog: rate limited', {
                     limiter: 'own_bucket',
                     bucket,
@@ -1259,11 +1260,21 @@ export async function handleFalModelCatalogRequest(
         }
 
         const models: FalModelSummary[] = [];
+        let skippedCount = 0;
         for (const entry of payload.models) {
             const summary = deriveFalModelSummary(entry);
             if (summary) {
                 models.push(summary);
+            } else {
+                skippedCount += 1;
             }
+        }
+        if (skippedCount > 0) {
+            logger.warn('fal model catalog: skipped malformed summary entries', {
+                uid,
+                keyBranch,
+                skippedCount,
+            });
         }
         res.status(200).json({
             models,
