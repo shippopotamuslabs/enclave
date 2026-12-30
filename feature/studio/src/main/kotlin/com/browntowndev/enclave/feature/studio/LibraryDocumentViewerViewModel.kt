@@ -227,6 +227,11 @@ class LibraryDocumentViewerViewModel
             }
             val firstBitmap = decodePdfPage(firstPage.pngBytes)
             if (generation != loadGeneration) return
+            if (firstBitmap == null) {
+                _uiState.value = openErrorState(item, "This PDF could not be opened. Its file may be missing or damaged.")
+                itemDeps.telemetry.recordOpenOutcome(OperationErrorType.VALIDATION_FAILED)
+                return
+            }
             _uiState.value =
                 LibraryDocumentViewerUiState(
                     itemId = item.id,
@@ -234,7 +239,7 @@ class LibraryDocumentViewerViewModel
                     content =
                         LibraryDocumentContent.Pdf(
                             pageCount = firstPage.pageCount,
-                            pdfPages = firstBitmap?.let { mapOf(0 to it) } ?: emptyMap(),
+                            pdfPages = mapOf(0 to firstBitmap),
                         ),
                     pinnedToHistory = item.pinnedToHistory,
                 )
