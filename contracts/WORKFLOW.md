@@ -33,7 +33,12 @@ PR titles follow the house format enforced by
 - **On push to `main`:** the full CI suite, unfiltered, validating
   the merged tree. A red push run fires the `main-red` signal
   workflow; fixing forward (or reverting by hand) is a human/agent
-  decision on the day.
+  decision on the day. Pushes that touch `functions/**`,
+  `firebase.json`, or the deploy workflow itself also trigger
+  `functions-deploy.yml` (ENC-1335), which deploys to
+  `enclave-497101`: only the exports whose source files changed when
+  that mapping is safe, otherwise every function. A failed deploy
+  fails the push run on the merge commit.
 - **Nightly (schedule in `ci.yml`):** the heavy legs —
   screenshot-tests, assemble-release-gate, assemble-debug, the
   emulator soak (`nightly-soak`), and the quarantine sidecar.
@@ -68,9 +73,11 @@ gate run.
 ## 4. Release
 
 `release.yml` is a manual `workflow_dispatch` pipeline that builds
-`main` and produces the signed release APK. A merge is not a
-deploy: `Deployed`/`Released` in Plane are manual, parent-only
-states (see `AGENTS.md` §4). One exception, at Sean's direction
+`main` and produces the signed release APK. A functions merge
+deploys automatically (`functions-deploy.yml`, ENC-1335); an app
+merge releases nothing. `Deployed`/`Released` in Plane stay manual,
+parent-only states (see `AGENTS.md` §4); the deploy workflow never
+moves them. One exception, at Sean's direction
 (ENC-1147): after the release job succeeds, the workflow's
 plane-sweep job moves the items in the release's merged range from
 Merged to Released (`.github/scripts/plane_release_sweep.py`).

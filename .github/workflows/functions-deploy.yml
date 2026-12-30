@@ -1,0 +1,148 @@
+name: Deploy Functions
+
+# ENC-1335: auto-deploy Firebase Functions when a push to main lands
+# functions code. Closes the merged-but-not-live gap (ENC-1327, PR #1074):
+# a functions merge to main now deploys without a manual step.
+#
+# Trigger: push to main touching functions/**, firebase.json, or this
+# workflow file. Any other push never starts this workflow, so a
+# non-functions merge cannot deploy anything.
+#
+# Scope: .github/scripts/functions_deploy_scope.js (tests beside it).
+# Scoped deploy only when every relevant changed file is a non-test
+# .ts file that functions/src/index.ts re-exports directly, every
+# changed export is a real discovered endpoint, and the list expands
+# to every endpoint whose file transitively imports a changed file.
+# Anything else (shared helpers, test files, index.ts itself,
+# package.json/lockfile, tsconfig, firebase.json, this workflow, the
+# scope script, workflow_dispatch, or an uncomputable diff) deploys
+# every endpoint discovered in the built lib/index.js as an explicit
+# --only list. The explicit list matters: a deployed function missing
+# from source (today: ensureInferenceKey) makes `--only functions`
+# abort in non-interactive mode, and stays untouched here. Deleting
+# such orphans stays a manual decision. The diff starts at the last
+# successful deploy run's SHA (fallback: the event before SHA;
+# fallback: full), so a failed or superseded run's changes redeploy
+# on the next run instead of being silently skipped.
+#
+# Auth: Workload Identity Federation only (google-github-actions/auth)
+# with the dedicated enclave-gh-actions-deploy service account. No
+# long-lived key exists in GitHub secrets or in this repo.
+#
+# Env file: functions/.env.enclave-497101 is gitignored and stays that
+# way. This workflow reconstructs it at deploy time from GitHub Actions
+# variables (non-secret config) and secrets (the two CAC assertion kid
+# identifiers, treated as secrets). Names come from
+# functions/.env.example keys; the env block below maps each name to
+# its variable or secret. The step fails fast naming any missing entry
+# (names only) and never prints a value. True API secrets are
+# defineSecret bindings in Secret Manager; they never enter the env
+# file or CI.
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - 'functions/**'
+      - firebase.json
+      - .github/workflows/functions-deploy.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+  actions: read
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: functions/package-lock.json
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        id: auth
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/849232019603/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: enclave-gh-actions-deploy@enclave-497101.iam.gserviceaccount.com
+      - name: Reconstruct functions env file from GitHub variables and secrets
+        env:
+          ENV_OTEL_EXPORTER_OTLP_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
+          ENV_OTEL_EXPORTER_OTLP_INSTANCE_ID: ${{ vars.OTEL_EXPORTER_OTLP_INSTANCE_ID }}
+          ENV_CAC_DAEMON_MCP_URL: ${{ vars.CAC_DAEMON_MCP_URL }}
+          ENV_ACCOUNT_DELETION_REVOCATION_URL: ${{ vars.ACCOUNT_DELETION_REVOCATION_URL }}
+          ENV_BYOK_KMS_KEYRING: ${{ vars.BYOK_KMS_KEYRING }}
+          ENV_BYOK_KMS_KEY: ${{ vars.BYOK_KMS_KEY }}
+          ENV_USAGE_LEDGER_CALLER_EMAIL: ${{ vars.USAGE_LEDGER_CALLER_EMAIL }}
+          ENV_USAGE_LEDGER_API_AUDIENCE: ${{ vars.USAGE_LEDGER_API_AUDIENCE }}
+          ENV_CAC_ASSERTION_KID: ${{ secrets.CAC_ASSERTION_KID }}
+          ENV_CAC_ASSERTION_KID_PREVIOUS: ${{ secrets.CAC_ASSERTION_KID_PREVIOUS }}
+        run: |
+          missing=""
+          tmp_env="$(mktemp)"
+          while IFS= read -r line; do
+            case "$line" in
+              ''|\#*) continue ;;
+            esac
+            name="${line%%=*}"
+            var="ENV_$name"
+            value="${!var:-}"
+            case "$value" in
+              *$'\n'*|*$'\r'*|"") missing="$missing $name" ;;
+              *) printf '%s=%s\n' "$name" "$value" >> "$tmp_env" ;;
+            esac
+          done < functions/.env.example
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Actions configuration for functions/.env.enclave-497101:$missing. Set the GitHub Actions variables/secrets with these names (see functions/.env.example). Nothing was written."
+            rm -f "$tmp_env"
+            exit 1
+          fi
+          umask 077
+          cat "$tmp_env" > functions/.env.enclave-497101
+          rm -f "$tmp_env"
+          count=$(wc -l < functions/.env.enclave-497101)
+          echo "Reconstructed functions/.env.enclave-497101 ($count entries; values not printed)."
+      - name: Install functions dependencies
+        working-directory: functions
+        run: npm ci
+      - name: Build functions
+        working-directory: functions
+        run: npm run build
+      - name: Find previous successful deploy SHA
+        id: prev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/${{ github.repository }}/actions/workflows/functions-deploy.yml/runs?status=success&branch=main&per_page=1" --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          if [ -n "$sha" ]; then
+            echo "Previous successful deploy SHA: $sha"
+          else
+            echo "No previous successful deploy run found; scope step will fall back safely."
+          fi
+      - name: Compute deploy scope
+        id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+          PREV_SUCCESS_SHA: ${{ steps.prev.outputs.sha }}
+        run: node .github/scripts/functions_deploy_scope.js
+      - name: Deploy functions
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ steps.auth.outputs.credentials_file_path }}
+        run: |
+          echo "Deploy mode=${{ steps.scope.outputs.mode }}; functions=${{ steps.scope.outputs.count }}"
+          ./functions/node_modules/.bin/firebase deploy --only "${{ steps.scope.outputs.only }}" --project enclave-497101 --non-interactive
