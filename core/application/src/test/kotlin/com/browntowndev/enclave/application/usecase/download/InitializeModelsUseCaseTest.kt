@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.download
 import kotlinx.coroutines.Dispatchers
 
 import com.browntowndev.enclave.application.usecase.FakeUtilityModelPort
+import com.browntowndev.enclave.application.usecase.modelconfig.PruneStaleLocalModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -131,6 +132,8 @@ class InitializeModelsUseCaseTest {
     private lateinit var resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase
     private lateinit var qnnPackInstaller: FakeQnnPackInstaller
     private lateinit var optionalPackDecisionPort: FakeOptionalPackDecisionPort
+    private lateinit var defaultModelPort: FakeDefaultModelPort
+    private lateinit var modelFileScanner: FakeModelFileScanner
     private lateinit var useCase: InitializeModelsUseCase
 
     @BeforeEach
@@ -169,6 +172,8 @@ class InitializeModelsUseCaseTest {
         qnnPackInstaller = FakeQnnPackInstaller()
         qnnPackInstaller.installResult = true
         optionalPackDecisionPort = FakeOptionalPackDecisionPort()
+        defaultModelPort = FakeDefaultModelPort()
+        modelFileScanner = FakeModelFileScanner()
 
         useCase =
             InitializeModelsUseCase(
@@ -184,6 +189,11 @@ class InitializeModelsUseCaseTest {
                 resolveSd15QnnPackCatalogAssetUseCase,
                 qnnPackInstaller,
                 optionalPackDecisionPort,
+                PruneStaleLocalModelsUseCase(
+                    localModelPort = localModelRepository,
+                    defaultModelPort = defaultModelPort,
+                    modelFileScanner = modelFileScanner,
+                ),
             ioDispatcher = Dispatchers.IO,
             )
     }
@@ -652,6 +662,133 @@ class InitializeModelsUseCaseTest {
 
             val call = checkModelsUseCase.calls.last()
             assertTrue(call.expectedModels.containsKey(ModelType.VISION))
+        }
+
+    private fun storedAsset(
+        id: String,
+        sha: String,
+        configId: String,
+        isSystemPreset: Boolean,
+    ): LocalModelAsset =
+        LocalModelAsset(
+            metadata =
+                LocalModelMetadata(
+                    id = LocalModelId(id),
+                    displayName = id,
+                    huggingFaceModelName = "user/repo",
+                    remoteFileName = "$id.gguf",
+                    localFileName = "$id.gguf",
+                    sha256 = sha,
+                    sizeInBytes = 1000L,
+                    modelFileFormat = ModelFileFormat.GGUF,
+                    source = DownloadSource.HUGGING_FACE,
+                ),
+            configurations =
+                listOf(
+                    LocalModelConfiguration(
+                        id = LocalModelConfigurationId(configId),
+                        localModelId = LocalModelId(id),
+                        displayName = configId,
+                        maxTokens = 2048,
+                        contextWindow = 4096,
+                        temperature = 0.7,
+                        topP = 0.95,
+                        topK = 40,
+                        repetitionPenalty = 1.1,
+                        systemPrompt = "",
+                        isSystemPreset = isSystemPreset,
+                        defaultAssignments = listOf(ModelType.MAIN),
+                    ),
+                ),
+        )
+
+    @Test
+    @DisplayName("ENC-1313 stale catalog entry is pruned on successful catalog load")
+    fun enc1313_staleCatalogEntryPrunedOnSuccessfulLoad() =
+        runTest {
+            val stale = storedAsset("stale-id", "stale-sha", "stale-config", isSystemPreset = true)
+            val userAdded = storedAsset("user-id", "user-sha", "user-config", isSystemPreset = false)
+            val inCatalog = storedAsset("cat-id", "cat-sha", "cat-config", isSystemPreset = true)
+            localModelRepository.setAssets(listOf(stale, userAdded, inCatalog))
+            localModelRepository.seedAssetForConfig(LocalModelConfigurationId("stale-config"), stale)
+            defaultModelPort.seed(
+                com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
+                    modelType = ModelType.MAIN,
+                    localConfigId = LocalModelConfigurationId("stale-config"),
+                ),
+            )
+            defaultModelPort.seed(
+                com.browntowndev.enclave.domain.model.config.DefaultModelAssignment(
+                    modelType = ModelType.VISION,
+                    localConfigId = LocalModelConfigurationId("user-config"),
+                ),
+            )
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = listOf(inCatalog), packs = emptyList()))
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            val remainingIds = localModelRepository.getAllLocalAssets().map { it.metadata.id }
+            assertFalse(remainingIds.contains(LocalModelId("stale-id")))
+            assertTrue(modelFileScanner.deletedModelIds.contains(LocalModelId("stale-id")))
+            assertNull(defaultModelPort.getDefault(ModelType.MAIN))
+            // User-added (non-catalog) entry survives, with its assignment intact.
+            assertTrue(remainingIds.contains(LocalModelId("user-id")))
+            assertEquals(
+                LocalModelConfigurationId("user-config"),
+                defaultModelPort.getDefault(ModelType.VISION)?.localConfigId,
+            )
+            // Downloaded model still in the catalog is untouched.
+            assertTrue(remainingIds.contains(LocalModelId("cat-id")))
+            assertFalse(modelFileScanner.deletedModelIds.contains(LocalModelId("cat-id")))
+        }
+
+    @Test
+    @DisplayName("ENC-1313 failed catalog load prunes nothing")
+    fun enc1313_failedCatalogLoadPrunesNothing() =
+        runTest {
+            val stale = storedAsset("stale-id", "stale-sha", "stale-config", isSystemPreset = true)
+            localModelRepository.setAssets(listOf(stale))
+            localModelRepository.seedAssetForConfig(LocalModelConfigurationId("stale-config"), stale)
+            activeModelProvider.configurationsByType[ModelType.MAIN] =
+                activeConfig(isLocal = true, id = LocalModelConfigurationId("stale-config"))
+            modelConfigFetcher.parsedCatalogResult =
+                Result.failure(IllegalStateException("offline"))
+            checkModelsUseCase.result =
+                DownloadModelsResult(
+                    allModels = mapOf(ModelType.MAIN to stale),
+                    utilityAssets = emptyList(),
+                    modelsToDownload = emptyList(),
+                    scanResult = ModelScanResult(emptyList(), emptyMap(), false),
+                )
+
+            useCase()
+
+            assertTrue(
+                localModelRepository.getAllLocalAssets().map { it.metadata.id }
+                    .contains(LocalModelId("stale-id")),
+            )
+            assertTrue(modelFileScanner.deletedModelIds.isEmpty())
+        }
+
+    @Test
+    @DisplayName("ENC-1313 empty catalog prunes nothing")
+    fun enc1313_emptyCatalogPrunesNothing() =
+        runTest {
+            val stale = storedAsset("stale-id", "stale-sha", "stale-config", isSystemPreset = true)
+            localModelRepository.setAssets(listOf(stale))
+            modelConfigFetcher.parsedCatalogResult =
+                Result.success(ParsedModelCatalog(assets = emptyList(), packs = emptyList()))
+            checkModelsUseCase.result = emptyDownloadResult()
+
+            useCase()
+
+            assertTrue(
+                localModelRepository.getAllLocalAssets().map { it.metadata.id }
+                    .contains(LocalModelId("stale-id")),
+            )
+            assertTrue(modelFileScanner.deletedModelIds.isEmpty())
         }
 
     @Test

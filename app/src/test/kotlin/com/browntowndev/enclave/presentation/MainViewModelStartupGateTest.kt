@@ -246,6 +246,12 @@ class MainViewModelStartupGateTest {
                     ),
                 qnnPackInstaller = FakeQnnPackInstaller().apply { installResult = true },
                 optionalPackDecisionPort = optionalPackDecisionPort,
+                pruneStaleLocalModelsUseCase =
+                    com.browntowndev.enclave.application.usecase.modelconfig.PruneStaleLocalModelsUseCase(
+                        localModelPort,
+                        FakeDefaultModelPort(),
+                        FakeModelFileScanner(),
+                    ),
             ioDispatcher = Dispatchers.IO,
             )
 

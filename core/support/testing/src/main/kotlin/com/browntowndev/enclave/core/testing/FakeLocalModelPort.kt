@@ -92,6 +92,13 @@ class FakeLocalModelPort : LocalModelPort {
 
     override suspend fun deleteLocalModelMetadata(id: LocalModelId) {
         deletedMetadataIds += id
+        // Mirror the real repository: the asset row is soft-deleted and its
+        // configurations are removed, so it leaves getAllLocalAssets().
+        assets.removeAll { it.metadata.id == id }
+        softDeletedModels.remove(id)
+        configsById.entries.removeIf { it.value.first.metadata.id == id }
+        modelsMap.entries.removeIf { it.value.first.metadata.id == id }
+        assignments.entries.removeIf { it.value.metadata.id == id }
     }
 
     @OptIn(ExperimentalUuidApi::class)

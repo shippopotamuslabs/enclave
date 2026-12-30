@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.download
 
+import com.browntowndev.enclave.application.usecase.modelconfig.PruneStaleLocalModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
@@ -40,6 +41,7 @@ open class InitializeModelsUseCase
         private val resolveSd15QnnPackCatalogAssetUseCase: ResolveSd15QnnPackCatalogAssetUseCase,
         private val qnnPackInstaller: QnnPackInstallerPort,
         private val optionalPackDecisionPort: OptionalPackDecisionPort,
+        private val pruneStaleLocalModelsUseCase: PruneStaleLocalModelsUseCase,
         private val ioDispatcher: CoroutineDispatcher,
     ) {
         private val assetPlanner =
@@ -62,6 +64,7 @@ open class InitializeModelsUseCase
                 checkModelsUseCase = checkModelsUseCase,
                 modelDownloadOrchestrator = modelDownloadOrchestrator,
                 assetPlanner = assetPlanner,
+                pruneStaleLocalModelsUseCase = pruneStaleLocalModelsUseCase,
             )
 
         /**
