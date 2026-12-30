@@ -29,15 +29,26 @@ fun entitlementGateDisposition(
     entitlement: EntitlementState,
     onboardingCompleted: Boolean,
 ): EntitlementGateDisposition {
+    // ENC-1342: a transient Checking state holds the startup screen for every
+    // presence/onboarding combination. The bypass shortcuts must not attach
+    // the nav graph while the first check is in flight: cold-start defaults
+    // can report NoAccount / onboarding incomplete before persisted values
+    // load, and a turn sent in that window used to pin the docgen path.
+    if (entitlement == EntitlementState.Checking) return EntitlementGateDisposition.Loading
     if (!onboardingCompleted) return EntitlementGateDisposition.Bypass
     if (presence == AccountPresence.NoAccount) return EntitlementGateDisposition.Bypass
+    // Sean's rule (Dec 30 clarification, ENC-1342): the paywall (NotEntitled)
+    // and error (Error) screens still gate entry. Only CAC availability must
+    // never block an entitled user, so Entitled admits here regardless of CAC.
+    // The gate inputs carry no CAC-reachability signal: Entitled comes from
+    // the checkEntitlement verdict alone, and CAC reachability only picks
+    // the document path at turn preparation.
     return when (entitlement) {
         is EntitlementState.Entitled -> EntitlementGateDisposition.Admit
         EntitlementState.NotEntitled -> EntitlementGateDisposition.Paywall
         EntitlementState.Error -> EntitlementGateDisposition.Error
-        EntitlementState.Checking,
-        EntitlementState.SignedOut,
-        -> EntitlementGateDisposition.Loading
+        EntitlementState.SignedOut -> EntitlementGateDisposition.Loading
+        EntitlementState.Checking -> EntitlementGateDisposition.Loading
     }
 }
 

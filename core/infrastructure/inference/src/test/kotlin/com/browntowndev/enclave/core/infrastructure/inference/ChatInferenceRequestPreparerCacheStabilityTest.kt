@@ -52,49 +52,6 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     // Shared helpers
     // ---------------------------------------------------------------------------
 
-    private fun apiModelConfig(): ActiveModelConfiguration =
-        ActiveModelConfiguration(
-            id = ApiModelConfigurationId("api-model"),
-            isLocal = false,
-            name = "API Model",
-            modelId = "test-model",
-            systemPrompt = "Be concise.",
-            reasoningEffort = null,
-            temperature = 0.7,
-            topK = 40,
-            topP = 0.95,
-            maxTokens = 512,
-            minP = 0.0,
-            repetitionPenalty = 1.0,
-            contextWindow = 8192,
-            thinkingEnabled = false,
-            isMultimodal = false,
-        )
-
-    private fun localModelConfig(): ActiveModelConfiguration =
-        ActiveModelConfiguration(
-            id = LocalModelConfigurationId("local-model"),
-            isLocal = true,
-            name = "Local Model",
-            modelId = "local-test-model",
-            systemPrompt = "Be concise.",
-            reasoningEffort = null,
-            temperature = 0.7,
-            topK = 40,
-            topP = 0.95,
-            maxTokens = 512,
-            minP = 0.0,
-            repetitionPenalty = 1.0,
-            contextWindow = 8192,
-            thinkingEnabled = false,
-            isMultimodal = false,
-            localModelFormat = ModelFileFormat.GGUF,
-        )
-
-    private fun fakeMemoriesRepository(): FakeMemoriesPort = FakeMemoriesPort()
-
-    private fun fakeEmbeddingEngine(): FakeEmbeddingEngine = FakeEmbeddingEngine()
-
     private fun neverSearchClassifier(): SearchIntentClassifierPort =
         object : SearchIntentClassifierPort {
             override fun requiresSearch(
@@ -111,56 +68,25 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         searchIntentClassifier: SearchIntentClassifierPort = neverSearchClassifier(),
         activeModelProvider: ActiveModelProviderPort = fakeActiveModelProvider(fastConfig = apiModelConfig()),
         defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
-    ): ChatInferenceRequestPreparer {
-        val toolArgumentsCodecPort = FakeToolArgumentsCodecPort()
-        val memoriesRepository = fakeMemoriesRepository()
-        val messageRepository =
-            fakeMessageRepository(
-                initialMessages =
-                    listOf(
-                        Message(
-                            id = MessageId("user"),
-                            chatId = ChatId("chat-1"),
-                            content = Content(text = ""),
-                        ),
-                    ),
-            )
-        val turnContextDependencies =
-            TurnContextDependencies(
-                memoriesRepository = memoriesRepository,
-                toolArgumentsCodecPort = toolArgumentsCodecPort,
-                toolExecutor = DummyToolExecutor,
-                searchIntentClassifier = searchIntentClassifier,
-                activeModelProvider = activeModelProvider,
-                messageRepository = messageRepository,
-                defaultModelRepository = defaultModelRepository,
-                mediaProviderRepository = FakeMediaProviderPort(),
-                mediaToolDefinitionFactoryPort = FakeMediaToolDefinitionFactoryPort(),
-                getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase(),
-            )
-        return ChatInferenceRequestPreparer(
-            turnContextDependencies = turnContextDependencies,
-            settingsRepository = fakeSettingsRepository(settings),
-            cacEffectiveEndpointPort =
-                FakeCacEffectiveEndpointPort(
-                    endpointUrl = if (settings.cacPasswordPresent) "https://daemon.example.com/mcp" else null,
-                ),
+    ): ChatInferenceRequestPreparer =
+        chatInferencePreparer(
             entitlementPort =
                 FakeEntitlementPort(
                     if (settings.cacPasswordPresent) {
                         com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled()
                     } else {
-                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Checking
+                        // ENC-1342: settled non-Live state (was Checking, which
+                        // turn preparation must no longer consume transiently).
+                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.SignedOut
                     },
                 ),
-            embeddingEnginePort = fakeEmbeddingEngine(),
-            promptComposer = SearchToolPromptComposer(),
-            searchIntentClassifier = searchIntentClassifier,
             monotonicToolActivation = monotonicToolActivation,
-            turnContextContributors =
-                TurnContextContributors.defaults(dependencies = turnContextDependencies),
-            clock = SystemClock(),)
-    }
+            settings = settings,
+            activeModelProvider = activeModelProvider,
+            defaultModelRepository = defaultModelRepository,
+            searchIntentClassifier = searchIntentClassifier,
+            cacEndpointUrl = if (settings.cacPasswordPresent) "https://daemon.example.com/mcp" else null,
+        )
 
     private suspend fun invoke(
         preparer: ChatInferenceRequestPreparer,

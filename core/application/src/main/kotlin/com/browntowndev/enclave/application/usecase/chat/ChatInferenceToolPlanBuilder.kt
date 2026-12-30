@@ -34,9 +34,14 @@ internal class ChatInferenceToolPlanBuilder(
         val rawIntentActivatedNames = rawIntentActivatedNames(turnResolution.intentDecision)
 
         // Pinning reads only prior turns: this turn's intent must not pin
-        // the route it is itself subject to (ENC-1092).
+        // the route it is itself subject to (ENC-1092). ENC-1342: a verdict
+        // computed from an unsettled entitlement state never pins; the
+        // resolver awaits a settled state, so this guard holds by
+        // construction and fails closed for any other caller.
         val priorActivatedNames = monotonicToolActivation.activatedNames(chatId)
-        monotonicToolActivation.recordActivation(chatId, rawIntentActivatedNames)
+        if (searchConfig.entitlementSettled) {
+            monotonicToolActivation.recordActivation(chatId, rawIntentActivatedNames)
+        }
         val sessionActivatedNames = monotonicToolActivation.activatedNames(chatId)
 
         val eligibleTools =

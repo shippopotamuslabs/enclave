@@ -230,4 +230,58 @@ class EntitlementGateViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `cold start holds on loading while checking then admits when entitled`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Checking)
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = entitlementPort,
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            viewModel.uiState.map { it.entitlementGate }.test {
+                assertEquals(EntitlementGatePresentation.Loading, awaitItem())
+                entitlementPort.setEntitlementState(EntitlementState.Entitled())
+                assertEquals(EntitlementGatePresentation.Admit, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `offline cold start exits loading into error instead of admitting`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Checking)
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = entitlementPort,
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            viewModel.uiState.map { it.entitlementGate }.test {
+                assertEquals(EntitlementGatePresentation.Loading, awaitItem())
+                entitlementPort.setEntitlementState(EntitlementState.Error)
+                assertEquals(EntitlementGatePresentation.Error, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `checking holds the startup screen even when onboarding is incomplete`() =
+        runTest {
+            val entitlementPort = FakeEntitlementPort(EntitlementState.Checking)
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = entitlementPort,
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
+                )
+            viewModel.uiState.map { it.entitlementGate }.test {
+                assertEquals(EntitlementGatePresentation.Loading, awaitItem())
+                entitlementPort.setEntitlementState(EntitlementState.Error)
+                assertEquals(EntitlementGatePresentation.Bypass, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
 }

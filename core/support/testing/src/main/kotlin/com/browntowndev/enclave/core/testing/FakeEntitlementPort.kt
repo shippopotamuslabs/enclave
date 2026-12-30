@@ -11,9 +11,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 
-/** In-memory [EntitlementPort] fake. Defaults to [EntitlementState.Checking]. */
+/**
+ * In-memory [EntitlementPort] fake. Defaults to [EntitlementState.SignedOut],
+ * matching the production port initial state (ENC-1342). Pass
+ * [EntitlementState.Checking] explicitly for transient-state scenarios.
+ */
 class FakeEntitlementPort(
-    initialState: EntitlementState = EntitlementState.Checking,
+    initialState: EntitlementState = EntitlementState.SignedOut,
     private val isAuthenticated: () -> Boolean = { true },
 ) : EntitlementPort {
     private val mutableEntitlementState = MutableStateFlow(initialState)

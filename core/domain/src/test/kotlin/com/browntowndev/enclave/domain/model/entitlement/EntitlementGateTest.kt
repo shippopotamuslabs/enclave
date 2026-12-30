@@ -54,6 +54,22 @@ class EntitlementGateTest {
     }
 
     @Test
+    fun `checking entitlement loads even before account presence settles`() {
+        assertEquals(
+            EntitlementGateDisposition.Loading,
+            entitlementGateDisposition(AccountPresence.NoAccount, EntitlementState.Checking, true),
+        )
+    }
+
+    @Test
+    fun `checking entitlement loads even when onboarding is incomplete`() {
+        assertEquals(
+            EntitlementGateDisposition.Loading,
+            entitlementGateDisposition(AccountPresence.SignedIn, EntitlementState.Checking, false),
+        )
+    }
+
+    @Test
     fun `downstream entitlement error routes unauthenticated to sign-in and authenticated to subscribe`() {
         assertEquals(
             EntitlementRouteTarget.SignIn,
