@@ -79,8 +79,7 @@ class EnabledModelsNavSubtitleTest {
         val state =
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.LOADING,
-                enabledCount = 1,
-                totalCount = 2,
+                cloud = EnabledModelsSectionRowsUi(enabledCount = 1, totalCount = 2),
             )
 
         assertEquals(null, enabledModelsNavSubtitle(state))
@@ -91,8 +90,7 @@ class EnabledModelsNavSubtitleTest {
         val state =
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.FAILED,
-                enabledCount = 1,
-                totalCount = 2,
+                cloud = EnabledModelsSectionRowsUi(enabledCount = 1, totalCount = 2),
             )
 
         assertEquals(null, enabledModelsNavSubtitle(state))
@@ -115,8 +113,7 @@ class EnabledModelsNavSubtitleTest {
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.SIGNED_OUT,
                 media = MediaSectionUi(catalogStatus = EnabledModelsCatalogStatusUi.LOADED),
-                enabledCount = 1,
-                totalCount = 2,
+                cloud = EnabledModelsSectionRowsUi(enabledCount = 1, totalCount = 2),
             )
 
         assertEquals("1 of 2 models enabled", enabledModelsNavSubtitle(state))
@@ -130,8 +127,7 @@ class EnabledModelsNavSubtitleTest {
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
                 media = MediaSectionUi(catalogStatus = EnabledModelsCatalogStatusUi.LOADING),
-                enabledCount = 2,
-                totalCount = 3,
+                cloud = EnabledModelsSectionRowsUi(enabledCount = 2, totalCount = 3),
             )
 
         assertEquals(null, enabledModelsNavSubtitle(state))
@@ -143,8 +139,7 @@ class EnabledModelsNavSubtitleTest {
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
                 media = MediaSectionUi(catalogStatus = EnabledModelsCatalogStatusUi.FAILED),
-                enabledCount = 2,
-                totalCount = 3,
+                cloud = EnabledModelsSectionRowsUi(enabledCount = 2, totalCount = 3),
             )
 
         assertEquals(null, enabledModelsNavSubtitle(state))

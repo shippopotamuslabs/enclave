@@ -136,6 +136,30 @@ internal class SettingsAssignmentsDelegate
             enabledOnly: Boolean,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(enabledOnly = enabledOnly) }
 
+        /** Media-search query edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+        fun onMediaSearchQueryChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            query: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) {
+            it.copy(mediaSearch = it.mediaSearch.copy(query = query))
+        }
+
+        /** Media-search category edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+        fun onMediaSearchCategoryChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            category: String?,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) {
+            it.copy(mediaSearch = it.mediaSearch.copy(category = category))
+        }
+
+        /** Media-search status-filter edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+        fun onMediaSearchStatusFilterChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            statusFilter: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) {
+            it.copy(mediaSearch = it.mediaSearch.copy(statusFilter = statusFilter))
+        }
+
         /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */
         fun onEnabledModelsSortSelection(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
@@ -187,19 +211,11 @@ internal class SettingsAssignmentsDelegate
                 // outcome here (ENC-1075 R2-7). Retry from Failed keeps its
                 // existing behavior: the failed card already explains it.
                 if (forceRefresh && !refreshed) {
-                    enabledModelsTransient.update {
-                        it.copy(blockedMessage = EnabledModelsBlockedReason.RefreshFailed)
-                    }
+                    markRefreshFailedIfUnblocked(enabledModelsTransient)
                 } else if (refreshed) {
                     // A later success clears an earlier refresh failure, but
                     // never a toggle block that arrived meanwhile.
-                    enabledModelsTransient.update { current ->
-                        if (current.blockedMessage == EnabledModelsBlockedReason.RefreshFailed) {
-                            current.copy(blockedMessage = null)
-                        } else {
-                            current
-                        }
-                    }
+                    clearRefreshFailedIfPresent(enabledModelsTransient)
                 }
             }
         }

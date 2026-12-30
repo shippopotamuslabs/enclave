@@ -291,6 +291,21 @@ class EnabledModelsRedesignTest {
         assertEquals("Text to image", row.categoryLabel)
         assertEquals("Edit Image", row.capabilityLabel)
 
+        // The chip comes from the category slug, not the first task: the
+        // beyond-chip line excludes the slug's task (EDIT_IMAGE), even
+        // though TEXT_TO_IMAGE is first in the set.
+        val slugDriven =
+            toMediaSearchRowUi(
+                DiscoveredApiModel(
+                    id = "fal-ai/multi-slug",
+                    name = "Multi Slug",
+                    category = "image-to-image",
+                    tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+                ),
+            )
+        assertEquals("Image editing", slugDriven.categoryLabel)
+        assertEquals("Text to Image", slugDriven.capabilityLabel)
+
         val single =
             toMediaSearchRowUi(
                 DiscoveredApiModel(

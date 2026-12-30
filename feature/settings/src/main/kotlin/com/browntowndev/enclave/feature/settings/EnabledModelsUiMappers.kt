@@ -139,17 +139,13 @@ internal fun buildEnabledModelsUiState(
     // An explicit empty set hides every Provided row.
     val labs = rows.map { it.ui.lab }.distinct().sorted()
     val effectiveLabs = transient.selectedLabs?.intersect(labs.toSet()) ?: labs.toSet()
-    val filtered =
-        rows
-            .filter { row ->
-                row.ui.lab in effectiveLabs &&
-                    (!transient.availableOnly || row.hasUsableProvider) &&
-                    rowMatchesQuery(row.ui, query)
-            }.enabledOnlyFiltered(transient.enabledOnly)
+    val labAndAvailableRows =
+        rows.filter { row ->
+            row.ui.lab in effectiveLabs && (!transient.availableOnly || row.hasUsableProvider)
+        }
     val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
     val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
     val mediaSortableRows = buildMediaEnabledModelRows(mediaCatalogState.loadedModels(), mediaState)
-    val providedEnabledCount = rows.count { it.ui.isEnabled }
     val byokEnabledCount = byokSortableRows.count { it.ui.isEnabled }
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
     val mediaBlock = buildMediaEnabledUiBlock(mediaSortableRows, transient, mediaState, mediaCatalogState)
@@ -164,10 +160,8 @@ internal fun buildEnabledModelsUiState(
         availableOnly = transient.availableOnly,
         enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
-        enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mediaBlock.enabledCount,
-        totalCount = rows.size + byokSortableRows.size + localSortableRows.size + mediaSortableRows.size,
         blockedMessage = transient.blockedMessage,
-        cloud = cloudSection(rows, filtered, catalogState, transient.sortOption, providedEnabledCount),
+        cloud = cloudSection(rows, labAndAvailableRows, catalogState, transient, query),
         byok = sourceSection(byokSortableRows, transient, query, byokEnabledCount),
         local = sourceSection(localSortableRows, transient, query, localEnabledCount),
         media = mediaSection(mediaBlock, mediaSortableRows, transient, query, mediaCatalogState),
@@ -176,17 +170,17 @@ internal fun buildEnabledModelsUiState(
 
 private fun cloudSection(
     rows: List<SortableEnabledModelRow>,
-    filtered: List<SortableEnabledModelRow>,
+    labAndAvailableRows: List<SortableEnabledModelRow>,
     catalogState: ProvidedCatalogLoadState,
-    sortOption: EnabledModelsSortOptionUi,
-    enabledCount: Int,
+    transient: EnabledModelsTransientState,
+    query: String,
 ): EnabledModelsSectionRowsUi =
     EnabledModelsSectionRowsUi(
         enabledModels =
             rows.filter { it.ui.isEnabled }.sortedBy { it.ui.displayName.lowercase(Locale.US) }.map { it.ui },
         trendingModels = buildCloudTrendingModels(rows, catalogState),
-        models = filtered.sortedByEnabledModelsSort(sortOption).map { it.ui },
-        enabledCount = enabledCount,
+        models = filteredSubsectionModels(labAndAvailableRows, transient, query),
+        enabledCount = rows.count { it.ui.isEnabled },
         totalCount = rows.size,
     )
 
@@ -292,11 +286,9 @@ internal fun toMediaSearchRowUi(model: DiscoveredApiModel): EnabledModelUi =
         // Only tasks beyond the category chip ride the capability line, so
         // single-task rows keep the chip-only rendering they had before.
         capabilityLabel =
-            if (model.tasks.size > 1) {
-                model.tasks.drop(1).joinToString(" · ") { mediaTaskLabel(it) }
-            } else {
-                ""
-            },
+            model.tasks
+                .filter { it != mediaChipTask(model.category, model.tasks) }
+                .joinToString(" · ") { mediaTaskLabel(it) },
         isEnabled = false,
         categoryLabel = mediaCategoryLabel(model.category, model.tasks),
     )
@@ -393,6 +385,24 @@ private val MEDIA_TASK_CATEGORY_LABELS: Map<MediaTask, String> =
         MediaTask.TEXT_TO_VIDEO to "Text to video",
         MediaTask.IMAGE_TO_VIDEO to "Image to video",
     )
+
+private val MEDIA_CATEGORY_TASKS: Map<String, MediaTask> =
+    mapOf(
+        "text-to-image" to MediaTask.TEXT_TO_IMAGE,
+        "image-to-image" to MediaTask.EDIT_IMAGE,
+        "text-to-video" to MediaTask.TEXT_TO_VIDEO,
+        "image-to-video" to MediaTask.IMAGE_TO_VIDEO,
+    )
+
+/** The task whose label the category chip shows, or null when the chip comes from the category slug alone. */
+private fun mediaChipTask(
+    category: String?,
+    tasks: Set<MediaTask>,
+): MediaTask? {
+    val normalized = category?.trim()?.lowercase(Locale.ROOT).orEmpty()
+    if (normalized.isEmpty()) return tasks.firstOrNull()
+    return MEDIA_CATEGORY_TASKS[normalized]
+}
 
 internal fun mediaCategoryLabel(
     category: String?,

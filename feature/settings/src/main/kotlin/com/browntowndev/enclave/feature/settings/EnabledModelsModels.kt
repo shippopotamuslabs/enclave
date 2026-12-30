@@ -77,23 +77,22 @@ enum class EnabledModelsSortDirectionUi {
 
 /**
  * One sort choice for the Enabled Models list (ENC-1075): field and
- * direction travel together, modeled on `ProviderSortOption`. [label] is
- * the sort-sheet row text; [fieldLabel] is the chip text ("Sort: Name").
+ * direction travel together, modeled on `ProviderSortOption`.
+ * [fieldLabel] is the only display text (sort-sheet row and chip).
  */
 @Immutable
 enum class EnabledModelsSortOptionUi(
     val sort: EnabledModelsSortUi,
     val direction: EnabledModelsSortDirectionUi,
-    val label: String,
 ) {
-    NAME_ASCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.ASCENDING, "Name ascending"),
-    NAME_DESCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.DESCENDING, "Name descending"),
-    PRICE_ASCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.ASCENDING, "Price ascending"),
-    PRICE_DESCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.DESCENDING, "Price descending"),
-    CONTEXT_ASCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.ASCENDING, "Context ascending"),
-    CONTEXT_DESCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.DESCENDING, "Context descending"),
-    CATEGORY_ASCENDING(EnabledModelsSortUi.CATEGORY, EnabledModelsSortDirectionUi.ASCENDING, "Category ascending"),
-    CATEGORY_DESCENDING(EnabledModelsSortUi.CATEGORY, EnabledModelsSortDirectionUi.DESCENDING, "Category descending"),
+    NAME_ASCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.ASCENDING),
+    NAME_DESCENDING(EnabledModelsSortUi.NAME, EnabledModelsSortDirectionUi.DESCENDING),
+    PRICE_ASCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.ASCENDING),
+    PRICE_DESCENDING(EnabledModelsSortUi.PRICE, EnabledModelsSortDirectionUi.DESCENDING),
+    CONTEXT_ASCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.ASCENDING),
+    CONTEXT_DESCENDING(EnabledModelsSortUi.CONTEXT, EnabledModelsSortDirectionUi.DESCENDING),
+    CATEGORY_ASCENDING(EnabledModelsSortUi.CATEGORY, EnabledModelsSortDirectionUi.ASCENDING),
+    CATEGORY_DESCENDING(EnabledModelsSortUi.CATEGORY, EnabledModelsSortDirectionUi.DESCENDING),
     ;
 
     val fieldLabel: String
@@ -185,7 +184,7 @@ data class EnabledModelsSectionRowsUi(
 /** Media section rows plus catalog state and explicit search state (ENC-1331 S7). */
 @Immutable
 data class MediaSectionUi(
-    val rows: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
+    private val rows: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
     /** Fal catalog load state for the Media tab (ENC-1158). */
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val search: MediaSearchUiState = MediaSearchUiState(),
@@ -242,11 +241,15 @@ data class EnabledModelsUiState(
     /** True shows enabled models only, in every source tab (ENC-1159). */
     val enabledOnly: Boolean = false,
     val sortOption: EnabledModelsSortOptionUi = EnabledModelsSortOptionUi.NAME_ASCENDING,
-    val enabledCount: Int = 0,
-    val totalCount: Int = 0,
     val blockedMessage: EnabledModelsBlockedReason? = null,
     val cloud: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
     val byok: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
     val local: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
     val media: MediaSectionUi = MediaSectionUi(),
-)
+) {
+    /** Headline enabled total: the sum of the four section counts. */
+    val enabledCount: Int get() = cloud.enabledCount + byok.enabledCount + local.enabledCount + media.enabledCount
+
+    /** Headline model total: the sum of the four section counts. */
+    val totalCount: Int get() = cloud.totalCount + byok.totalCount + local.totalCount + media.totalCount
+}

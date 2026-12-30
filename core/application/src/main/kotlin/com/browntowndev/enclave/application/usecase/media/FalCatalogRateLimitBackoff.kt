@@ -91,7 +91,7 @@ class FalCatalogRateLimitBackoff
             }
         }
 
-        private companion object {
+        companion object {
             const val DEFAULT_BACKOFF_MS = 30_000L
             const val MIN_BACKOFF_MS = 1_000L
             const val MAX_BACKOFF_MS = 15 * 60_000L

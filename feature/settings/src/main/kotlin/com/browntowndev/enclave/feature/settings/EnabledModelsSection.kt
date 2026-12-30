@@ -148,55 +148,32 @@ internal fun EnabledModelsList(
             EnabledModelsSourceTabUi.ENCLAVE_CLOUD ->
                 EnclaveCloudModelsTab(
                     state = state,
-                    onSearchQueryChange = actions.onSearchQueryChange,
-                    onProviderChipClick = { activeSheet = EnabledModelsActiveSheet.PROVIDER },
-                    onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    onAvailableOnlyChange = actions.onAvailableOnlyChange,
-                    onEnabledOnlyChange = actions.onEnabledOnlyChange,
-                    onToggleEnabledModel = actions.onToggleEnabledModel,
-                    onOpenProvidedModel = actions.onOpenProvidedModel,
-                    onRetryCatalog = actions.onRetryCatalog,
-                    onRefreshCatalog = actions.onRefreshCatalog,
+                    actions = actions,
+                    onSheetRequest = { activeSheet = it },
                     lastFetchedZone = lastFetchedZone,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.BYOK ->
                 SourceModelsTab(
                     state = state,
-                    enabledModels = state.byok.enabledModels,
-                    models = state.byok.models,
-                    enabledCount = state.byok.enabledCount,
-                    totalCount = state.byok.totalCount,
-                    keyPrefix = "byok-",
-                    noModelsText = "No BYOK models configured.",
-                    onSearchQueryChange = actions.onSearchQueryChange,
+                    actions = actions,
+                    sourceTab = EnabledModelsSourceTabUi.BYOK,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    onEnabledOnlyChange = actions.onEnabledOnlyChange,
-                    onToggle = actions.onToggleByokModelEnabled,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.MEDIA ->
                 MediaModelsTab(
                     state = state,
-                    onRetryProvidedMediaCatalog = actions.onRetryProvidedMediaCatalog,
+                    actions = actions,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    mediaSearchHandlers = actions.mediaSearch,
-                    onToggle = actions.onToggleProvidedMediaModelEnabled,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.LOCAL ->
                 SourceModelsTab(
                     state = state,
-                    enabledModels = state.local.enabledModels,
-                    models = state.local.models,
-                    enabledCount = state.local.enabledCount,
-                    totalCount = state.local.totalCount,
-                    keyPrefix = "local-",
-                    noModelsText = "No local models configured.",
-                    onSearchQueryChange = actions.onSearchQueryChange,
+                    actions = actions,
+                    sourceTab = EnabledModelsSourceTabUi.LOCAL,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    onEnabledOnlyChange = actions.onEnabledOnlyChange,
-                    onToggle = actions.onToggleLocalModelEnabled,
                     modifier = Modifier.weight(1f),
                 )
         }
@@ -204,26 +181,18 @@ internal fun EnabledModelsList(
 }
 
 // Hoisted Cloud tab state and callbacks matching EnabledModelsList.
-@Suppress("LongParameterList")
 @Composable
 private fun EnclaveCloudModelsTab(
     state: EnabledModelsUiState,
-    onSearchQueryChange: (String) -> Unit,
-    onProviderChipClick: () -> Unit,
-    onSortChipClick: () -> Unit,
-    onAvailableOnlyChange: (Boolean) -> Unit,
-    onEnabledOnlyChange: (Boolean) -> Unit,
-    onToggleEnabledModel: (String, Boolean) -> Unit,
-    onOpenProvidedModel: (String) -> Unit,
-    onRetryCatalog: () -> Unit,
-    onRefreshCatalog: () -> Unit,
+    actions: EnabledModelsActions,
+    onSheetRequest: (EnabledModelsActiveSheet) -> Unit,
     lastFetchedZone: ZoneId,
     modifier: Modifier = Modifier,
 ) {
     if (state.catalogStatus != EnabledModelsCatalogStatusUi.LOADED) {
         EnabledModelsCatalogStatusContent(
             status = state.catalogStatus,
-            onRetry = onRetryCatalog,
+            onRetry = actions.onRetryCatalog,
             modifier = modifier,
         )
         return
@@ -238,33 +207,22 @@ private fun EnclaveCloudModelsTab(
                 headerLabel = state.builtAtMillis?.let { formatEnabledModelsLastFetched(it, lastFetchedZone) },
                 partnerLine = ENABLED_MODELS_PARTNER_LINE,
                 blockedMessage = state.blockedMessage?.displayText,
-                onRefreshClick = onRefreshCatalog,
+                onRefreshClick = actions.onRefreshCatalog,
             )
         }
         cloudModelsBody(
             state = state,
-            onSearchQueryChange = onSearchQueryChange,
-            onProviderChipClick = onProviderChipClick,
-            onSortChipClick = onSortChipClick,
-            onAvailableOnlyChange = onAvailableOnlyChange,
-            onEnabledOnlyChange = onEnabledOnlyChange,
-            onToggleEnabledModel = onToggleEnabledModel,
-            onOpenProvidedModel = onOpenProvidedModel,
+            actions = actions,
+            onSheetRequest = onSheetRequest,
         )
     }
 }
 
 // Hoisted Cloud tab LazyListScope section builder.
-@Suppress("LongParameterList")
 private fun LazyListScope.cloudModelsBody(
     state: EnabledModelsUiState,
-    onSearchQueryChange: (String) -> Unit,
-    onProviderChipClick: () -> Unit,
-    onSortChipClick: () -> Unit,
-    onAvailableOnlyChange: (Boolean) -> Unit,
-    onEnabledOnlyChange: (Boolean) -> Unit,
-    onToggleEnabledModel: (String, Boolean) -> Unit,
-    onOpenProvidedModel: (String) -> Unit,
+    actions: EnabledModelsActions,
+    onSheetRequest: (EnabledModelsActiveSheet) -> Unit,
 ) {
     modelSection(
         keyPrefix = "cloud-enabled-",
@@ -272,8 +230,8 @@ private fun LazyListScope.cloudModelsBody(
         count = state.cloud.enabledCount,
         caption = ENABLED_MODELS_PINNED_CAPTION,
         models = state.cloud.enabledModels,
-        onToggle = onToggleEnabledModel,
-        onOpenModel = onOpenProvidedModel,
+        onToggle = actions.onToggleEnabledModel,
+        onOpenModel = actions.onOpenProvidedModel,
         emptyText = "No enabled models yet.",
     )
     if (state.cloud.trendingModels.isNotEmpty()) {
@@ -282,17 +240,14 @@ private fun LazyListScope.cloudModelsBody(
             title = "Trending",
             caption = ENABLED_MODELS_TRENDING_CLOUD_CAPTION,
             models = state.cloud.trendingModels,
-            onToggle = onToggleEnabledModel,
-            onOpenModel = onOpenProvidedModel,
+            onToggle = actions.onToggleEnabledModel,
+            onOpenModel = actions.onOpenProvidedModel,
         )
     }
     cloudBrowseHeaderItems(
         state = state,
-        onSearchQueryChange = onSearchQueryChange,
-        onProviderChipClick = onProviderChipClick,
-        onSortChipClick = onSortChipClick,
-        onAvailableOnlyChange = onAvailableOnlyChange,
-        onEnabledOnlyChange = onEnabledOnlyChange,
+        actions = actions,
+        onSheetRequest = onSheetRequest,
     )
     if (state.cloud.models.isEmpty()) {
         item(key = "enabled-models-empty") {
@@ -306,28 +261,25 @@ private fun LazyListScope.cloudModelsBody(
         items(items = state.cloud.models, key = { model -> model.id }) { model ->
             EnabledModelRow(
                 model = model,
-                onCheckedChange = { onToggleEnabledModel(model.id, it) },
-                onClick = { onOpenProvidedModel(model.id) },
+                onCheckedChange = { actions.onToggleEnabledModel(model.id, it) },
+                onClick = { actions.onOpenProvidedModel(model.id) },
             )
         }
     }
 }
 
 // Hoisted Media tab callbacks passed through to the explicit search section.
-@Suppress("LongParameterList")
 @Composable
 private fun MediaModelsTab(
     state: EnabledModelsUiState,
-    onRetryProvidedMediaCatalog: () -> Unit,
+    actions: EnabledModelsActions,
     onSortChipClick: () -> Unit,
-    mediaSearchHandlers: MediaSearchHandlers,
-    onToggle: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (state.media.catalogStatus != EnabledModelsCatalogStatusUi.LOADED) {
         EnabledModelsCatalogStatusContent(
             status = state.media.catalogStatus,
-            onRetry = onRetryProvidedMediaCatalog,
+            onRetry = actions.onRetryProvidedMediaCatalog,
             modifier = modifier,
         )
         return
@@ -342,14 +294,13 @@ private fun MediaModelsTab(
                 headerLabel = "Model catalog",
                 partnerLine = ENABLED_MODELS_MEDIA_PARTNER_LINE,
                 blockedMessage = state.blockedMessage?.displayText,
-                onRefreshClick = onRetryProvidedMediaCatalog,
+                onRefreshClick = actions.onRetryProvidedMediaCatalog,
             )
         }
         mediaModelsBody(
             state = state,
+            actions = actions,
             onSortChipClick = onSortChipClick,
-            mediaSearchHandlers = mediaSearchHandlers,
-            onToggle = onToggle,
         )
     }
 }
@@ -357,16 +308,15 @@ private fun MediaModelsTab(
 // Hoisted Media tab LazyListScope section builder.
 private fun LazyListScope.mediaModelsBody(
     state: EnabledModelsUiState,
+    actions: EnabledModelsActions,
     onSortChipClick: () -> Unit,
-    mediaSearchHandlers: MediaSearchHandlers,
-    onToggle: (String, Boolean) -> Unit,
 ) {
     modelSection(
         keyPrefix = "media-enabled-",
         title = "Enabled",
         caption = ENABLED_MODELS_PINNED_CAPTION,
         models = state.media.enabledModels,
-        onToggle = onToggle,
+        onToggle = actions.onToggleProvidedMediaModelEnabled,
         emptyText = "No enabled models yet.",
     )
     if (state.media.trendingModels.isNotEmpty()) {
@@ -375,7 +325,7 @@ private fun LazyListScope.mediaModelsBody(
             title = "Trending",
             caption = ENABLED_MODELS_TRENDING_MEDIA_CAPTION,
             models = state.media.trendingModels,
-            onToggle = onToggle,
+            onToggle = actions.onToggleProvidedMediaModelEnabled,
         )
     }
     item(key = "media-search-header") {
@@ -388,35 +338,32 @@ private fun LazyListScope.mediaModelsBody(
         MediaExplicitSearchControls(
             search = state.media.search,
             sortOption = state.sortOption,
-            handlers = mediaSearchHandlers,
+            handlers = actions.mediaSearch,
             onSortClick = onSortChipClick,
         )
     }
     if (state.media.search.status == MediaSearchStatusUi.LOADED && state.media.search.results.isNotEmpty()) {
         items(items = state.media.search.results, key = { model -> "media-search-${model.id}" }) { model ->
-            EnabledModelRow(model = model, onCheckedChange = { onToggle(model.id, it) })
+            EnabledModelRow(
+                model = model,
+                onCheckedChange = { actions.onToggleProvidedMediaModelEnabled(model.id, it) },
+            )
         }
     }
 }
 
 // Cohesive BYOK/Local source tab list surface.
 @OptIn(ExperimentalLayoutApi::class)
-@Suppress("LongParameterList")
 @Composable
 private fun SourceModelsTab(
     state: EnabledModelsUiState,
-    enabledModels: List<EnabledModelUi>,
-    models: List<EnabledModelUi>,
-    enabledCount: Int,
-    totalCount: Int,
-    keyPrefix: String,
-    noModelsText: String,
-    onSearchQueryChange: (String) -> Unit,
+    actions: EnabledModelsActions,
+    sourceTab: EnabledModelsSourceTabUi,
     onSortChipClick: () -> Unit,
-    onEnabledOnlyChange: (Boolean) -> Unit,
-    onToggle: (String, Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val spec = sourceTabSpec(state, actions, sourceTab)
+    val (section, keyPrefix, noModelsText) = spec
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
@@ -433,47 +380,88 @@ private fun SourceModelsTab(
             }
         }
         modelSection(
-            keyPrefix = "${keyPrefix}pinned-", title = "Enabled", count = enabledCount,
-            caption = ENABLED_MODELS_PINNED_CAPTION, models = enabledModels, onToggle = onToggle,
+            keyPrefix = "${keyPrefix}pinned-", title = "Enabled", count = section.enabledCount,
+            caption = ENABLED_MODELS_PINNED_CAPTION, models = section.enabledModels, onToggle = spec.onToggle,
             emptyText = "No enabled models yet.",
         )
         item(key = "${keyPrefix}browse-header") {
-            EnabledModelsCountSectionHeader(title = "All models", count = totalCount)
+            EnabledModelsCountSectionHeader(title = "All models", count = section.totalCount)
         }
-        item(key = "${keyPrefix}search") {
-            EnclaveSearchField(
-                value = state.searchQuery,
-                onValueChange = onSearchQueryChange,
-                placeholder = "Search models",
-            )
-        }
-        item(key = "${keyPrefix}sort") {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
-                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
-            ) {
-                EnabledModelsSortChip(sortOption = state.sortOption, onClick = onSortChipClick)
-                EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
-            }
-        }
-        if (models.isEmpty()) {
+        sourceTabSearchAndSortItems(
+            state = state,
+            actions = actions,
+            keyPrefix = keyPrefix,
+            onSortChipClick = onSortChipClick,
+        )
+        if (section.models.isEmpty()) {
             item(key = "${keyPrefix}empty") {
                 Text(
-                    text = sourceTabEmptyText(state = state, totalCount = totalCount, noModelsText = noModelsText),
+                    text =
+                        sourceTabEmptyText(state = state, totalCount = section.totalCount, noModelsText = noModelsText),
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
             }
         } else {
-            items(items = models, key = { model -> "$keyPrefix${model.id}" }) { model ->
+            items(items = section.models, key = { model -> "$keyPrefix${model.id}" }) { model ->
                 EnabledModelRow(
                     model = model,
-                    onCheckedChange = { enabled -> onToggle(model.id, enabled) },
+                    onCheckedChange = { enabled -> spec.onToggle(model.id, enabled) },
                 )
             }
         }
     }
 }
+
+// Hoisted BYOK/Local search and sort items inside LazyColumn.
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.sourceTabSearchAndSortItems(
+    state: EnabledModelsUiState,
+    actions: EnabledModelsActions,
+    keyPrefix: String,
+    onSortChipClick: () -> Unit,
+) {
+    item(key = "${keyPrefix}search") {
+        EnclaveSearchField(
+            value = state.searchQuery,
+            onValueChange = actions.onSearchQueryChange,
+            placeholder = "Search models",
+        )
+    }
+    item(key = "${keyPrefix}sort") {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+        ) {
+            EnabledModelsSortChip(sortOption = state.sortOption, onClick = onSortChipClick)
+            EnabledOnlyChip(
+                enabledOnly = state.enabledOnly,
+                onEnabledOnlyChange = actions.onEnabledOnlyChange,
+            )
+        }
+    }
+}
+
+private data class SourceTabSpec(
+    val section: EnabledModelsSectionRowsUi,
+    val keyPrefix: String,
+    val noModelsText: String,
+    val onToggle: (String, Boolean) -> Unit,
+)
+
+private fun sourceTabSpec(
+    state: EnabledModelsUiState,
+    actions: EnabledModelsActions,
+    sourceTab: EnabledModelsSourceTabUi,
+): SourceTabSpec =
+    when (sourceTab) {
+        EnabledModelsSourceTabUi.BYOK ->
+            SourceTabSpec(state.byok, "byok-", "No BYOK models configured.", actions.onToggleByokModelEnabled)
+        EnabledModelsSourceTabUi.LOCAL ->
+            SourceTabSpec(state.local, "local-", "No local models configured.", actions.onToggleLocalModelEnabled)
+        else ->
+            SourceTabSpec(state.cloud, "", "No models available.", actions.onToggleEnabledModel)
+    }
 
 // ENC-943 (LongParameterList, 8 params): Pinned and trending sections share this one header-and-rows surface.
 @Suppress("LongParameterList")
@@ -515,15 +503,11 @@ private fun LazyListScope.modelSection(
 }
 
 // Hoisted Cloud tab header controls inside LazyColumn.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.cloudBrowseHeaderItems(
     state: EnabledModelsUiState,
-    onSearchQueryChange: (String) -> Unit,
-    onProviderChipClick: () -> Unit,
-    onSortChipClick: () -> Unit,
-    onAvailableOnlyChange: (Boolean) -> Unit,
-    onEnabledOnlyChange: (Boolean) -> Unit,
+    actions: EnabledModelsActions,
+    onSheetRequest: (EnabledModelsActiveSheet) -> Unit,
 ) {
     item(key = "cloud-browse-header") {
         EnabledModelsCountSectionHeader(title = "All models", count = state.cloud.totalCount)
@@ -531,7 +515,7 @@ private fun LazyListScope.cloudBrowseHeaderItems(
     item(key = "enabled-models-search") {
         EnclaveSearchField(
             value = state.searchQuery,
-            onValueChange = onSearchQueryChange,
+            onValueChange = actions.onSearchQueryChange,
             placeholder = "Search models",
         )
     }
@@ -544,7 +528,7 @@ private fun LazyListScope.cloudBrowseHeaderItems(
                 EnclaveFilterChip(
                     label = providerChipLabel(state),
                     selected = state.selectedLabs != state.labs.toSet(),
-                    onClick = onProviderChipClick,
+                    onClick = { onSheetRequest(EnabledModelsActiveSheet.PROVIDER) },
                     trailingIcon = {
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
@@ -556,14 +540,17 @@ private fun LazyListScope.cloudBrowseHeaderItems(
             }
             EnabledModelsSortChip(
                 sortOption = state.sortOption,
-                onClick = onSortChipClick,
+                onClick = { onSheetRequest(EnabledModelsActiveSheet.SORT) },
             )
             EnclaveFilterChip(
                 label = "Available only",
                 selected = state.availableOnly,
-                onClick = { onAvailableOnlyChange(!state.availableOnly) },
+                onClick = { actions.onAvailableOnlyChange(!state.availableOnly) },
             )
-            EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
+            EnabledOnlyChip(
+                enabledOnly = state.enabledOnly,
+                onEnabledOnlyChange = actions.onEnabledOnlyChange,
+            )
         }
     }
 }

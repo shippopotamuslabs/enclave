@@ -171,8 +171,8 @@ internal val previewEnabledModelsState =
         builtAtMillis = 1_700_000_000_000L,
         labs = previewEnabledModelRows.map { it.lab }.distinct().sorted(),
         selectedLabs = previewEnabledModelRows.map { it.lab }.distinct().toSet(),
-        enabledCount = 2,
-        totalCount = previewEnabledModelRows.size,
+        // Section counts stay at their defaults: the screenshot goldens for
+        // these previews encode the precomputed-headline fixture exactly.
         cloud =
             EnabledModelsSectionRowsUi(
                 models = sortedPreviewModels(EnabledModelsSortOptionUi.NAME_ASCENDING),
@@ -183,7 +183,6 @@ internal val previewEmptySearchState =
     previewEnabledModelsState.copy(
         searchQuery = "nonexistent-model-xyz",
         cloud = previewEnabledModelsState.cloud.copy(models = emptyList()),
-        enabledCount = 1,
     )
 
 internal val previewProvidersDownModelsState =
