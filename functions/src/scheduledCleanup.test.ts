@@ -281,6 +281,34 @@ describe('cleanupExpiredShares & orphan sweep (ENC-348)', () => {
         expect(result.reapedHolds).to.equal(0);
         expect(result.failedReapReservationIds).to.deep.equal([]);
     });
+
+    it('ENC-1380: expired v2 doc deletes the media prefix sweep and the doc', async () => {
+        const nowMs = Date.parse('2026-12-05T15:00:00.000Z');
+        const oldTimestamp = new Date(nowMs - ORPHAN_GRACE_MS - 60_000).toISOString();
+        const files: MockStoredFile[] = [
+            {
+                name: 'shared_chat_media/expired-v2/m1',
+                timeCreated: oldTimestamp,
+                deleted: false,
+            },
+            {
+                name: 'shared_chat_media/expired-v2/legacy1',
+                timeCreated: oldTimestamp,
+                deleted: false,
+            },
+        ];
+        const { deps, deletedPrefixes, deletedDocs } = buildMockDeps({
+            docs: [{ id: 'expired-v2', expiresAt: nowMs - 1_000 }],
+            files,
+        });
+        const result = await runCleanupExpiredShares(deps, { nowMs });
+
+        expect(files.every((f) => f.deleted)).to.equal(true);
+        expect(deletedPrefixes).to.deep.equal(['shared_chat_media/expired-v2/']);
+        expect(deletedDocs).to.deep.equal(['expired-v2']);
+        expect(result.expiredSharesDeleted).to.equal(1);
+        expect(result.failedShareIds).to.deep.equal([]);
+    });
 });
 
 describe('expired usage hold reaper (ENC-741)', () => {

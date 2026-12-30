@@ -1,16 +1,20 @@
 import { expect } from 'chai';
-import * as crypto from 'crypto';
 import 'mocha';
 import * as vm from 'vm';
-import { handleShareHttpRequest, renderSharePageHtml } from './sharePage';
-import {
-    handleInitSharedChatUpload,
-    handleUploadSharedChat,
-    InMemorySharedChatRepository,
-} from './sharedChatUpload';
+import { runShareHttpRequest, ShareFunctionDeps } from './shareFunction';
+import { renderSharePageHtml } from './sharePage';
 
 const VALID_SHARE_ID = '550e8400-e29b-41d4-a716-446655440000';
-const BUCKET_NAME = 'enclave-497101.firebasestorage.app';
+
+function depsFor(doc: Record<string, unknown> | null): ShareFunctionDeps {
+    return {
+        lookup: { getById: async () => doc },
+        // Snapshot deps present (never reached for non-v2 docs).
+        dekStore: {} as never,
+        kms: {} as never,
+        storage: {} as never,
+    };
+}
 
 interface FakeElement {
     tagName: string;
@@ -126,28 +130,6 @@ function walkElements(
     }
 }
 
-async function encryptAesGcmBase64(plaintextBytes: Uint8Array, rawKey: Uint8Array) {
-    const iv = crypto.randomBytes(12);
-    const cryptoKey = await crypto.webcrypto.subtle.importKey(
-        'raw',
-        rawKey,
-        { name: 'AES-GCM' },
-        false,
-        ['encrypt'],
-    );
-    const cipherBuf = await crypto.webcrypto.subtle.encrypt(
-        { name: 'AES-GCM', iv },
-        cryptoKey,
-        plaintextBytes,
-    );
-    return {
-        ivBytes: new Uint8Array(iv),
-        cipherBytes: new Uint8Array(cipherBuf),
-        ivBase64: Buffer.from(iv).toString('base64'),
-        cipherBase64: Buffer.from(cipherBuf).toString('base64'),
-    };
-}
-
 async function executeServedScript(
     html: string,
     locationOpts: { search: string; hash: string },
@@ -159,29 +141,21 @@ async function executeServedScript(
     }
 
     const { document, messagesEl, openBtnEl } = createFakeDom(html);
-    let blobCounter = 0;
     const windowObj: Record<string, unknown> = {
         location: {
             search: locationOpts.search,
             hash: locationOpts.hash,
         },
-        crypto: crypto.webcrypto,
     };
 
     const context = vm.createContext({
         window: windowObj,
         document,
         URLSearchParams,
-        URL: class MockURL extends URL {
-            static createObjectURL(_blob: Blob): string {
-                blobCounter += 1;
-                return `blob:https://enclave-app.com/mock-${blobCounter}`;
-            }
-        },
+        URL,
         Blob,
         TextDecoder,
         Uint8Array,
-        atob: (b64: string) => Buffer.from(b64, 'base64').toString('binary'),
         decodeURIComponent,
         encodeURIComponent,
         fetch: fetchFn,
@@ -197,70 +171,67 @@ async function executeServedScript(
     return { windowObj, messagesEl, openBtnEl };
 }
 
-describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
-    it('rejects invalid or traversal shareIds with 400 plain text', async () => {
-        const res = await handleShareHttpRequest(
-            { path: '/share/not-a-uuid', query: {} },
-            { getById: async () => null },
-            () => BUCKET_NAME,
-        );
+function renderWith(chat: unknown, mediaUrls: Record<string, string> = {}, nonce = 'nonce-test'): string {
+    return renderSharePageHtml(
+        {
+            shareId: VALID_SHARE_ID,
+            deepLinkScheme: 'enclave',
+            sharedChat: chat,
+            mediaUrls,
+        },
+        nonce,
+    );
+}
 
-        expect(res.status).to.equal(400);
-        expect(res.headers['Content-Type']).to.equal('text/plain; charset=utf-8');
-        expect(res.body).to.equal('Invalid share ID');
-    });
+const noFetch = async () => ({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) });
 
+describe('sharePage (ENC-1380: server-loaded payload, no browser key path)', () => {
+    // 400 invalid-id coverage lives in shareFunction.test.ts (no lookup).
     it('returns 404 with CSP and Referrer-Policy for missing or expired shares', async () => {
-        const res = await handleShareHttpRequest(
-            { path: `/share/${VALID_SHARE_ID}`, query: {} },
-            {
-                getById: async () => ({
-                    id: VALID_SHARE_ID,
-                    expiresAt: 1000,
-                    encryptedPayload: 'AAAA',
-                    iv: 'AAAAAAAAAAAAAAAA',
-                }),
-            },
-            () => BUCKET_NAME,
-            { generateNonce: () => 'test-nonce-123', nowMs: 2000 },
+        const res = await runShareHttpRequest(
+            { method: 'GET', path: `/share/${VALID_SHARE_ID}`, query: {} },
+            depsFor({
+                id: VALID_SHARE_ID,
+                expiresAt: 1000,
+            }),
         );
 
         expect(res.status).to.equal(404);
         expect(res.headers['Content-Security-Policy']).to.include("default-src 'none'");
+        expect(res.headers['Content-Security-Policy']).to.include("script-src 'nonce-");
         expect(res.headers['Referrer-Policy']).to.equal('no-referrer');
         expect(res.headers['X-Content-Type-Options']).to.equal('nosniff');
         expect(res.headers['X-Frame-Options']).to.equal('DENY');
-    });
-
-    it('returns 404 for pending unfinalized share docs (ENC-348)', async () => {
-        const res = await handleShareHttpRequest(
-            { path: `/share/${VALID_SHARE_ID}`, query: {} },
-            {
-                getById: async () => ({
-                    id: VALID_SHARE_ID,
-                    status: 'pending',
-                    expiresAt: Date.now() + 60_000,
-                    encryptedPayload: '',
-                    iv: '',
-                }),
-            },
-            () => BUCKET_NAME,
-            { generateNonce: () => 'nonce-pending' },
-        );
-
-        expect(res.status).to.equal(404);
         expect(res.body).to.include('Shared chat not found');
     });
 
-    it('emits strict CSP, no CDN scripts, and escapes script breakout sequences in JSON bootstrap', () => {
-        const html = renderSharePageHtml(
+    it('returns 404 for pending, revoked, and legacy (no payloadEnvelope) docs', async () => {
+        const docs: Array<Record<string, unknown>> = [
+            { id: VALID_SHARE_ID, status: 'pending', expiresAt: Date.now() + 60_000 },
+            { id: VALID_SHARE_ID, status: 'ready', revoked: true, expiresAt: Date.now() + 60_000 },
+            { id: VALID_SHARE_ID, status: 'ready', expiresAt: Date.now() + 60_000 },
+        ];
+        for (const doc of docs) {
+            const res = await runShareHttpRequest(
+                { method: 'GET', path: `/share/${VALID_SHARE_ID}`, query: {} },
+                depsFor(doc),
+            );
+            expect(res.status).to.equal(404);
+            expect(res.body).to.include('Shared chat not found');
+            expect(res.body).to.not.include('share-bootstrap');
+        }
+    });
+
+    it('emits strict CSP, server-encryption privacy note, and escapes script breakout sequences', () => {
+        const html = renderWith(
             {
-                shareId: VALID_SHARE_ID,
-                encryptedPayload: '</script><script>window.__xss=1</script>',
-                iv: '";alert(1);//',
-                storageBucket: BUCKET_NAME,
-                deepLinkScheme: 'enclave',
+                id: VALID_SHARE_ID,
+                messages: [
+                    { role: 'user', content: '</script><script>window.__xss=1</script>' },
+                ],
+                media: [],
             },
+            {},
             'nonce-abc',
         );
 
@@ -268,11 +239,18 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         expect(html).to.not.include('innerHTML');
         expect(html).to.not.include('</script><script>window.__xss=1');
         expect(html).to.include('\\u003c/script\\u003e\\u003cscript\\u003ewindow.__xss=1');
+        expect(html).to.include(
+            'Shared chats are encrypted on the server and expire 7 days after creation; revoke the link any time from the app.',
+        );
+        expect(html).to.not.include('End-to-end encrypted');
+        expect(html).to.not.include('crypto.subtle');
+        expect(html).to.not.include('location.hash');
+        expect(html).to.not.include('Decryption');
+        expect(html).to.not.include('#key=');
+        expect(html).to.include(`href="enclave://shared/${VALID_SHARE_ID}"`);
     });
 
     it('adversarial: stored XSS in markdown, links, filenames, and role renders inert with zero execution', async () => {
-        const key = crypto.randomBytes(32);
-        const keyUrlSafe = Buffer.from(key).toString('base64url');
         const maliciousChat = {
             id: VALID_SHARE_ID,
             messages: [
@@ -295,33 +273,11 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
             media: [],
         };
 
-        const encrypted = await encryptAesGcmBase64(
-            Buffer.from(JSON.stringify(maliciousChat), 'utf8'),
-            key,
-        );
-
-        const res = await handleShareHttpRequest(
-            { path: `/share/${VALID_SHARE_ID}`, query: {} },
-            {
-                getById: async () => ({
-                    id: VALID_SHARE_ID,
-                    expiresAt: Date.now() + 60_000,
-                    encryptedPayload: encrypted.cipherBase64,
-                    iv: encrypted.ivBase64,
-                }),
-            },
-            () => BUCKET_NAME,
-            { generateNonce: () => 'nonce-xyz' },
-        );
-
-        expect(res.status).to.equal(200);
-        expect(res.headers['Content-Security-Policy']).to.include("script-src 'nonce-nonce-xyz'");
-        expect(res.headers['Content-Security-Policy']).to.include("default-src 'none'");
-
+        const html = renderWith(maliciousChat, {}, 'nonce-xyz');
         const { windowObj, messagesEl } = await executeServedScript(
-            res.body,
-            { search: '', hash: `#key=${keyUrlSafe}` },
-            async () => ({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) }),
+            html,
+            { search: '', hash: '' },
+            noFetch,
         );
 
         expect(windowObj.__xss).to.equal(undefined);
@@ -346,21 +302,9 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         expect(messagesEl.textContent).to.include('<img src=x onerror="window.__xss=4">');
     });
 
-    it('end-to-end: owner upload -> share HTTP response -> client decryption of text and media', async () => {
-        const repository = new InMemorySharedChatRepository();
-        const key = crypto.randomBytes(32);
-        const keyUrlSafe = Buffer.from(key).toString('base64url');
-        const mediaId = 'media-image-1.bin';
-        const mediaPath = `shared_chat_media/${VALID_SHARE_ID}/${mediaId}`;
-        const rawImageBytes = Buffer.from('PNG_PLAINTEXT_BYTES');
-        const encryptedMedia = await encryptAesGcmBase64(rawImageBytes, key);
-        const combinedMediaBytes = new Uint8Array(
-            encryptedMedia.ivBytes.length + encryptedMedia.cipherBytes.length,
-        );
-        combinedMediaBytes.set(encryptedMedia.ivBytes, 0);
-        combinedMediaBytes.set(encryptedMedia.cipherBytes, encryptedMedia.ivBytes.length);
-
-        const chatJson = JSON.stringify({
+    it('v2 page renders text and same-origin media without any key or fetch', async () => {
+        const mediaId = '6ba7b810-9dad-41d1-80b4-00c04fd430c8';
+        const chat = {
             id: VALID_SHARE_ID,
             messages: [
                 {
@@ -370,58 +314,28 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
                     fileAttachments: [{ name: 'notes.txt', content: 'abc' }],
                 },
             ],
-            media: [{ id: 'img-1', storagePath: mediaPath }],
+            media: [{ id: 'img-1' }],
+        };
+        const html = renderWith(chat, {
+            'img-1': `/share/${VALID_SHARE_ID}/media/${mediaId}`,
         });
-        const encryptedChat = await encryptAesGcmBase64(Buffer.from(chatJson, 'utf8'), key);
 
-        await handleInitSharedChatUpload('owner-uid', repository, {
-            generateShareId: () => VALID_SHARE_ID,
-            nowMs: 1_700_000_000_000,
-        });
-        await handleUploadSharedChat(
-            {
-                shareId: VALID_SHARE_ID,
-                encryptedPayload: encryptedChat.cipherBase64,
-                iv: encryptedChat.ivBase64,
-                mediaPaths: [mediaPath],
-            },
-            'owner-uid',
-            repository,
-            { nowMs: 1_700_000_001_000 },
-        );
-
-        const storedDoc = repository.getById(VALID_SHARE_ID)!;
-        const res = await handleShareHttpRequest(
-            { path: `/share/${VALID_SHARE_ID}`, query: {} },
-            { getById: async () => storedDoc as unknown as Record<string, unknown> },
-            () => BUCKET_NAME,
-            { nowMs: 1_700_000_010_000 },
-        );
-
-        expect(res.status).to.equal(200);
         const fetchedUrls: string[] = [];
         const { messagesEl, openBtnEl } = await executeServedScript(
-            res.body,
-            { search: '', hash: `#key=${keyUrlSafe}` },
+            html,
+            { search: '', hash: '' },
             async (url) => {
                 fetchedUrls.push(url);
-                return {
-                    ok: true,
-                    arrayBuffer: async () => combinedMediaBytes.buffer,
-                };
+                return { ok: false, arrayBuffer: async () => new ArrayBuffer(0) };
             },
         );
 
-        expect(fetchedUrls).to.deep.equal([
-            `https://firebasestorage.googleapis.com/v0/b/${BUCKET_NAME}/o/${encodeURIComponent(mediaPath)}?alt=media`,
-        ]);
-        for (const url of fetchedUrls) {
-            expect(url).to.not.include(keyUrlSafe);
-        }
-        expect(openBtnEl.href).to.equal(
-            `enclave://shared/${VALID_SHARE_ID}#key=${encodeURIComponent(keyUrlSafe)}`,
-        );
-        expect(openBtnEl.href).to.not.include('?key=');
+        expect(fetchedUrls).to.have.length(0);
+        // The script never rewrites the open-in-app button; the server-set
+        // href (shareId only) stands.
+        expect(openBtnEl.href).to.equal('');
+        expect(html).to.include(`href="enclave://shared/${VALID_SHARE_ID}"`);
+        expect(html).to.not.include('#key=');
         expect(messagesEl.textContent).to.include('notes.txt');
         expect(messagesEl.textContent).to.include('Check bold and inline');
         const imgElements: FakeElement[] = [];
@@ -429,20 +343,11 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
             if (el.tagName === 'IMG') imgElements.push(el);
         });
         expect(imgElements).to.have.length(1);
-        expect(imgElements[0].src).to.match(/^blob:/);
+        expect(imgElements[0].src).to.equal(`/share/${VALID_SHARE_ID}/media/${mediaId}`);
     });
 
     it('renders Gospel design tokens in both color schemes with no retired palette (ENC-1174)', () => {
-        const html = renderSharePageHtml(
-            {
-                shareId: VALID_SHARE_ID,
-                encryptedPayload: 'AAAA',
-                iv: 'AAAAAAAAAAAAAAAA',
-                storageBucket: BUCKET_NAME,
-                deepLinkScheme: 'enclave',
-            },
-            'nonce-1174',
-        );
+        const html = renderWith({ id: VALID_SHARE_ID, messages: [], media: [] }, {}, 'nonce-1174');
 
         expect(html).to.include('@media (prefers-color-scheme: dark)');
         expect(html).to.include('--accent-base: #5457E8');
@@ -454,8 +359,6 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
     });
 
     it('renders tables, task lists, nested lists, and labeled code blocks (ENC-1174)', async () => {
-        const key = crypto.randomBytes(32);
-        const keyUrlSafe = Buffer.from(key).toString('base64url');
         const chat = {
             id: VALID_SHARE_ID,
             messages: [
@@ -480,31 +383,9 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
             ],
             media: [],
         };
-        const encrypted = await encryptAesGcmBase64(
-            Buffer.from(JSON.stringify(chat), 'utf8'),
-            key,
-        );
 
-        const res = await handleShareHttpRequest(
-            { path: `/share/${VALID_SHARE_ID}`, query: {} },
-            {
-                getById: async () => ({
-                    id: VALID_SHARE_ID,
-                    expiresAt: Date.now() + 60_000,
-                    encryptedPayload: encrypted.cipherBase64,
-                    iv: encrypted.ivBase64,
-                }),
-            },
-            () => BUCKET_NAME,
-            { generateNonce: () => 'nonce-md' },
-        );
-
-        expect(res.status).to.equal(200);
-        const { messagesEl } = await executeServedScript(
-            res.body,
-            { search: '', hash: `#key=${keyUrlSafe}` },
-            async () => ({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) }),
-        );
+        const html = renderWith(chat, {}, 'nonce-md');
+        const { messagesEl } = await executeServedScript(html, { search: '', hash: '' }, noFetch);
 
         const tags: string[] = [];
         const inputs: FakeElement[] = [];
@@ -530,8 +411,6 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
     });
 
     it('renderer edge cases: lone pipe line, odd fence info, marker switch, escaped pipes (ENC-1174)', async () => {
-        const key = crypto.randomBytes(32);
-        const keyUrlSafe = Buffer.from(key).toString('base64url');
         const chat = {
             id: VALID_SHARE_ID,
             messages: [
@@ -555,32 +434,9 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
             ],
             media: [],
         };
-        const encrypted = await encryptAesGcmBase64(
-            Buffer.from(JSON.stringify(chat), 'utf8'),
-            key,
-        );
 
-        const res = await handleShareHttpRequest(
-            { path: `/share/${VALID_SHARE_ID}`, query: {} },
-            {
-                getById: async () => ({
-                    id: VALID_SHARE_ID,
-                    expiresAt: Date.now() + 60_000,
-                    encryptedPayload: encrypted.cipherBase64,
-                    iv: encrypted.ivBase64,
-                }),
-            },
-            () => BUCKET_NAME,
-            { generateNonce: () => 'nonce-edge' },
-        );
-
-        expect(res.status).to.equal(200);
-        // Completing at all proves the paragraph fallthrough cannot hang.
-        const { messagesEl } = await executeServedScript(
-            res.body,
-            { search: '', hash: `#key=${keyUrlSafe}` },
-            async () => ({ ok: false, arrayBuffer: async () => new ArrayBuffer(0) }),
-        );
+        const html = renderWith(chat, {}, 'nonce-edge');
+        const { messagesEl } = await executeServedScript(html, { search: '', hash: '' }, noFetch);
 
         const tags: string[] = [];
         const cells: FakeElement[] = [];
@@ -598,38 +454,20 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
         expect(cells[1].textContent).to.equal('a|b');
     });
 
-    it('adversarial (ENC-347): rejects ?key= in query string client-side and issues no server redirect or echo', async () => {
-        const key = crypto.randomBytes(32);
-        const keyUrlSafe = Buffer.from(key).toString('base64url');
-        const encryptedChat = await encryptAesGcmBase64(
-            Buffer.from(JSON.stringify({ id: VALID_SHARE_ID, messages: [{ role: 'user', content: 'secret' }] }), 'utf8'),
-            key,
-        );
+    it('ignores ?key= and #key= in the URL: the payload renders from the bootstrap alone (ENC-1380)', async () => {
+        const chat = {
+            id: VALID_SHARE_ID,
+            messages: [{ role: 'user', content: 'secret snapshot text' }],
+            media: [],
+        };
+        const html = renderWith(chat, {}, 'nonce-key');
 
-        const res = await handleShareHttpRequest(
-            { path: `/share/${VALID_SHARE_ID}`, query: { key: keyUrlSafe } },
-            {
-                getById: async () => ({
-                    id: VALID_SHARE_ID,
-                    expiresAt: Date.now() + 60_000,
-                    encryptedPayload: encryptedChat.cipherBase64,
-                    iv: encryptedChat.ivBase64,
-                }),
-            },
-            () => BUCKET_NAME,
-            { generateNonce: () => 'nonce-347' },
-        );
-
-        expect(res.status).to.equal(200);
-        expect(res.headers.Location).to.equal(undefined);
-        expect(res.headers.location).to.equal(undefined);
-        expect(res.headers['Referrer-Policy']).to.equal('no-referrer');
-        expect(res.body).to.not.include(keyUrlSafe);
+        expect(html).to.not.include('leaked-key-value');
 
         const fetchedUrls: string[] = [];
         const { messagesEl, openBtnEl } = await executeServedScript(
-            res.body,
-            { search: `?key=${keyUrlSafe}`, hash: '' },
+            html,
+            { search: '?key=leaked-key-value', hash: '#key=leaked-key-value' },
             async (url) => {
                 fetchedUrls.push(url);
                 return { ok: false, arrayBuffer: async () => new ArrayBuffer(0) };
@@ -638,7 +476,8 @@ describe('sharePage (ENC-345 XSS & share HTTP hardening)', () => {
 
         expect(fetchedUrls).to.have.length(0);
         expect(openBtnEl.href).to.equal('');
-        expect(messagesEl.textContent).to.include('Decryption key missing');
-        expect(messagesEl.textContent).to.not.include('secret');
+        expect(messagesEl.textContent).to.include('secret snapshot text');
+        expect(messagesEl.textContent).to.not.include('Decryption key missing');
+        expect(messagesEl.textContent).to.not.include('leaked-key-value');
     });
 });

@@ -108,7 +108,6 @@ async function createOne(ctx: Ctx) {
 function shareDeps(ctx: Ctx, doc: Record<string, unknown> | null): ShareFunctionDeps {
     return {
         lookup: { getById: async () => doc },
-        resolveBucketName: () => 'test-bucket',
         dekStore: ctx.deps.dekStore,
         kms: ctx.deps.kms,
         storage: ctx.storage,
@@ -129,9 +128,9 @@ describe('shareSnapshot (ENC-1378)', () => {
         });
         expect(doc.payloadEnvelope.startsWith('PCENC:v2:kms:')).to.equal(true);
         expect(doc.payloadEnvelope).to.not.include('secret snapshot text xyz-1378');
-        expect(doc).to.not.have.property('encryptedPayload');
         expect(doc).to.not.have.property('iv');
         expect(doc).to.not.have.property('salt');
+        expect(doc).to.not.have.property('encryptedPayload');
         expect(doc.status).to.equal('ready');
         expect(doc.revoked).to.equal(false);
         expect(doc.ownerId).to.equal(UID);
@@ -368,27 +367,27 @@ describe('shareSnapshot (ENC-1378)', () => {
             shareDeps(ctx, asRecord(doc)),
         );
         expect(res.status).to.equal(200);
+        expect(res.headers['Content-Security-Policy']).to.include("script-src 'nonce-");
+        expect(res.headers['Content-Security-Policy']).to.include("default-src 'none'");
         expect(res.body).to.include('"sharedChat"');
         expect(res.body).to.include('secret snapshot text xyz-1378');
         expect(res.body).to.include(`/share/${SHARE_ID}/media/${MEDIA_ID}`);
     });
 
-    it('page render: legacy doc still renders through the old encrypted path', async () => {
+    it('page render: legacy doc without payloadEnvelope returns the 404 not-found page (ENC-1380)', async () => {
         const ctx = makeDeps();
         await enrolled(ctx);
         const legacyDoc: Record<string, unknown> = {
             id: SHARE_ID,
             status: 'ready',
             expiresAt: Date.now() + 60_000,
-            encryptedPayload: 'bGVnYWN5LXBheWxvYWQ=',
-            iv: 'AAAAAAAAAAAAAAAA',
         };
         const res = await runShareHttpRequest(
             { method: 'GET', path: `/share/${SHARE_ID}`, query: {} },
             shareDeps(ctx, legacyDoc),
         );
-        expect(res.status).to.equal(200);
-        expect(res.body).to.include('"encryptedPayload":"bGVnYWN5LXBheWxvYWQ="');
+        expect(res.status).to.equal(404);
+        expect(res.body).to.include('Shared chat not found');
         expect(res.body).to.not.include('secret snapshot text xyz-1378');
     });
 
@@ -399,8 +398,6 @@ describe('shareSnapshot (ENC-1378)', () => {
             id: SHARE_ID,
             status: 'ready',
             expiresAt: Date.now() + 60_000,
-            encryptedPayload: 'bGVnYWN5LXBheWxvYWQ=',
-            iv: 'AAAAAAAAAAAAAAAA',
         };
         const jsonRes = await runShareHttpRequest(
             { method: 'GET', path: `/share/${SHARE_ID}`, query: { format: 'json' } },
@@ -586,8 +583,6 @@ describe('shareSnapshot (ENC-1378)', () => {
             status: 'ready',
             revoked: true,
             expiresAt: NOW + 60_000,
-            encryptedPayload: 'bGVnYWN5LXBheWxvYWQ=',
-            iv: 'AAAAAAAAAAAAAAAA',
         };
         const resLegacy = await runShareHttpRequest(
             { method: 'GET', path: `/share/${SHARE_ID}`, query: {} },

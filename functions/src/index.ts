@@ -1,5 +1,4 @@
 import * as admin from 'firebase-admin';
-export { initSharedChatUpload, uploadSharedChat } from './sharedChatCallables';
 export { createShareSnapshot, revokeShareSnapshot } from './shareSnapshot';
 export { share } from './shareFunction';
 export { cleanupExpiredShares } from './scheduledCleanupTrigger';
