@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,13 +67,12 @@ internal enum class LibraryDocumentViewerOverflowAction {
 
 /**
  * Fullscreen document viewer (ENC-1088): living HTML in a bridge-backed
- * WebView, paged PDF renders, or the static preview tile for other types.
- * The top bar offers Open in Library, Share, Pin to History, and Delete.
+ * WebView, paged PDF renders, or a named error state (ENC-1314). The
+ * top bar offers Open in Library, Share, Pin to History, and Delete.
  */
 @Composable
 internal fun LibraryDocumentViewerContent(
     state: LibraryDocumentViewerUiState,
-    preview: LibraryDocumentPreviewUi?,
     callbacks: LibraryDocumentViewerCallbacks,
     modifier: Modifier = Modifier,
 ) {
@@ -99,7 +100,6 @@ internal fun LibraryDocumentViewerContent(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LibraryDocumentViewerBody(
                     state = state,
-                    preview = preview,
                     callbacks = callbacks,
                 )
             }
@@ -184,7 +184,6 @@ private fun LibraryDocumentViewerMenuItems(
 @Composable
 private fun LibraryDocumentViewerBody(
     state: LibraryDocumentViewerUiState,
-    preview: LibraryDocumentPreviewUi?,
     callbacks: LibraryDocumentViewerCallbacks,
 ) {
     when (val content = state.content) {
@@ -192,17 +191,12 @@ private fun LibraryDocumentViewerBody(
             LibraryDocumentViewerSkeleton()
         }
         is LibraryDocumentContent.Html -> {
-            val htmlText = content.htmlText
-            if (htmlText != null) {
-                LivingHtmlWebView(
-                    htmlText = htmlText,
-                    initialStateJson = content.initialStateJson,
-                    onStateChanged = callbacks.onStateChanged,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                LibraryDocumentFallback(preview = preview)
-            }
+            LivingHtmlWebView(
+                htmlText = content.htmlText,
+                initialStateJson = content.initialStateJson,
+                onStateChanged = callbacks.onStateChanged,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         is LibraryDocumentContent.Pdf -> {
             if (content.pageCount > 0) {
@@ -211,11 +205,37 @@ private fun LibraryDocumentViewerBody(
                     onPdfPageRequested = callbacks.onPdfPageRequested,
                 )
             } else {
-                LibraryDocumentFallback(preview = preview)
+                LibraryDocumentError(message = "This PDF could not be opened. Its file may be missing or damaged.")
             }
         }
-        LibraryDocumentContent.Fallback -> {
-            LibraryDocumentFallback(preview = preview)
+        is LibraryDocumentContent.Error -> {
+            LibraryDocumentError(message = content.message)
+        }
+    }
+}
+
+/** Terminal open failure (ENC-1314): names the problem; never a placeholder tile. */
+@Composable
+private fun LibraryDocumentError(message: String) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(EnclaveThemeAccessor.colors.surfaceBase),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = ShippopotamusSpacing.s24),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Error,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+            )
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+            Text(
+                text = message,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textPrimary,
+            )
         }
     }
 }
@@ -301,27 +321,6 @@ private fun LibraryDocumentPdfPage(
                 .border(1.dp, EnclaveThemeAccessor.colors.borderSubtle, EnclaveThemeAccessor.shapes.thumbnailCorner)
                 .clip(EnclaveThemeAccessor.shapes.thumbnailCorner),
     )
-}
-
-@Composable
-private fun LibraryDocumentFallback(preview: LibraryDocumentPreviewUi?) {
-    if (preview != null) {
-        LibraryDocumentPreviewContent(
-            preview = preview,
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
-        Box(
-            modifier = Modifier.fillMaxSize().background(EnclaveThemeAccessor.colors.surfaceBase),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "No preview available",
-                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-                color = EnclaveThemeAccessor.colors.textMuted,
-            )
-        }
-    }
 }
 
 private const val SNACKBAR_TIMEOUT_MILLIS: Long = 4_000L

@@ -7,13 +7,14 @@ class PdfPageRender(
 )
 
 /**
- * Renders decrypted LibraryItem PDF pages on demand for the fullscreen
- * viewer. Callers resolve the item and pass its decrypted local URI, the
- * same read path [ReadLibraryItemBytesUseCase] uses for HTML (ENC-1088).
+ * Renders PDF pages from already-resolved decrypted bytes for the fullscreen
+ * viewer (ENC-1314). Byte resolution lives in
+ * `RenderLibraryItemPdfPageUseCase` so Library-open and any other caller read
+ * through the one shared blob path; this port only rasterizes.
  */
 interface LibraryPdfRenderPort {
     suspend fun renderPage(
-        localUri: String,
+        pdfBytes: ByteArray,
         pageIndex: Int,
     ): PdfPageRender?
 }

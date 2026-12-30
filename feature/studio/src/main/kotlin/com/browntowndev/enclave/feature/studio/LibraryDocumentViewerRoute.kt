@@ -12,13 +12,11 @@ import androidx.compose.ui.Modifier
 @Composable
 fun LibraryDocumentViewerRouteHost(
     state: LibraryDocumentViewerUiState,
-    preview: LibraryDocumentPreviewUi?,
     callbacks: LibraryDocumentViewerCallbacks,
     modifier: Modifier = Modifier,
 ) {
     LibraryDocumentViewerContent(
         state = state,
-        preview = preview,
         callbacks = callbacks,
         modifier = modifier,
     )
@@ -27,6 +25,9 @@ fun LibraryDocumentViewerRouteHost(
 /**
  * Shows the document viewer when [state] and [preview] both describe a
  * document destination; returns false so the caller renders its pager.
+ * The preview only gates the route choice (ENC-1314): the viewer body no
+ * longer renders it, so a document that fails to open shows its error
+ * state instead of the preview tile.
  */
 @Composable
 fun LibraryDocumentViewerDestination(
@@ -38,7 +39,6 @@ fun LibraryDocumentViewerDestination(
     if (state == null || preview == null) return false
     LibraryDocumentViewerRouteHost(
         state = state,
-        preview = preview,
         callbacks = callbacks,
         modifier = modifier,
     )

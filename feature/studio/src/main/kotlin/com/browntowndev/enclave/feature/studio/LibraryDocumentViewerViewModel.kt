@@ -6,6 +6,9 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
+import com.browntowndev.enclave.application.telemetry.emitSuccessOutcomeSafely
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytesUseCase
@@ -17,6 +20,7 @@ import com.browntowndev.enclave.domain.model.library.LibraryDocumentFormat
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -64,12 +68,14 @@ sealed class LibraryDocumentContent {
     /** Item load in flight; body shows the skeleton. */
     data object Loading : LibraryDocumentContent()
 
-    /** Non-HTML/PDF type or missing item; body shows the preview tile. */
-    data object Fallback : LibraryDocumentContent()
+    /** Document could not be loaded or rendered; body names the problem (ENC-1314). */
+    class Error(
+        val message: String,
+    ) : LibraryDocumentContent()
 
     /** Living-HTML text plus its persisted interactive state. */
     class Html(
-        val htmlText: String?,
+        val htmlText: String,
         val initialStateJson: String,
     ) : LibraryDocumentContent()
 
@@ -135,10 +141,10 @@ class LibraryDocumentViewerViewModel
                         if (generation == loadGeneration) {
                             _uiState.update { current ->
                                 current?.copy(
-                                    content = LibraryDocumentContent.Fallback,
-                                    snackbarMessage = "Could not open this document",
+                                    content = LibraryDocumentContent.Error("This document could not be opened."),
                                 )
                             }
+                            itemDeps.telemetry.recordOpenOutcome(OperationErrorType.UNEXPECTED_FAILURE)
                         }
                     }
                 }
@@ -156,22 +162,29 @@ class LibraryDocumentViewerViewModel
                     LibraryDocumentViewerUiState(
                         itemId = itemId,
                         title = "",
-                        content = LibraryDocumentContent.Fallback,
+                        content = LibraryDocumentContent.Error("This document is no longer in your Library."),
                     )
+                itemDeps.telemetry.recordOpenOutcome(OperationErrorType.RESOURCE_NOT_FOUND)
                 return
             }
             when (LibraryMimeResolver.documentFormatFor(item.mimeType, item.isInteractiveHtml)) {
                 LibraryDocumentFormat.HTML -> loadHtml(item, generation)
                 LibraryDocumentFormat.PDF -> loadPdf(item, generation)
-                LibraryDocumentFormat.OTHER -> {
-                    _uiState.value =
-                        LibraryDocumentViewerUiState(
-                            itemId = item.id,
-                            title = item.title,
-                            content = LibraryDocumentContent.Fallback,
-                            pinnedToHistory = item.pinnedToHistory,
-                        )
-                }
+                LibraryDocumentFormat.OTHER ->
+                    if (!item.documentJson.isNullOrBlank()) {
+                        // Docgen Office twin (ENC-1278): render the PDF rendition pages.
+                        loadPdf(item, generation)
+                    } else {
+                        _uiState.value =
+                            LibraryDocumentViewerUiState(
+                                itemId = item.id,
+                                title = item.title,
+                                content =
+                                    LibraryDocumentContent.Error("This document type cannot be opened here."),
+                                pinnedToHistory = item.pinnedToHistory,
+                            )
+                        itemDeps.telemetry.recordOpenOutcome(OperationErrorType.VALIDATION_FAILED)
+                    }
             }
         }
 
@@ -182,17 +195,23 @@ class LibraryDocumentViewerViewModel
             val bytes = readLibraryItemBytes(item.id)
             val savedState = getInteractiveState(item.id)
             if (generation != loadGeneration) return
+            if (bytes == null) {
+                _uiState.value = openErrorState(item, "This document could not be loaded. Its file may be missing or damaged.")
+                itemDeps.telemetry.recordOpenOutcome(OperationErrorType.RESOURCE_NOT_FOUND)
+                return
+            }
             _uiState.value =
                 LibraryDocumentViewerUiState(
                     itemId = item.id,
                     title = item.title,
                     content =
                         LibraryDocumentContent.Html(
-                            htmlText = bytes?.toString(Charsets.UTF_8),
+                            htmlText = bytes.toString(Charsets.UTF_8),
                             initialStateJson = savedState?.stateJson ?: "{}",
                         ),
                     pinnedToHistory = item.pinnedToHistory,
                 )
+            itemDeps.telemetry.recordOpenOutcome(null)
         }
 
         private suspend fun loadPdf(
@@ -201,7 +220,12 @@ class LibraryDocumentViewerViewModel
         ) {
             val firstPage = renderPdfPage(item.id, pageIndex = 0)
             if (generation != loadGeneration) return
-            val firstBitmap = firstPage?.let { decodePdfPage(it.pngBytes) }
+            if (firstPage == null || firstPage.pageCount <= 0) {
+                _uiState.value = openErrorState(item, "This PDF could not be opened. Its file may be missing or damaged.")
+                itemDeps.telemetry.recordOpenOutcome(OperationErrorType.VALIDATION_FAILED)
+                return
+            }
+            val firstBitmap = decodePdfPage(firstPage.pngBytes)
             if (generation != loadGeneration) return
             _uiState.value =
                 LibraryDocumentViewerUiState(
@@ -209,11 +233,12 @@ class LibraryDocumentViewerViewModel
                     title = item.title,
                     content =
                         LibraryDocumentContent.Pdf(
-                            pageCount = firstPage?.pageCount ?: 0,
+                            pageCount = firstPage.pageCount,
                             pdfPages = firstBitmap?.let { mapOf(0 to it) } ?: emptyMap(),
                         ),
                     pinnedToHistory = item.pinnedToHistory,
                 )
+            itemDeps.telemetry.recordOpenOutcome(null)
         }
 
         /** Bridge write entry point: validated, then debounced (ENC-1088). */
@@ -357,6 +382,39 @@ internal fun isValidStatePayload(stateJson: String): Boolean {
     }
 }
 
+/** Error state for one failed open (ENC-1314). */
+private fun openErrorState(
+    item: LibraryItem,
+    message: String,
+): LibraryDocumentViewerUiState =
+    LibraryDocumentViewerUiState(
+        itemId = item.id,
+        title = item.title,
+        content = LibraryDocumentContent.Error(message),
+        pinnedToHistory = item.pinnedToHistory,
+    )
+
+/** Records one bounded open outcome per load through the telemetry facade (ENC-1314). */
+private suspend fun Telemetry.recordOpenOutcome(errorType: OperationErrorType?) {
+    if (errorType == null) {
+        emitSuccessOutcomeSafely(
+            operationName = LIBRARY_DOCUMENT_OPEN_OPERATION,
+            isTerminal = true,
+            timestampMs = System.currentTimeMillis(),
+            onFailure = {},
+        )
+    } else {
+        emitFailureOutcomeSafely(
+            operationName = LIBRARY_DOCUMENT_OPEN_OPERATION,
+            errorType = errorType,
+            isTerminal = true,
+            timestampMs = System.currentTimeMillis(),
+            onFailure = {},
+        )
+    }
+}
+
+private const val LIBRARY_DOCUMENT_OPEN_OPERATION: String = "library.document.open"
 private const val MAX_STATE_JSON_BYTES: Int = 512 * 1024
 
 private const val MAX_CACHED_PDF_PAGES: Int = 12
