@@ -132,6 +132,8 @@ class OtelTelemetryEmitterTest {
         }
     }
 
+    private var capturedBucketBoundaries: List<Double>? = null
+
     private fun fakeMeter(): Meter {
         val histogram =
             proxy(DoubleHistogram::class.java) { method, args ->
@@ -147,8 +149,13 @@ class OtelTelemetryEmitterTest {
             }
         lateinit var builder: DoubleHistogramBuilder
         builder =
-            proxy(DoubleHistogramBuilder::class.java) { method, _ ->
+            proxy(DoubleHistogramBuilder::class.java) { method, args ->
                 when (method.name) {
+                    "setExplicitBucketBoundariesAdvice" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        capturedBucketBoundaries = args?.firstOrNull() as? List<Double>
+                        builder
+                    }
                     "build" -> histogram
                     else -> builder
                 }
@@ -387,6 +394,9 @@ class OtelTelemetryEmitterTest {
             assertEquals(0.75, recorded.value, 1e-9)
             assertEquals("Anthropic", stringAttr(recorded.attributes, "provider"))
             assertEquals("cache_read_ratio", stringAttr(recorded.attributes, "metric.name"))
+            assertEquals(OtelTelemetryEmitter.PROVIDER_METRIC_BUCKET_BOUNDARIES, capturedBucketBoundaries)
+            assertTrue((capturedBucketBoundaries?.maxOrNull() ?: 0.0) >= 120_000.0)
+            assertTrue(capturedBucketBoundaries.orEmpty().containsAll(listOf(15_000.0, 20_000.0, 30_000.0, 45_000.0, 60_000.0, 120_000.0)))
         }
 
     @Test

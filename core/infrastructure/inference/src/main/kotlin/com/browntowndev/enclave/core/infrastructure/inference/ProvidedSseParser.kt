@@ -3,8 +3,10 @@ package com.browntowndev.enclave.core.infrastructure.inference
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnUsage
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
 import java.io.IOException
+import java.math.BigDecimal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,6 +42,7 @@ internal class ProvidedSseParser {
         val toolCalls = mutableMapOf<Int, TrackedToolCall>()
         var finishReason: String? = null
         var modelId: String? = null
+        var usage: AgentModelTurnUsage? = null
         var sawDone = false
         var lastToolCallIndex: Int? = null
     }
@@ -65,9 +68,8 @@ internal class ProvidedSseParser {
             ?.contentOrNull
             ?.takeIf { it.isNotBlank() }
             ?.let { state.modelId = it }
-        // Terminal usage chunk: choices empty/absent, usage present.
-        // Server-side metering settles from the same stream; the client
-        // only needs deltas + finish signal, so usage is acknowledged.
+        // Terminal usage chunk: choices may be empty/absent while usage is present.
+        parseUsage(chunk["usage"] as? JsonObject)?.let { state.usage = it }
         val choices = chunk["choices"] as? JsonArray
         val firstChoice = choices?.firstOrNull() as? JsonObject
         // Capture finish_reason BEFORE the delta guard: a terminal chunk
@@ -112,6 +114,7 @@ internal class ProvidedSseParser {
             finishReason = ProviderFinishReasonMapper.fromProvided(finishReason, calls.isNotEmpty()),
             providerReasoningContent = reasoning.toString().takeIf { it.isNotBlank() },
             resolvedModelId = modelId,
+            usage = usage,
         )
     }
 
@@ -255,3 +258,36 @@ internal class ProvidedSseParser {
         const val TAG = "ProvidedInference"
     }
 }
+
+private fun parseUsage(usageObj: JsonObject?): AgentModelTurnUsage? {
+    if (usageObj == null) return null
+    val inputTokens =
+        usageObj.nonNegativeInt("prompt_tokens")
+            ?: usageObj.nonNegativeInt("input_tokens")
+    val outputTokens =
+        usageObj.nonNegativeInt("completion_tokens")
+            ?: usageObj.nonNegativeInt("output_tokens")
+    val cachedTokens =
+        (usageObj["prompt_tokens_details"] as? JsonObject)?.nonNegativeInt("cached_tokens")
+            ?: (usageObj["input_tokens_details"] as? JsonObject)?.nonNegativeInt("cached_tokens")
+            ?: usageObj.nonNegativeInt("cache_read_input_tokens")
+    val costUsd =
+        (usageObj["cost"] as? JsonPrimitive)
+            ?.contentOrNull
+            ?.let { runCatching { BigDecimal(it) }.getOrNull() }
+            ?.takeIf { it >= BigDecimal.ZERO }
+    val hasAny = inputTokens != null || outputTokens != null || cachedTokens != null || costUsd != null
+    return if (hasAny) {
+        AgentModelTurnUsage(
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
+            cacheReadInputTokens = cachedTokens,
+            reportedCostUsd = costUsd,
+        )
+    } else {
+        null
+    }
+}
+
+private fun JsonObject.nonNegativeInt(key: String): Int? =
+    (this[key] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.takeIf { it >= 0 }

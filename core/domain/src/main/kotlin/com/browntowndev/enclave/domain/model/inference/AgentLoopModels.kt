@@ -318,6 +318,14 @@ data class AgentContextReference(
     val retrievalHint: String,
 )
 
+/** Token usage and provider-reported cost captured from an upstream response (ENC-1321). */
+data class AgentModelTurnUsage(
+    val inputTokens: Int? = null,
+    val outputTokens: Int? = null,
+    val cacheReadInputTokens: Int? = null,
+    val reportedCostUsd: java.math.BigDecimal? = null,
+)
+
 data class AgentModelTurnResult(
     val assistantText: String?,
     val toolCalls: List<AgentRawToolCall>,
@@ -330,6 +338,8 @@ data class AgentModelTurnResult(
      * provider did not report one or the attempt failed before a chunk arrived.
      */
     val resolvedModelId: String? = null,
+    /** Usage and provider-reported cost parsed from the upstream response (ENC-1321). */
+    val usage: AgentModelTurnUsage? = null,
     /**
      * Messages this provider folded into the session mid-turn itself (ENC-1236:
      * the llama steer fold — partial assistant slice, then the steer envelope

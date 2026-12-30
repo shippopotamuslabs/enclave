@@ -153,6 +153,8 @@ class RustLoopInferenceService(
     ): Flow<InferenceEvent> =
         channelFlow {
             val startedAtMs = System.currentTimeMillis()
+            val attemptOutcomeEmitted = AtomicBoolean(false)
+            val lastAttemptFailed = AtomicBoolean(false)
             try {
                 val taintTracker = seedRustLoopTurn(prompt = prompt, options = options)
                 val history = transcriptBuilder.buildHistory(options.chatId, conversationHistory.toList())
@@ -161,10 +163,9 @@ class RustLoopInferenceService(
                 val config = buildAgentLoopConfig(options, compactionSummarizerDelegate.resolveUtilitySummarizerCapability())
                 val context =
                     RustLoopTurnContext(
-                        startedAtMs = startedAtMs,
-                        options = options,
-                        userContent = userContent,
-                        closeConversation = closeConversation,
+                        startedAtMs, options, userContent, closeConversation,
+                        attemptOutcomeEmitted = attemptOutcomeEmitted,
+                        lastAttemptFailed = lastAttemptFailed,
                     )
                 val harnessOutputBuffer = HarnessOutputSanitizer.StreamBuffer()
                 val telemetrySequenceIndex = AtomicInteger(0)
@@ -206,10 +207,29 @@ class RustLoopInferenceService(
                 send(InferenceEvent.Finished(modelType))
                 throw e
             } catch (e: Exception) {
+                emitUnhandledSendPromptFailure(startedAtMs, lastAttemptFailed, e)
                 activeChatId?.let { cacCodingToolGate.onTerminalError(it) }
                 send(InferenceEvent.Error(e, modelType))
             }
         }.flowOn(Dispatchers.IO)
+
+    private suspend fun emitUnhandledSendPromptFailure(
+        startedAtMs: Long,
+        lastAttemptFailed: AtomicBoolean,
+        cause: Exception,
+    ) {
+        if (!lastAttemptFailed.get()) {
+            telemetry.emitInferenceExecutionOutcome(
+                startedAtMs = startedAtMs,
+                provider = resolvedTelemetryProvider(),
+                modelId = resolvedTelemetryModelId(),
+                success = false,
+                errorType = inferenceFailureErrorType(failureKind = null, cause = cause),
+                baseUrl = baseUrl,
+                providerLabel = provider,
+            )
+        }
+    }
 
     // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")

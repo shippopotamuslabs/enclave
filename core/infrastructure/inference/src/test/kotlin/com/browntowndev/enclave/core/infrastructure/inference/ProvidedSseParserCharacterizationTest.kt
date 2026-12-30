@@ -74,4 +74,44 @@ class ProvidedSseParserCharacterizationTest {
 
             assertEquals("nvidia/nemotron-3.5-lightning:free", result.resolvedModelId)
         }
+
+    @Test
+    fun `captures token usage cache hits and provider reported cost from terminal chunk`() =
+        runTest {
+            val state = ProvidedSseParser.SseState()
+            parser.processSseLine(
+                line = """data: {"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}""",
+                state = state,
+                onTextToken = {},
+                onThinkingToken = {},
+            )
+            parser.processSseLine(
+                line =
+                    """data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":25,"cost":0.0042,"prompt_tokens_details":{"cached_tokens":40}}}""",
+                state = state,
+                onTextToken = {},
+                onThinkingToken = {},
+            )
+
+            val usage = with(parser) { state.toResult() }.usage
+
+            assertEquals(100, usage?.inputTokens)
+            assertEquals(25, usage?.outputTokens)
+            assertEquals(40, usage?.cacheReadInputTokens)
+            assertEquals(java.math.BigDecimal("0.0042"), usage?.reportedCostUsd)
+        }
+
+    @Test
+    fun `ignores negative token counts and negative cost in usage chunk`() =
+        runTest {
+            val state = ProvidedSseParser.SseState()
+            parser.processSseLine(
+                line = """data: {"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":-1,"completion_tokens":-5,"cost":-0.1}}""",
+                state = state,
+                onTextToken = {},
+                onThinkingToken = {},
+            )
+
+            assertEquals(null, with(parser) { state.toResult() }.usage)
+        }
 }
