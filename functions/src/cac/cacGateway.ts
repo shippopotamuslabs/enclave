@@ -9,7 +9,10 @@ import {
     enforceCallableRateLimit,
 } from '../security/callableGuard';
 import {
+    gateRejectionLogFields,
+    gateRejectionStatus,
     HttpProxyGateOutcome,
+    HttpProxyGateRejection,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rawBodyFromRequest,
@@ -237,37 +240,52 @@ function logRefused(
     });
 }
 
-/** Logs a structural refusal and sends its error from one status/code binding. */
+const STRUCTURAL_REFUSALS = {
+    not_found: { status: 404, message: 'Not found.' },
+    method_not_allowed: { status: 405, message: 'Method not allowed.' },
+    invalid_request: { status: 400, message: 'Invalid request.' },
+} as const;
+
+type StructuralRefusalCode = keyof typeof STRUCTURAL_REFUSALS;
+
+/** Logs a structural refusal and sends its error from the code's table entry. */
 function refuseStructural(
     deps: CacGatewayDeps,
     res: HttpProxyResponseLike,
     method: string | null,
-    status: number,
-    code: string,
-    message: string,
+    code: StructuralRefusalCode,
 ): void {
+    const { status, message } = STRUCTURAL_REFUSALS[code];
     logRefused(deps, method, status, code);
     sendError(res, status, code, message);
 }
 
 /** Maps a gate rejection to its call-log line and error response. */
 function rejectGate(
-    gate: Extract<HttpProxyGateOutcome, { ok: false }>,
+    gate: HttpProxyGateRejection,
     method: string | null,
     deps: CacGatewayDeps,
     res: HttpProxyResponseLike,
 ): void {
+    const status = gateRejectionStatus(gate.code);
+    const fields = gateRejectionLogFields(gate);
+    deps.onCallLog({
+        uid: null,
+        tenant: null,
+        method,
+        outcome: 'refused',
+        status,
+        reason: fields.reason as string,
+        ...(typeof fields.authErrorCode === 'string' ? { authErrorCode: fields.authErrorCode } : {}),
+    });
     if (gate.code === 'unauthenticated') {
-        logRefused(deps, method, 401, gate.reason, gate.authErrorCode);
-        sendError(res, 401, 'unauthenticated', 'User must be logged in to use CAC.');
+        sendError(res, status, 'unauthenticated', 'User must be logged in to use CAC.');
     } else if (gate.code === 'permission-denied') {
-        logRefused(deps, method, 403, gate.code);
-        sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
+        sendError(res, status, 'entitlement_required', 'Enclave subscription required.');
     } else {
-        logRefused(deps, method, 429, gate.code);
         sendError(
             res,
-            429,
+            status,
             'rate_limited',
             CAC_GATEWAY_RATE_LIMIT.errorMessage ??
                 'CAC gateway rate limit exceeded. Please try again later.',
@@ -654,11 +672,11 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
     const { req, res, deps, pathname, httpMethod } = request;
     const classification = classifyManagement(pathname, httpMethod);
     if (classification.kind === 'not_found') {
-        refuseStructural(deps, res, null, 404, 'not_found', 'Not found.');
+        refuseStructural(deps, res, null, 'not_found');
         return;
     }
     if (classification.kind === 'method_not_allowed') {
-        refuseStructural(deps, res, `${httpMethod} ${classification.pathTemplate}`, 405, 'method_not_allowed', 'Method not allowed.');
+        refuseStructural(deps, res, `${httpMethod} ${classification.pathTemplate}`, 'method_not_allowed');
         return;
     }
     const route = classification.route;
@@ -675,7 +693,7 @@ async function handleManagementRequest(request: ManagementRequest): Promise<void
                 body = undefined;
             }
             if (!isRecord(body)) {
-                refuseStructural(deps, res, template, 400, 'invalid_request', 'Invalid request.');
+                refuseStructural(deps, res, template, 'invalid_request');
                 return;
             }
             parsed = body;
@@ -762,12 +780,12 @@ export async function handleCacGatewayRequest(
             return;
         }
         if (pathname === '/' && httpMethod !== 'POST') {
-            refuseStructural(deps, res, null, 404, 'not_found', 'Not found.');
+            refuseStructural(deps, res, null, 'not_found');
             return;
         }
 
         if (req.method !== 'POST') {
-            sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
+            refuseStructural(deps, res, null, 'method_not_allowed');
             return;
         }
 
@@ -778,7 +796,7 @@ export async function handleCacGatewayRequest(
             parsed = undefined;
         }
         if (!isRecord(parsed)) {
-            refuseStructural(deps, res, null, 400, 'invalid_request', 'Invalid request.');
+            refuseStructural(deps, res, null, 'invalid_request');
             return;
         }
         const method = typeof parsed.method === 'string' ? parsed.method : null;
