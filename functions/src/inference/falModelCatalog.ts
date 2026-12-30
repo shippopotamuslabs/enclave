@@ -605,6 +605,25 @@ function extractFalModelMetadata(rawModel: Record<string, unknown>): {
     return { id, name, category, status };
 }
 
+function buildFalModelSummary(
+    meta: { id: string; name: string; category?: string; status?: string },
+    capabilities: Pick<
+        FalModelSummary,
+        'isImageGenerationCapable' | 'isVideoGenerationCapable' | 'isAudioGenerationCapable' | 'tasks'
+    >,
+): FalModelSummary {
+    return {
+        id: meta.id,
+        name: meta.name,
+        ...(meta.category ? { category: meta.category } : {}),
+        ...(meta.status ? { status: meta.status } : {}),
+        isImageGenerationCapable: capabilities.isImageGenerationCapable,
+        isVideoGenerationCapable: capabilities.isVideoGenerationCapable,
+        isAudioGenerationCapable: capabilities.isAudioGenerationCapable,
+        tasks: capabilities.tasks,
+    };
+}
+
 /**
  * Pure descriptor derivation from one `GET /v1/models?expand=openapi-3.0`
  * model entry. Returns `undefined` when the entry lacks an `endpoint_id`,
@@ -667,11 +686,7 @@ export function deriveFalModelDescriptor(rawModel: unknown): FalModelDescriptor 
     const capabilities = deriveCapabilitiesAndTasks(meta.category, imageInput, outputSchema);
 
     return {
-        id: meta.id,
-        name: meta.name,
-        ...(meta.category ? { category: meta.category } : {}),
-        ...(meta.status ? { status: meta.status } : {}),
-        ...capabilities,
+        ...buildFalModelSummary(meta, capabilities),
         inputSchema,
         outputSchema,
     };
@@ -687,38 +702,16 @@ export function deriveFalModelSummary(rawModel: unknown): FalModelSummary | unde
         return undefined;
     }
     const normalizedCat = meta.category?.toLowerCase() ?? '';
-    const isImageToImage = normalizedCat === 'image-to-image';
-    const isImageToVideo = normalizedCat === 'image-to-video';
-    const baseCaps = deriveCapabilitiesAndTasks(meta.category, 'NONE', { mediaUrlPaths: [] });
-    const tasks: FalMediaTask[] =
-        isImageToImage
-            ? ['EDIT_IMAGE']
-            : isImageToVideo
-              ? ['IMAGE_TO_VIDEO']
-              : baseCaps.tasks;
-    return {
-        id: meta.id,
-        name: meta.name,
-        ...(meta.category ? { category: meta.category } : {}),
-        ...(meta.status ? { status: meta.status } : {}),
-        isImageGenerationCapable: baseCaps.isImageGenerationCapable,
-        isVideoGenerationCapable: baseCaps.isVideoGenerationCapable,
-        isAudioGenerationCapable: baseCaps.isAudioGenerationCapable,
-        tasks,
-    };
+    const imageInput: FalImageInputRequirement =
+        normalizedCat === 'image-to-image' || normalizedCat === 'image-to-video'
+            ? 'REQUIRED'
+            : 'NONE';
+    const capabilities = deriveCapabilitiesAndTasks(meta.category, imageInput, { mediaUrlPaths: [] });
+    return buildFalModelSummary(meta, capabilities);
 }
 
 function toFalModelSummary(descriptor: FalModelDescriptor): FalModelSummary {
-    return {
-        id: descriptor.id,
-        name: descriptor.name,
-        ...(descriptor.category ? { category: descriptor.category } : {}),
-        ...(descriptor.status ? { status: descriptor.status } : {}),
-        isImageGenerationCapable: descriptor.isImageGenerationCapable,
-        isVideoGenerationCapable: descriptor.isVideoGenerationCapable,
-        isAudioGenerationCapable: descriptor.isAudioGenerationCapable,
-        tasks: descriptor.tasks,
-    };
+    return buildFalModelSummary(descriptor, descriptor);
 }
 
 interface ParsedCatalogRequest {
@@ -1115,8 +1108,8 @@ export async function handleFalModelCatalogRequest(
         },
         {
             rateLimitPolicy: FAL_MODEL_CATALOG_RATE_LIMIT,
-            emitRateLimitSourceHeader: true,
             onRateLimited: (bucket) => {
+                res.setHeader?.('X-Enclave-Rate-Limit-Source', 'own_bucket');
                 logger.warn('fal model catalog: rate limited', {
                     limiter: 'own_bucket',
                     bucket,
