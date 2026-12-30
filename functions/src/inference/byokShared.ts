@@ -1,5 +1,9 @@
 import * as admin from 'firebase-admin';
-import { CallableRateLimiter, INFERENCE_PROXY_RATE_LIMIT } from '../security/callableGuard';
+import {
+    CallableRateLimiter,
+    CallableRateLimitPolicy,
+    INFERENCE_PROXY_RATE_LIMIT,
+} from '../security/callableGuard';
 import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
@@ -82,6 +86,11 @@ export interface ByokGateMessages {
     rateLimited: string;
 }
 
+export interface ByokGateOptions {
+    rateLimitPolicy?: CallableRateLimitPolicy;
+    onRateLimited?: (bucket: string) => void;
+}
+
 /**
  * Shared 401/403/429 gate-response mapping. Returns the uid on success;
  * on rejection sends the mapped error and returns undefined.
@@ -91,14 +100,16 @@ export async function runByokGate(
     res: HttpProxyResponseLike,
     deps: ByokGateDeps,
     messages: ByokGateMessages,
+    options?: ByokGateOptions,
 ): Promise<string | undefined> {
+    const policy = options?.rateLimitPolicy ?? INFERENCE_PROXY_RATE_LIMIT;
     const gate = await runHttpProxyGate({
         authorization: req.headers.authorization,
         verifyIdToken: deps.verifyIdToken,
         assertEntitled: deps.assertEntitled,
         rateLimiter: {
             assertAndRecord: (gateUid, nowMs) =>
-                deps.rateLimiter.assertAndRecord(gateUid, INFERENCE_PROXY_RATE_LIMIT, nowMs),
+                deps.rateLimiter.assertAndRecord(gateUid, policy, nowMs),
         },
         nowMs: deps.nowMs,
     });
@@ -110,6 +121,7 @@ export async function runByokGate(
     } else if (gate.code === 'permission-denied') {
         sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
     } else {
+        options?.onRateLimited?.(policy.bucket);
         sendError(res, 429, 'rate_limited', messages.rateLimited);
     }
     return undefined;

@@ -78,6 +78,13 @@ export const INFERENCE_PROXY_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze
     errorMessage: 'Inference rate limit exceeded. Please try again later.',
 });
 
+export const FAL_MODEL_CATALOG_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
+    bucket: 'falModelCatalog',
+    windowMs: 60_000,
+    maxRequests: 30,
+    errorMessage: 'Model catalog rate limit exceeded. Please try again later.',
+});
+
 export const CAC_GATEWAY_RATE_LIMIT: CallableRateLimitPolicy = Object.freeze({
     bucket: 'cacGateway',
     windowMs: 60_000,

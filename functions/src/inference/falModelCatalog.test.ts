@@ -3,7 +3,11 @@ import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
 import { logger } from 'firebase-functions';
 import 'mocha';
-import { InMemoryCallableRateLimiter } from '../security/callableGuard';
+import {
+    FAL_MODEL_CATALOG_RATE_LIMIT,
+    INFERENCE_PROXY_RATE_LIMIT,
+    InMemoryCallableRateLimiter,
+} from '../security/callableGuard';
 import { createFakeKmsEnvelopeClient, InMemoryByokVaultStore } from './byokTestFakes';
 import { handleByokCredentialEnroll } from './byokVault';
 import {
@@ -41,6 +45,11 @@ class FakeResponse extends EventEmitter {
     statusCode = 0;
     headersSent = false;
     jsonBody: unknown;
+    headers: Record<string, string> = {};
+
+    setHeader(name: string, value: string): void {
+        this.headers[name.toLowerCase()] = value;
+    }
 
     status(code: number): this {
         this.statusCode = code;
@@ -567,13 +576,22 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         );
     });
 
-    it('fetches with server FAL_API_KEY when BYOK is not enabled', async () => {
+    it('fetches trending metadata page with sort=relevant, no expand, and no cursor when browsing (ENC-1328)', async () => {
         const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
         fetch.responseFactory = () =>
             new Response(
                 JSON.stringify({
-                    models: [kontextFixture(), textToImageFixture()],
-                    next_cursor: 'cursor-2',
+                    models: [
+                        {
+                            endpoint_id: 'fal-ai/flux-2-pro',
+                            metadata: { display_name: 'FLUX.2 Pro', category: 'text-to-image', status: 'active' },
+                        },
+                        {
+                            endpoint_id: 'fal-ai/nano-banana-pro',
+                            metadata: { display_name: 'Nano Banana Pro', category: 'image-to-image', status: 'active' },
+                        },
+                    ],
+                    next_cursor: 'cursor-ignored',
                     has_more: true,
                 }),
                 { status: 200 },
@@ -584,17 +602,33 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
 
         expect(res.statusCode).to.equal(200);
         expect(res.catalogBody().models).to.have.lengthOf(2);
-        expect(res.catalogBody().nextCursor).to.equal('cursor-2');
-        expect(res.catalogBody().hasMore).to.equal(true);
+        expect(res.catalogBody().models[0]).to.deep.include({
+            id: 'fal-ai/flux-2-pro',
+            name: 'FLUX.2 Pro',
+            category: 'text-to-image',
+            status: 'active',
+            isImageGenerationCapable: true,
+            tasks: ['TEXT_TO_IMAGE'],
+        });
+        expect(res.catalogBody().models[0]).to.not.have.property('inputSchema');
+        expect(res.catalogBody().models[1]).to.deep.include({
+            id: 'fal-ai/nano-banana-pro',
+            tasks: ['EDIT_IMAGE'],
+        });
+        expect(res.catalogBody().nextCursor).to.equal(undefined);
+        expect(res.catalogBody().hasMore).to.equal(false);
         expect((fetch.calls[0].init.headers as Record<string, string>).Authorization).to.equal(
             `Key ${FAL_SERVER_KEY}`,
         );
-        expect(fetch.calls[0].url).to.include('expand=openapi-3.0');
+        expect(fetch.calls[0].url).to.not.include('expand=');
+        expect(fetch.calls[0].url).to.not.include('cursor=');
+        expect(fetch.calls[0].url).to.include('sort=relevant');
         expect(fetch.calls[0].url).to.include('status=active');
         expect(fetch.calls[0].url).to.include('category=text-to-image');
+        expect(fetch.calls[0].url).to.include('limit=20');
     });
 
-    it('requests limit=10 upstream by default for a list request with an empty body (ENC-1101)', async () => {
+    it('requests limit=20 upstream by default and rejects limit=51 with 400 (ENC-1328)', async () => {
         const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
         fetch.responseFactory = () =>
             new Response(JSON.stringify({ models: [kontextFixture()], has_more: false }), { status: 200 });
@@ -604,33 +638,41 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
 
         expect(res.statusCode).to.equal(200);
         expect(fetch.calls).to.have.lengthOf(1);
-        expect(fetch.calls[0].url).to.include('expand=openapi-3.0');
+        expect(fetch.calls[0].url).to.not.include('expand=');
+        expect(fetch.calls[0].url).to.include('sort=relevant');
         expect(fetch.calls[0].url).to.include('status=active');
-        expect(fetch.calls[0].url).to.include('limit=10');
+        expect(fetch.calls[0].url).to.include('limit=20');
+
+        const overLimit = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: { limit: 51 } }), overLimit, deps);
+        expect(overLimit.statusCode).to.equal(400);
+        expect(overLimit.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(1);
     });
 
-    it('rejects limit=11 with 400 invalid_request and never fetches upstream (ENC-1101)', async () => {
-        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
-
-        const res = new FakeResponse();
-        await handleFalModelCatalogRequest(new FakeRequest({ body: { limit: 11 } }), res, deps);
-
-        expect(res.statusCode).to.equal(400);
-        expect(res.errorBody().error.code).to.equal('invalid_request');
-        expect(fetch.calls).to.have.lengthOf(0);
-    });
-
-    it('forwards an explicit limit=10 upstream (ENC-1101)', async () => {
+    it('forwards explicit limit=50 and status=deprecated, and rejects invalid status (ENC-1328)', async () => {
         const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
         fetch.responseFactory = () =>
             new Response(JSON.stringify({ models: [kontextFixture()], has_more: false }), { status: 200 });
 
         const res = new FakeResponse();
-        await handleFalModelCatalogRequest(new FakeRequest({ body: { limit: 10 } }), res, deps);
+        await handleFalModelCatalogRequest(
+            new FakeRequest({ body: { limit: 50, status: 'deprecated', query: 'flux' } }),
+            res,
+            deps,
+        );
 
         expect(res.statusCode).to.equal(200);
         expect(fetch.calls).to.have.lengthOf(1);
-        expect(fetch.calls[0].url).to.include('limit=10');
+        expect(fetch.calls[0].url).to.include('limit=50');
+        expect(fetch.calls[0].url).to.include('status=deprecated');
+        expect(fetch.calls[0].url).to.include('q=flux');
+        expect(fetch.calls[0].url).to.not.include('expand=');
+
+        const badStatus = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: { status: 'deleted' } }), badStatus, deps);
+        expect(badStatus.statusCode).to.equal(400);
+        expect(badStatus.errorBody().error.code).to.equal('invalid_request');
     });
 
     it('does not cache across requests (each call fetches live from fal)', async () => {
@@ -687,14 +729,14 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         expect(fetch.calls).to.have.lengthOf(1);
     });
 
-    it('fails closed with 502 when any model in a list response lacks an OpenAPI schema', async () => {
+    it('skips entries without an OpenAPI schema in metadata-only list responses (ENC-1328)', async () => {
         const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
         fetch.responseFactory = () =>
             new Response(
                 JSON.stringify({
                     models: [
-                        kontextFixture(),
-                        { endpoint_id: 'fal-ai/broken-model', metadata: { category: 'text-to-image' } },
+                        { endpoint_id: 'fal-ai/valid-summary', metadata: { display_name: 'Valid', category: 'text-to-image' } },
+                        { metadata: { category: 'text-to-image' } },
                     ],
                 }),
                 { status: 200 },
@@ -703,9 +745,62 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
         const res = new FakeResponse();
         await handleFalModelCatalogRequest(new FakeRequest({ body: {} }), res, deps);
 
-        expect(res.statusCode).to.equal(502);
-        expect(res.errorBody().error.code).to.equal('upstream_error');
-        expect(res.errorBody().error.message).to.include('fal-ai/broken-model');
+        expect(res.statusCode).to.equal(200);
+        expect(res.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/valid-summary']);
+        expect(res.catalogBody().hasMore).to.equal(false);
+    });
+
+    it('uses its own rate-limit bucket isolated from inferenceProxy and marks own_bucket 429 (ENC-1328)', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        const now = deps.nowMs();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ models: [], has_more: false }), { status: 200 });
+
+        // Exhaust inferenceProxy bucket completely; catalog must still succeed.
+        for (let i = 0; i < INFERENCE_PROXY_RATE_LIMIT.maxRequests; i++) {
+            await deps.rateLimiter.assertAndRecord('alice', INFERENCE_PROXY_RATE_LIMIT, now);
+        }
+        const allowed = new FakeResponse();
+        await handleFalModelCatalogRequest(new FakeRequest({ body: {} }), allowed, deps);
+        expect(allowed.statusCode).to.equal(200);
+
+        // Exhaust catalog bucket (1 already recorded above).
+        for (let i = 1; i < FAL_MODEL_CATALOG_RATE_LIMIT.maxRequests; i++) {
+            await deps.rateLimiter.assertAndRecord('alice', FAL_MODEL_CATALOG_RATE_LIMIT, now);
+        }
+        const blocked = new FakeResponse();
+        const warnLogs = await captureWarnLogs(() =>
+            handleFalModelCatalogRequest(new FakeRequest({ body: {} }), blocked, deps),
+        );
+        expect(blocked.statusCode).to.equal(429);
+        expect(blocked.errorBody().error.code).to.equal('rate_limited');
+        expect(blocked.headers['x-enclave-rate-limit-source']).to.equal('own_bucket');
+        expect(blocked.headers['retry-after']).to.equal('60');
+        const logEntry = warnLogs.find((l) => l.msg === 'fal model catalog: rate limited');
+        expect(logEntry?.meta.limiter).to.equal('own_bucket');
+        expect(logEntry?.meta.bucket).to.equal(FAL_MODEL_CATALOG_RATE_LIMIT.bucket);
+    });
+
+    it('marks upstream 429 with limiter=upstream header, log, Retry-After, and rate_limited code (ENC-1328)', async () => {
+        const { deps, fetch } = await makeHarness(FAL_SERVER_KEY);
+        fetch.responseFactory = () =>
+            new Response('too many requests', {
+                status: 429,
+                headers: { 'Retry-After': '15' },
+            });
+
+        const res = new FakeResponse();
+        const warnLogs = await captureWarnLogs(() =>
+            handleFalModelCatalogRequest(new FakeRequest({ body: {} }), res, deps),
+        );
+        expect(res.statusCode).to.equal(429);
+        expect(res.errorBody().error.code).to.equal('rate_limited');
+        expect(res.headers['x-enclave-rate-limit-source']).to.equal('upstream');
+        expect(res.headers['retry-after']).to.equal('15');
+        const logEntry = warnLogs.find((l) => l.msg === 'fal model catalog: upstream error');
+        expect(logEntry?.meta.limiter).to.equal('upstream');
+        expect(logEntry?.meta.status).to.equal(429);
+        expect(logEntry?.meta.keyBranch).to.equal('server_secret');
     });
 
     it('rejects malformed credentialId with 400 and never falls back to apiKey or server key', async () => {

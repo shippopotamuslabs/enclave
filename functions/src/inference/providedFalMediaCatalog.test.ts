@@ -321,28 +321,36 @@ describe('providedFalMediaCatalog (ENC-1315)', () => {
         expect(metaStore.meta?.lastFailedAt).to.equal(NOW);
     });
 
-    it('Provided serve slices the published blob with cursor pagination and no live fetch', async () => {
+    it('Provided search slices the published blob in one bounded metadata-only page with no live fetch (ENC-1328)', async () => {
         const fetch = new FakeFetch();
-        const published = Array.from({ length: 12 }, (_, i) => descriptor(`fal-ai/model-${i}`));
+        const published = Array.from({ length: 25 }, (_, i) => descriptor(`fal-ai/model-${i}`, 'text-to-image', `Model ${i}`));
         const deps = handlerDeps(fetch, published);
 
-        const first = await runCatalogRequest({}, deps);
-        expect(first.statusCode).to.equal(200);
-        const firstBody = first.catalogBody();
-        expect(firstBody.models).to.have.length(10);
-        expect(firstBody.hasMore).to.equal(true);
-        expect(firstBody.nextCursor).to.be.a('string');
-
-        const second = await runCatalogRequest({ cursor: firstBody.nextCursor }, deps);
-        expect(second.statusCode).to.equal(200);
-        const secondBody = second.catalogBody();
-        expect(secondBody.models.map((m) => m.id)).to.deep.equal(['fal-ai/model-10', 'fal-ai/model-11']);
-        expect(secondBody.hasMore).to.equal(false);
-        expect(secondBody.nextCursor).to.equal(undefined);
+        const search = await runCatalogRequest({ query: 'model-' }, deps);
+        expect(search.statusCode).to.equal(200);
+        const body = search.catalogBody();
+        expect(body.models).to.have.length(20);
+        expect(body.models[0]).to.not.have.property('inputSchema');
+        expect(body.hasMore).to.equal(false);
+        expect(body.nextCursor).to.equal(undefined);
         expect(fetch.calls).to.have.length(0);
     });
 
-    it('Provided serve honors category and query filters over the blob', async () => {
+    it('Provided browse hits Fal live with sort=relevant for trending order (ENC-1328)', async () => {
+        const fetch = new FakeFetch();
+        fetch.pages = [LIVE_PAGE];
+        const deps = handlerDeps(fetch, [descriptor('fal-ai/published-model')]);
+
+        const browse = await runCatalogRequest({ category: 'text-to-image' }, deps);
+        expect(browse.statusCode).to.equal(200);
+        expect(browse.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/live-model']);
+        expect(browse.catalogBody().hasMore).to.equal(false);
+        expect(fetch.calls).to.have.length(1);
+        expect(fetch.calls[0].url).to.include('sort=relevant');
+        expect(fetch.calls[0].url).to.not.include('expand=');
+    });
+
+    it('Provided search honors category and query filters over the blob', async () => {
         const fetch = new FakeFetch();
         const published = [
             descriptor('fal-ai/flux-img', 'text-to-image', 'FLUX Image'),
@@ -351,9 +359,9 @@ describe('providedFalMediaCatalog (ENC-1315)', () => {
         ];
         const deps = handlerDeps(fetch, published);
 
-        const byCategory = await runCatalogRequest({ category: 'image-to-image' }, deps);
-        expect(byCategory.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/kontext-edit']);
-        expect(byCategory.catalogBody().hasMore).to.equal(false);
+        const byCategoryAndQuery = await runCatalogRequest({ category: 'image-to-image', query: 'kontext' }, deps);
+        expect(byCategoryAndQuery.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/kontext-edit']);
+        expect(byCategoryAndQuery.catalogBody().hasMore).to.equal(false);
 
         const byQuery = await runCatalogRequest({ query: 'GROK' }, deps);
         expect(byQuery.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/grok-video']);
@@ -361,17 +369,19 @@ describe('providedFalMediaCatalog (ENC-1315)', () => {
         expect(fetch.calls).to.have.length(0);
     });
 
-    it('missing blob falls back to the live fetch', async () => {
+    it('missing blob falls back to the live fetch on search', async () => {
         const fetch = new FakeFetch();
         fetch.pages = [LIVE_PAGE];
         const deps = handlerDeps(fetch, undefined);
         deps.readPublishedCatalog = async () => undefined;
 
-        const res = await runCatalogRequest({}, deps);
+        const res = await runCatalogRequest({ query: 'live' }, deps);
 
         expect(res.statusCode).to.equal(200);
         expect(res.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/live-model']);
         expect(fetch.calls).to.have.length(1);
+        expect(fetch.calls[0].url).to.include('q=live');
+        expect(fetch.calls[0].url).to.not.include('expand=');
     });
 
     it('corrupt blob falls back live, and a stale blob still serves', async () => {
@@ -396,40 +406,47 @@ describe('providedFalMediaCatalog (ENC-1315)', () => {
         expect((await service.readPublishedModels())?.map((m) => m.id)).to.deep.equal(['fal-ai/stale-model']);
 
         // Corrupt blob: a cold service (empty memory cache) reports a
-        // miss, and the handler falls back live.
+        // miss, and a Provided search falls back live after reading it.
         blobStore.corruptPaths.add(blobPath);
         blobStore.blobs.delete(blobPath);
         const coldService = makeService(fetch, metaStore, blobStore).service;
+        let readCalls = 0;
         const deps = handlerDeps(fetch, undefined);
-        deps.readPublishedCatalog = () => coldService.readPublishedModels();
-        const res = await runCatalogRequest({}, deps);
+        deps.readPublishedCatalog = async () => {
+            readCalls += 1;
+            return coldService.readPublishedModels();
+        };
+        const res = await runCatalogRequest({ query: 'live' }, deps);
         expect(res.statusCode).to.equal(200);
+        expect(readCalls).to.equal(1);
         expect(res.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/live-model']);
         expect(fetch.calls).to.have.length(1);
     });
 
-    it('BYOK typed-key branch stays live and ignores the published blob', async () => {
+    it('BYOK typed-key search stays live and ignores the published blob', async () => {
         const fetch = new FakeFetch();
         fetch.pages = [LIVE_PAGE];
         const deps = handlerDeps(fetch, [descriptor('fal-ai/published-model')]);
 
-        const res = await runCatalogRequest({ apiKey: FAL_BYOK_KEY }, deps);
+        const res = await runCatalogRequest({ apiKey: FAL_BYOK_KEY, query: 'live' }, deps);
 
         expect(res.statusCode).to.equal(200);
         expect(res.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/live-model']);
         expect(fetch.calls).to.have.length(1);
+        expect(fetch.calls[0].url).to.include('q=live');
+        expect(fetch.calls[0].url).to.not.include('expand=');
     });
 
-    it('foreign (non-published) cursor falls back to the live fetch unchanged', async () => {
+    it('Provided search ignores any legacy cursor field and never forwards it upstream (ENC-1328)', async () => {
         const fetch = new FakeFetch();
         fetch.pages = [LIVE_PAGE];
-        const deps = handlerDeps(fetch, [descriptor('fal-ai/published-model')]);
+        const deps = handlerDeps(fetch, [descriptor('fal-ai/published-model', 'text-to-image', 'Published')]);
 
-        const res = await runCatalogRequest({ cursor: 'fal-upstream-cursor' }, deps);
+        const res = await runCatalogRequest({ query: 'published', cursor: 'fal-upstream-cursor' }, deps);
 
         expect(res.statusCode).to.equal(200);
-        expect(res.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/live-model']);
-        expect(fetch.calls).to.have.length(1);
-        expect(fetch.calls[0].url).to.contain('cursor=fal-upstream-cursor');
+        expect(res.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/published-model']);
+        expect(res.catalogBody().hasMore).to.equal(false);
+        expect(fetch.calls).to.have.length(0);
     });
 });

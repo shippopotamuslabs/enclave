@@ -1,7 +1,11 @@
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { assertUserEntitled } from '../entitlement/assertEntitled';
-import { CallableRateLimiter, enforceCallableRateLimit } from '../security/callableGuard';
+import {
+    CallableRateLimiter,
+    enforceCallableRateLimit,
+    FAL_MODEL_CATALOG_RATE_LIMIT,
+} from '../security/callableGuard';
 import {
     HttpProxyRequestLike,
     HttpProxyResponseLike,
@@ -26,10 +30,19 @@ import { secretValue } from './providedPipeline';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
 /**
- * ENC-1027: Producer for generic fal.ai model descriptors derived live
- * from fal's Platform API (`GET https://api.fal.ai/v1/models?expand=openapi-3.0`).
+ * Producer for fal.ai model discovery and single-model OpenAPI descriptors
+ * backed by fal's Platform API (`GET https://api.fal.ai/v1/models`).
  *
- * Key selection (Sean's ENC-1027 direction):
+ * Interactive modes:
+ * - Browse (no `modelId`, no `query`): one metadata-only trending page
+ *   (`sort=relevant`, no OpenAPI expansion, no cursor pagination).
+ * - Search (`query` present, no `modelId`): one bounded metadata-only page.
+ *   Provided (`server_secret`) searches the published catalog blob for
+ *   `status=active`; BYOK branches and `status=deprecated` use Fal search mode.
+ * - Schema (`modelId` present): the only interactive call that sets
+ *   `expand=openapi-3.0`, returning full input/output schemas.
+ *
+ * Key selection:
  * - BYOK vaulted (`credentialId` present): unwrap the caller's `fal`
  *   vault credential in-process and query fal with it.
  * - BYOK just-typed (`apiKey` present, pre-enrollment): validate and
@@ -37,36 +50,25 @@ import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
  * - Provided (neither present): query fal with the server-held
  *   `FAL_API_KEY` secret (503 `catalog_not_configured` when unset).
  *
- * ENC-1315 (D4): the Provided branch serves the published media
- * catalog blob when one is readable (`readPublishedCatalog`, wired
- * by `providedFalMediaCatalog.ts`); the daily `rebuildFalMediaCatalog`
- * schedule owns that blob. Missing/corrupt/empty blob falls back to
- * the live page fetch below, unchanged. BYOK branches always fetch
- * live and never read the published blob. No in-process cache beyond
- * the published service's builtAt-keyed memory entry (ENC-1027
- * direction: avoid unnecessary cache maintenance for infrequent
- * catalog/schema calls).
- *
- * Fail-closed: if fal returns a model without an OpenAPI schema or an
- * input schema that cannot be resolved, this endpoint fails with 502
- * `upstream_error` rather than inventing a descriptor.
+ * Uses its own `FAL_MODEL_CATALOG_RATE_LIMIT` bucket (never `inferenceProxy`).
+ * Both own-bucket and upstream 429 responses mark `X-Enclave-Rate-Limit-Source`
+ * and log which limiter fired.
  */
 
 export const FAL_MODELS_API_URL = 'https://api.fal.ai/v1/models';
 const FAL_CATALOG_TIMEOUT_MS = 30_000;
-// Fal caps the expanded (openapi-3.0) models query at limit 10.
-// Live 2026-12-25: {"error":{"type":"validation_error","message":"Requested limit 50 exceeds maximum of 10 for this query"}}
-// Default and maximum are both 10 (default=max=10) because of that
-// cap: a client limit above the maximum fails validation locally
-// instead of forwarding to Fal and surfacing an upstream error.
-const DEFAULT_LIST_LIMIT = 10;
-const MAX_LIST_LIMIT = 10;
+// Interactive browse/search requests are metadata-only (no OpenAPI expansion),
+// so they are not constrained to Fal's limit=10 cap for expanded queries.
+const DEFAULT_LIST_LIMIT = 20;
+const MAX_LIST_LIMIT = 50;
 const MAX_CATEGORY_CHARS = 64;
-const MAX_CURSOR_CHARS = 512;
 const MAX_QUERY_CHARS = 256;
 const CATEGORY_PATTERN = /^[a-z0-9-]+$/;
+const ALLOWED_FAL_STATUSES = new Set<FalModelStatus>(['active', 'deprecated']);
 // ASCII control characters.
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+
+export type FalModelStatus = 'active' | 'deprecated';
 
 const REFERENCE_IMAGE_FIELD_CANDIDATES = [
     'image_url',
@@ -116,14 +118,18 @@ export interface FalModelOutputSchema {
     mediaUrlPaths: FalOutputMediaUrlPath[];
 }
 
-export interface FalModelDescriptor {
+export interface FalModelSummary {
     id: string;
     name: string;
     category?: string;
+    status?: string;
     isImageGenerationCapable: boolean;
     isVideoGenerationCapable: boolean;
     isAudioGenerationCapable: boolean;
     tasks: FalMediaTask[];
+}
+
+export interface FalModelDescriptor extends FalModelSummary {
     inputSchema: FalModelInputSchema;
     outputSchema: FalModelOutputSchema;
 }
@@ -582,6 +588,42 @@ function deriveCapabilitiesAndTasks(
     };
 }
 
+function extractFalModelMetadata(rawModel: Record<string, unknown>): {
+    id: string;
+    name: string;
+    category?: string;
+    status?: string;
+} | undefined {
+    const id = nonEmptyString(rawModel.endpoint_id) ?? nonEmptyString(rawModel.id);
+    if (!id) {
+        return undefined;
+    }
+    const metadata = isRecord(rawModel.metadata) ? rawModel.metadata : undefined;
+    const category = nonEmptyString(metadata?.category) ?? nonEmptyString(rawModel.category);
+    const status = nonEmptyString(metadata?.status) ?? nonEmptyString(rawModel.status);
+    const name = nonEmptyString(metadata?.display_name) ?? nonEmptyString(rawModel.name) ?? id;
+    return { id, name, category, status };
+}
+
+function buildFalModelSummary(
+    meta: { id: string; name: string; category?: string; status?: string },
+    capabilities: Pick<
+        FalModelSummary,
+        'isImageGenerationCapable' | 'isVideoGenerationCapable' | 'isAudioGenerationCapable' | 'tasks'
+    >,
+): FalModelSummary {
+    return {
+        id: meta.id,
+        name: meta.name,
+        ...(meta.category ? { category: meta.category } : {}),
+        ...(meta.status ? { status: meta.status } : {}),
+        isImageGenerationCapable: capabilities.isImageGenerationCapable,
+        isVideoGenerationCapable: capabilities.isVideoGenerationCapable,
+        isAudioGenerationCapable: capabilities.isAudioGenerationCapable,
+        tasks: capabilities.tasks,
+    };
+}
+
 /**
  * Pure descriptor derivation from one `GET /v1/models?expand=openapi-3.0`
  * model entry. Returns `undefined` when the entry lacks an `endpoint_id`,
@@ -593,8 +635,8 @@ export function deriveFalModelDescriptor(rawModel: unknown): FalModelDescriptor 
     if (!isRecord(rawModel)) {
         return undefined;
     }
-    const id = nonEmptyString(rawModel.endpoint_id) ?? nonEmptyString(rawModel.id);
-    if (!id) {
+    const meta = extractFalModelMetadata(rawModel);
+    if (!meta) {
         return undefined;
     }
     const openapi = rawModel.openapi;
@@ -641,19 +683,35 @@ export function deriveFalModelDescriptor(rawModel: unknown): FalModelDescriptor 
         mediaUrlPaths: outputObj ? collectOutputMediaPaths(outputObj, schemas) : [],
     };
 
-    const metadata = isRecord(rawModel.metadata) ? rawModel.metadata : undefined;
-    const category = nonEmptyString(metadata?.category) ?? nonEmptyString(rawModel.category);
-    const name = nonEmptyString(metadata?.display_name) ?? nonEmptyString(rawModel.name) ?? id;
-    const capabilities = deriveCapabilitiesAndTasks(category, imageInput, outputSchema);
+    const capabilities = deriveCapabilitiesAndTasks(meta.category, imageInput, outputSchema);
 
     return {
-        id,
-        name,
-        ...(category ? { category } : {}),
-        ...capabilities,
+        ...buildFalModelSummary(meta, capabilities),
         inputSchema,
         outputSchema,
     };
+}
+
+/** Derives a metadata-only model summary from one unexpanded `GET /v1/models` entry. */
+export function deriveFalModelSummary(rawModel: unknown): FalModelSummary | undefined {
+    if (!isRecord(rawModel)) {
+        return undefined;
+    }
+    const meta = extractFalModelMetadata(rawModel);
+    if (!meta) {
+        return undefined;
+    }
+    const normalizedCat = meta.category?.toLowerCase() ?? '';
+    const imageInput: FalImageInputRequirement =
+        normalizedCat === 'image-to-image' || normalizedCat === 'image-to-video'
+            ? 'REQUIRED'
+            : 'NONE';
+    const capabilities = deriveCapabilitiesAndTasks(meta.category, imageInput, { mediaUrlPaths: [] });
+    return buildFalModelSummary(meta, capabilities);
+}
+
+function toFalModelSummary(descriptor: FalModelDescriptor): FalModelSummary {
+    return buildFalModelSummary(descriptor, descriptor);
 }
 
 interface ParsedCatalogRequest {
@@ -662,7 +720,7 @@ interface ParsedCatalogRequest {
     modelId?: string;
     category?: string;
     query?: string;
-    cursor?: string;
+    status: FalModelStatus;
     limit: number;
 }
 
@@ -721,17 +779,12 @@ function parseCatalogRequest(body: Record<string, unknown> | undefined): ParsedC
         query = body.query.trim() || undefined;
     }
 
-    let cursor: string | undefined;
-    if (body.cursor !== undefined) {
-        if (
-            typeof body.cursor !== 'string' ||
-            body.cursor.length === 0 ||
-            body.cursor.length > MAX_CURSOR_CHARS ||
-            CONTROL_CHAR_PATTERN.test(body.cursor)
-        ) {
+    let status: FalModelStatus = 'active';
+    if (body.status !== undefined) {
+        if (typeof body.status !== 'string' || !ALLOWED_FAL_STATUSES.has(body.status as FalModelStatus)) {
             return undefined;
         }
-        cursor = body.cursor;
+        status = body.status as FalModelStatus;
     }
 
     let limit = DEFAULT_LIST_LIMIT;
@@ -747,56 +800,22 @@ function parseCatalogRequest(body: Record<string, unknown> | undefined): ParsedC
         limit = body.limit;
     }
 
-    return { credentialId, typedApiKey, modelId, category, query, cursor, limit };
-}
-
-/**
- * Published-catalog pagination cursor (ENC-1315): an opaque offset
- * into the filtered published list. Distinct prefix from Fal's own
- * cursors so a foreign cursor (or one minted before a deploy) misses
- * decode and the caller falls back to the live fetch, which forwards
- * it to Fal unchanged.
- */
-const PUBLISHED_CATALOG_CURSOR_PREFIX = 'enc-media-cursor:v1:';
-
-export function encodePublishedCatalogCursor(offset: number): string {
-    return `${PUBLISHED_CATALOG_CURSOR_PREFIX}${offset}`;
-}
-
-export function decodePublishedCatalogCursor(cursor: string | undefined): number | undefined {
-    if (cursor === undefined) {
-        return 0;
-    }
-    if (!cursor.startsWith(PUBLISHED_CATALOG_CURSOR_PREFIX)) {
-        return undefined;
-    }
-    const offset = Number.parseInt(cursor.slice(PUBLISHED_CATALOG_CURSOR_PREFIX.length), 10);
-    return Number.isInteger(offset) && offset >= 0 ? offset : undefined;
+    return { credentialId, typedApiKey, modelId, category, query, status, limit };
 }
 
 export interface PublishedCatalogPage {
-    models: FalModelDescriptor[];
-    nextCursor?: string;
-    hasMore: boolean;
+    models: FalModelSummary[];
+    hasMore: false;
 }
 
 /**
- * Slices one page from the published catalog honoring the same
- * `category`/`query`/`limit`/`cursor` params the live fetch forwards
- * to Fal: exact category match, case-insensitive query substring over
- * id + name, offset cursor. Returns `undefined` when the request
- * carries a foreign cursor (caller falls back live). An offset past
- * the end (catalog shrank under a stale cursor) is an empty final
- * page, so paginating clients stop cleanly on `hasMore: false`.
+ * Searches the published catalog blob and returns one bounded
+ * metadata-only page.
  */
 export function slicePublishedFalCatalog(
     models: FalModelDescriptor[],
-    parsed: Pick<ParsedCatalogRequest, 'category' | 'query' | 'cursor' | 'limit'>,
-): PublishedCatalogPage | undefined {
-    const offset = decodePublishedCatalogCursor(parsed.cursor);
-    if (offset === undefined) {
-        return undefined;
-    }
+    parsed: Pick<ParsedCatalogRequest, 'category' | 'query' | 'limit'>,
+): PublishedCatalogPage {
     const query = parsed.query?.toLowerCase();
     const filtered = models.filter((model) => {
         if (parsed.category !== undefined && model.category !== parsed.category) {
@@ -807,33 +826,27 @@ export function slicePublishedFalCatalog(
         }
         return true;
     });
-    const page = filtered.slice(offset, offset + parsed.limit);
-    const end = offset + page.length;
-    const hasMore = end < filtered.length;
     return {
-        models: page,
-        ...(hasMore ? { nextCursor: encodePublishedCatalogCursor(end) } : {}),
-        hasMore,
+        models: filtered.slice(0, parsed.limit).map(toFalModelSummary),
+        hasMore: false,
     };
 }
 
 function buildFalModelsUrl(parsed: ParsedCatalogRequest): string {
     const url = new URL(FAL_MODELS_API_URL);
-    url.searchParams.set('expand', 'openapi-3.0');
     if (parsed.modelId !== undefined) {
+        url.searchParams.set('expand', 'openapi-3.0');
         url.searchParams.set('endpoint_id', parsed.modelId);
         return url.toString();
     }
-    url.searchParams.set('status', 'active');
+    url.searchParams.set('sort', 'relevant');
+    url.searchParams.set('status', parsed.status);
     url.searchParams.set('limit', String(parsed.limit));
     if (parsed.category !== undefined) {
         url.searchParams.set('category', parsed.category);
     }
     if (parsed.query !== undefined) {
         url.searchParams.set('q', parsed.query);
-    }
-    if (parsed.cursor !== undefined) {
-        url.searchParams.set('cursor', parsed.cursor);
     }
     return url.toString();
 }
@@ -1085,10 +1098,26 @@ export async function handleFalModelCatalogRequest(
         sendError(res, 405, 'method_not_allowed', 'Method not allowed.');
         return;
     }
-    const uid = await runByokGate(req, res, deps, {
-        unauthenticated: 'User must be logged in to fetch fal model schemas.',
-        rateLimited: 'Model catalog rate limit exceeded. Please try again later.',
-    });
+    const uid = await runByokGate(
+        req,
+        res,
+        deps,
+        {
+            unauthenticated: 'User must be logged in to fetch fal model schemas.',
+            rateLimited: 'Model catalog rate limit exceeded. Please try again later.',
+        },
+        {
+            rateLimitPolicy: FAL_MODEL_CATALOG_RATE_LIMIT,
+            onRateLimited: (bucket) => {
+                res.setHeader?.('X-Enclave-Rate-Limit-Source', 'own_bucket');
+                res.setHeader?.('Retry-After', String(Math.ceil(FAL_MODEL_CATALOG_RATE_LIMIT.windowMs / 1000)));
+                logger.warn('fal model catalog: rate limited', {
+                    limiter: 'own_bucket',
+                    bucket,
+                });
+            },
+        },
+    );
     if (uid === undefined) {
         return;
     }
@@ -1105,12 +1134,14 @@ export async function handleFalModelCatalogRequest(
               ? 'api_key'
               : 'server_secret';
     try {
-        // ENC-1315: the Provided branch serves the published catalog
-        // blob for list requests before any live fetch. Single-model
-        // (`modelId`) requests stay live — one page fetch is cheap and
-        // its miss/502 semantics stay exact. Any blob miss, read
-        // failure, or foreign cursor falls through to the live path.
-        if (keyBranch === 'server_secret' && parsed.modelId === undefined && deps.readPublishedCatalog) {
+        // Browse hits Fal live because the published blob is not sorted by trending order.
+        if (
+            keyBranch === 'server_secret' &&
+            parsed.modelId === undefined &&
+            parsed.query !== undefined &&
+            parsed.status === 'active' &&
+            deps.readPublishedCatalog
+        ) {
             let published: FalModelDescriptor[] | undefined;
             try {
                 published = await deps.readPublishedCatalog();
@@ -1122,14 +1153,11 @@ export async function handleFalModelCatalogRequest(
             }
             if (published) {
                 const page = slicePublishedFalCatalog(published, parsed);
-                if (page) {
-                    res.status(200).json({
-                        models: page.models,
-                        ...(page.nextCursor !== undefined ? { nextCursor: page.nextCursor } : {}),
-                        hasMore: page.hasMore,
-                    });
-                    return;
-                }
+                res.status(200).json({
+                    models: page.models,
+                    hasMore: false,
+                });
+                return;
             }
         }
 
@@ -1170,6 +1198,20 @@ export async function handleFalModelCatalogRequest(
         );
         if (pageOutcome.kind === 'error') {
             if (pageOutcome.reason === 'catalog_upstream_error') {
+                if (pageOutcome.status === 429) {
+                    res.setHeader?.('X-Enclave-Rate-Limit-Source', 'upstream');
+                    if (pageOutcome.retryAfter !== undefined) {
+                        res.setHeader?.('Retry-After', pageOutcome.retryAfter);
+                    }
+                    logger.warn('fal model catalog: upstream error', {
+                        uid,
+                        status: 429,
+                        keyBranch,
+                        limiter: 'upstream',
+                    });
+                    sendError(res, 429, 'rate_limited', 'Upstream rate limit exceeded. Please try again later.');
+                    return;
+                }
                 logger.warn('fal model catalog: upstream error', {
                     uid,
                     status: pageOutcome.status,
@@ -1217,31 +1259,26 @@ export async function handleFalModelCatalogRequest(
             return;
         }
 
-        const models: FalModelDescriptor[] = [];
+        const models: FalModelSummary[] = [];
+        let skippedCount = 0;
         for (const entry of payload.models) {
-            const descriptor = deriveFalModelDescriptor(entry);
-            if (!descriptor) {
-                const entryId =
-                    isRecord(entry)
-                        ? nonEmptyString(entry.endpoint_id) ?? nonEmptyString(entry.id) ?? 'unknown'
-                        : 'unknown';
-                logger.warn('fal model catalog: missing OpenAPI schema in list', {
-                    uid,
-                    modelId: entryId,
-                    keyBranch,
-                });
-                sendError(res, 502, 'upstream_error', `fal returned no usable OpenAPI schema for '${entryId}'.`);
-                return;
+            const summary = deriveFalModelSummary(entry);
+            if (summary) {
+                models.push(summary);
+            } else {
+                skippedCount += 1;
             }
-            models.push(descriptor);
         }
-
-        const nextCursor = nonEmptyString(payload.next_cursor) ?? undefined;
-        const hasMore = typeof payload.has_more === 'boolean' ? payload.has_more : nextCursor !== undefined;
+        if (skippedCount > 0) {
+            logger.warn('fal model catalog: skipped malformed summary entries', {
+                uid,
+                keyBranch,
+                skippedCount,
+            });
+        }
         res.status(200).json({
             models,
-            ...(nextCursor !== undefined ? { nextCursor } : {}),
-            hasMore,
+            hasMore: false,
         });
     } catch {
         if (res.headersSent) {
