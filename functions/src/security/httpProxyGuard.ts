@@ -118,6 +118,14 @@ export type HttpProxyGateOutcome =
 
 export type HttpProxyGateRejection = Extract<HttpProxyGateOutcome, { ok: false }>;
 
+/** The log meta `describeGateRejection` builds for a gate rejection. */
+export interface GateRejectionLogFields {
+    status: number;
+    gateCode: HttpProxyGateRejectionCode;
+    reason: UnauthenticatedReason | HttpProxyGateRejectionCode;
+    authErrorCode?: string;
+}
+
 const GATE_REJECTION_WIRE: Record<
     HttpProxyGateRejectionCode,
     { status: number; errorCode: 'unauthenticated' | 'entitlement_required' | 'rate_limited' }
@@ -146,7 +154,7 @@ export function describeGateRejection(
     const { status, errorCode } = GATE_REJECTION_WIRE[gate.code];
     const reason: UnauthenticatedReason | HttpProxyGateRejectionCode =
         gate.code === 'unauthenticated' ? gate.reason : gate.code;
-    const logFields = {
+    const logFields: GateRejectionLogFields = {
         status,
         gateCode: gate.code,
         reason,
@@ -174,7 +182,7 @@ export function rejectGateRejection(
     gate: HttpProxyGateRejection,
     messages: Record<HttpProxyGateRejectionCode, string>,
     hooks: {
-        log: (logFields: ReturnType<typeof describeGateRejection>['logFields']) => void;
+        log: (logFields: GateRejectionLogFields) => void;
         onRateLimited?: () => void;
     },
 ): void {

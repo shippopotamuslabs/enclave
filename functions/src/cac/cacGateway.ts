@@ -15,7 +15,6 @@ import {
     UnauthenticatedReason,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
-    describeGateRejection,
     rawBodyFromRequest,
     rejectGateRejection,
     runHttpProxyGate,
@@ -239,21 +238,17 @@ function scanIdentity(
     return sanitized;
 }
 
-// Refusal fields typed once from the guard's logFields, minus
-// gateCode; reason is widened to the refused event's so structural
-// refusals pass their code through the same signature.
-function logRefused(
-    deps: CacGatewayDeps,
-    method: string | null,
-    fields: Omit<
-        Pick<
-            ReturnType<typeof describeGateRejection>['logFields'],
-            'status' | 'reason' | 'authErrorCode'
-        >,
-        'reason'
-    > &
-        Pick<CacGatewayRefusedCallEvent, 'reason'>,
-): void {
+// Refusal fields for logRefused: the gate adapter passes the
+// guard's GateRejectionLogFields structurally (its gateCode is not
+// read here); structural refusals pass their code as the reason
+// through this same signature.
+interface RefusedLogFields {
+    status: number;
+    reason: CacGatewayRefusedCallEvent['reason'];
+    authErrorCode?: string;
+}
+
+function logRefused(deps: CacGatewayDeps, method: string | null, fields: RefusedLogFields): void {
     deps.onCallLog({
         uid: null,
         tenant: null,
@@ -303,8 +298,8 @@ function rejectGate(
                 'CAC gateway rate limit exceeded. Please try again later.',
         },
         {
-            // gateCode is dropped at this boundary: logRefused's
-            // fields type picks it out of the guard's logFields.
+            // gateCode is dropped at this boundary: RefusedLogFields
+            // does not read it from the guard's logFields.
             log: (fields) => logRefused(deps, method, fields),
         },
     );
