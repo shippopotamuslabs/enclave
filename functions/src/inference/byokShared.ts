@@ -123,7 +123,6 @@ export async function runByokGate(
     // diagnosable from logs alone.
     const d = describeGateRejection(gate, {
         unauthenticated: messages.unauthenticated,
-        'permission-denied': 'Enclave subscription required.',
         'resource-exhausted': messages.rateLimited,
     });
     logger.warn('byok gate: rejected', d.logFields);

@@ -13,6 +13,7 @@
  */
 
 import * as admin from 'firebase-admin';
+import { ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 
 /**
  * The one production ID-token verifier for the HTTP proxies:
@@ -118,97 +119,54 @@ export type HttpProxyGateOutcome =
 
 export type HttpProxyGateRejection = Extract<HttpProxyGateOutcome, { ok: false }>;
 
-const GATE_REJECTION_STATUSES: Record<HttpProxyGateRejectionCode, number> = {
-    unauthenticated: 401,
-    'permission-denied': 403,
-    'resource-exhausted': 429,
-};
-
-/** The HTTP status every proxy sends for a gate rejection code. */
-function gateRejectionStatus(code: HttpProxyGateRejectionCode): number {
-    return GATE_REJECTION_STATUSES[code];
-}
-
 /**
- * The shared gate-rejection log fields (ENC-1327): status, gateCode,
- * reason (the unauthenticated reason, else the gate code), and
- * authErrorCode only when present. Bounded enum/code values only;
- * never token material. Call-site extras come first.
+ * The one direct gate-rejection lookup (ENC-1327): computes the
+ * status once, then builds the log fields and the wire
+ * status/errorCode/message from that same derivation, so a site
+ * cannot log one status and send another. The two varying messages
+ * are required; `permission-denied` defaults to the shared
+ * entitlement message. Log fields: status, gateCode, reason (the
+ * unauthenticated reason, else the gate code), and authErrorCode
+ * only when present. Bounded enum/code values only; never token
+ * material.
  */
-export interface GateRejectionLogFields {
-    status: number;
-    gateCode: HttpProxyGateRejectionCode;
-    reason: string;
-    authErrorCode?: string;
-}
-
-function gateRejectionLogFields<E extends Record<string, unknown>>(
+export function describeGateRejection(
     gate: HttpProxyGateRejection,
-    extra?: E,
-): GateRejectionLogFields & E {
-    const fields: GateRejectionLogFields = {
-        status: gateRejectionStatus(gate.code),
+    messages: {
+        unauthenticated: string;
+        'resource-exhausted': string;
+        'permission-denied'?: string;
+    },
+) {
+    const statuses: Record<HttpProxyGateRejectionCode, number> = {
+        unauthenticated: 401,
+        'permission-denied': 403,
+        'resource-exhausted': 429,
+    };
+    const errorCodes: Record<
+        HttpProxyGateRejectionCode,
+        'unauthenticated' | 'entitlement_required' | 'rate_limited'
+    > = {
+        unauthenticated: 'unauthenticated',
+        'permission-denied': 'entitlement_required',
+        'resource-exhausted': 'rate_limited',
+    };
+    const status = statuses[gate.code];
+    const logFields = {
+        status,
         gateCode: gate.code,
         reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
         ...(gate.code === 'unauthenticated' && gate.authErrorCode
             ? { authErrorCode: gate.authErrorCode }
             : {}),
     };
-    return Object.assign({}, extra, fields);
-}
-
-export type GateRejectionErrorCode = 'unauthenticated' | 'entitlement_required' | 'rate_limited';
-
-const GATE_REJECTION_ERROR_CODES: Record<HttpProxyGateRejectionCode, GateRejectionErrorCode> = {
-    unauthenticated: 'unauthenticated',
-    'permission-denied': 'entitlement_required',
-    'resource-exhausted': 'rate_limited',
-};
-
-export interface GateRejectionError {
-    status: number;
-    errorCode: GateRejectionErrorCode;
-    message: string;
-}
-
-/**
- * Maps a gate rejection to its wire error (ENC-1327): the status
- * derived once for the log fields, the fixed error code per gate
- * code, and the site-supplied message per gate code
- * (byte-identical to the former per-site three-way branches).
- */
-function gateRejectionError(
-    gate: HttpProxyGateRejection,
-    messages: Record<HttpProxyGateRejectionCode, string>,
-    status: number,
-): GateRejectionError {
     return {
         status,
-        errorCode: GATE_REJECTION_ERROR_CODES[gate.code],
-        message: messages[gate.code],
-    };
-}
-
-export interface GateRejectionDescription<E extends Record<string, unknown> = Record<string, unknown>>
-    extends GateRejectionError {
-    logFields: GateRejectionLogFields & E;
-}
-
-/**
- * The one combined gate-rejection lookup (ENC-1327): the log fields
- * are built once, and the wire status/error code/message come from
- * that same derivation, so a site cannot log one status and send
- * another. Call-site extras come first in `logFields` and cannot
- * override the gate fields.
- */
-export function describeGateRejection<E extends Record<string, unknown> = Record<string, unknown>>(
-    gate: HttpProxyGateRejection,
-    messages: Record<HttpProxyGateRejectionCode, string>,
-    extra?: E,
-): GateRejectionDescription<E> {
-    const logFields = gateRejectionLogFields(gate, extra);
-    return {
-        ...gateRejectionError(gate, messages, logFields.status),
+        errorCode: errorCodes[gate.code],
+        message:
+            gate.code === 'permission-denied'
+                ? (messages['permission-denied'] ?? ENTITLEMENT_REQUIRED_MESSAGE)
+                : messages[gate.code],
         logFields,
     };
 }

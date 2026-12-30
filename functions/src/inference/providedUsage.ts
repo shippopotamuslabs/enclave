@@ -3,6 +3,7 @@ import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import {
     assertUserEntitled,
+    ENTITLEMENT_REQUIRED_MESSAGE,
     EntitlementDocs,
     getEntitlementDocs,
 } from '../entitlement/assertEntitled';
@@ -78,7 +79,7 @@ export async function handleProvidedUsageRequest(
         await deps.assertEntitled(uid);
     } catch (error) {
         if (httpErrorCode(error) === 'permission-denied') {
-            sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
+            sendError(res, 403, 'entitlement_required', ENTITLEMENT_REQUIRED_MESSAGE);
         } else {
             logger.error('provided usage: entitlement assert failed', { uid });
             sendError(res, 500, 'internal', 'Internal error.');

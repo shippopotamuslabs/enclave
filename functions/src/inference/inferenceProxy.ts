@@ -1163,7 +1163,6 @@ export async function handleInferenceProxyRequest(
                 unauthenticated: byokBranch
                     ? 'User must be logged in to use BYOK proxy.'
                     : 'User must be logged in to use inference.',
-                'permission-denied': 'Enclave subscription required.',
                 'resource-exhausted': byokBranch
                     ? 'BYOK proxy rate limit exceeded. Please try again later.'
                     : 'Inference rate limit exceeded. Please try again later.',

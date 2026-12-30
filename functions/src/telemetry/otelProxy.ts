@@ -339,7 +339,6 @@ export async function handleOtlpProxyRequest(
     if (!gate.ok) {
         const d = describeGateRejection(gate, {
             unauthenticated: 'User must be logged in to upload telemetry.',
-            'permission-denied': 'Enclave subscription required.',
             'resource-exhausted': 'Telemetry upload rate limit exceeded. Please try again later.',
         });
         // Token-free diagnostic: never log Authorization header or token material.

@@ -132,16 +132,11 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
         if (!gate.ok) {
             // ENC-1327: log the gate's refusal classification via
             // the shared helper.
-            const d = describeGateRejection(
-                gate,
-                {
-                    unauthenticated: config.unauthenticatedMessage,
-                    'permission-denied': 'Enclave subscription required.',
-                    'resource-exhausted': config.rateLimitedMessage,
-                },
-                { operation: operationId },
-            );
-            logger.warn(`${label}: gate rejected`, d.logFields);
+            const d = describeGateRejection(gate, {
+                unauthenticated: config.unauthenticatedMessage,
+                'resource-exhausted': config.rateLimitedMessage,
+            });
+            logger.warn(`${label}: gate rejected`, { operation: operationId, ...d.logFields });
             sendError(res, d.status, d.errorCode, d.message);
             return;
         }

@@ -268,7 +268,6 @@ function rejectGate(
 ): void {
     const d = describeGateRejection(gate, {
         unauthenticated: 'User must be logged in to use CAC.',
-        'permission-denied': 'Enclave subscription required.',
         'resource-exhausted':
             CAC_GATEWAY_RATE_LIMIT.errorMessage ??
             'CAC gateway rate limit exceeded. Please try again later.',
