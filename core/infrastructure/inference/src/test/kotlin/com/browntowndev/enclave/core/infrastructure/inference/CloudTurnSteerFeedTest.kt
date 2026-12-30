@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
+import com.browntowndev.enclave.application.usecase.chat.consumePendingAtBoundary
 import com.browntowndev.enclave.application.usecase.chat.pendingSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
@@ -60,6 +61,30 @@ class CloudTurnSteerFeedTest {
             assertNull(harness.session.pendingSteer())
 
             feed.consumeFolded(key, submitted.row.id.value)
+            assertEquals(1, harness.session.sessionSteerMessages().size)
+        }
+
+    // ENC-1355: the folded id is not the slot's pending steer (a newer submit
+    // holds the slot, the first steer pending again in the store), so the
+    // host consume resolves by id to consumed, exactly once.
+    @Test
+    fun `consumeFolded with a non-slot id resolves to consumed`() =
+        runTest {
+            val harness = harness()
+            val feed = CloudTurnSteerFeed(harness.registry)
+            val first = harness.session.submitSteer("first verdict") as SteerSubmitResult.Accepted
+            harness.session.consumePendingAtBoundary()
+            val second = harness.session.submitSteer(verbatim) as SteerSubmitResult.Accepted
+            assertTrue(feed.rollbackFolded(key, first.row.id.value))
+            assertEquals(second.row.id.value, feed.peek(key)?.id)
+
+            assertTrue(feed.consumeFolded(key, first.row.id.value))
+
+            val facing = harness.session.sessionSteerMessages()
+            assertEquals(1, facing.size)
+            assertEquals(SteeringEnvelope.modelFacing("first verdict"), facing.single().content)
+            assertEquals(second.row.id, harness.session.pendingSteer()?.id)
+            assertFalse(feed.consumeFolded(key, first.row.id.value))
             assertEquals(1, harness.session.sessionSteerMessages().size)
         }
 

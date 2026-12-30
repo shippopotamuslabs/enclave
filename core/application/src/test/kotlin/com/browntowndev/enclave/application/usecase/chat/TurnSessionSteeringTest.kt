@@ -558,6 +558,82 @@ class TurnSessionSteeringTest {
             assertTrue(session.snapshot().transcriptSegments.none { it is MessageTranscriptSegment.UserSteer })
         }
 
+    // ENC-1355: the folded steer id is not in the slot (a newer submit holds
+    // it), so the host consume must land on the stored PENDING row by id,
+    // append exactly one segment, and leave the newer slot untouched.
+    @Test
+    fun `consume by id when the slot holds a newer steer consumes the stored steer once`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val (first, second) = session.slotMismatchPair(port)
+
+            val consumed = session.consumePendingAtBoundary(first.id)
+
+            assertEquals(first.id, consumed?.id)
+            assertEquals(SteeringEnvelope.modelFacing("first steer"), consumed?.modelFacingText)
+            assertEquals(SteerPhase.CONSUMED, port.load(first.id)?.phase)
+            assertEquals(consumed?.transcriptOrdinal, port.load(first.id)?.ordinal)
+            val segments =
+                session.snapshot().transcriptSegments.filterIsInstance<MessageTranscriptSegment.UserSteer>()
+            assertEquals(1, segments.size)
+            assertEquals("first steer", segments.single().verbatim)
+            assertEquals(consumed?.transcriptOrdinal, segments.single().ordinal)
+            assertEquals(second.id, session.pendingSteer()?.id)
+            assertEquals("second steer", session.observePendingSteer().value)
+            assertEquals(listOf(first.id), session.consumedSteers().map { it.id })
+        }
+
+    // ENC-1355: a second consume-by-id for an already consumed steer appends
+    // no second segment and disturbs no slot.
+    @Test
+    fun `second consume by id appends no second segment and returns null`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val (first, second) = session.slotMismatchPair(port)
+            assertNotNull(session.consumePendingAtBoundary(first.id))
+
+            val secondConsume = session.consumePendingAtBoundary(first.id)
+
+            assertNull(secondConsume)
+            val segments =
+                session.snapshot().transcriptSegments.filterIsInstance<MessageTranscriptSegment.UserSteer>()
+            assertEquals(1, segments.size)
+            assertEquals("first steer", segments.single().verbatim)
+            assertEquals(listOf(first.id), session.consumedSteers().map { it.id })
+            assertEquals(SteerPhase.CONSUMED, port.load(first.id)?.phase)
+            assertEquals(second.id, session.pendingSteer()?.id)
+        }
+
+    // ENC-1355: after a consume-by-id the steer is CONSUMED, so the turn-end
+    // settle claims nothing pending for it: no plain degraded message is
+    // saved and nothing can replay as a follow-up turn.
+    @Test
+    fun `consume by id then settle saves no plain degraded message`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val (first, second) = session.slotMismatchPair(port)
+            assertNotNull(session.consumePendingAtBoundary(first.id))
+            assertNotNull(session.consumePendingAtBoundary())
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertTrue(messagePort.messages().isEmpty())
+            assertTrue(session.degradedHandoffs().isEmpty())
+            assertEquals(SteerPhase.CONSUMED, port.load(first.id)?.phase)
+            assertEquals(SteerPhase.CONSUMED, port.load(second.id)?.phase)
+            assertEquals(listOf(first.id, second.id), session.consumedSteers().map { it.id })
+        }
+
     // ENC-1232 F2: a fenced session's late rollback resolves to its replacement;
     // the stored CONSUMED row must still become PENDING and rescuable.
     @Test
@@ -621,6 +697,20 @@ class TurnSessionSteeringTest {
             assertTrue(session.degradedHandoffs().isEmpty())
             assertTrue(messagePort.messages().isEmpty())
         }
+
+    // ENC-1355: mirror the rollback-by-id setup (consume first, submit second,
+    // roll first back) so the first steer stays PENDING in the store while the
+    // slot holds the newer second steer.
+    private suspend fun TurnSession.slotMismatchPair(port: FakeTurnSteerPort): Pair<SteerRow, SteerRow> {
+        val first = submitSteer("first steer").accepted()
+        consumePendingAtBoundary()
+        val second = submitSteer("second steer").accepted()
+        assertTrue(rollbackFoldedSteer(first.id))
+        assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
+        assertEquals(second.id, pendingSteer()?.id)
+        assertEquals("second steer", observePendingSteer().value)
+        return first to second
+    }
 
     private fun TurnSession.snapshot(): MessageSnapshot = currentSnapshot().messages.getValue(assistantMessageId)
 
