@@ -16,13 +16,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("TooManyFunctions")
 internal class SettingsAssignmentsDelegate
     @Inject
     constructor(
         private val assignmentUseCases: SettingsAssignmentUseCases,
         private val errorHandler: ViewModelErrorHandler,
+        private val assignmentHolder: AssignmentStateHolder,
     ) {
         fun onShowAssignmentDialog(
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
@@ -60,7 +61,7 @@ internal class SettingsAssignmentsDelegate
                         e
                     }
                 if (failure == null) {
-                    onShowAssignmentDialog(assignmentState, false, null)
+                    onShowAssignmentDialog(assignmentState = assignmentState, show = false, modelType = null)
                 } else {
                     val message = "Failed to update ${modelType.displayName()} model"
                     errorHandler.handleSettingsFailure(
@@ -90,7 +91,7 @@ internal class SettingsAssignmentsDelegate
         fun onEnabledModelsSourceTabChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             sourceTab: EnabledModelsSourceTabUi,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(sourceTab = sourceTab) }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { withSourceTabClampedSort(it, sourceTab) }
 
         fun onEnabledModelsSearchQueryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
@@ -125,6 +126,41 @@ internal class SettingsAssignmentsDelegate
             enabledOnly: Boolean,
         ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(enabledOnly = enabledOnly) }
 
+        /** Media-search query edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+        fun onMediaSearchQueryChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            query: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) {
+            it.copy(mediaSearch = it.mediaSearch.copy(query = query))
+        }
+
+        /** Media-search category edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+        fun onMediaSearchCategoryChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            category: String?,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) {
+            it.copy(mediaSearch = it.mediaSearch.copy(category = category))
+        }
+
+        /** Media-search status-filter edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+        fun onMediaSearchStatusFilterChange(
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            statusFilter: String,
+        ) = updateEnabledModelsTransient(enabledModelsTransient) {
+            it.copy(mediaSearch = it.mediaSearch.copy(statusFilter = statusFilter))
+        }
+
+        /** Submits the explicit Fal search through the holder-owned coordinator (ENC-1158). */
+        fun onMediaSearchSubmit(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) {
+            require(enabledModelsTransient === assignmentHolder.enabledModelsTransient) {
+                "Media search must target the holder-owned transient flow."
+            }
+            assignmentHolder.submitMediaSearch(scope)
+        }
+
         /** Sets the Enabled Models sort option from the sort sheet (ENC-1075). */
         fun onEnabledModelsSortSelection(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
@@ -136,8 +172,8 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         ) {
             refreshEnabledModelsCatalog(
-                scope,
-                enabledModelsTransient,
+                scope = scope,
+                enabledModelsTransient = enabledModelsTransient,
                 forceRefresh = false,
                 handlerTag = "settings.enabledModels.retryCatalog",
             )
@@ -149,8 +185,8 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         ) {
             refreshEnabledModelsCatalog(
-                scope,
-                enabledModelsTransient,
+                scope = scope,
+                enabledModelsTransient = enabledModelsTransient,
                 forceRefresh = true,
                 handlerTag = "settings.enabledModels.refreshCatalog",
             )
@@ -162,24 +198,60 @@ internal class SettingsAssignmentsDelegate
             forceRefresh: Boolean,
             handlerTag: String,
         ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    handlerTag,
-                    "Failed to load models",
-                    "Couldn't reload the model catalog.",
-                ),
+            runCatalogRefresh(
+                scope = scope,
+                errorHandler = errorHandler,
+                enabledModelsTransient = enabledModelsTransient,
+                spec =
+                    CatalogRefreshSpec(
+                        tag = handlerTag,
+                        failureTitle = "Failed to load models",
+                        failureMessage = "Couldn't reload the model catalog.",
+                    ),
             ) {
-                val refreshed =
-                    assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
                 // The port never throws on a transport failure and keeps the
                 // Loaded catalog, so a forced refresh must surface its
                 // outcome here (ENC-1075 R2-7). Retry from Failed keeps its
                 // existing behavior: the failed card already explains it.
-                if (forceRefresh && !refreshed) {
-                    enabledModelsTransient.update {
-                        it.copy(blockedMessage = ENABLED_MODELS_REFRESH_FAILED_MESSAGE)
-                    }
+                val refreshed =
+                    assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
+                when {
+                    refreshed -> CatalogRefreshOutcome.Refreshed
+                    forceRefresh -> CatalogRefreshOutcome.Failed
+                    else -> CatalogRefreshOutcome.Unchanged
                 }
+            }
+        }
+
+        /** Shared blocked message for a disable refused by active slot assignments. */
+        private fun blockedByAssignmentsMessage(slots: Collection<ModelType>): EnabledModelsBlockedReason.ToggleBlocked =
+            EnabledModelsBlockedReason.ToggleBlocked(
+                "Reassign this model from ${sortedAssignedSlotLabels(slots).joinToString()} first, then disable it.",
+            )
+
+        /** Shared blocked message for an invalid model or config id. */
+        private val invalidModelBlockedMessage: EnabledModelsBlockedReason.ToggleBlocked =
+            EnabledModelsBlockedReason.ToggleBlocked("Could not update this model.")
+
+        /**
+         * Launches one toggle [call] and records its blocked outcome: the
+         * returned reason, or null on success (which clears any block).
+         */
+        private fun launchToggle(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+            handlerTag: String,
+            call: suspend () -> EnabledModelsBlockedReason?,
+        ) {
+            scope.launch(
+                errorHandler.settingsCoroutineExceptionHandler(
+                    operationName = handlerTag,
+                    devMessage = "Failed to update enabled model",
+                    userMessage = "Failed to update enabled model",
+                ),
+            ) {
+                val blockedMessage = call()
+                enabledModelsTransient.update { it.copy(blockedMessage = blockedMessage) }
             }
         }
 
@@ -195,14 +267,12 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             modelId: String,
             enabled: Boolean,
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.toggle",
         ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.enabledModels.toggle",
-                    "Failed to update enabled model",
-                    "Failed to update enabled model",
-                ),
-            ) {
+            when (
                 val outcome =
                     assignmentUseCases.setModelEnabled(
                         modelId = modelId,
@@ -210,23 +280,11 @@ internal class SettingsAssignmentsDelegate
                         baselineModelIds =
                             assignmentUseCases.observeProvidedRoster.current().defaultEnabledModelIds,
                     )
-                enabledModelsTransient.update { current ->
-                    when (outcome) {
-                        is SetEnabledModelOutcome.BlockedByActiveAssignments ->
-                            current.copy(
-                                blockedMessage =
-                                    "Reassign this model from " +
-                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
-                                        "first, then disable it.",
-                            )
-                        SetEnabledModelOutcome.InvalidModelId ->
-                            current.copy(
-                                blockedMessage = "Could not update this model.",
-                            )
-                        SetEnabledModelOutcome.Updated ->
-                            current.copy(blockedMessage = null)
-                    }
-                }
+            ) {
+                is SetEnabledModelOutcome.BlockedByActiveAssignments ->
+                    blockedByAssignmentsMessage(outcome.assignedSlots)
+                SetEnabledModelOutcome.InvalidModelId -> invalidModelBlockedMessage
+                SetEnabledModelOutcome.Updated -> null
             }
         }
 
@@ -240,51 +298,35 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             configId: String,
             enabled: Boolean,
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.byokToggle",
         ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.enabledModels.byokToggle",
-                    "Failed to update enabled model",
-                    "Failed to update enabled model",
-                ),
-            ) {
+            when (
                 val outcome =
                     assignmentUseCases.setByokModelEnabled(
                         configId = configId,
                         enabled = enabled,
                     )
-                enabledModelsTransient.update { current ->
-                    when (outcome) {
-                        is SetByokModelEnabledOutcome.BlockedByActiveAssignments ->
-                            current.copy(
-                                blockedMessage =
-                                    "Reassign this model from " +
-                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
-                                        "first, then disable it.",
-                            )
-                        SetByokModelEnabledOutcome.InvalidModelId ->
-                            current.copy(
-                                blockedMessage = "Could not update this model.",
-                            )
-                        SetByokModelEnabledOutcome.Updated ->
-                            current.copy(blockedMessage = null)
-                    }
-                }
+            ) {
+                is SetByokModelEnabledOutcome.BlockedByActiveAssignments ->
+                    blockedByAssignmentsMessage(outcome.assignedSlots)
+                SetByokModelEnabledOutcome.InvalidModelId -> invalidModelBlockedMessage
+                SetByokModelEnabledOutcome.Updated -> null
             }
         }
 
         /** Re-fetches the live Fal catalog for the Media tab (ENC-1158). */
-        fun onRetryProvidedMediaCatalog(scope: CoroutineScope) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.enabledModels.mediaRetryCatalog",
-                    "Failed to load models",
-                    "Couldn't reload the media catalog.",
-                ),
-            ) {
-                assignmentUseCases.observeProvidedMediaCatalog.refresh()
-            }
-        }
+        fun onRetryProvidedMediaCatalog(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+        ) = refreshProvidedMediaCatalog(
+            scope = scope,
+            observeProvidedMediaCatalog = assignmentUseCases.observeProvidedMediaCatalog,
+            errorHandler = errorHandler,
+            enabledModelsTransient = enabledModelsTransient,
+        )
 
         /**
          * Toggles one provided media model through its allowlist use case
@@ -296,27 +338,19 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             modelId: String,
             enabled: Boolean,
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.mediaToggle",
         ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.enabledModels.mediaToggle",
-                    "Failed to update enabled model",
-                    "Failed to update enabled model",
-                ),
+            when (
+                assignmentUseCases.setProvidedMediaModelEnabled.setOverride(
+                    modelId = modelId,
+                    enabled = enabled,
+                )
             ) {
-                val outcome =
-                    assignmentUseCases.setProvidedMediaModelEnabled.setOverride(
-                        modelId = modelId,
-                        enabled = enabled,
-                    )
-                enabledModelsTransient.update { current ->
-                    when (outcome) {
-                        SetProvidedMediaModelEnabledOutcome.InvalidModelId ->
-                            current.copy(blockedMessage = "Could not update this model.")
-                        SetProvidedMediaModelEnabledOutcome.Updated ->
-                            current.copy(blockedMessage = null)
-                    }
-                }
+                SetProvidedMediaModelEnabledOutcome.InvalidModelId -> invalidModelBlockedMessage
+                SetProvidedMediaModelEnabledOutcome.Updated -> null
             }
         }
 
@@ -329,36 +363,22 @@ internal class SettingsAssignmentsDelegate
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
             configId: String,
             enabled: Boolean,
+        ) = launchToggle(
+            scope = scope,
+            enabledModelsTransient = enabledModelsTransient,
+            handlerTag = "settings.enabledModels.localToggle",
         ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.enabledModels.localToggle",
-                    "Failed to update enabled model",
-                    "Failed to update enabled model",
-                ),
-            ) {
+            when (
                 val outcome =
                     assignmentUseCases.setLocalModelEnabled(
                         configId = configId,
                         enabled = enabled,
                     )
-                enabledModelsTransient.update { current ->
-                    when (outcome) {
-                        is SetLocalModelEnabledOutcome.BlockedByActiveAssignments ->
-                            current.copy(
-                                blockedMessage =
-                                    "Reassign this model from " +
-                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
-                                        "first, then disable it.",
-                            )
-                        SetLocalModelEnabledOutcome.InvalidModelId ->
-                            current.copy(
-                                blockedMessage = "Could not update this model.",
-                            )
-                        SetLocalModelEnabledOutcome.Updated ->
-                            current.copy(blockedMessage = null)
-                    }
-                }
+            ) {
+                is SetLocalModelEnabledOutcome.BlockedByActiveAssignments ->
+                    blockedByAssignmentsMessage(outcome.assignedSlots)
+                SetLocalModelEnabledOutcome.InvalidModelId -> invalidModelBlockedMessage
+                SetLocalModelEnabledOutcome.Updated -> null
             }
         }
     }

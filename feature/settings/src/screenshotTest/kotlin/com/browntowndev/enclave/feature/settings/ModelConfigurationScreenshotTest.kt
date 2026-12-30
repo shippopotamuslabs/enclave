@@ -373,7 +373,8 @@ private fun EnabledModelsSortSample() {
     EnclaveStagedSheet {
         EnabledModelsSortContent(
             sortOption = previewSortNameDescendingState.sortOption,
-            onSelect = {},
+            sourceTab = previewSortNameDescendingState.sourceTab,
+            onOptionSelected = {},
             onDismiss = {},
         )
     }

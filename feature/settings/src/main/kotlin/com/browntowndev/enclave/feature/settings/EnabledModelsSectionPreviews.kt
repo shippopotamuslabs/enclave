@@ -153,22 +153,16 @@ private val previewEnabledModelSources: List<PreviewEnabledModelSource> =
 
 internal val previewEnabledModelRows: List<EnabledModelUi> = previewEnabledModelSources.map { it.ui }
 
-/** Preview rows sorted exactly as production sorts them for [option] (ENC-1075 R2-12). */
-private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<EnabledModelUi> {
-    val comparator: Comparator<PreviewEnabledModelSource> =
-        when (option.sort) {
-            EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
-            EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
-            EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
-        }
-    val sorted =
-        if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {
-            previewEnabledModelSources.sortedWith(comparator)
-        } else {
-            previewEnabledModelSources.sortedWith(comparator.reversed())
-        }
-    return sorted.map { it.ui }
-}
+/** Preview rows sorted with the exact production comparator helper (ENC-1075 R2-12). */
+private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<EnabledModelUi> =
+    previewEnabledModelSources
+        .sortedByEnabledModelsOption(
+            option = option,
+            displayName = { it.ui.displayName },
+            price = { it.priceSortKey },
+            context = { it.contextSortKey },
+            category = { it.ui.categoryLabel },
+        ).map { it.ui }
 
 internal val previewEnabledModelsState =
     EnabledModelsUiState(
@@ -177,24 +171,29 @@ internal val previewEnabledModelsState =
         builtAtMillis = 1_700_000_000_000L,
         labs = previewEnabledModelRows.map { it.lab }.distinct().sorted(),
         selectedLabs = previewEnabledModelRows.map { it.lab }.distinct().toSet(),
-        models = sortedPreviewModels(EnabledModelsSortOptionUi.NAME_ASCENDING),
-        enabledCount = 2,
-        totalCount = previewEnabledModelRows.size,
+        // Section counts stay at their defaults: the screenshot goldens for
+        // these previews encode the precomputed-headline fixture exactly.
+        cloud =
+            EnabledModelsSectionRowsUi(
+                models = sortedPreviewModels(EnabledModelsSortOptionUi.NAME_ASCENDING),
+            ),
     )
 
 internal val previewEmptySearchState =
     previewEnabledModelsState.copy(
         searchQuery = "nonexistent-model-xyz",
-        models = emptyList(),
-        enabledCount = 1,
+        cloud = previewEnabledModelsState.cloud.copy(models = emptyList()),
     )
 
 internal val previewProvidersDownModelsState =
     previewEnabledModelsState.copy(
-        models =
-            previewEnabledModelsState.models.mapIndexed { index, model ->
-                if (index == 0) model.copy(allProvidersDown = true) else model
-            },
+        cloud =
+            previewEnabledModelsState.cloud.copy(
+                models =
+                    previewEnabledModelsState.cloud.models.mapIndexed { index, model ->
+                        if (index == 0) model.copy(allProvidersDown = true) else model
+                    },
+            ),
     )
 
 internal val previewPickerModelsState =
@@ -204,20 +203,20 @@ internal val previewAvailableOnlyModelsState =
     previewProvidersDownModelsState.copy(
         availableOnly = true,
         // The mapper hides the providers-down row under available-only.
-        models = previewProvidersDownModelsState.models.drop(1),
+        cloud = previewProvidersDownModelsState.cloud.copy(models = previewProvidersDownModelsState.cloud.models.drop(1)),
     )
 
 internal val previewEnabledOnlyModelsState =
     previewEnabledModelsState.copy(
         enabledOnly = true,
         // The mapper keeps enabled rows only under enabled-only (ENC-1159).
-        models = previewEnabledModelsState.models.filter { it.isEnabled },
+        cloud = previewEnabledModelsState.cloud.copy(models = previewEnabledModelsState.cloud.models.filter { it.isEnabled }),
     )
 
 private fun previewSortState(option: EnabledModelsSortOptionUi): EnabledModelsUiState =
     previewEnabledModelsState.copy(
         sortOption = option,
-        models = sortedPreviewModels(option),
+        cloud = previewEnabledModelsState.cloud.copy(models = sortedPreviewModels(option)),
     )
 
 internal val previewSortNameAscendingState = previewSortState(EnabledModelsSortOptionUi.NAME_ASCENDING)
@@ -270,11 +269,6 @@ internal fun PreviewEnabledModelsHost(
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
             EnabledModelsList(
                 state = state,
-                onSearchQueryChange = {},
-                onLabToggle = {},
-                onSelectAllLabs = {},
-                onSortSelection = {},
-                onToggleEnabledModel = { _, _ -> },
                 modifier = Modifier.weight(1f),
             )
         }

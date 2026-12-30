@@ -27,53 +27,48 @@ internal fun EnabledModelsRoute(
     // Page entry clears any stale blocked message (ENC-1162).
     LaunchedEffect(Unit) { viewModel.enabledModelsHandlers.onEnabledModelsEntered() }
 
+    val handlers = viewModel.enabledModelsHandlers
+    val actions =
+        EnabledModelsActions(
+            onSourceTabChange = handlers::onEnabledModelsSourceTabChange,
+            onSearchQueryChange = handlers::onEnabledModelsSearchQueryChange,
+            onLabToggle = { lab -> handlers.onEnabledModelsLabToggle(uiState.enabledModels.labs, lab) },
+            onSelectAllLabs = { selectAll ->
+                handlers.onEnabledModelsSelectAllLabs(uiState.enabledModels.labs, selectAll)
+            },
+            onSortSelection = handlers::onEnabledModelsSortSelection,
+            onAvailableOnlyChange = handlers::onEnabledModelsAvailableOnlyChange,
+            onEnabledOnlyChange = handlers::onEnabledModelsEnabledOnlyChange,
+            onToggleEnabledModel = handlers::onToggleEnabledModel,
+            onToggleByokModelEnabled = handlers::onToggleByokModelEnabled,
+            onToggleLocalModelEnabled = handlers::onToggleLocalModelEnabled,
+            onToggleProvidedMediaModelEnabled = handlers::onToggleProvidedMediaModelEnabled,
+            onRetryProvidedMediaCatalog = handlers::onRetryProvidedMediaCatalog,
+            mediaSearch =
+                MediaSearchHandlers(
+                    onQueryChange = handlers::onMediaSearchQueryChange,
+                    onCategoryChange = handlers::onMediaSearchCategoryChange,
+                    onStatusFilterChange = handlers::onMediaSearchStatusFilterChange,
+                    onSubmit = handlers::onMediaSearchSubmit,
+                ),
+            onRetryCatalog = handlers::onRetryEnabledModelsCatalog,
+            onRefreshCatalog = handlers::onRefreshEnabledModelsCatalog,
+            onOpenProvidedModel = onOpenProvidedModel,
+        )
     EnabledModelsScreen(
         state = uiState.enabledModels,
         onNavigateBack = onNavigateBack,
-        onEnabledModelsSourceTabChange = viewModel.enabledModelsHandlers::onEnabledModelsSourceTabChange,
-        onEnabledModelsSearchQueryChange = viewModel.enabledModelsHandlers::onEnabledModelsSearchQueryChange,
-        onEnabledModelsLabToggle = { lab ->
-            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(uiState.enabledModels.labs, lab)
-        },
-        onEnabledModelsSelectAllLabs = { selectAll ->
-            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(uiState.enabledModels.labs, selectAll)
-        },
-        onEnabledModelsSortSelection = viewModel.enabledModelsHandlers::onEnabledModelsSortSelection,
-        onEnabledModelsAvailableOnlyChange = viewModel.enabledModelsHandlers::onEnabledModelsAvailableOnlyChange,
-        onEnabledModelsEnabledOnlyChange = viewModel.enabledModelsHandlers::onEnabledModelsEnabledOnlyChange,
-        onToggleEnabledModel = viewModel.enabledModelsHandlers::onToggleEnabledModel,
-        onToggleByokModelEnabled = viewModel.enabledModelsHandlers::onToggleByokModelEnabled,
-        onToggleLocalModelEnabled = viewModel.enabledModelsHandlers::onToggleLocalModelEnabled,
-        onToggleProvidedMediaModelEnabled = viewModel.enabledModelsHandlers::onToggleProvidedMediaModelEnabled,
-        onRetryProvidedMediaCatalog = viewModel.enabledModelsHandlers::onRetryProvidedMediaCatalog,
-        onRetryEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRetryEnabledModelsCatalog,
-        onRefreshEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRefreshEnabledModelsCatalog,
-        onOpenProvidedModel = onOpenProvidedModel,
+        actions = actions,
     )
 }
 
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+// Hoisted Enabled Models screen state and callback surface.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnabledModelsScreen(
     state: EnabledModelsUiState,
     onNavigateBack: () -> Unit,
-    onEnabledModelsSourceTabChange: (EnabledModelsSourceTabUi) -> Unit = {},
-    onEnabledModelsSearchQueryChange: (String) -> Unit = {},
-    onEnabledModelsLabToggle: (String) -> Unit = {},
-    onEnabledModelsSelectAllLabs: (Boolean) -> Unit = {},
-    onEnabledModelsSortSelection: (EnabledModelsSortOptionUi) -> Unit = {},
-    onEnabledModelsAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
-    onEnabledModelsEnabledOnlyChange: (Boolean) -> Unit = { _ -> },
-    onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleProvidedMediaModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onRetryProvidedMediaCatalog: () -> Unit = {},
-    onRetryEnabledModelsCatalog: () -> Unit = {},
-    onRefreshEnabledModelsCatalog: () -> Unit = {},
-    onOpenProvidedModel: (String) -> Unit = {},
+    actions: EnabledModelsActions = EnabledModelsActions(),
     lastFetchedZone: ZoneId = ZoneId.systemDefault(),
 ) {
     EnclaveTabScaffold(
@@ -90,21 +85,7 @@ fun EnabledModelsScreen(
 
         EnabledModelsList(
             state = state,
-            onSourceTabChange = onEnabledModelsSourceTabChange,
-            onSearchQueryChange = onEnabledModelsSearchQueryChange,
-            onLabToggle = onEnabledModelsLabToggle,
-            onSelectAllLabs = onEnabledModelsSelectAllLabs,
-            onSortSelection = onEnabledModelsSortSelection,
-            onAvailableOnlyChange = onEnabledModelsAvailableOnlyChange,
-            onEnabledOnlyChange = onEnabledModelsEnabledOnlyChange,
-            onToggleEnabledModel = onToggleEnabledModel,
-            onToggleByokModelEnabled = onToggleByokModelEnabled,
-            onToggleLocalModelEnabled = onToggleLocalModelEnabled,
-            onToggleProvidedMediaModelEnabled = onToggleProvidedMediaModelEnabled,
-            onRetryProvidedMediaCatalog = onRetryProvidedMediaCatalog,
-            onOpenProvidedModel = onOpenProvidedModel,
-            onRetryCatalog = onRetryEnabledModelsCatalog,
-            onRefreshCatalog = onRefreshEnabledModelsCatalog,
+            actions = actions,
             lastFetchedZone = lastFetchedZone,
             modifier = Modifier.weight(1f),
         )
@@ -118,7 +99,7 @@ internal fun enabledModelsNavSubtitle(state: EnabledModelsUiState): String? =
             state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED ||
                 state.catalogStatus == EnabledModelsCatalogStatusUi.SIGNED_OUT
         ) &&
-        state.mediaCatalogStatus == EnabledModelsCatalogStatusUi.LOADED
+        state.media.catalogStatus == EnabledModelsCatalogStatusUi.LOADED
     ) {
         "${state.enabledCount} of ${state.totalCount} models enabled"
     } else {

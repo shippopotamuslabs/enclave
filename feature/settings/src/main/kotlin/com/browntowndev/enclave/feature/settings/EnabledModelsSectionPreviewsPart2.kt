@@ -26,7 +26,8 @@ internal fun PreviewEnabledModelsSortHost(state: EnabledModelsUiState) {
     PreviewEnabledModelsHost(state = state, overlay = {
         EnabledModelsSortContent(
             sortOption = state.sortOption,
-            onSelect = {},
+            sourceTab = state.sourceTab,
+            onOptionSelected = {},
             onDismiss = {},
         )
     })

@@ -55,7 +55,7 @@ class FalCatalogRateLimitBackoff
             isUpstream: Boolean = false,
         ) {
             val now = clock.currentTimeMillis()
-            val delayMs = (retryAfterMs ?: DEFAULT_BACKOFF_MS).coerceIn(MIN_BACKOFF_MS, MAX_BACKOFF_MS)
+            val delayMs = normalizedRetryAfterMs(retryAfterMs)
             val deadline =
                 if (Long.MAX_VALUE - now < delayMs) Long.MAX_VALUE else now + delayMs
             val target =
@@ -91,9 +91,12 @@ class FalCatalogRateLimitBackoff
             }
         }
 
-        private companion object {
-            const val DEFAULT_BACKOFF_MS = 30_000L
-            const val MIN_BACKOFF_MS = 1_000L
-            const val MAX_BACKOFF_MS = 15 * 60_000L
+        companion object {
+            private const val DEFAULT_BACKOFF_MS = 30_000L
+            private const val MIN_BACKOFF_MS = 1_000L
+            private const val MAX_BACKOFF_MS = 15 * 60_000L
+
+            fun normalizedRetryAfterMs(retryAfterMs: Long?): Long =
+                (retryAfterMs ?: DEFAULT_BACKOFF_MS).coerceIn(MIN_BACKOFF_MS, MAX_BACKOFF_MS)
         }
     }

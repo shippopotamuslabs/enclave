@@ -76,7 +76,15 @@ class ProvidedPickerTest {
     fun `selecting a Provided model for a chat slot dispatches the provided catalog id`() =
         runTest {
             val assignments = FakeSettingsAssignmentUseCases()
-            val delegate = SettingsAssignmentsDelegate(assignments, FakeViewModelErrorHandler())
+            val delegate =
+                SettingsAssignmentsDelegate(
+                    assignments,
+                    FakeViewModelErrorHandler(),
+                    AssignmentStateHolder(
+                        observeProvidedMediaCatalog = assignments.observeProvidedMediaCatalog,
+                        errorHandler = FakeViewModelErrorHandler(),
+                    ),
+                )
             val assignmentState = MutableStateFlow(AssignmentDialogTransientState(isOpen = true, editingSlot = ModelType.MAIN))
 
             delegate.onSetDefaultModel(

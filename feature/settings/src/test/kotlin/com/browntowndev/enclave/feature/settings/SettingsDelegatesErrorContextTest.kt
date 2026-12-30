@@ -39,7 +39,15 @@ class SettingsDelegatesErrorContextTest {
             val assignments = FakeSettingsAssignmentUseCases()
             assignments.setDefaultModel.outcomeToReturn = SetDefaultModelOutcome.InvalidAssignment("rejected")
             val errorHandler = FakeViewModelErrorHandler()
-            val delegate = SettingsAssignmentsDelegate(assignments, errorHandler)
+            val delegate =
+                SettingsAssignmentsDelegate(
+                    assignments,
+                    errorHandler,
+                    AssignmentStateHolder(
+                        observeProvidedMediaCatalog = assignments.observeProvidedMediaCatalog,
+                        errorHandler = errorHandler,
+                    ),
+                )
             val assignmentState = MutableStateFlow(AssignmentDialogTransientState(isOpen = true, editingSlot = ModelType.MAIN))
 
             delegate.onSetDefaultModel(
@@ -69,7 +77,15 @@ class SettingsDelegatesErrorContextTest {
             val assignments = FakeSettingsAssignmentUseCases()
             assignments.setDefaultModel.outcomeToReturn = SetDefaultModelOutcome.InvalidAssignment("rejected")
             val errorHandler = FakeViewModelErrorHandler()
-            val delegate = SettingsAssignmentsDelegate(assignments, errorHandler)
+            val delegate =
+                SettingsAssignmentsDelegate(
+                    assignments,
+                    errorHandler,
+                    AssignmentStateHolder(
+                        observeProvidedMediaCatalog = assignments.observeProvidedMediaCatalog,
+                        errorHandler = errorHandler,
+                    ),
+                )
             val assignmentState = MutableStateFlow(AssignmentDialogTransientState(isOpen = true, editingSlot = ModelType.TTS))
 
             delegate.onSetDefaultModel(

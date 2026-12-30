@@ -194,7 +194,8 @@ internal data class EnabledModelsTransientState(
     val availableOnly: Boolean = false,
     val enabledOnly: Boolean = false,
     val sortOption: EnabledModelsSortOptionUi = EnabledModelsSortOptionUi.NAME_ASCENDING,
-    val blockedMessage: String? = null,
+    val blockedMessage: EnabledModelsBlockedReason? = null,
+    val mediaSearch: MediaSearchUiState = MediaSearchUiState(),
 )
 
 internal data class DeletionTransientState(

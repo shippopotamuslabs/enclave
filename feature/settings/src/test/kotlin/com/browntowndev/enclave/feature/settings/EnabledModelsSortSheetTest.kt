@@ -23,13 +23,12 @@ class EnabledModelsSortSheetTest {
     @Test
     fun tapUnselectedFieldSelectsItsDefaultOption() {
         val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
-        val flippedOptions = mutableListOf<EnabledModelsSortOptionUi>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
-                    onSelect = { selectedOptions.add(it) },
-                    onFlipDirection = { flippedOptions.add(it) },
+                    sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+                    onOptionSelected = { selectedOptions.add(it) },
                     onDismiss = {},
                 )
             }
@@ -41,19 +40,17 @@ class EnabledModelsSortSheetTest {
             listOf(EnabledModelsSortOptionUi.PRICE_ASCENDING),
             selectedOptions,
         )
-        assertEquals(emptyList<EnabledModelsSortOptionUi>(), flippedOptions)
     }
 
     @Test
     fun tapSelectedRowFlipsDirection() {
         val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
-        val flippedOptions = mutableListOf<EnabledModelsSortOptionUi>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
-                    onSelect = { selectedOptions.add(it) },
-                    onFlipDirection = { flippedOptions.add(it) },
+                    sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+                    onOptionSelected = { selectedOptions.add(it) },
                     onDismiss = {},
                 )
             }
@@ -63,37 +60,52 @@ class EnabledModelsSortSheetTest {
 
         assertEquals(
             listOf(EnabledModelsSortOptionUi.NAME_DESCENDING),
-            flippedOptions,
+            selectedOptions,
         )
-        assertEquals(emptyList<EnabledModelsSortOptionUi>(), selectedOptions)
     }
 
     @Test
     fun tapSelectedRowArrowFlipsDirection() {
         val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
-        val flippedOptions = mutableListOf<EnabledModelsSortOptionUi>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
-                    onSelect = { selectedOptions.add(it) },
-                    onFlipDirection = { flippedOptions.add(it) },
+                    sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+                    onOptionSelected = { selectedOptions.add(it) },
                     onDismiss = {},
                 )
             }
         }
 
-        // Rows in order: Name (selected, Ascending), Price (Ascending),
-        // Context (Descending) — assert that state first, then tap the
-        // selected row's arrow.
-        composeExtension.onAllNodesWithContentDescription("Ascending").assertCountEquals(2)
-        composeExtension.onAllNodesWithContentDescription("Descending").assertCountEquals(1)
+        // Only the selected field (Name) carries the direction arrow.
+        composeExtension.onAllNodesWithContentDescription("Ascending").assertCountEquals(1)
+        composeExtension.onAllNodesWithContentDescription("Descending").assertCountEquals(0)
         composeExtension.onAllNodesWithContentDescription("Ascending")[0].performClick()
 
         assertEquals(
             listOf(EnabledModelsSortOptionUi.NAME_DESCENDING),
-            flippedOptions,
+            selectedOptions,
         )
-        assertEquals(emptyList<EnabledModelsSortOptionUi>(), selectedOptions)
+    }
+
+    @Test
+    fun mediaSortSheetShowsNameAndCategoryOnlyWithFooterNote() {
+        val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
+        composeExtension.setContent {
+            EnclaveTheme {
+                EnabledModelsSortContent(
+                    sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
+                    sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                    onOptionSelected = { selectedOptions.add(it) },
+                    onDismiss = {},
+                )
+            }
+        }
+
+        composeExtension.onNodeWithText("Name").assertIsDisplayed()
+        composeExtension.onNodeWithText("Category").assertIsDisplayed().performClick()
+        composeExtension.onNodeWithText(ENABLED_MODELS_SORT_FOOTER_NOTE).assertIsDisplayed()
+        assertEquals(listOf(EnabledModelsSortOptionUi.CATEGORY_ASCENDING), selectedOptions)
     }
 }

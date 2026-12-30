@@ -374,7 +374,13 @@ class SettingsViewModelTest {
                         .FakeByokVaultPort(),
                 ),
             )
-        val assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler)
+        val assignmentHolder =
+            AssignmentStateHolder(
+                observeProvidedMediaCatalog = settingsUseCases.assignments.observeProvidedMediaCatalog,
+                errorHandler = errorHandler,
+            )
+        val assignmentsDelegate =
+            SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler, assignmentHolder)
 
         createUnsubscribedViewModel = {
             byokState = ByokConfigureStateHolder()
@@ -416,7 +422,7 @@ class SettingsViewModelTest {
                 liveVoiceHolder = LiveVoiceConfigureStateHolder(),
                 mediaHolder = MediaConfigureStateHolder(),
                 localModelHolder = LocalModelConfigureStateHolder(),
-                assignmentHolder = AssignmentStateHolder(),
+                assignmentHolder = assignmentHolder,
             )
         }
         viewModel = createUnsubscribedViewModel()
