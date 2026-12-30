@@ -135,18 +135,61 @@ export function gateRejectionStatus(code: HttpProxyGateRejectionCode): number {
  * authErrorCode only when present. Bounded enum/code values only;
  * never token material. Call-site extras come first.
  */
+export interface GateRejectionLogFields {
+    status: number;
+    gateCode: HttpProxyGateRejectionCode;
+    reason: string;
+    authErrorCode?: string;
+}
+
+export type GateRejectionLogFieldsWithExtras = Record<string, unknown> & GateRejectionLogFields;
+
 export function gateRejectionLogFields(
     gate: HttpProxyGateRejection,
     extra?: Record<string, unknown>,
-): Record<string, unknown> {
-    return {
-        ...(extra ?? {}),
+): GateRejectionLogFieldsWithExtras {
+    const fields: GateRejectionLogFields = {
         status: gateRejectionStatus(gate.code),
         gateCode: gate.code,
         reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
         ...(gate.code === 'unauthenticated' && gate.authErrorCode
             ? { authErrorCode: gate.authErrorCode }
             : {}),
+    };
+    return {
+        ...(extra ?? {}),
+        ...fields,
+    } as GateRejectionLogFieldsWithExtras;
+}
+
+export type GateRejectionErrorCode = 'unauthenticated' | 'entitlement_required' | 'rate_limited';
+
+const GATE_REJECTION_ERROR_CODES: Record<HttpProxyGateRejectionCode, GateRejectionErrorCode> = {
+    unauthenticated: 'unauthenticated',
+    'permission-denied': 'entitlement_required',
+    'resource-exhausted': 'rate_limited',
+};
+
+export interface GateRejectionError {
+    status: number;
+    errorCode: GateRejectionErrorCode;
+    message: string;
+}
+
+/**
+ * Maps a gate rejection to its wire error (ENC-1327): status from
+ * `gateRejectionStatus`, the fixed error code per gate code, and the
+ * site-supplied message per gate code (byte-identical to the former
+ * per-site three-way branches).
+ */
+export function gateRejectionError(
+    gate: HttpProxyGateRejection,
+    messages: Record<HttpProxyGateRejectionCode, string>,
+): GateRejectionError {
+    return {
+        status: gateRejectionStatus(gate.code),
+        errorCode: GATE_REJECTION_ERROR_CODES[gate.code],
+        message: messages[gate.code],
     };
 }
 

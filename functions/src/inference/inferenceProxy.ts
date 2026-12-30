@@ -6,7 +6,7 @@ import {
     enforceCallableRateLimit,
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { gateRejectionLogFields, gateRejectionStatus, httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import { gateRejectionError, gateRejectionLogFields, httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import { CatalogModel, CatalogSource } from './providedRoster';
 import {
     getDefaultProvidedLiveModelResolver,
@@ -1160,28 +1160,16 @@ export async function handleInferenceProxyRequest(
             // the shared helper, so a refused call is diagnosable
             // from logs alone.
             logger.warn('inference proxy: gate rejected', gateRejectionLogFields(gate));
-            const status = gateRejectionStatus(gate.code);
-            if (gate.code === 'unauthenticated') {
-                sendError(
-                    res,
-                    status,
-                    'unauthenticated',
-                    byokBranch
-                        ? 'User must be logged in to use BYOK proxy.'
-                        : 'User must be logged in to use inference.',
-                );
-            } else if (gate.code === 'permission-denied') {
-                sendError(res, status, 'entitlement_required', 'Enclave subscription required.');
-            } else {
-                sendError(
-                    res,
-                    status,
-                    'rate_limited',
-                    byokBranch
-                        ? 'BYOK proxy rate limit exceeded. Please try again later.'
-                        : 'Inference rate limit exceeded. Please try again later.',
-                );
-            }
+            const { status, errorCode, message } = gateRejectionError(gate, {
+                unauthenticated: byokBranch
+                    ? 'User must be logged in to use BYOK proxy.'
+                    : 'User must be logged in to use inference.',
+                'permission-denied': 'Enclave subscription required.',
+                'resource-exhausted': byokBranch
+                    ? 'BYOK proxy rate limit exceeded. Please try again later.'
+                    : 'Inference rate limit exceeded. Please try again later.',
+            });
+            sendError(res, status, errorCode, message);
             return;
         }
         uid = gate.uid;

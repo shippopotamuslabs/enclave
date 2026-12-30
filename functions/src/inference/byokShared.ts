@@ -6,8 +6,8 @@ import {
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
 import {
+    gateRejectionError,
     gateRejectionLogFields,
-    gateRejectionStatus,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rawBodyFromRequest,
@@ -123,15 +123,15 @@ export async function runByokGate(
     // via the shared helper, so a refused BYOK/fal-catalog call is
     // diagnosable from logs alone.
     logger.warn('byok gate: rejected', gateRejectionLogFields(gate));
-    const status = gateRejectionStatus(gate.code);
-    if (gate.code === 'unauthenticated') {
-        sendError(res, status, 'unauthenticated', messages.unauthenticated);
-    } else if (gate.code === 'permission-denied') {
-        sendError(res, status, 'entitlement_required', 'Enclave subscription required.');
-    } else {
+    if (gate.code === 'resource-exhausted') {
         options?.onRateLimited?.(policy.bucket);
-        sendError(res, status, 'rate_limited', messages.rateLimited);
     }
+    const { status, errorCode, message } = gateRejectionError(gate, {
+        unauthenticated: messages.unauthenticated,
+        'permission-denied': 'Enclave subscription required.',
+        'resource-exhausted': messages.rateLimited,
+    });
+    sendError(res, status, errorCode, message);
     return undefined;
 }
 

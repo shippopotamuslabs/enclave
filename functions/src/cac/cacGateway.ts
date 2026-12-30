@@ -9,8 +9,8 @@ import {
     enforceCallableRateLimit,
 } from '../security/callableGuard';
 import {
+    gateRejectionError,
     gateRejectionLogFields,
-    gateRejectionStatus,
     HttpProxyGateOutcome,
     HttpProxyGateRejection,
     HttpProxyRequestLike,
@@ -267,30 +267,16 @@ function rejectGate(
     deps: CacGatewayDeps,
     res: HttpProxyResponseLike,
 ): void {
-    const status = gateRejectionStatus(gate.code);
     const fields = gateRejectionLogFields(gate);
-    deps.onCallLog({
-        uid: null,
-        tenant: null,
-        method,
-        outcome: 'refused',
-        status,
-        reason: fields.reason as string,
-        ...(typeof fields.authErrorCode === 'string' ? { authErrorCode: fields.authErrorCode } : {}),
-    });
-    if (gate.code === 'unauthenticated') {
-        sendError(res, status, 'unauthenticated', 'User must be logged in to use CAC.');
-    } else if (gate.code === 'permission-denied') {
-        sendError(res, status, 'entitlement_required', 'Enclave subscription required.');
-    } else {
-        sendError(
-            res,
-            status,
-            'rate_limited',
+    const { status, errorCode, message } = gateRejectionError(gate, {
+        unauthenticated: 'User must be logged in to use CAC.',
+        'permission-denied': 'Enclave subscription required.',
+        'resource-exhausted':
             CAC_GATEWAY_RATE_LIMIT.errorMessage ??
-                'CAC gateway rate limit exceeded. Please try again later.',
-        );
-    }
+            'CAC gateway rate limit exceeded. Please try again later.',
+    });
+    logRefused(deps, method, status, fields.reason, fields.authErrorCode);
+    sendError(res, status, errorCode, message);
 }
 
 // MCP Streamable HTTP headers the gateway passes through, via an
