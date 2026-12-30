@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CAC_GATEWAY_RATE_LIMIT,
     CallableRateLimiter,
@@ -62,25 +62,40 @@ export interface CacDaemonClient {
     fetch: typeof fetch;
 }
 
-export interface CacGatewayCallEvent {
-    // Null on pre-auth refusals, where no uid has been verified yet —
-    // never an empty-string sentinel.
+export type CacGatewayCallEvent = CacGatewayRefusedCallEvent | CacGatewayForwardedCallEvent | CacGatewayUpstreamErrorCallEvent;
+
+// Null on pre-auth refusals, where no uid has been verified yet —
+// never an empty-string sentinel.
+// ENC-1327: the refused variant requires `reason` (the gate's
+// unauthenticated reason, the gate code for entitlement/rate-limit
+// refusals, or the structural refusal code); only it may carry
+// `authErrorCode`. Forwarded/upstream_error variants omit both.
+export interface CacGatewayRefusedCallEvent {
     uid: string | null;
     tenant: string | null;
     method: string | null;
-    outcome: 'forwarded' | 'refused' | 'upstream_error';
-    status?: number;
-    // ENC-1327: refusal classification, mirroring otelProxy's
-    // otel_proxy_gate_rejected fields. Present on every refused line:
-    // the gate's unauthenticated reason (missing_bearer/verify_failed),
-    // the gate code for entitlement/rate-limit refusals, or the error
-    // code for structural refusals (not_found/method_not_allowed/
-    // invalid_request). Without it a refused call cannot be diagnosed
-    // from logs alone (the pre-ENC-1327 reason-less shape).
-    reason?: string;
+    outcome: 'refused';
+    status: number;
+    reason: string;
     // Firebase auth error code from a failed ID-token verification
     // (e.g. auth/id-token-expired); absent when none was supplied.
     authErrorCode?: string;
+}
+
+export interface CacGatewayForwardedCallEvent {
+    uid: string | null;
+    tenant: string | null;
+    method: string | null;
+    outcome: 'forwarded';
+    status: number;
+}
+
+export interface CacGatewayUpstreamErrorCallEvent {
+    uid: string | null;
+    tenant: string | null;
+    method: string | null;
+    outcome: 'upstream_error';
+    status: number;
 }
 
 export interface CacGatewaySecurityEvent {
@@ -224,18 +239,16 @@ function scanIdentity(
 function logRefused(
     deps: CacGatewayDeps,
     method: string | null,
-    status: number,
-    reason: string,
-    authErrorCode?: string,
+    fields: Pick<CacGatewayRefusedCallEvent, 'status' | 'reason' | 'authErrorCode'>,
 ): void {
     deps.onCallLog({
         uid: null,
         tenant: null,
         method,
         outcome: 'refused',
-        status,
-        reason,
-        ...(authErrorCode ? { authErrorCode } : {}),
+        status: fields.status,
+        reason: fields.reason,
+        ...(fields.authErrorCode ? { authErrorCode: fields.authErrorCode } : {}),
     });
 }
 
@@ -255,7 +268,7 @@ function refuseStructural(
     code: StructuralRefusalCode,
 ): void {
     const { status, message } = STRUCTURAL_REFUSALS[code];
-    logRefused(deps, method, status, code);
+    logRefused(deps, method, { status, reason: code });
     sendError(res, status, code, message);
 }
 
@@ -271,8 +284,13 @@ function rejectGate(
         'resource-exhausted':
             CAC_GATEWAY_RATE_LIMIT.errorMessage ??
             'CAC gateway rate limit exceeded. Please try again later.',
+        'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
     });
-    logRefused(deps, method, d.status, d.logFields.reason, d.logFields.authErrorCode);
+    logRefused(deps, method, {
+        status: d.status,
+        reason: d.logFields.reason,
+        authErrorCode: d.logFields.authErrorCode,
+    });
     sendError(res, d.status, d.errorCode, d.message);
 }
 

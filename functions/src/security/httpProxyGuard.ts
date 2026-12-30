@@ -13,7 +13,6 @@
  */
 
 import * as admin from 'firebase-admin';
-import { ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 
 /**
  * The one production ID-token verifier for the HTTP proxies:
@@ -119,39 +118,30 @@ export type HttpProxyGateOutcome =
 
 export type HttpProxyGateRejection = Extract<HttpProxyGateOutcome, { ok: false }>;
 
+const GATE_REJECTION_WIRE: Record<
+    HttpProxyGateRejectionCode,
+    { status: number; errorCode: 'unauthenticated' | 'entitlement_required' | 'rate_limited' }
+> = {
+    unauthenticated: { status: 401, errorCode: 'unauthenticated' },
+    'permission-denied': { status: 403, errorCode: 'entitlement_required' },
+    'resource-exhausted': { status: 429, errorCode: 'rate_limited' },
+};
+
 /**
  * The one direct gate-rejection lookup (ENC-1327): computes the
  * status once, then builds the log fields and the wire
  * status/errorCode/message from that same derivation, so a site
- * cannot log one status and send another. The two varying messages
- * are required; `permission-denied` defaults to the shared
- * entitlement message. Log fields: status, gateCode, reason (the
+ * cannot log one status and send another. All three messages are
+ * required. Log fields: status, gateCode, reason (the
  * unauthenticated reason, else the gate code), and authErrorCode
  * only when present. Bounded enum/code values only; never token
  * material.
  */
 export function describeGateRejection(
     gate: HttpProxyGateRejection,
-    messages: {
-        unauthenticated: string;
-        'resource-exhausted': string;
-        'permission-denied'?: string;
-    },
+    messages: Record<HttpProxyGateRejectionCode, string>,
 ) {
-    const statuses: Record<HttpProxyGateRejectionCode, number> = {
-        unauthenticated: 401,
-        'permission-denied': 403,
-        'resource-exhausted': 429,
-    };
-    const errorCodes: Record<
-        HttpProxyGateRejectionCode,
-        'unauthenticated' | 'entitlement_required' | 'rate_limited'
-    > = {
-        unauthenticated: 'unauthenticated',
-        'permission-denied': 'entitlement_required',
-        'resource-exhausted': 'rate_limited',
-    };
-    const status = statuses[gate.code];
+    const { status, errorCode } = GATE_REJECTION_WIRE[gate.code];
     const logFields = {
         status,
         gateCode: gate.code,
@@ -162,11 +152,8 @@ export function describeGateRejection(
     };
     return {
         status,
-        errorCode: errorCodes[gate.code],
-        message:
-            gate.code === 'permission-denied'
-                ? (messages['permission-denied'] ?? ENTITLEMENT_REQUIRED_MESSAGE)
-                : messages[gate.code],
+        errorCode,
+        message: messages[gate.code],
         logFields,
     };
 }

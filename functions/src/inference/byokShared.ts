@@ -13,6 +13,7 @@ import {
     runHttpProxyGate,
     sendError,
 } from '../security/httpProxyGuard';
+import { ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     byokKmsKey,
     byokKmsKeyring,
@@ -124,6 +125,7 @@ export async function runByokGate(
     const d = describeGateRejection(gate, {
         unauthenticated: messages.unauthenticated,
         'resource-exhausted': messages.rateLimited,
+        'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
     });
     logger.warn('byok gate: rejected', d.logFields);
     if (gate.code === 'resource-exhausted') {
