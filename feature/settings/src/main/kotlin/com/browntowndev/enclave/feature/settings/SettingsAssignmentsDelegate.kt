@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
+import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaCatalogUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
@@ -24,17 +25,13 @@ internal class SettingsAssignmentsDelegate
         private val assignmentUseCases: SettingsAssignmentUseCases,
         private val errorHandler: ViewModelErrorHandler,
     ) {
-        private var mediaSearchCoordinator: MediaCatalogSearchCoordinator? = null
+        /** Media catalog use case for the handlers-owned search coordinator (ENC-1331). */
+        internal val providedMediaCatalog: ObserveProvidedMediaCatalogUseCase
+            get() = assignmentUseCases.observeProvidedMediaCatalog
 
-        /** The single media-search coordinator for [enabledModelsTransient], created on first use. */
-        internal fun mediaSearchCoordinatorFor(
-            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-        ): MediaCatalogSearchCoordinator =
-            mediaSearchCoordinator ?: MediaCatalogSearchCoordinator(
-                assignmentUseCases.observeProvidedMediaCatalog,
-                errorHandler,
-                enabledModelsTransient,
-            ).also { mediaSearchCoordinator = it }
+        /** Error handler for the handlers-owned search coordinator (ENC-1331). */
+        internal val mediaSearchErrorHandler: ViewModelErrorHandler
+            get() = errorHandler
         fun onShowAssignmentDialog(
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
             show: Boolean,
@@ -197,26 +194,24 @@ internal class SettingsAssignmentsDelegate
             forceRefresh: Boolean,
             handlerTag: String,
         ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    handlerTag,
-                    "Failed to load models",
-                    "Couldn't reload the model catalog.",
-                ),
+            runCatalogRefresh(
+                scope = scope,
+                errorHandler = errorHandler,
+                enabledModelsTransient = enabledModelsTransient,
+                spec =
+                    CatalogRefreshSpec(
+                        tag = handlerTag,
+                        failureTitle = "Failed to load models",
+                        failureMessage = "Couldn't reload the model catalog.",
+                    ),
             ) {
-                val refreshed =
-                    assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
                 // The port never throws on a transport failure and keeps the
                 // Loaded catalog, so a forced refresh must surface its
                 // outcome here (ENC-1075 R2-7). Retry from Failed keeps its
                 // existing behavior: the failed card already explains it.
-                if (forceRefresh && !refreshed) {
-                    markRefreshFailedIfUnblocked(enabledModelsTransient)
-                } else if (refreshed) {
-                    // A later success clears an earlier refresh failure, but
-                    // never a toggle block that arrived meanwhile.
-                    clearRefreshFailedIfPresent(enabledModelsTransient)
-                }
+                val refreshed =
+                    assignmentUseCases.observeProvidedRoster.refresh(forceRefresh = forceRefresh)
+                CatalogRefreshOutcome(refreshed = refreshed, markFailed = forceRefresh && !refreshed)
             }
         }
 

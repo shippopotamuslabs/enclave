@@ -49,26 +49,56 @@ internal fun clearRefreshFailedIfPresent(
     }
 }
 
+internal data class CatalogRefreshOutcome(
+    val refreshed: Boolean,
+    val markFailed: Boolean,
+)
+
+internal data class CatalogRefreshSpec(
+    val tag: String,
+    val failureTitle: String,
+    val failureMessage: String,
+)
+
+internal fun runCatalogRefresh(
+    scope: CoroutineScope,
+    errorHandler: ViewModelErrorHandler,
+    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+    spec: CatalogRefreshSpec,
+    refresh: suspend () -> CatalogRefreshOutcome,
+) {
+    scope.launch(
+        errorHandler.settingsCoroutineExceptionHandler(spec.tag, spec.failureTitle, spec.failureMessage),
+    ) {
+        val outcome = refresh()
+        if (outcome.markFailed) {
+            markRefreshFailedIfUnblocked(enabledModelsTransient)
+        } else if (outcome.refreshed) {
+            clearRefreshFailedIfPresent(enabledModelsTransient)
+        }
+    }
+}
+
 internal fun refreshProvidedMediaCatalog(
     scope: CoroutineScope,
     observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
     errorHandler: ViewModelErrorHandler,
     enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
 ) {
-    scope.launch(
-        errorHandler.settingsCoroutineExceptionHandler(
-            "settings.enabledModels.mediaRetryCatalog",
-            "Failed to load models",
-            "Couldn't reload the media catalog.",
-        ),
+    runCatalogRefresh(
+        scope = scope,
+        errorHandler = errorHandler,
+        enabledModelsTransient = enabledModelsTransient,
+        spec =
+            CatalogRefreshSpec(
+                tag = "settings.enabledModels.mediaRetryCatalog",
+                failureTitle = "Failed to load models",
+                failureMessage = "Couldn't reload the media catalog.",
+            ),
     ) {
         val refreshed = observeProvidedMediaCatalog.refresh()
         val isLoaded = observeProvidedMediaCatalog.loadState.value is ProvidedMediaCatalogLoadState.Loaded
-        if (!refreshed && isLoaded) {
-            markRefreshFailedIfUnblocked(enabledModelsTransient)
-        } else if (refreshed) {
-            clearRefreshFailedIfPresent(enabledModelsTransient)
-        }
+        CatalogRefreshOutcome(refreshed = refreshed, markFailed = !refreshed && isLoaded)
     }
 }
 
@@ -98,12 +128,16 @@ internal class MediaCatalogSearchCoordinator(
                     "Couldn't search the media catalog.",
                 ),
             ) {
-                try {
-                    val update = runMediaSearch(snapshot)
-                    finishSearchIfCurrent(requestId, snapshot.mediaSearch, update)
-                } finally {
-                    finishSearchIfCurrent(requestId, snapshot.mediaSearch, null)
-                }
+                var cancellation: CancellationException? = null
+                val update: MediaSearchUpdate? =
+                    try {
+                        runMediaSearch(snapshot)
+                    } catch (error: CancellationException) {
+                        cancellation = error
+                        null
+                    }
+                finishSearchIfCurrent(requestId, snapshot.mediaSearch, update)
+                cancellation?.let { throw it }
             }
         activeJob.getAndSet(job)?.cancel()
     }
@@ -114,19 +148,42 @@ internal class MediaCatalogSearchCoordinator(
         update: MediaSearchUpdate?,
     ) {
         if (sequence.get() != requestId) return
-        enabledModelsTransient.update { current ->
-            nextSearchState(current, snapshotSearch, update)
+        if (update != null) {
+            finishWith(snapshotSearch, update)
+        } else {
+            finishAbandoned()
         }
     }
 
-    private fun nextSearchState(
+    private fun finishWith(
+        snapshotSearch: MediaSearchUiState,
+        update: MediaSearchUpdate,
+    ) {
+        enabledModelsTransient.update { current ->
+            nextFinishedState(current, snapshotSearch, update)
+        }
+    }
+
+    private fun finishAbandoned() {
+        enabledModelsTransient.update { current ->
+            if (current.mediaSearch.status != MediaSearchStatusUi.LOADING) {
+                current
+            } else if (current.mediaSearch.results.isNotEmpty()) {
+                current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.LOADED))
+            } else {
+                current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE))
+            }
+        }
+    }
+
+    private fun nextFinishedState(
         current: EnabledModelsTransientState,
         snapshotSearch: MediaSearchUiState,
-        update: MediaSearchUpdate?,
+        update: MediaSearchUpdate,
     ): EnabledModelsTransientState {
         // Filters edited mid-flight make this submit stale: never show
         // its results under the new filters; fall back to IDLE.
-        if (update != null && !filtersChanged(current.mediaSearch, snapshotSearch)) {
+        if (!filtersChanged(current.mediaSearch, snapshotSearch)) {
             return current.copy(
                 mediaSearch =
                     current.mediaSearch.copy(
@@ -137,15 +194,9 @@ internal class MediaCatalogSearchCoordinator(
             )
         }
         if (current.mediaSearch.status != MediaSearchStatusUi.LOADING) return current
-        return if (update != null) {
-            current.copy(
-                mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE, message = null),
-            )
-        } else if (current.mediaSearch.results.isNotEmpty()) {
-            current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.LOADED))
-        } else {
-            current.copy(mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE))
-        }
+        return current.copy(
+            mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE, message = null),
+        )
     }
 
     private fun filtersChanged(

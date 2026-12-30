@@ -61,19 +61,20 @@ private enum class EnabledModelsActiveSheet {
 internal fun EnabledModelsBlockedReason?.toggleBlockedMessage(): String? =
     (this as? EnabledModelsBlockedReason.ToggleBlocked)?.message
 
-internal fun enabledModelsEmptyText(state: EnabledModelsUiState): String {
+internal fun enabledModelsEmptyText(
+    state: EnabledModelsUiState,
+    totalCount: Int? = null,
+    noModelsText: String? = null,
+    includeCloudFilters: Boolean = true,
+): String {
+    if (totalCount == 0 && noModelsText != null) return noModelsText
     val hasSearch = state.searchQuery.isNotBlank()
-    val hasAvailableOnly = state.availableOnly
+    val hasAvailableOnly = hasAvailableOnlyFilter(state, includeCloudFilters)
     val hasEnabledOnly = state.enabledOnly
-    val hasLab =
-        if (state.labs.isEmpty()) {
-            state.selectedLabs.isNotEmpty()
-        } else {
-            state.selectedLabs.size != state.labs.size
-        }
+    val hasLab = hasLabFilter(state, includeCloudFilters)
     val activeFilterCount = listOf(hasSearch, hasAvailableOnly, hasEnabledOnly, hasLab).count { it }
     return when {
-        activeFilterCount >= 2 -> "No models match your filters."
+        includeCloudFilters && activeFilterCount >= 2 -> "No models match your filters."
         hasSearch -> "No models match your search."
         hasAvailableOnly -> "No available models. Turn off Available only to see every model."
         hasEnabledOnly -> "No enabled models. Turn off Enabled only to see every model."
@@ -83,6 +84,22 @@ internal fun enabledModelsEmptyText(state: EnabledModelsUiState): String {
         else -> "No models available."
     }
 }
+
+private fun hasAvailableOnlyFilter(
+    state: EnabledModelsUiState,
+    includeCloudFilters: Boolean,
+): Boolean = includeCloudFilters && state.availableOnly
+
+private fun hasLabFilter(
+    state: EnabledModelsUiState,
+    includeCloudFilters: Boolean,
+): Boolean =
+    includeCloudFilters &&
+        if (state.labs.isEmpty()) {
+            state.selectedLabs.isNotEmpty()
+        } else {
+            state.selectedLabs.size != state.labs.size
+        }
 
 internal fun enabledModelsSourceSegmentLabels(state: EnabledModelsUiState): List<String> =
     EnabledModelsSourceTabUi.entries.map { tab ->
@@ -397,7 +414,12 @@ private fun SourceModelsTab(
             item(key = "${keyPrefix}empty") {
                 Text(
                     text =
-                        sourceTabEmptyText(state = state, totalCount = section.totalCount, noModelsText = noModelsText),
+                        enabledModelsEmptyText(
+                            state = state,
+                            totalCount = section.totalCount,
+                            noModelsText = noModelsText,
+                            includeCloudFilters = false,
+                        ),
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )
@@ -459,8 +481,10 @@ private fun sourceTabSpec(
             SourceTabSpec(state.byok, "byok-", "No BYOK models configured.", actions.onToggleByokModelEnabled)
         EnabledModelsSourceTabUi.LOCAL ->
             SourceTabSpec(state.local, "local-", "No local models configured.", actions.onToggleLocalModelEnabled)
-        else ->
-            SourceTabSpec(state.cloud, "", "No models available.", actions.onToggleEnabledModel)
+        EnabledModelsSourceTabUi.ENCLAVE_CLOUD ->
+            error("Enclave Cloud does not use the source tab spec.")
+        EnabledModelsSourceTabUi.MEDIA ->
+            error("Media does not use the source tab spec.")
     }
 
 // ENC-943 (LongParameterList, 8 params): Pinned and trending sections share this one header-and-rows surface.
@@ -555,18 +579,6 @@ private fun LazyListScope.cloudBrowseHeaderItems(
     }
 }
 
-private fun sourceTabEmptyText(
-    state: EnabledModelsUiState,
-    totalCount: Int,
-    noModelsText: String,
-): String =
-    when {
-        totalCount == 0 -> noModelsText
-        state.searchQuery.isNotBlank() -> "No models match your search."
-        state.enabledOnly -> "No enabled models. Turn off Enabled only to see every model."
-        else -> "No models available."
-    }
-
 @Composable
 private fun EnabledOnlyChip(
     enabledOnly: Boolean,
@@ -610,11 +622,11 @@ private fun EnabledModelsLocalOnlyList(
             item(key = "enabled-models-empty") {
                 Text(
                     text =
-                        if (state.local.totalCount == 0) {
-                            "No local models configured."
-                        } else {
-                            enabledModelsEmptyText(state)
-                        },
+                        enabledModelsEmptyText(
+                            state = state,
+                            totalCount = state.local.totalCount,
+                            noModelsText = "No local models configured.",
+                        ),
                     style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )

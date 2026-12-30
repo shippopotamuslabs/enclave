@@ -260,15 +260,73 @@ private fun mergeEnabledMediaRows(
 internal const val MEDIA_STATUS_ACTIVE = "active"
 internal const val MEDIA_STATUS_DEPRECATED = "deprecated"
 
-internal val MEDIA_CATEGORY_FILTERS: List<Pair<String?, String>> =
+private data class MediaCategory(
+    val slug: String,
+    val task: MediaTask?,
+    val filterLabel: String?,
+    val chipLabel: String,
+    val taskLabel: String?,
+)
+
+private val MEDIA_CATEGORIES: List<MediaCategory> =
     listOf(
-        null to "All",
-        "text-to-image" to "Text to image",
-        "image-to-image" to "Image editing",
-        "text-to-video" to "Text to video",
-        "image-to-video" to "Image to video",
-        "text-to-speech" to "Text to speech",
+        MediaCategory(
+            slug = "text-to-image",
+            task = MediaTask.TEXT_TO_IMAGE,
+            filterLabel = "Text to image",
+            chipLabel = "Text to image",
+            taskLabel = "Text to Image",
+        ),
+        MediaCategory(
+            slug = "image-to-image",
+            task = MediaTask.EDIT_IMAGE,
+            filterLabel = "Image editing",
+            chipLabel = "Image editing",
+            taskLabel = "Edit Image",
+        ),
+        MediaCategory(
+            slug = "text-to-video",
+            task = MediaTask.TEXT_TO_VIDEO,
+            filterLabel = "Text to video",
+            chipLabel = "Text to video",
+            taskLabel = "Text to Video",
+        ),
+        MediaCategory(
+            slug = "image-to-video",
+            task = MediaTask.IMAGE_TO_VIDEO,
+            filterLabel = "Image to video",
+            chipLabel = "Image to video",
+            taskLabel = "Image to Video",
+        ),
+        MediaCategory(
+            slug = "text-to-speech",
+            task = null,
+            filterLabel = "Text to speech",
+            chipLabel = "Text to speech",
+            taskLabel = null,
+        ),
+        MediaCategory(
+            slug = "text-to-audio",
+            task = null,
+            filterLabel = null,
+            chipLabel = "Text to audio",
+            taskLabel = null,
+        ),
+        MediaCategory(
+            slug = "speech-to-text",
+            task = null,
+            filterLabel = null,
+            chipLabel = "Speech to text",
+            taskLabel = null,
+        ),
     )
+
+internal val MEDIA_CATEGORY_FILTERS: List<Pair<String?, String>> =
+    listOf(null to "All") +
+        MEDIA_CATEGORIES.mapNotNull { category -> category.filterLabel?.let { category.slug to it } }
+
+private val MEDIA_CATEGORY_TASKS: Map<String, MediaTask> =
+    MEDIA_CATEGORIES.mapNotNull { category -> category.task?.let { category.slug to it } }.toMap()
 
 internal val MEDIA_STATUS_FILTERS: List<Pair<String, String>> =
     listOf(
@@ -362,37 +420,7 @@ private fun List<EnabledModelUi>.withTrendingRanks(): List<EnabledModelUi> =
     take(MAX_TRENDING_ROWS).mapIndexed { index, row -> row.copy(trendingRank = index + 1) }
 
 internal fun mediaTaskLabel(task: MediaTask): String =
-    when (task) {
-        MediaTask.TEXT_TO_IMAGE -> "Text to Image"
-        MediaTask.EDIT_IMAGE -> "Edit Image"
-        MediaTask.TEXT_TO_VIDEO -> "Text to Video"
-        MediaTask.IMAGE_TO_VIDEO -> "Image to Video"
-    }
-
-private val MEDIA_CATEGORY_LABELS: Map<String, String> =
-    MEDIA_CATEGORY_FILTERS
-        .mapNotNull { (slug, label) -> slug?.let { it to label } }
-        .toMap() +
-        mapOf(
-            "text-to-audio" to "Text to audio",
-            "speech-to-text" to "Speech to text",
-        )
-
-private val MEDIA_TASK_CATEGORY_LABELS: Map<MediaTask, String> =
-    mapOf(
-        MediaTask.TEXT_TO_IMAGE to "Text to image",
-        MediaTask.EDIT_IMAGE to "Image editing",
-        MediaTask.TEXT_TO_VIDEO to "Text to video",
-        MediaTask.IMAGE_TO_VIDEO to "Image to video",
-    )
-
-private val MEDIA_CATEGORY_TASKS: Map<String, MediaTask> =
-    mapOf(
-        "text-to-image" to MediaTask.TEXT_TO_IMAGE,
-        "image-to-image" to MediaTask.EDIT_IMAGE,
-        "text-to-video" to MediaTask.TEXT_TO_VIDEO,
-        "image-to-video" to MediaTask.IMAGE_TO_VIDEO,
-    )
+    MEDIA_CATEGORIES.firstOrNull { it.task == task }?.taskLabel ?: error("No media task label for $task")
 
 /** The task whose label the category chip shows, or null when the chip comes from the category slug alone. */
 private fun mediaChipTask(
@@ -410,9 +438,11 @@ internal fun mediaCategoryLabel(
 ): String {
     val normalized = category?.trim()?.lowercase(Locale.ROOT).orEmpty()
     if (normalized.isEmpty()) {
-        return tasks.firstOrNull()?.let { MEDIA_TASK_CATEGORY_LABELS[it] }.orEmpty()
+        return tasks.firstOrNull()?.let { task ->
+            MEDIA_CATEGORIES.firstOrNull { it.task == task }?.chipLabel
+        }.orEmpty()
     }
-    return MEDIA_CATEGORY_LABELS[normalized]
+    return MEDIA_CATEGORIES.firstOrNull { it.slug == normalized }?.chipLabel
         ?: normalized
             .replace('-', ' ')
             .replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString() }

@@ -184,7 +184,7 @@ data class EnabledModelsSectionRowsUi(
 /** Media section rows plus catalog state and explicit search state (ENC-1331 S7). */
 @Immutable
 data class MediaSectionUi(
-    private val rows: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
+    val rows: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
     /** Fal catalog load state for the Media tab (ENC-1158). */
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val search: MediaSearchUiState = MediaSearchUiState(),

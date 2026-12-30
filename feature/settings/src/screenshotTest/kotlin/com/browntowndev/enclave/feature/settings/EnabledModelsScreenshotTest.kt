@@ -230,20 +230,16 @@ fun EnabledModelsMediaSearchLightPreview() {
                     searchResults = listOf(goldenMediaCatalog.first()),
                 ).let { base ->
                     base.copy(
-                    media =
-                        MediaSectionUi(
-                            rows =
-                                EnabledModelsSectionRowsUi(
-                                    enabledModels = emptyList(),
-                                    trendingModels = emptyList(),
-                                    models = base.media.models,
-                                    enabledCount = 0,
-                                    totalCount = base.media.totalCount,
-                                ),
-                            catalogStatus = base.media.catalogStatus,
-                            search = base.media.search,
-                        ),
-                )
+                        media =
+                            base.media.copy(
+                                rows =
+                                    base.media.rows.copy(
+                                        enabledModels = emptyList(),
+                                        trendingModels = emptyList(),
+                                        enabledCount = 0,
+                                    ),
+                            ),
+                    )
                 },
             )
         }
@@ -262,20 +258,16 @@ fun EnabledModelsMediaSearchDarkPreview() {
                     searchResults = listOf(goldenMediaCatalog.first()),
                 ).let { base ->
                     base.copy(
-                    media =
-                        MediaSectionUi(
-                            rows =
-                                EnabledModelsSectionRowsUi(
-                                    enabledModels = emptyList(),
-                                    trendingModels = emptyList(),
-                                    models = base.media.models,
-                                    enabledCount = 0,
-                                    totalCount = base.media.totalCount,
-                                ),
-                            catalogStatus = base.media.catalogStatus,
-                            search = base.media.search,
-                        ),
-                )
+                        media =
+                            base.media.copy(
+                                rows =
+                                    base.media.rows.copy(
+                                        enabledModels = emptyList(),
+                                        trendingModels = emptyList(),
+                                        enabledCount = 0,
+                                    ),
+                            ),
+                    )
                 },
             )
         }
