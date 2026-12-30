@@ -1,12 +1,10 @@
 import * as admin from 'firebase-admin';
 import * as functions from 'firebase-functions/v1';
-import { ENTITLEMENT_REQUIRED_MESSAGE } from '../security/httpProxyGuard';
-
-export { ENTITLEMENT_REQUIRED_MESSAGE };
 
 export const STRIPE_ENTITLEMENT_DOC_ID = 'stripe';
 export const OVERRIDE_ENTITLEMENT_DOC_ID = 'override';
 export const ENTITLEMENT_REQUIRED_CODE = 'entitlement_required';
+export const ENTITLEMENT_REQUIRED_MESSAGE = 'Enclave subscription required.';
 
 export function createEntitlementRequiredError(): functions.https.HttpsError {
     return new functions.https.HttpsError('permission-denied', ENTITLEMENT_REQUIRED_MESSAGE, {

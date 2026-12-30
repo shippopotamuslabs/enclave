@@ -1,3 +1,4 @@
+import { expect } from 'chai';
 import { logger } from 'firebase-functions';
 import {
     OpenRouterKeyInfo,
@@ -148,11 +149,13 @@ export interface CapturedWarnLog {
 
 /**
  * Runs `fn` with `logger.warn` stubbed to capture {msg, meta} entries,
- * restoring the original warn even when `fn` throws. Callers assert
- * on the returned result and entries after the callback completes.
+ * restoring the original warn even when `fn` throws. `fn` receives the
+ * live capture array so callers can assert on entries inside the
+ * callback; the returned `result` and `logged` support callers that
+ * assert after the callback completes.
  */
 export async function captureWarnLogs<T>(
-    fn: () => Promise<T> | T,
+    fn: (logged: CapturedWarnLog[]) => Promise<T> | T,
 ): Promise<{ result: T; logged: CapturedWarnLog[] }> {
     const logged: CapturedWarnLog[] = [];
     const origWarn = logger.warn;
@@ -163,8 +166,38 @@ export async function captureWarnLogs<T>(
         logged.push({ msg, meta });
     }) as typeof logger.warn;
     try {
-        return { result: await fn(), logged };
+        return { result: await fn(logged), logged };
     } finally {
         (logger as { warn: typeof logger.warn }).warn = origWarn;
     }
+}
+
+/**
+ * Asserts the shared ENC-1327 gate-rejection log pair (missing bearer,
+ * then verify failed with `authErrorCode`) under `msg`, with optional
+ * call-site extras (e.g. `operation`) first in each meta. Returns the
+ * matched entries so callers can keep token-absence assertions.
+ */
+export function expectGateRejectionLogs(
+    logged: CapturedWarnLog[],
+    msg: string,
+    authErrorCode: string,
+    extra?: Record<string, unknown>,
+): CapturedWarnLog[] {
+    const gateLogs = logged.filter((entry) => entry.msg === msg);
+    expect(gateLogs).to.have.lengthOf(2);
+    expect(gateLogs[0]!.meta).to.deep.equal({
+        ...(extra ?? {}),
+        status: 401,
+        gateCode: 'unauthenticated',
+        reason: 'missing_bearer',
+    });
+    expect(gateLogs[1]!.meta).to.deep.equal({
+        ...(extra ?? {}),
+        status: 401,
+        gateCode: 'unauthenticated',
+        reason: 'verify_failed',
+        authErrorCode,
+    });
+    return gateLogs;
 }

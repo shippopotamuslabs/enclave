@@ -13,6 +13,7 @@
  */
 
 import * as admin from 'firebase-admin';
+import { ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 
 /**
  * The one production ID-token verifier for the HTTP proxies:
@@ -118,15 +119,6 @@ export type HttpProxyGateOutcome =
 
 export type HttpProxyGateRejection = Extract<HttpProxyGateOutcome, { ok: false }>;
 
-/**
- * The invariant permission-denied wire message (ENC-1327): every proxy
- * sends this exact copy for a `permission-denied` gate rejection, so
- * the literal lives once here with the wire table. `assertEntitled`
- * re-exports it for its own `createEntitlementRequiredError` copy and
- * for direct importers; this module does not import entitlement copy.
- */
-export const ENTITLEMENT_REQUIRED_MESSAGE = 'Enclave subscription required.';
-
 const GATE_REJECTION_WIRE: Record<
     HttpProxyGateRejectionCode,
     { status: number; errorCode: 'unauthenticated' | 'entitlement_required' | 'rate_limited' }
@@ -142,7 +134,8 @@ const GATE_REJECTION_WIRE: Record<
  * status/errorCode/message from that same derivation, so a site
  * cannot log one status and send another. Only the two varying
  * messages are required; the permission-denied message is the
- * invariant ENTITLEMENT_REQUIRED_MESSAGE above. Log fields:
+ * invariant ENTITLEMENT_REQUIRED_MESSAGE imported from
+ * `entitlement/assertEntitled`. Log fields:
  * status, gateCode, reason (the unauthenticated reason, else the
  * gate code), and authErrorCode only when present. Bounded
  * enum/code values only; never token material.

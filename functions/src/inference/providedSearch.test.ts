@@ -13,8 +13,7 @@ import {
     TAVILY_SEARCH_COST_MICRO_USD,
     X_SEARCH_COST_MICRO_USD,
 } from './providedSearch';
-import { captureWarnLogs } from './inferenceTestFakes';
-import { expectGateRejectionLogs } from './gateLogAssertions';
+import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
 import { createInMemoryUsageLedgerRepository, UsageLedgerRepository } from './usageLedger';
 
 const NOW = Date.UTC(2026, 11, 15);
