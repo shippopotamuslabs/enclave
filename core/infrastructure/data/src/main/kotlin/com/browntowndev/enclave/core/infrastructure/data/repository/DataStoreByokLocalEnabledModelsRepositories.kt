@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPort
+import com.browntowndev.enclave.application.port.repository.ByokFalMediaEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.ProvidedMediaEnabledModelsPort
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
@@ -165,5 +166,56 @@ class DataStoreProvidedMediaEnabledModelsRepository
         private companion object {
             val ENABLED_MODEL_IDS_KEY = stringSetPreferencesKey("enabled_provided_media_model_ids")
             val ENABLED_MODELS_SEEDED_KEY = booleanPreferencesKey("enabled_provided_media_models_seeded")
+        }
+    }
+
+/**
+ * DataStore-backed [ByokFalMediaEnabledModelsPort] (ENC-1315). Distinct keys
+ * from the Provided Fal allowlist; no Room involvement (schema lock). State
+ * type and seeding rules mirror [DataStoreProvidedMediaEnabledModelsRepository].
+ */
+class DataStoreByokFalMediaEnabledModelsRepository
+    @Inject
+    constructor(
+        private val dataStore: DataStore<Preferences>,
+    ) : ByokFalMediaEnabledModelsPort {
+        override fun observeState(): Flow<ProvidedMediaEnabledModelsState> =
+            dataStore.data.map(::decode).distinctUntilChanged()
+
+        override suspend fun getState(): ProvidedMediaEnabledModelsState = observeState().first()
+
+        override suspend fun setModelEnabled(
+            modelId: String,
+            enabled: Boolean,
+            unseededBaselineIds: Set<String>,
+        ) {
+            dataStore.edit { prefs ->
+                val updated =
+                    decode(prefs).withModelEnabled(
+                        modelId = modelId,
+                        enabled = enabled,
+                        unseededBaselineIds = unseededBaselineIds,
+                    )
+                prefs[ENABLED_MODEL_IDS_KEY] = updated.enabledModelIds
+                prefs[ENABLED_MODELS_SEEDED_KEY] = updated.isSeeded
+            }
+        }
+
+        override suspend fun clear() {
+            dataStore.edit { prefs ->
+                prefs.remove(ENABLED_MODEL_IDS_KEY)
+                prefs.remove(ENABLED_MODELS_SEEDED_KEY)
+            }
+        }
+
+        private fun decode(prefs: Preferences): ProvidedMediaEnabledModelsState =
+            ProvidedMediaEnabledModelsState.fromRaw(
+                rawIds = prefs[ENABLED_MODEL_IDS_KEY].orEmpty(),
+                isSeeded = prefs[ENABLED_MODELS_SEEDED_KEY] == true,
+            )
+
+        private companion object {
+            val ENABLED_MODEL_IDS_KEY = stringSetPreferencesKey("enabled_byok_fal_media_model_keys")
+            val ENABLED_MODELS_SEEDED_KEY = booleanPreferencesKey("enabled_byok_fal_media_models_seeded")
         }
     }
