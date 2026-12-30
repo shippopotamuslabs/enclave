@@ -34,6 +34,7 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.ProviderCapabilities
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
+import com.browntowndev.enclave.domain.model.media.hasStudioModelPicker
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
@@ -364,6 +365,113 @@ class MultimodalViewModelOverrideTest {
 
                 assertNull(overrideCoordinator.state.value.committedOverride)
             }
+    }
+
+    @Nested
+    @DisplayName("ENC-1316 — Music header names its model; picker affordance iff a picker exists")
+    inner class MusicModelHeader {
+        private fun seedMusicAssignment(assignment: DefaultModelAssignment) {
+            kotlinx.coroutines.runBlocking {
+                mediaProviderRepository.saveMediaProvider(
+                    provider("fal-music", MediaCapability.MUSIC, emptySet()),
+                    null,
+                )
+            }
+            defaultModelRepository.seed(assignment)
+        }
+
+        @Test
+        @DisplayName("Music header resolves the model named only by presetName")
+        fun musicHeaderNamesPresetModel() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
+
+                seedMusicAssignment(
+                    DefaultModelAssignment(
+                        modelType = ModelType.MUSIC_GENERATION,
+                        mediaProviderId = MediaProviderId("fal-music"),
+                        displayName = null,
+                        presetName = "Lyria Music",
+                    ),
+                )
+                viewModel.onMediaTypeChange(MediaCapability.MUSIC.toUi())
+                advanceUntilIdle()
+
+                assertEquals("Lyria Music", viewModel.uiState.value.activeModelDisplayName)
+                assertTrue(viewModel.uiState.value.hasModelPicker)
+            }
+
+        @Test
+        @DisplayName("Music header falls back to the catalog model id")
+        fun musicHeaderNamesCatalogModelId() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
+
+                seedMusicAssignment(
+                    DefaultModelAssignment(
+                        modelType = ModelType.MUSIC_GENERATION,
+                        mediaProviderId = MediaProviderId("fal-music"),
+                        displayName = null,
+                        presetName = null,
+                        modelId = "fal-ai/lyria-music",
+                    ),
+                )
+                viewModel.onMediaTypeChange(MediaCapability.MUSIC.toUi())
+                advanceUntilIdle()
+
+                assertEquals("fal-ai/lyria-music", viewModel.uiState.value.activeModelDisplayName)
+            }
+
+        @Test
+        @DisplayName("Music tab picker opens, lists the music provider, and commits a selection")
+        fun musicPickerOpensListsAndCommits() =
+            runTest {
+                backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
+                advanceUntilIdle()
+
+                seedMusicAssignment(
+                    DefaultModelAssignment(
+                        modelType = ModelType.MUSIC_GENERATION,
+                        mediaProviderId = MediaProviderId("fal-music"),
+                        displayName = null,
+                        presetName = "Lyria Music",
+                    ),
+                )
+                viewModel.onMediaTypeChange(MediaCapability.MUSIC.toUi())
+                advanceUntilIdle()
+
+                viewModel.onOpenModelPicker()
+                advanceUntilIdle()
+
+                assertEquals(ModelType.MUSIC_GENERATION, overrideCoordinator.state.value.picker.modelType)
+                val option =
+                    viewModel.uiState.value.modelPickerAssets.mediaAssets
+                        .single { it.id == "fal-music" }
+                viewModel.onStageModelSelection(option)
+                advanceUntilIdle()
+                viewModel.onConfirmModelSelection()
+                advanceUntilIdle()
+
+                assertEquals(
+                    StudioModelOverride.MediaProvider(MediaProviderId("fal-music"), "fal-music"),
+                    overrideCoordinator.state.value.committedOverride,
+                )
+                assertEquals("fal-music", viewModel.uiState.value.activeModelDisplayName)
+            }
+
+        @Test
+        @DisplayName("Picker affordance exists for image, video, and music slots only")
+        fun pickerExistsForMediaSlotsOnly() {
+            assertTrue(ModelType.IMAGE_GENERATION.hasStudioModelPicker)
+            assertTrue(ModelType.IMAGE_EDIT.hasStudioModelPicker)
+            assertTrue(ModelType.VIDEO_GENERATION.hasStudioModelPicker)
+            assertTrue(ModelType.IMAGE_TO_VIDEO.hasStudioModelPicker)
+            assertTrue(ModelType.MUSIC_GENERATION.hasStudioModelPicker)
+            assertFalse(ModelType.MAIN.hasStudioModelPicker)
+            assertFalse(ModelType.TTS.hasStudioModelPicker)
+        }
     }
 
     @Nested

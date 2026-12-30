@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
+import com.browntowndev.enclave.domain.model.media.hasStudioModelPicker
 import com.browntowndev.enclave.domain.model.media.isEligibleFor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -26,6 +27,7 @@ data class ResolvedStudioModel(
     val mediaProviderId: MediaProviderId?,
     val localConfigId: LocalModelConfigurationId?,
 ) {
+    val hasModelPicker: Boolean get() = modelType.hasStudioModelPicker
     fun isImageGenerationConfigured(): Boolean =
         when (modelType) {
             ModelType.IMAGE_GENERATION,
@@ -83,7 +85,14 @@ class StudioResolvedModelCoordinator
                         )
                     null ->
                         ResolvedStudioModel(
-                            displayName = assignment?.displayName,
+                            // ENC-1316: a media assignment can name its model only
+                            // via presetName (the provider modelName) or its catalog
+                            // id when displayName is absent; fall through those
+                            // assignment fields before giving up on a name.
+                            displayName =
+                                assignment?.displayName?.takeIf { it.isNotBlank() }
+                                    ?: assignment?.presetName?.takeIf { it.isNotBlank() }
+                                    ?: assignment?.effectiveModelId,
                             modelType = modelType,
                             mediaProviderId = assignment?.mediaProviderId,
                             localConfigId = assignment?.localConfigId,

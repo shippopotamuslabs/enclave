@@ -71,6 +71,11 @@ internal class StudioSessionReadModel(
             .map { it.displayName }
             .distinctUntilChanged()
 
+    private val hasModelPickerFlow =
+        resolvedStudioModelFlow
+            .map { it.hasModelPicker }
+            .distinctUntilChanged()
+
     private val activeProviderFlow =
         resolvedStudioModelFlow.flatMapLatest { resolved ->
             val providerId = resolved.mediaProviderId
@@ -165,6 +170,7 @@ internal class StudioSessionReadModel(
             isCapabilitiesLoading = isCapabilitiesLoading,
             activeProviderFlow = activeProviderFlow,
             activeModelDisplayNameFlow = activeModelDisplayNameFlow,
+            hasModelPickerFlow = hasModelPickerFlow,
             hasImageEditModelFlow = hasImageEditModelFlow,
             hasImageToVideoModelFlow = hasImageToVideoModelFlow,
             isImageGenerationConfiguredFlow = isImageGenerationConfiguredFlow,
@@ -220,6 +226,7 @@ internal class StudioSessionReadModel(
                     hasImageEditModel = playbackInputs.hasImageEditModel,
                     hasImageToVideoModel = playbackInputs.hasImageToVideoModel,
                     activeModelDisplayName = playbackInputs.activeModelDisplayName,
+                    hasModelPicker = playbackInputs.hasModelPicker,
                     modelPickerAssets = overrideInputs.modelPickerAssets,
                     isModelPickerVisible = overrideInputs.isModelPickerVisible,
                     selectedModelIdInPicker = overrideInputs.selectedModelIdInPicker,

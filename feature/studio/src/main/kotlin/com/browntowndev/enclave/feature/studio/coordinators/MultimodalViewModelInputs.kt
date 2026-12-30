@@ -56,6 +56,7 @@ internal data class CapabilitiesPlaybackInputs(
     val capabilities: ProviderCapabilities?,
     val isCapabilitiesLoading: Boolean,
     val activeModelDisplayName: String? = null,
+    val hasModelPicker: Boolean = false,
 )
 
 internal data class PlaybackInputs(
@@ -66,6 +67,7 @@ internal data class PlaybackInputs(
     val hasImageEditModel: Boolean,
     val hasImageToVideoModel: Boolean,
     val activeModelDisplayName: String? = null,
+    val hasModelPicker: Boolean = false,
 )
 
 internal data class OverrideInputs(

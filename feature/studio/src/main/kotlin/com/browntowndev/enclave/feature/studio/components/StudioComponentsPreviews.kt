@@ -53,6 +53,8 @@ fun PreviewStudioOptionsImage() {
                 settings = StudioImageSettingsUi(),
                 capabilities = previewStudioCapabilities,
                 continualMode = false,
+                activeModelDisplayName = "Juggernaut XL (NPU)",
+                hasModelPicker = true,
                 resolvedModelTypeLabel = "Image Generation",
             ),
         darkTheme = false,
@@ -71,6 +73,8 @@ fun PreviewStudioOptionsImageDark() {
                 settings = StudioImageSettingsUi(),
                 capabilities = previewStudioCapabilities,
                 continualMode = false,
+                activeModelDisplayName = "Juggernaut XL (NPU)",
+                hasModelPicker = true,
                 resolvedModelTypeLabel = "Image Generation",
             ),
         darkTheme = true,
@@ -84,6 +88,9 @@ fun PreviewStudioOptionsMusic() {
         state =
             StudioUiState(
                 mediaType = StudioMediaTypeUi.MUSIC,
+                activeModelDisplayName = "Lyria Music",
+                hasModelPicker = true,
+                resolvedModelTypeLabel = "Music Generation",
             ),
     )
 }
@@ -99,6 +106,7 @@ fun PreviewStudioOptionsModelPicker() {
                 selectedModelIdInPicker = "fal-2",
                 modelPickerAssets = previewPickerAssets,
                 activeModelDisplayName = "Default Image",
+                hasModelPicker = true,
                 resolvedModelTypeLabel = "Image Generation",
             ),
     )
