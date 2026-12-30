@@ -255,11 +255,12 @@ private fun MessageListContent(
     }
 }
 
-// Heights live only in the Layout phase (ENC-1096): items record their
-// measured height into this plain (non-snapshot) tracker from a layout
-// pass, and the bottom spacer reads the tracker from its own layout
-// pass. No snapshot state is written during layout or read in
-// Composition, so streaming height changes never recompose this scope.
+// Heights live only in the Layout phase (ENC-1096, ENC-1324): items record
+// their measured height into the tracker from a layout pass, and the bottom
+// spacer reads the committed heights from its own layout pass. The heights
+// are snapshot-backed, but the read happens in the spacer's measure, so a
+// committed change invalidates only the spacer's measure — nothing is read
+// in Composition, so streaming height changes never recompose this scope.
 // The viewport height joins the tracker the same way (ENC-1100): the
 // outer Box records it from its layout-pass constraints before its
 // content is measured, replacing the BoxWithConstraints
