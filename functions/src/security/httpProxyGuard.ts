@@ -125,7 +125,7 @@ const GATE_REJECTION_STATUSES: Record<HttpProxyGateRejectionCode, number> = {
 };
 
 /** The HTTP status every proxy sends for a gate rejection code. */
-export function gateRejectionStatus(code: HttpProxyGateRejectionCode): number {
+function gateRejectionStatus(code: HttpProxyGateRejectionCode): number {
     return GATE_REJECTION_STATUSES[code];
 }
 
@@ -142,12 +142,10 @@ export interface GateRejectionLogFields {
     authErrorCode?: string;
 }
 
-export type GateRejectionLogFieldsWithExtras = Record<string, unknown> & GateRejectionLogFields;
-
-export function gateRejectionLogFields(
+function gateRejectionLogFields<E extends Record<string, unknown>>(
     gate: HttpProxyGateRejection,
-    extra?: Record<string, unknown>,
-): GateRejectionLogFieldsWithExtras {
+    extra?: E,
+): GateRejectionLogFields & E {
     const fields: GateRejectionLogFields = {
         status: gateRejectionStatus(gate.code),
         gateCode: gate.code,
@@ -156,10 +154,7 @@ export function gateRejectionLogFields(
             ? { authErrorCode: gate.authErrorCode }
             : {}),
     };
-    return {
-        ...(extra ?? {}),
-        ...fields,
-    } as GateRejectionLogFieldsWithExtras;
+    return Object.assign({}, extra, fields);
 }
 
 export type GateRejectionErrorCode = 'unauthenticated' | 'entitlement_required' | 'rate_limited';
@@ -177,19 +172,44 @@ export interface GateRejectionError {
 }
 
 /**
- * Maps a gate rejection to its wire error (ENC-1327): status from
- * `gateRejectionStatus`, the fixed error code per gate code, and the
- * site-supplied message per gate code (byte-identical to the former
- * per-site three-way branches).
+ * Maps a gate rejection to its wire error (ENC-1327): the status
+ * derived once for the log fields, the fixed error code per gate
+ * code, and the site-supplied message per gate code
+ * (byte-identical to the former per-site three-way branches).
  */
-export function gateRejectionError(
+function gateRejectionError(
     gate: HttpProxyGateRejection,
     messages: Record<HttpProxyGateRejectionCode, string>,
+    status: number,
 ): GateRejectionError {
     return {
-        status: gateRejectionStatus(gate.code),
+        status,
         errorCode: GATE_REJECTION_ERROR_CODES[gate.code],
         message: messages[gate.code],
+    };
+}
+
+export interface GateRejectionDescription<E extends Record<string, unknown> = Record<string, unknown>>
+    extends GateRejectionError {
+    logFields: GateRejectionLogFields & E;
+}
+
+/**
+ * The one combined gate-rejection lookup (ENC-1327): the log fields
+ * are built once, and the wire status/error code/message come from
+ * that same derivation, so a site cannot log one status and send
+ * another. Call-site extras come first in `logFields` and cannot
+ * override the gate fields.
+ */
+export function describeGateRejection<E extends Record<string, unknown> = Record<string, unknown>>(
+    gate: HttpProxyGateRejection,
+    messages: Record<HttpProxyGateRejectionCode, string>,
+    extra?: E,
+): GateRejectionDescription<E> {
+    const logFields = gateRejectionLogFields(gate, extra);
+    return {
+        ...gateRejectionError(gate, messages, logFields.status),
+        logFields,
     };
 }
 

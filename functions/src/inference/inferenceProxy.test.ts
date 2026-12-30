@@ -31,7 +31,7 @@ import {
     normalizeOpenRouterLiveModels,
     ProvidedLiveModelResolver,
 } from './providedLiveCatalog';
-import { captureWarnLogs } from './inferenceTestFakes';
+import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 
@@ -371,19 +371,11 @@ describe('inferenceProxy (ENC-740)', () => {
                 );
                 expect(revokedRes.statusCode).to.equal(401);
             });
-            const gateLogs = logged.filter((entry) => entry.msg === 'inference proxy: gate rejected');
-            expect(gateLogs).to.have.lengthOf(2);
-            expect(gateLogs[0]!.meta).to.deep.equal({
-                status: 401,
-                gateCode: 'unauthenticated',
-                reason: 'missing_bearer',
-            });
-            expect(gateLogs[1]!.meta).to.deep.equal({
-                status: 401,
-                gateCode: 'unauthenticated',
-                reason: 'verify_failed',
-                authErrorCode: 'auth/id-token-revoked',
-            });
+            const gateLogs = expectGateRejectionLogs(
+                logged,
+                'inference proxy: gate rejected',
+                'auth/id-token-revoked',
+            );
             expect(JSON.stringify(gateLogs)).to.not.include('revoked-token');
         });
 

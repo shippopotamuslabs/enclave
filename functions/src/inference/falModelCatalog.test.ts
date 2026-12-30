@@ -8,7 +8,7 @@ import {
     InMemoryCallableRateLimiter,
 } from '../security/callableGuard';
 import { createFakeKmsEnvelopeClient, InMemoryByokVaultStore } from './byokTestFakes';
-import { captureWarnLogs } from './inferenceTestFakes';
+import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
 import { handleByokCredentialEnroll } from './byokVault';
 import {
     deriveFalModelDescriptor,
@@ -903,19 +903,11 @@ describe('providedFalModelCatalog HTTP handler (ENC-1027)', () => {
             );
             expect(badTokenRes.statusCode).to.equal(401);
         });
-        const gateLogs = warnLogs.filter((entry) => entry.msg === 'byok gate: rejected');
-        expect(gateLogs).to.have.lengthOf(2);
-        expect(gateLogs[0]!.meta).to.deep.equal({
-            status: 401,
-            gateCode: 'unauthenticated',
-            reason: 'missing_bearer',
-        });
-        expect(gateLogs[1]!.meta).to.deep.equal({
-            status: 401,
-            gateCode: 'unauthenticated',
-            reason: 'verify_failed',
-            authErrorCode: 'auth/invalid',
-        });
+        const gateLogs = expectGateRejectionLogs(
+            warnLogs,
+            'byok gate: rejected',
+            'auth/invalid',
+        );
         expect(JSON.stringify(gateLogs)).to.not.include('bad-token');
     });
 

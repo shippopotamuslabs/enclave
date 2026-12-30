@@ -13,7 +13,7 @@ import {
     TAVILY_SEARCH_COST_MICRO_USD,
     X_SEARCH_COST_MICRO_USD,
 } from './providedSearch';
-import { captureWarnLogs } from './inferenceTestFakes';
+import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
 import { createInMemoryUsageLedgerRepository, UsageLedgerRepository } from './usageLedger';
 
 const NOW = Date.UTC(2026, 11, 15);
@@ -177,21 +177,12 @@ describe('providedSearch gates', () => {
             );
             expect(verifyFailedRes.statusCode).to.equal(401);
         });
-        const gateLogs = logged.filter((entry) => entry.msg === 'provided search: gate rejected');
-        expect(gateLogs).to.have.lengthOf(2);
-        expect(gateLogs[0]!.meta).to.deep.equal({
-            operation: 'tavily_search',
-            status: 401,
-            gateCode: 'unauthenticated',
-            reason: 'missing_bearer',
-        });
-        expect(gateLogs[1]!.meta).to.deep.equal({
-            operation: 'tavily_search',
-            status: 401,
-            gateCode: 'unauthenticated',
-            reason: 'verify_failed',
-            authErrorCode: 'auth/id-token-expired',
-        });
+        expectGateRejectionLogs(
+            logged,
+            'provided search: gate rejected',
+            'auth/id-token-expired',
+            { operation: 'tavily_search' },
+        );
     });
 
     it('403 entitlement_required when not entitled', async () => {

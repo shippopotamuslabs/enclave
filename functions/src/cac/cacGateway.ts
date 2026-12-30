@@ -9,8 +9,7 @@ import {
     enforceCallableRateLimit,
 } from '../security/callableGuard';
 import {
-    gateRejectionError,
-    gateRejectionLogFields,
+    describeGateRejection,
     HttpProxyGateOutcome,
     HttpProxyGateRejection,
     HttpProxyRequestLike,
@@ -267,16 +266,15 @@ function rejectGate(
     deps: CacGatewayDeps,
     res: HttpProxyResponseLike,
 ): void {
-    const fields = gateRejectionLogFields(gate);
-    const { status, errorCode, message } = gateRejectionError(gate, {
+    const d = describeGateRejection(gate, {
         unauthenticated: 'User must be logged in to use CAC.',
         'permission-denied': 'Enclave subscription required.',
         'resource-exhausted':
             CAC_GATEWAY_RATE_LIMIT.errorMessage ??
             'CAC gateway rate limit exceeded. Please try again later.',
     });
-    logRefused(deps, method, status, fields.reason, fields.authErrorCode);
-    sendError(res, status, errorCode, message);
+    logRefused(deps, method, d.status, d.logFields.reason, d.logFields.authErrorCode);
+    sendError(res, d.status, d.errorCode, d.message);
 }
 
 // MCP Streamable HTTP headers the gateway passes through, via an

@@ -6,7 +6,7 @@ import {
     enforceCallableRateLimit,
     INFERENCE_PROXY_RATE_LIMIT,
 } from '../security/callableGuard';
-import { gateRejectionError, gateRejectionLogFields, httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
+import { describeGateRejection, httpErrorCode, rawBodyFromRequest, runHttpProxyGate, verifyIdTokenRevocationChecked } from '../security/httpProxyGuard';
 import { CatalogModel, CatalogSource } from './providedRoster';
 import {
     getDefaultProvidedLiveModelResolver,
@@ -1159,8 +1159,7 @@ export async function handleInferenceProxyRequest(
             // ENC-1327: log the gate's refusal classification via
             // the shared helper, so a refused call is diagnosable
             // from logs alone.
-            logger.warn('inference proxy: gate rejected', gateRejectionLogFields(gate));
-            const { status, errorCode, message } = gateRejectionError(gate, {
+            const d = describeGateRejection(gate, {
                 unauthenticated: byokBranch
                     ? 'User must be logged in to use BYOK proxy.'
                     : 'User must be logged in to use inference.',
@@ -1169,7 +1168,8 @@ export async function handleInferenceProxyRequest(
                     ? 'BYOK proxy rate limit exceeded. Please try again later.'
                     : 'Inference rate limit exceeded. Please try again later.',
             });
-            sendError(res, status, errorCode, message);
+            logger.warn('inference proxy: gate rejected', d.logFields);
+            sendError(res, d.status, d.errorCode, d.message);
             return;
         }
         uid = gate.uid;
