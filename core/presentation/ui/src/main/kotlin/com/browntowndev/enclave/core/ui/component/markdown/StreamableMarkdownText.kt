@@ -89,13 +89,9 @@ fun StreamableMarkdownText(
             resolvedBodyStyle = resolvedBodyStyle,
         )
 
-    // Read the cache at composition entry. Non-null on re-entry after LazyColumn eviction,
-    // allowing synchronous render with no async-parse spinner.
-    val cachedDocument = remember(markdown) { markdownDocumentCache[markdown] }
-
-    // Always register the effect (unconditional placement avoids slot-order violations).
-    // Populates the cache in the background without triggering a recompose, so there is no
-    // subtree swap for the currently-visible item.
+    // Always register the effect (unconditional placement avoids slot-order
+    // violations). Populates the cache in the background without triggering a
+    // recompose, so there is no subtree swap for the currently visible item.
     LaunchedEffect(markdown, isStreaming) {
         if (!isStreaming && markdownDocumentCache[markdown] == null) {
             val parsed = withContext(Dispatchers.Default) { MarkdownParser().parse(markdown) }
@@ -103,19 +99,25 @@ fun StreamableMarkdownText(
         }
     }
 
-    if (!isStreaming && cachedDocument != null) {
-        // Fast path: pre-parsed document is available — renders synchronously, no spinner.
+    // Capture the overload choice once, at slot birth, and hold it for the
+    // slot lifetime. A slot born streaming (or before the cache is populated)
+    // keeps the markdown= overload after streaming ends, so there is no
+    // subtree swap that remeasures the LazyColumn row. A fresh slot for a
+    // completed message with a cache hit renders synchronously via document=.
+    val cachedDocumentAtBirth =
+        remember {
+            if (!isStreaming) markdownDocumentCache[markdown] else null
+        }
+
+    if (cachedDocumentAtBirth != null) {
         StreamableCachedMarkdown(
             modifier = modifier,
-            cachedDocument = cachedDocument,
+            cachedDocument = cachedDocumentAtBirth,
             theme = theme,
             enableScroll = enableScroll,
             onLinkClick = onLinkClick,
         )
     } else {
-        // Streaming or first render before cache is populated: library handles async parse.
-        // Do not key the subtree on streaming vs complete: that disposal remeasures the
-        // LazyColumn parent row and snaps scroll when streaming finishes.
         StreamableStreamingMarkdown(
             streamableStreamingMarkdownArgs = StreamableStreamingMarkdownArgs(
                 markdown = markdown,

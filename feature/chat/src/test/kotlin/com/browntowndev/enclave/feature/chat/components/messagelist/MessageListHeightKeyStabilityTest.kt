@@ -10,6 +10,7 @@ import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
+import com.browntowndev.enclave.feature.chat.mapping.OPTIMISTIC_PENDING_CHAT_ID
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.DisplayName
@@ -110,7 +111,6 @@ class MessageListHeightKeyStabilityTest {
         )
 
     private companion object {
-        const val OPTIMISTIC_PENDING_CHAT_ID = "optimistic-pending"
         const val REAL_CHAT_ID = "3f5b8a2e-0000-4000-8000-000000000001"
     }
 }

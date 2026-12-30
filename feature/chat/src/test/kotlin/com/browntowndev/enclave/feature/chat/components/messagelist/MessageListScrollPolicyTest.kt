@@ -2,7 +2,10 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.feature.chat.mapping.OPTIMISTIC_PENDING_CHAT_ID
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -75,6 +78,61 @@ class MessageListScrollPolicyTest {
             )
 
         assertEquals(MessageListProgrammaticScrollAction.None, action)
+    }
+
+    @Test
+    fun `null to persisted chat does not reset scroll state`() {
+        assertFalse(
+            shouldResetMessageListScrollState(previousChatId = null, newChatId = "chat-1"),
+        )
+    }
+
+    @Test
+    fun `persisted to different persisted chat resets scroll state`() {
+        assertTrue(
+            shouldResetMessageListScrollState(previousChatId = "chat-1", newChatId = "chat-2"),
+        )
+    }
+
+    @Test
+    fun `same persisted chat does not reset scroll state`() {
+        assertFalse(
+            shouldResetMessageListScrollState(previousChatId = "chat-1", newChatId = "chat-1"),
+        )
+    }
+
+    @Test
+    fun `null to null does not reset scroll state`() {
+        assertFalse(
+            shouldResetMessageListScrollState(previousChatId = null, newChatId = null),
+        )
+    }
+
+    @Test
+    fun `persisted to null resets scroll state`() {
+        assertTrue(
+            shouldResetMessageListScrollState(previousChatId = "chat-1", newChatId = null),
+        )
+    }
+
+    @Test
+    fun `optimistic sentinel to persisted chat does not reset scroll state`() {
+        assertFalse(
+            shouldResetMessageListScrollState(
+                previousChatId = OPTIMISTIC_PENDING_CHAT_ID,
+                newChatId = "chat-1",
+            ),
+        )
+    }
+
+    @Test
+    fun `persisted to optimistic sentinel resets scroll state`() {
+        assertTrue(
+            shouldResetMessageListScrollState(
+                previousChatId = "chat-1",
+                newChatId = OPTIMISTIC_PENDING_CHAT_ID,
+            ),
+        )
     }
 
     @Test

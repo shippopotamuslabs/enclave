@@ -3,6 +3,8 @@ package com.browntowndev.enclave.core.ui.component.markdown
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -79,5 +81,64 @@ class StreamableMarkdownTextRecompositionTest {
             factoryCallCount,
             "themeFactory must not be called again on recomposition — remember { themeFactory() } must be in place",
         )
+    }
+
+    @Test
+    fun `rendered text survives isStreaming flip from true to false`() {
+        var factoryCallCount = 0
+        val countingFactory =
+            MarkdownThemeFactory {
+                factoryCallCount++
+                markdownTheme(spec = TonalSpec.resolve(dark = true))
+            }
+        var isStreaming by mutableStateOf(true)
+
+        composeExtension.setContent {
+            EnclaveTheme {
+                StreamableMarkdownText(
+                    markdown = "Hello world",
+                    isStreaming = isStreaming,
+                    themeFactory = countingFactory,
+                )
+            }
+        }
+
+        composeExtension.onNodeWithText("Hello world").assertExists()
+
+        composeExtension.runOnIdle { isStreaming = false }
+
+        composeExtension.onNodeWithText("Hello world").assertExists()
+        assertEquals(1, factoryCallCount)
+    }
+
+    @Test
+    fun `completed message re-renders after leaving and re-entering composition`() {
+        var show by mutableStateOf(true)
+
+        composeExtension.setContent {
+            EnclaveTheme {
+                if (show) {
+                    StreamableMarkdownText(
+                        markdown = "Re-entry hello world",
+                        isStreaming = false,
+                    )
+                }
+            }
+        }
+
+        // First render parses asynchronously inside the library; wait for the text.
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithText("Re-entry hello world").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeExtension.onNodeWithText("Re-entry hello world").assertExists()
+
+        composeExtension.runOnIdle { show = false }
+        composeExtension.onNodeWithText("Re-entry hello world").assertDoesNotExist()
+
+        composeExtension.runOnIdle { show = true }
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithText("Re-entry hello world").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeExtension.onNodeWithText("Re-entry hello world").assertExists()
     }
 }

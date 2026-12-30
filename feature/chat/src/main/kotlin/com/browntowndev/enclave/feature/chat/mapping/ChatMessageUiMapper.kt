@@ -18,6 +18,9 @@ import com.browntowndev.enclave.feature.chat.toPipelineStepUi
 import com.browntowndev.enclave.feature.chat.toUiList
 import javax.inject.Inject
 
+/** UI-only sentinel until [Message.chatId] is assigned after first persist. */
+internal const val OPTIMISTIC_PENDING_CHAT_ID = "optimistic-pending"
+
 class ChatMessageUiMapper
     @Inject
     constructor(
@@ -25,9 +28,6 @@ class ChatMessageUiMapper
     ) {
         /** Test convenience: production injection always supplies the bound Clock. */
         constructor() : this(com.browntowndev.enclave.domain.util.SystemClock())
-        /** UI-only sentinel until [Message.chatId] is assigned after first persist. */
-        private val optimisticPendingChatId = ChatId("optimistic-pending")
-
         private data class CachedChatMessage(
             val sourceMessage: Message,
             val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
@@ -75,7 +75,7 @@ class ChatMessageUiMapper
             val chatMessage =
                 ChatMessage(
                     id = message.id.value,
-                    chatId = (message.chatId ?: cachedChatId ?: optimisticPendingChatId).value,
+                    chatId = (message.chatId ?: cachedChatId ?: ChatId(OPTIMISTIC_PENDING_CHAT_ID)).value,
                     role = role,
                     content =
                         ContentUi(
