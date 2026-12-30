@@ -374,7 +374,7 @@ private fun EnabledModelsSortSample() {
         EnabledModelsSortContent(
             sortOption = previewSortNameDescendingState.sortOption,
             sourceTab = previewSortNameDescendingState.sourceTab,
-            onSelect = {},
+            onOptionSelected = {},
             onDismiss = {},
         )
     }

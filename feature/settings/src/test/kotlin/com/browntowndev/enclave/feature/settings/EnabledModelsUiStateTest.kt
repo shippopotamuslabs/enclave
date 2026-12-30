@@ -1134,8 +1134,9 @@ class EnabledModelsUiStateTest {
         assertEquals(1, state.media.enabledCount)
         assertEquals(2, state.media.totalCount)
         assertEquals(listOf("fal-ai/flux/dev", "fal-ai/flux/schnell"), state.media.models.map { it.id })
+        // Only the beyond-chip task rides the capability line (ENC-1331 F5).
         assertEquals(
-            "Text to Image · Edit Image",
+            "Edit Image",
             state.media.models.single { it.id == "fal-ai/flux/dev" }.capabilityLabel,
         )
         // Headline counts include media rows (ENC-1158).

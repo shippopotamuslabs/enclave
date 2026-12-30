@@ -174,7 +174,7 @@ internal val previewEnabledModelsState =
         enabledCount = 2,
         totalCount = previewEnabledModelRows.size,
         cloud =
-            CloudSectionUi(
+            EnabledModelsSectionRowsUi(
                 models = sortedPreviewModels(EnabledModelsSortOptionUi.NAME_ASCENDING),
             ),
     )
@@ -270,11 +270,6 @@ internal fun PreviewEnabledModelsHost(
             Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
             EnabledModelsList(
                 state = state,
-                onSearchQueryChange = {},
-                onLabToggle = {},
-                onSelectAllLabs = {},
-                onSortSelection = {},
-                onToggleEnabledModel = { _, _ -> },
                 modifier = Modifier.weight(1f),
             )
         }

@@ -20,16 +20,40 @@ private const val ROUND_UP_OFFSET_MS = 999L
 // Same range FalCatalogRateLimitBackoff.record enforces for retry-after values.
 private const val MIN_RETRY_AFTER_MS = 1_000L
 private const val MAX_RETRY_AFTER_MS = 15 * 60_000L
+
+// Matches FalCatalogRateLimitBackoff.DEFAULT_BACKOFF_MS for a missing retry-after.
+private const val DEFAULT_RETRY_AFTER_MS = 30_000L
 private const val SEARCH_FAILED_MESSAGE = "Couldn't search Fal models. Try again."
 
-internal fun withSourceTabClampedSort(
-    current: EnabledModelsTransientState,
-    sourceTab: EnabledModelsSourceTabUi,
-): EnabledModelsTransientState =
-    current.copy(
-        sourceTab = sourceTab,
-        sortOption = current.sortOption.clampedTo(sourceTab),
-    )
+/** Media-search query edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+internal fun onMediaSearchQueryChange(
+    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+    query: String,
+) {
+    enabledModelsTransient.update {
+        it.copy(mediaSearch = it.mediaSearch.copy(query = query), blockedMessage = null)
+    }
+}
+
+/** Media-search category edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+internal fun onMediaSearchCategoryChange(
+    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+    category: String?,
+) {
+    enabledModelsTransient.update {
+        it.copy(mediaSearch = it.mediaSearch.copy(category = category), blockedMessage = null)
+    }
+}
+
+/** Media-search status-filter edit (ENC-1158); clears any blocked message like every Enabled Models edit. */
+internal fun onMediaSearchStatusFilterChange(
+    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+    statusFilter: String,
+) {
+    enabledModelsTransient.update {
+        it.copy(mediaSearch = it.mediaSearch.copy(statusFilter = statusFilter), blockedMessage = null)
+    }
+}
 
 internal fun refreshProvidedMediaCatalog(
     scope: CoroutineScope,
@@ -56,16 +80,15 @@ internal fun refreshProvidedMediaCatalog(
 }
 
 /** Tracks the active Fal search job and sequence number so stale results never overwrite newer ones. */
-internal class MediaCatalogSearchCoordinator {
+internal class MediaCatalogSearchCoordinator(
+    private val observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
+    private val errorHandler: ViewModelErrorHandler,
+    private val enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+) {
     private val sequence = AtomicLong(0L)
     private val activeJob = AtomicReference<Job?>(null)
 
-    fun submit(
-        scope: CoroutineScope,
-        observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
-        errorHandler: ViewModelErrorHandler,
-        enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-    ) {
+    fun submit(scope: CoroutineScope) {
         val requestId = sequence.incrementAndGet()
         val snapshot = enabledModelsTransient.value
         enabledModelsTransient.update {
@@ -83,37 +106,57 @@ internal class MediaCatalogSearchCoordinator {
                 ),
             ) {
                 try {
-                    val update = runMediaSearch(observeProvidedMediaCatalog, errorHandler, snapshot)
-                    applySearchUpdateIfCurrent(enabledModelsTransient, requestId, update)
+                    val update = runMediaSearch(snapshot)
+                    applySearchUpdateIfCurrent(requestId, snapshot.mediaSearch, update)
                 } finally {
-                    resetLoadingIfCurrent(enabledModelsTransient, requestId)
+                    resetLoadingIfCurrent(requestId)
                 }
             }
         activeJob.getAndSet(job)?.cancel()
     }
 
     private fun applySearchUpdateIfCurrent(
-        enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
         requestId: Long,
+        snapshotSearch: MediaSearchUiState,
         update: MediaSearchUpdate,
     ) {
         if (sequence.get() != requestId) return
         enabledModelsTransient.update { current ->
-            current.copy(
-                mediaSearch =
-                    current.mediaSearch.copy(
-                        status = update.status,
-                        results = update.results ?: current.mediaSearch.results,
-                        message = update.message,
-                    ),
-            )
+            // Filters edited mid-flight make this submit stale: never show
+            // its results under the new filters; fall back to IDLE.
+            if (filtersChanged(current.mediaSearch, snapshotSearch)) {
+                staleSearchState(current)
+            } else {
+                current.copy(
+                    mediaSearch =
+                        current.mediaSearch.copy(
+                            status = update.status,
+                            results = update.results ?: current.mediaSearch.results,
+                            message = update.message,
+                        ),
+                )
+            }
         }
     }
 
-    private fun resetLoadingIfCurrent(
-        enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-        requestId: Long,
-    ) {
+    private fun filtersChanged(
+        current: MediaSearchUiState,
+        snapshot: MediaSearchUiState,
+    ): Boolean =
+        current.query != snapshot.query ||
+            current.category != snapshot.category ||
+            current.statusFilter != snapshot.statusFilter
+
+    private fun staleSearchState(current: EnabledModelsTransientState): EnabledModelsTransientState =
+        if (current.mediaSearch.status == MediaSearchStatusUi.LOADING) {
+            current.copy(
+                mediaSearch = current.mediaSearch.copy(status = MediaSearchStatusUi.IDLE, message = null),
+            )
+        } else {
+            current
+        }
+
+    private fun resetLoadingIfCurrent(requestId: Long) {
         if (sequence.get() != requestId) return
         enabledModelsTransient.update { current ->
             if (current.mediaSearch.status == MediaSearchStatusUi.LOADING) {
@@ -134,11 +177,7 @@ internal class MediaCatalogSearchCoordinator {
         }
     }
 
-    private suspend fun runMediaSearch(
-        observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
-        errorHandler: ViewModelErrorHandler,
-        snapshot: EnabledModelsTransientState,
-    ): MediaSearchUpdate =
+    private suspend fun runMediaSearch(snapshot: EnabledModelsTransientState): MediaSearchUpdate =
         try {
             when (
                 val outcome =
@@ -157,7 +196,7 @@ internal class MediaCatalogSearchCoordinator {
                 is ProvidedMediaSearchOutcome.BackoffActive -> backoffUpdate(outcome.retryAfterMs)
                 is ProvidedMediaSearchOutcome.Failed ->
                     if (outcome.error.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
-                        backoffUpdate(outcome.error.retryAfterMs ?: MILLIS_PER_SECOND)
+                        backoffUpdate(outcome.error.retryAfterMs ?: DEFAULT_RETRY_AFTER_MS)
                     } else {
                         MediaSearchUpdate(MediaSearchStatusUi.FAILED, null, SEARCH_FAILED_MESSAGE)
                     }

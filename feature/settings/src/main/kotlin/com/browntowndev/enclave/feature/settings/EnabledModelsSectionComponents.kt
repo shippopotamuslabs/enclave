@@ -248,7 +248,11 @@ private fun EnabledModelRowBody(
                 model.lab.takeIf { it.isNotEmpty() },
                 model.priceLabel.takeIf { it.isNotEmpty() },
                 model.contextLabel.takeIf { it.isNotEmpty() },
-                model.capabilityLabel.takeIf { it.isNotEmpty() && model.categoryLabel.isEmpty() },
+                // Multi-task media rows carry the beyond-chip tasks here;
+                // they differ from the chip label, so they stay visible.
+                model.capabilityLabel.takeIf {
+                    it.isNotEmpty() && (model.categoryLabel.isEmpty() || it != model.categoryLabel)
+                },
                 model.assignedSlotLabels.takeIf { it.isNotEmpty() }?.let { slots ->
                     "Assigned to ${slots.joinToString()}"
                 },
@@ -335,13 +339,16 @@ internal fun MediaExplicitSearchControls(
     onSortClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // While a search runs, the filters lock like the Search button: the
+    // coordinator snapshots them at submit, so mid-flight edits go stale.
+    val filtersLocked = search.status == MediaSearchStatusUi.LOADING
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
         EnclaveSearchField(
             value = search.query,
-            onValueChange = handlers.onQueryChange,
+            onValueChange = { changed -> if (!filtersLocked) handlers.onQueryChange(changed) },
             placeholder = "Search Fal models",
         )
         FlowRow(
@@ -349,7 +356,11 @@ internal fun MediaExplicitSearchControls(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
         ) {
             MEDIA_CATEGORY_FILTERS.forEach { (value, label) ->
-                EnclaveFilterChip(label = label, selected = search.category == value, onClick = { handlers.onCategoryChange(value) })
+                EnclaveFilterChip(
+                    label = label,
+                    selected = search.category == value,
+                    onClick = { if (!filtersLocked) handlers.onCategoryChange(value) },
+                )
             }
         }
         FlowRow(
@@ -360,7 +371,7 @@ internal fun MediaExplicitSearchControls(
                 EnclaveFilterChip(
                     label = label,
                     selected = search.statusFilter == value,
-                    onClick = { handlers.onStatusFilterChange(value) },
+                    onClick = { if (!filtersLocked) handlers.onStatusFilterChange(value) },
                 )
             }
             EnabledModelsSortChip(sortOption = sortOption, onClick = onSortClick)

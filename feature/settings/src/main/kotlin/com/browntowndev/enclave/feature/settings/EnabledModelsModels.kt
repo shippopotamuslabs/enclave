@@ -58,6 +58,16 @@ internal fun allowedEnabledModelsSortFields(sourceTab: EnabledModelsSourceTabUi)
 internal fun EnabledModelsSortOptionUi.clampedTo(sourceTab: EnabledModelsSourceTabUi): EnabledModelsSortOptionUi =
     takeIf { it.sort in allowedEnabledModelsSortFields(sourceTab) } ?: EnabledModelsSortOptionUi.NAME_ASCENDING
 
+/** Switches [sourceTab] and clamps the current sort option to a field that tab allows. */
+internal fun withSourceTabClampedSort(
+    current: EnabledModelsTransientState,
+    sourceTab: EnabledModelsSourceTabUi,
+): EnabledModelsTransientState =
+    current.copy(
+        sourceTab = sourceTab,
+        sortOption = current.sortOption.clampedTo(sourceTab),
+    )
+
 /** Sort direction for the Enabled Models list (ENC-1075). */
 @Immutable
 enum class EnabledModelsSortDirectionUi {
@@ -161,9 +171,9 @@ enum class EnabledModelsSourceTabUi(
     MEDIA("Media"),
 }
 
-/** Cloud (Provided) section rows and counts (ENC-1331 S7). */
+/** Section rows and counts shared by every Enabled Models source tab (ENC-1331 S7). */
 @Immutable
-data class CloudSectionUi(
+data class EnabledModelsSectionRowsUi(
     val enabledModels: List<EnabledModelUi> = emptyList(),
     val trendingModels: List<EnabledModelUi> = emptyList(),
     /** Browse rows, already filtered and sorted. */
@@ -172,39 +182,20 @@ data class CloudSectionUi(
     val totalCount: Int = 0,
 )
 
-/** BYOK section rows and counts (ENC-1331 S7). */
-@Immutable
-data class ByokSectionUi(
-    val enabledModels: List<EnabledModelUi> = emptyList(),
-    /** Browse rows, already filtered and sorted. */
-    val models: List<EnabledModelUi> = emptyList(),
-    val enabledCount: Int = 0,
-    val totalCount: Int = 0,
-)
-
-/** Local section rows and counts (ENC-1331 S7). */
-@Immutable
-data class LocalSectionUi(
-    val enabledModels: List<EnabledModelUi> = emptyList(),
-    /** Browse rows, already filtered and sorted. */
-    val models: List<EnabledModelUi> = emptyList(),
-    val enabledCount: Int = 0,
-    val totalCount: Int = 0,
-)
-
-/** Media section rows, counts, catalog state, and explicit search state (ENC-1331 S7). */
+/** Media section rows plus catalog state and explicit search state (ENC-1331 S7). */
 @Immutable
 data class MediaSectionUi(
-    val enabledModels: List<EnabledModelUi> = emptyList(),
-    val trendingModels: List<EnabledModelUi> = emptyList(),
-    /** Catalog browse rows, already filtered and sorted. */
-    val models: List<EnabledModelUi> = emptyList(),
-    val enabledCount: Int = 0,
-    val totalCount: Int = 0,
+    val rows: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
     /** Fal catalog load state for the Media tab (ENC-1158). */
     val catalogStatus: EnabledModelsCatalogStatusUi = EnabledModelsCatalogStatusUi.LOADING,
     val search: MediaSearchUiState = MediaSearchUiState(),
-)
+) {
+    val enabledModels: List<EnabledModelUi> get() = rows.enabledModels
+    val trendingModels: List<EnabledModelUi> get() = rows.trendingModels
+    val models: List<EnabledModelUi> get() = rows.models
+    val enabledCount: Int get() = rows.enabledCount
+    val totalCount: Int get() = rows.totalCount
+}
 
 /** The four media-search callbacks as one holder (ENC-1331 S2). */
 @Immutable
@@ -213,6 +204,27 @@ data class MediaSearchHandlers(
     val onCategoryChange: (String?) -> Unit = {},
     val onStatusFilterChange: (String) -> Unit = {},
     val onSubmit: () -> Unit = {},
+)
+
+/** Every Enabled Models callback as one actions holder, built once in the route (ENC-1331). */
+@Immutable
+data class EnabledModelsActions(
+    val onSourceTabChange: (EnabledModelsSourceTabUi) -> Unit = {},
+    val onSearchQueryChange: (String) -> Unit = {},
+    val onLabToggle: (String) -> Unit = {},
+    val onSelectAllLabs: (Boolean) -> Unit = {},
+    val onSortSelection: (EnabledModelsSortOptionUi) -> Unit = {},
+    val onAvailableOnlyChange: (Boolean) -> Unit = {},
+    val onEnabledOnlyChange: (Boolean) -> Unit = {},
+    val onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
+    val onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    val onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    val onToggleProvidedMediaModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
+    val onRetryProvidedMediaCatalog: () -> Unit = {},
+    val mediaSearch: MediaSearchHandlers = MediaSearchHandlers(),
+    val onRetryCatalog: () -> Unit = {},
+    val onRefreshCatalog: () -> Unit = {},
+    val onOpenProvidedModel: (String) -> Unit = {},
 )
 
 /** Enabled Models section state (ENC-644, ENC-1081). Section rows are already filtered and sorted. */
@@ -233,8 +245,8 @@ data class EnabledModelsUiState(
     val enabledCount: Int = 0,
     val totalCount: Int = 0,
     val blockedMessage: EnabledModelsBlockedReason? = null,
-    val cloud: CloudSectionUi = CloudSectionUi(),
-    val byok: ByokSectionUi = ByokSectionUi(),
-    val local: LocalSectionUi = LocalSectionUi(),
+    val cloud: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
+    val byok: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
+    val local: EnabledModelsSectionRowsUi = EnabledModelsSectionRowsUi(),
     val media: MediaSectionUi = MediaSectionUi(),
 )

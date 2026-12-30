@@ -106,35 +106,20 @@ internal fun providerChipLabel(state: EnabledModelsUiState): String {
     }
 }
 
-// ENC-943 (LongParameterList, LongMethod): Compose hoisting surface for Enabled Models tabs and actions.
-@Suppress("LongParameterList", "LongMethod")
+// ENC-943 (LongMethod): Compose hoisting surface for Enabled Models tabs and actions.
+@Suppress("LongMethod")
 @Composable
 internal fun EnabledModelsList(
     state: EnabledModelsUiState,
-    onSourceTabChange: (EnabledModelsSourceTabUi) -> Unit = {},
-    onSearchQueryChange: (String) -> Unit,
-    onLabToggle: (String) -> Unit,
-    onSelectAllLabs: (Boolean) -> Unit,
-    onSortSelection: (EnabledModelsSortOptionUi) -> Unit,
-    onToggleEnabledModel: (String, Boolean) -> Unit,
-    onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleProvidedMediaModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onRetryProvidedMediaCatalog: () -> Unit = {},
-    mediaSearchHandlers: MediaSearchHandlers = MediaSearchHandlers(),
-    onOpenProvidedModel: (String) -> Unit = {},
-    onRetryCatalog: () -> Unit = {},
-    onAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
-    onEnabledOnlyChange: (Boolean) -> Unit = { _ -> },
-    onRefreshCatalog: () -> Unit = {},
+    actions: EnabledModelsActions = EnabledModelsActions(),
     lastFetchedZone: ZoneId = ZoneId.systemDefault(),
     modifier: Modifier = Modifier,
 ) {
     if (state.accountPresence == AccountPresenceUi.NO_ACCOUNT) {
         EnabledModelsLocalOnlyList(
             state = state,
-            onToggleLocalModelEnabled = onToggleLocalModelEnabled,
-            onEnabledOnlyChange = onEnabledOnlyChange,
+            onToggleLocalModelEnabled = actions.onToggleLocalModelEnabled,
+            onEnabledOnlyChange = actions.onEnabledOnlyChange,
             modifier = modifier,
         )
         return
@@ -143,9 +128,9 @@ internal fun EnabledModelsList(
     EnabledModelsSheets(
         state = state,
         activeSheet = activeSheet,
-        onLabToggle = onLabToggle,
-        onSelectAllLabs = onSelectAllLabs,
-        onSortSelection = onSortSelection,
+        onLabToggle = actions.onLabToggle,
+        onSelectAllLabs = actions.onSelectAllLabs,
+        onSortSelection = actions.onSortSelection,
         onDismiss = { activeSheet = null },
     )
     val sourceTabs = EnabledModelsSourceTabUi.entries
@@ -156,22 +141,22 @@ internal fun EnabledModelsList(
         EnclaveSegmentedControl(
             options = enabledModelsSourceSegmentLabels(state),
             selectedIndex = state.sourceTab.ordinal,
-            onOptionSelected = { index -> onSourceTabChange(sourceTabs[index]) },
+            onOptionSelected = { index -> actions.onSourceTabChange(sourceTabs[index]) },
             modifier = Modifier.fillMaxWidth(),
         )
         when (state.sourceTab) {
             EnabledModelsSourceTabUi.ENCLAVE_CLOUD ->
                 EnclaveCloudModelsTab(
                     state = state,
-                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchQueryChange = actions.onSearchQueryChange,
                     onProviderChipClick = { activeSheet = EnabledModelsActiveSheet.PROVIDER },
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    onAvailableOnlyChange = onAvailableOnlyChange,
-                    onEnabledOnlyChange = onEnabledOnlyChange,
-                    onToggleEnabledModel = onToggleEnabledModel,
-                    onOpenProvidedModel = onOpenProvidedModel,
-                    onRetryCatalog = onRetryCatalog,
-                    onRefreshCatalog = onRefreshCatalog,
+                    onAvailableOnlyChange = actions.onAvailableOnlyChange,
+                    onEnabledOnlyChange = actions.onEnabledOnlyChange,
+                    onToggleEnabledModel = actions.onToggleEnabledModel,
+                    onOpenProvidedModel = actions.onOpenProvidedModel,
+                    onRetryCatalog = actions.onRetryCatalog,
+                    onRefreshCatalog = actions.onRefreshCatalog,
                     lastFetchedZone = lastFetchedZone,
                     modifier = Modifier.weight(1f),
                 )
@@ -184,19 +169,19 @@ internal fun EnabledModelsList(
                     totalCount = state.byok.totalCount,
                     keyPrefix = "byok-",
                     noModelsText = "No BYOK models configured.",
-                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchQueryChange = actions.onSearchQueryChange,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    onEnabledOnlyChange = onEnabledOnlyChange,
-                    onToggle = onToggleByokModelEnabled,
+                    onEnabledOnlyChange = actions.onEnabledOnlyChange,
+                    onToggle = actions.onToggleByokModelEnabled,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.MEDIA ->
                 MediaModelsTab(
                     state = state,
-                    onRetryProvidedMediaCatalog = onRetryProvidedMediaCatalog,
+                    onRetryProvidedMediaCatalog = actions.onRetryProvidedMediaCatalog,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    mediaSearchHandlers = mediaSearchHandlers,
-                    onToggle = onToggleProvidedMediaModelEnabled,
+                    mediaSearchHandlers = actions.mediaSearch,
+                    onToggle = actions.onToggleProvidedMediaModelEnabled,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.LOCAL ->
@@ -208,10 +193,10 @@ internal fun EnabledModelsList(
                     totalCount = state.local.totalCount,
                     keyPrefix = "local-",
                     noModelsText = "No local models configured.",
-                    onSearchQueryChange = onSearchQueryChange,
+                    onSearchQueryChange = actions.onSearchQueryChange,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
-                    onEnabledOnlyChange = onEnabledOnlyChange,
-                    onToggle = onToggleLocalModelEnabled,
+                    onEnabledOnlyChange = actions.onEnabledOnlyChange,
+                    onToggle = actions.onToggleLocalModelEnabled,
                     modifier = Modifier.weight(1f),
                 )
         }
@@ -681,11 +666,11 @@ private fun EnabledModelsSheets(
         show = activeSheet == EnabledModelsActiveSheet.SORT,
         sortOption = state.sortOption,
         sourceTab = state.sourceTab,
-        onSelect = { option ->
+        onOptionSelected = { option ->
             onSortSelection(option)
-            onDismiss()
+            // Picking a new field dismisses; flipping the same field stays open.
+            if (option.sort != state.sortOption.sort) onDismiss()
         },
-        onFlipDirection = { option -> onSortSelection(option) },
         onDismiss = onDismiss,
     )
 }

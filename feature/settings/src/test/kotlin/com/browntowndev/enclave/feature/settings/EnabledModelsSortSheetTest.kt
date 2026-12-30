@@ -23,14 +23,12 @@ class EnabledModelsSortSheetTest {
     @Test
     fun tapUnselectedFieldSelectsItsDefaultOption() {
         val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
-        val flippedOptions = mutableListOf<EnabledModelsSortOptionUi>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
                     sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
-                    onSelect = { selectedOptions.add(it) },
-                    onFlipDirection = { flippedOptions.add(it) },
+                    onOptionSelected = { selectedOptions.add(it) },
                     onDismiss = {},
                 )
             }
@@ -42,20 +40,17 @@ class EnabledModelsSortSheetTest {
             listOf(EnabledModelsSortOptionUi.PRICE_ASCENDING),
             selectedOptions,
         )
-        assertEquals(emptyList<EnabledModelsSortOptionUi>(), flippedOptions)
     }
 
     @Test
     fun tapSelectedRowFlipsDirection() {
         val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
-        val flippedOptions = mutableListOf<EnabledModelsSortOptionUi>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
                     sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
-                    onSelect = { selectedOptions.add(it) },
-                    onFlipDirection = { flippedOptions.add(it) },
+                    onOptionSelected = { selectedOptions.add(it) },
                     onDismiss = {},
                 )
             }
@@ -65,22 +60,19 @@ class EnabledModelsSortSheetTest {
 
         assertEquals(
             listOf(EnabledModelsSortOptionUi.NAME_DESCENDING),
-            flippedOptions,
+            selectedOptions,
         )
-        assertEquals(emptyList<EnabledModelsSortOptionUi>(), selectedOptions)
     }
 
     @Test
     fun tapSelectedRowArrowFlipsDirection() {
         val selectedOptions = mutableListOf<EnabledModelsSortOptionUi>()
-        val flippedOptions = mutableListOf<EnabledModelsSortOptionUi>()
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
                     sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
-                    onSelect = { selectedOptions.add(it) },
-                    onFlipDirection = { flippedOptions.add(it) },
+                    onOptionSelected = { selectedOptions.add(it) },
                     onDismiss = {},
                 )
             }
@@ -93,9 +85,8 @@ class EnabledModelsSortSheetTest {
 
         assertEquals(
             listOf(EnabledModelsSortOptionUi.NAME_DESCENDING),
-            flippedOptions,
+            selectedOptions,
         )
-        assertEquals(emptyList<EnabledModelsSortOptionUi>(), selectedOptions)
     }
 
     @Test
@@ -106,7 +97,7 @@ class EnabledModelsSortSheetTest {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
                     sourceTab = EnabledModelsSourceTabUi.MEDIA,
-                    onSelect = { selectedOptions.add(it) },
+                    onOptionSelected = { selectedOptions.add(it) },
                     onDismiss = {},
                 )
             }

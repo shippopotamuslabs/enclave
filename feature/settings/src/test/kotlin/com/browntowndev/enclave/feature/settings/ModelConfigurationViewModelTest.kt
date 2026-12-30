@@ -885,6 +885,24 @@ class ModelConfigurationViewModelTest {
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
+    @Test
+    fun `successful refresh clears an earlier refresh failure`() =
+        runTest {
+            liveCatalogPort.nextRefreshSucceeds = false
+            viewModel.enabledModelsHandlers.onRefreshEnabledModelsCatalog()
+            advanceUntilIdle()
+            assertEquals(
+                EnabledModelsBlockedReason.RefreshFailed,
+                viewModel.uiState.value.enabledModels.blockedMessage,
+            )
+
+            liveCatalogPort.nextRefreshSucceeds = true
+            viewModel.enabledModelsHandlers.onRefreshEnabledModelsCatalog()
+            advanceUntilIdle()
+
+            assertEquals(null, viewModel.uiState.value.enabledModels.blockedMessage)
+        }
+
     private fun liteRtAsset(): LocalModelAsset =
         LocalModelAsset(
             metadata =

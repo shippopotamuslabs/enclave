@@ -31,15 +31,14 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 internal const val ENABLED_MODELS_SORT_FOOTER_NOTE =
     "Price sort applies to Cloud and BYOK: Fal and Local carry no pricing, so Media sorts by Name and Category."
 
-// ENC-943 (LongParameterList, 6 params): Sort sheet hoisting surface; split select/flip callbacks are the contract.
+// ENC-943 (LongParameterList, 5 params): Sort sheet hoisting surface; one picked-option callback is the contract.
 @Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsSortIfVisible(
     show: Boolean,
     sortOption: EnabledModelsSortOptionUi,
     sourceTab: EnabledModelsSourceTabUi,
-    onSelect: (EnabledModelsSortOptionUi) -> Unit,
-    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
+    onOptionSelected: (EnabledModelsSortOptionUi) -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (show) {
@@ -47,8 +46,7 @@ internal fun EnabledModelsSortIfVisible(
             EnabledModelsSortContent(
                 sortOption = sortOption,
                 sourceTab = sourceTab,
-                onSelect = onSelect,
-                onFlipDirection = onFlipDirection,
+                onOptionSelected = onOptionSelected,
                 onDismiss = onDismiss,
             )
         }
@@ -59,14 +57,13 @@ internal fun EnabledModelsSortIfVisible(
  * Sort sheet body with source-scoped fields and a single 48dp naked
  * direction-flip control rendered on the selected row only.
  */
-// ENC-943 (LongParameterList, 6 params): Sort sheet body hoisting surface; modifier is the trailing layout contract.
+// ENC-943 (LongParameterList, 5 params): Sort sheet body hoisting surface; modifier is the trailing layout contract.
 @Suppress("LongParameterList")
 @Composable
 internal fun EnabledModelsSortContent(
     sortOption: EnabledModelsSortOptionUi,
     sourceTab: EnabledModelsSourceTabUi,
-    onSelect: (EnabledModelsSortOptionUi) -> Unit,
-    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit = {},
+    onOptionSelected: (EnabledModelsSortOptionUi) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -95,8 +92,7 @@ internal fun EnabledModelsSortContent(
                 EnabledModelsSortRow(
                     sort = sort,
                     sortOption = sortOption,
-                    onSelect = onSelect,
-                    onFlipDirection = onFlipDirection,
+                    onOptionSelected = onOptionSelected,
                 )
             }
         }
@@ -116,15 +112,14 @@ private val SORT_DIRECTION_TARGET_SIZE = 48.dp
 private fun EnabledModelsSortRow(
     sort: EnabledModelsSortUi,
     sortOption: EnabledModelsSortOptionUi,
-    onSelect: (EnabledModelsSortOptionUi) -> Unit,
-    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
+    onOptionSelected: (EnabledModelsSortOptionUi) -> Unit,
 ) {
     val isSelected = sortOption.sort == sort
     val onTap: () -> Unit =
         if (isSelected) {
-            { onFlipDirection(sortOption.flipped) }
+            { onOptionSelected(sortOption.flipped) }
         } else {
-            { onSelect(sort.defaultOption) }
+            { onOptionSelected(sort.defaultOption) }
         }
     Row(
         modifier =

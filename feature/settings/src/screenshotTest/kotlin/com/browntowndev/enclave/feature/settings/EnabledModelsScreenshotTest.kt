@@ -229,7 +229,7 @@ fun EnabledModelsMediaSearchLightPreview() {
                     searchStatus = MediaSearchStatusUi.LOADED,
                     searchResults = listOf(goldenMediaCatalog.first()),
                 ).let { base ->
-                    base.copy(media = base.media.copy(enabledModels = emptyList(), enabledCount = 0, trendingModels = emptyList()))
+                    base.copy(media = base.media.copy(rows = base.media.rows.copy(enabledModels = emptyList(), enabledCount = 0, trendingModels = emptyList())))
                 },
             )
         }
@@ -247,7 +247,7 @@ fun EnabledModelsMediaSearchDarkPreview() {
                     searchStatus = MediaSearchStatusUi.LOADED,
                     searchResults = listOf(goldenMediaCatalog.first()),
                 ).let { base ->
-                    base.copy(media = base.media.copy(enabledModels = emptyList(), enabledCount = 0, trendingModels = emptyList()))
+                    base.copy(media = base.media.copy(rows = base.media.rows.copy(enabledModels = emptyList(), enabledCount = 0, trendingModels = emptyList())))
                 },
             )
         }
@@ -263,7 +263,7 @@ fun EnabledModelsSortSheetCloudLightPreview() {
             EnabledModelsSortContent(
                 sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
                 sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
-                onSelect = {},
+                onOptionSelected = {},
                 onDismiss = {},
             )
         }
@@ -279,7 +279,7 @@ fun EnabledModelsSortSheetCloudDarkPreview() {
             EnabledModelsSortContent(
                 sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
                 sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
-                onSelect = {},
+                onOptionSelected = {},
                 onDismiss = {},
             )
         }
@@ -295,7 +295,7 @@ fun EnabledModelsSortSheetMediaLightPreview() {
             EnabledModelsSortContent(
                 sortOption = EnabledModelsSortOptionUi.CATEGORY_ASCENDING,
                 sourceTab = EnabledModelsSourceTabUi.MEDIA,
-                onSelect = {},
+                onOptionSelected = {},
                 onDismiss = {},
             )
         }
@@ -311,7 +311,7 @@ fun EnabledModelsSortSheetMediaDarkPreview() {
             EnabledModelsSortContent(
                 sortOption = EnabledModelsSortOptionUi.CATEGORY_ASCENDING,
                 sourceTab = EnabledModelsSourceTabUi.MEDIA,
-                onSelect = {},
+                onOptionSelected = {},
                 onDismiss = {},
             )
         }

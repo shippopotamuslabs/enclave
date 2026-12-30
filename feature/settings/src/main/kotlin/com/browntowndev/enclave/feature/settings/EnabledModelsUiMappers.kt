@@ -168,8 +168,8 @@ internal fun buildEnabledModelsUiState(
         totalCount = rows.size + byokSortableRows.size + localSortableRows.size + mediaSortableRows.size,
         blockedMessage = transient.blockedMessage,
         cloud = cloudSection(rows, filtered, catalogState, transient.sortOption, providedEnabledCount),
-        byok = byokSection(byokSortableRows, transient, query, byokEnabledCount),
-        local = localSection(localSortableRows, transient, query, localEnabledCount),
+        byok = sourceSection(byokSortableRows, transient, query, byokEnabledCount),
+        local = sourceSection(localSortableRows, transient, query, localEnabledCount),
         media = mediaSection(mediaBlock, mediaSortableRows, transient, query, mediaCatalogState),
     )
 }
@@ -180,8 +180,8 @@ private fun cloudSection(
     catalogState: ProvidedCatalogLoadState,
     sortOption: EnabledModelsSortOptionUi,
     enabledCount: Int,
-): CloudSectionUi =
-    CloudSectionUi(
+): EnabledModelsSectionRowsUi =
+    EnabledModelsSectionRowsUi(
         enabledModels =
             rows.filter { it.ui.isEnabled }.sortedBy { it.ui.displayName.lowercase(Locale.US) }.map { it.ui },
         trendingModels = buildCloudTrendingModels(rows, catalogState),
@@ -190,26 +190,14 @@ private fun cloudSection(
         totalCount = rows.size,
     )
 
-private fun byokSection(
+/** BYOK and Local sections share this one builder; only the caller's rows differ. */
+private fun sourceSection(
     rows: List<SortableEnabledModelRow>,
     transient: EnabledModelsTransientState,
     query: String,
     enabledCount: Int,
-): ByokSectionUi =
-    ByokSectionUi(
-        enabledModels = rows.filter { it.ui.isEnabled }.map { it.ui },
-        models = filteredSubsectionModels(rows, transient, query),
-        enabledCount = enabledCount,
-        totalCount = rows.size,
-    )
-
-private fun localSection(
-    rows: List<SortableEnabledModelRow>,
-    transient: EnabledModelsTransientState,
-    query: String,
-    enabledCount: Int,
-): LocalSectionUi =
-    LocalSectionUi(
+): EnabledModelsSectionRowsUi =
+    EnabledModelsSectionRowsUi(
         enabledModels = rows.filter { it.ui.isEnabled }.map { it.ui },
         models = filteredSubsectionModels(rows, transient, query),
         enabledCount = enabledCount,
@@ -224,11 +212,14 @@ private fun mediaSection(
     catalogState: ProvidedMediaCatalogLoadState,
 ): MediaSectionUi =
     MediaSectionUi(
-        enabledModels = mediaBlock.enabledModels,
-        trendingModels = mediaBlock.trendingModels,
-        models = filteredSubsectionModels(rows, transient, query),
-        enabledCount = mediaBlock.enabledCount,
-        totalCount = rows.size,
+        rows =
+            EnabledModelsSectionRowsUi(
+                enabledModels = mediaBlock.enabledModels,
+                trendingModels = mediaBlock.trendingModels,
+                models = filteredSubsectionModels(rows, transient, query),
+                enabledCount = mediaBlock.enabledCount,
+                totalCount = rows.size,
+            ),
         catalogStatus = mediaCatalogStatusUi(catalogState),
         search = mediaBlock.searchState,
     )
@@ -246,14 +237,18 @@ private fun buildMediaEnabledUiBlock(
     mediaState: ProvidedMediaEnabledModelsState,
     mediaCatalogState: ProvidedMediaCatalogLoadState,
 ): MediaEnabledUiBlock {
-    // Enabled counts use catalog rows only, so the headline never exceeds totals.
+    // Count scopes differ on purpose (ENC-1331): this enabledCount is
+    // catalog-bounded so the headline enabled total never exceeds
+    // totalCount, while the Media pinned header deliberately counts the
+    // merged list below, which also retains enabled search-only rows.
     val enabledCount = mediaSortableRows.count { it.ui.isEnabled }
     val trendingModels = mediaSortableRows.map { it.ui }.withTrendingRanks()
-    val searchState = buildMediaSearchUiState(transient, mediaState, mediaCatalogState)
-    // Pinned rows merge retained search results regardless of search status, filtered by the live effective set.
-    val catalogIds =
-        (mediaCatalogState as? ProvidedMediaCatalogLoadState.Loaded)?.models?.mapTo(HashSet()) { it.id }.orEmpty()
+    // One effective set serves both the search rows and the pinned merge:
+    // catalog ids plus retained search ids (see buildMediaSearchUiState).
+    val catalogIds = mediaCatalogState.loadedModels().mapTo(HashSet()) { it.id }
     val effectiveIds = mediaState.effectiveEnabledIds(catalogIds + transient.mediaSearch.results.map { it.id })
+    val searchState = buildMediaSearchUiState(transient, effectiveIds)
+    // Pinned rows merge retained search results regardless of search status, filtered by the live effective set.
     val enabledModels = mergeEnabledMediaRows(mediaSortableRows, searchState.results.filter { it.id in effectiveIds })
     return MediaEnabledUiBlock(enabledCount, trendingModels, enabledModels, searchState)
 }
@@ -294,7 +289,14 @@ internal fun toMediaSearchRowUi(model: DiscoveredApiModel): EnabledModelUi =
         lab = model.id.substringBefore('/').trim(),
         priceLabel = "",
         contextLabel = "",
-        capabilityLabel = model.tasks.joinToString(" · ") { mediaTaskLabel(it) },
+        // Only tasks beyond the category chip ride the capability line, so
+        // single-task rows keep the chip-only rendering they had before.
+        capabilityLabel =
+            if (model.tasks.size > 1) {
+                model.tasks.drop(1).joinToString(" · ") { mediaTaskLabel(it) }
+            } else {
+                ""
+            },
         isEnabled = false,
         categoryLabel = mediaCategoryLabel(model.category, model.tasks),
     )
@@ -310,17 +312,10 @@ private fun buildCloudTrendingModels(
 
 private fun buildMediaSearchUiState(
     transient: EnabledModelsTransientState,
-    mediaState: ProvidedMediaEnabledModelsState,
-    mediaCatalogState: ProvidedMediaCatalogLoadState,
+    effectiveIds: Set<String>,
 ): MediaSearchUiState {
-    val catalogIds =
-        (mediaCatalogState as? ProvidedMediaCatalogLoadState.Loaded)
-            ?.models
-            ?.mapTo(HashSet()) { it.id }
-            .orEmpty()
-    // Include search result IDs so unseeded non-trending rows match picker semantics and remain toggleable.
-    val fallbackIds = catalogIds + transient.mediaSearch.results.map { it.id }
-    val effectiveIds = mediaState.effectiveEnabledIds(fallbackIds)
+    // effectiveIds already includes search result IDs, so unseeded
+    // non-trending rows match picker semantics and remain toggleable.
     val sortOption = transient.sortOption.clampedTo(EnabledModelsSourceTabUi.MEDIA)
     val mapped =
         transient.mediaSearch.results

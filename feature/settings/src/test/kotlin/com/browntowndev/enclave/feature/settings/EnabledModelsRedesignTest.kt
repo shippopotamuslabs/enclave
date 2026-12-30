@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -190,16 +191,16 @@ class EnabledModelsRedesignTest {
             val backoff = FalCatalogRateLimitBackoff(clock)
             val useCase = ObserveProvidedMediaCatalogUseCase(port, backoff)
             val errorHandler = FakeViewModelErrorHandler()
-            val coordinator = MediaCatalogSearchCoordinator()
             val transient = MutableStateFlow(EnabledModelsTransientState(mediaSearch = MediaSearchUiState(query = "flux")))
+            val coordinator = MediaCatalogSearchCoordinator(useCase, errorHandler, transient)
 
-            coordinator.submit(this, useCase, errorHandler, transient)
+            coordinator.submit(this)
             advanceUntilIdle()
             assertEquals(MediaSearchStatusUi.LOADED, transient.value.mediaSearch.status)
             assertEquals(listOf("fal-ai/flux-2"), transient.value.mediaSearch.results.map { it.id })
 
             port.falPageHandler = { throw IllegalStateException("boom") }
-            coordinator.submit(this, useCase, errorHandler, transient)
+            coordinator.submit(this)
             advanceUntilIdle()
             assertEquals(MediaSearchStatusUi.FAILED, transient.value.mediaSearch.status)
 
@@ -210,16 +211,97 @@ class EnabledModelsRedesignTest {
                     retryAfterMs = 1_200L,
                 )
             }
-            coordinator.submit(this, useCase, errorHandler, transient)
+            coordinator.submit(this)
             advanceUntilIdle()
             assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearch.status)
             assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearch.message)
 
-            coordinator.submit(this, useCase, errorHandler, transient)
+            coordinator.submit(this)
             advanceUntilIdle()
             assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearch.status)
             assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearch.message)
         }
+
+    @Test
+    fun `media search filters changed mid-flight discard the stale search`() =
+        runTest {
+            val loadedModel = DiscoveredApiModel(id = "fal-ai/flux-2", name = "FLUX 2", category = "text-to-image")
+            lateinit var transient: MutableStateFlow<EnabledModelsTransientState>
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = {
+                        // The user edits the query while this search runs.
+                        transient.update {
+                            it.copy(mediaSearch = it.mediaSearch.copy(query = "veo"))
+                        }
+                        ApiModelCatalogResult(listOf(loadedModel))
+                    }
+                }
+            val useCase = ObserveProvidedMediaCatalogUseCase(port, FalCatalogRateLimitBackoff(TestClock()))
+            transient =
+                MutableStateFlow(
+                    EnabledModelsTransientState(mediaSearch = MediaSearchUiState(query = "flux")),
+                )
+            val coordinator = MediaCatalogSearchCoordinator(useCase, FakeViewModelErrorHandler(), transient)
+
+            coordinator.submit(this)
+            advanceUntilIdle()
+
+            assertEquals("veo", transient.value.mediaSearch.query)
+            assertEquals(MediaSearchStatusUi.IDLE, transient.value.mediaSearch.status)
+            assertTrue(transient.value.mediaSearch.results.isEmpty())
+        }
+
+    @Test
+    fun `media search without retry-after falls back to the 30 second backoff`() =
+        runTest {
+            val port =
+                FakeApiModelCatalogPort().apply {
+                    falPageHandler = {
+                        throw ApiModelCatalogException(
+                            errorCode = ApiModelCatalogErrorCode.RATE_LIMITED,
+                            message = "429",
+                            retryAfterMs = null,
+                        )
+                    }
+                }
+            val useCase = ObserveProvidedMediaCatalogUseCase(port, FalCatalogRateLimitBackoff(TestClock()))
+            val transient = MutableStateFlow(EnabledModelsTransientState(mediaSearch = MediaSearchUiState(query = "flux")))
+            val coordinator = MediaCatalogSearchCoordinator(useCase, FakeViewModelErrorHandler(), transient)
+
+            coordinator.submit(this)
+            advanceUntilIdle()
+
+            assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearch.status)
+            assertEquals("Rate limited by Fal. Try again in 30s.", transient.value.mediaSearch.message)
+        }
+
+    @Test
+    fun `two-task media row keeps beyond-chip tasks in the capability label`() {
+        val row =
+            toMediaSearchRowUi(
+                DiscoveredApiModel(
+                    id = "fal-ai/multi",
+                    name = "Multi",
+                    category = "text-to-image",
+                    tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
+                ),
+            )
+
+        assertEquals("Text to image", row.categoryLabel)
+        assertEquals("Edit Image", row.capabilityLabel)
+
+        val single =
+            toMediaSearchRowUi(
+                DiscoveredApiModel(
+                    id = "fal-ai/flux",
+                    name = "FLUX",
+                    category = "text-to-image",
+                    tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                ),
+            )
+        assertEquals("", single.capabilityLabel)
+    }
 
     @Test
     fun `toggleBlockedMessage hides refresh failures and keeps toggle blocks`() {

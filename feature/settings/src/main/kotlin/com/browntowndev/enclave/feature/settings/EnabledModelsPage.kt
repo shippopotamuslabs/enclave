@@ -27,61 +27,48 @@ internal fun EnabledModelsRoute(
     // Page entry clears any stale blocked message (ENC-1162).
     LaunchedEffect(Unit) { viewModel.enabledModelsHandlers.onEnabledModelsEntered() }
 
+    val handlers = viewModel.enabledModelsHandlers
+    val actions =
+        EnabledModelsActions(
+            onSourceTabChange = handlers::onEnabledModelsSourceTabChange,
+            onSearchQueryChange = handlers::onEnabledModelsSearchQueryChange,
+            onLabToggle = { lab -> handlers.onEnabledModelsLabToggle(uiState.enabledModels.labs, lab) },
+            onSelectAllLabs = { selectAll ->
+                handlers.onEnabledModelsSelectAllLabs(uiState.enabledModels.labs, selectAll)
+            },
+            onSortSelection = handlers::onEnabledModelsSortSelection,
+            onAvailableOnlyChange = handlers::onEnabledModelsAvailableOnlyChange,
+            onEnabledOnlyChange = handlers::onEnabledModelsEnabledOnlyChange,
+            onToggleEnabledModel = handlers::onToggleEnabledModel,
+            onToggleByokModelEnabled = handlers::onToggleByokModelEnabled,
+            onToggleLocalModelEnabled = handlers::onToggleLocalModelEnabled,
+            onToggleProvidedMediaModelEnabled = handlers::onToggleProvidedMediaModelEnabled,
+            onRetryProvidedMediaCatalog = handlers::onRetryProvidedMediaCatalog,
+            mediaSearch =
+                MediaSearchHandlers(
+                    onQueryChange = handlers::onMediaSearchQueryChange,
+                    onCategoryChange = handlers::onMediaSearchCategoryChange,
+                    onStatusFilterChange = handlers::onMediaSearchStatusFilterChange,
+                    onSubmit = handlers::onMediaSearchSubmit,
+                ),
+            onRetryCatalog = handlers::onRetryEnabledModelsCatalog,
+            onRefreshCatalog = handlers::onRefreshEnabledModelsCatalog,
+            onOpenProvidedModel = onOpenProvidedModel,
+        )
     EnabledModelsScreen(
         state = uiState.enabledModels,
         onNavigateBack = onNavigateBack,
-        onEnabledModelsSourceTabChange = viewModel.enabledModelsHandlers::onEnabledModelsSourceTabChange,
-        onEnabledModelsSearchQueryChange = viewModel.enabledModelsHandlers::onEnabledModelsSearchQueryChange,
-        onEnabledModelsLabToggle = { lab ->
-            viewModel.enabledModelsHandlers.onEnabledModelsLabToggle(uiState.enabledModels.labs, lab)
-        },
-        onEnabledModelsSelectAllLabs = { selectAll ->
-            viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(uiState.enabledModels.labs, selectAll)
-        },
-        onEnabledModelsSortSelection = viewModel.enabledModelsHandlers::onEnabledModelsSortSelection,
-        onEnabledModelsAvailableOnlyChange = viewModel.enabledModelsHandlers::onEnabledModelsAvailableOnlyChange,
-        onEnabledModelsEnabledOnlyChange = viewModel.enabledModelsHandlers::onEnabledModelsEnabledOnlyChange,
-        onToggleEnabledModel = viewModel.enabledModelsHandlers::onToggleEnabledModel,
-        onToggleByokModelEnabled = viewModel.enabledModelsHandlers::onToggleByokModelEnabled,
-        onToggleLocalModelEnabled = viewModel.enabledModelsHandlers::onToggleLocalModelEnabled,
-        onToggleProvidedMediaModelEnabled = viewModel.enabledModelsHandlers::onToggleProvidedMediaModelEnabled,
-        onRetryProvidedMediaCatalog = viewModel.enabledModelsHandlers::onRetryProvidedMediaCatalog,
-        mediaSearchHandlers =
-            MediaSearchHandlers(
-                onQueryChange = viewModel.enabledModelsHandlers::onMediaSearchQueryChange,
-                onCategoryChange = viewModel.enabledModelsHandlers::onMediaSearchCategoryChange,
-                onStatusFilterChange = viewModel.enabledModelsHandlers::onMediaSearchStatusFilterChange,
-                onSubmit = viewModel.enabledModelsHandlers::onMediaSearchSubmit,
-            ),
-        onRetryEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRetryEnabledModelsCatalog,
-        onRefreshEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRefreshEnabledModelsCatalog,
-        onOpenProvidedModel = onOpenProvidedModel,
+        actions = actions,
     )
 }
 
 // Hoisted Enabled Models screen state and callback surface.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnabledModelsScreen(
     state: EnabledModelsUiState,
     onNavigateBack: () -> Unit,
-    onEnabledModelsSourceTabChange: (EnabledModelsSourceTabUi) -> Unit = {},
-    onEnabledModelsSearchQueryChange: (String) -> Unit = {},
-    onEnabledModelsLabToggle: (String) -> Unit = {},
-    onEnabledModelsSelectAllLabs: (Boolean) -> Unit = {},
-    onEnabledModelsSortSelection: (EnabledModelsSortOptionUi) -> Unit = {},
-    onEnabledModelsAvailableOnlyChange: (Boolean) -> Unit = { _ -> },
-    onEnabledModelsEnabledOnlyChange: (Boolean) -> Unit = { _ -> },
-    onToggleEnabledModel: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleByokModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onToggleProvidedMediaModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
-    onRetryProvidedMediaCatalog: () -> Unit = {},
-    mediaSearchHandlers: MediaSearchHandlers = MediaSearchHandlers(),
-    onRetryEnabledModelsCatalog: () -> Unit = {},
-    onRefreshEnabledModelsCatalog: () -> Unit = {},
-    onOpenProvidedModel: (String) -> Unit = {},
+    actions: EnabledModelsActions = EnabledModelsActions(),
     lastFetchedZone: ZoneId = ZoneId.systemDefault(),
 ) {
     EnclaveTabScaffold(
@@ -98,22 +85,7 @@ fun EnabledModelsScreen(
 
         EnabledModelsList(
             state = state,
-            onSourceTabChange = onEnabledModelsSourceTabChange,
-            onSearchQueryChange = onEnabledModelsSearchQueryChange,
-            onLabToggle = onEnabledModelsLabToggle,
-            onSelectAllLabs = onEnabledModelsSelectAllLabs,
-            onSortSelection = onEnabledModelsSortSelection,
-            onAvailableOnlyChange = onEnabledModelsAvailableOnlyChange,
-            onEnabledOnlyChange = onEnabledModelsEnabledOnlyChange,
-            onToggleEnabledModel = onToggleEnabledModel,
-            onToggleByokModelEnabled = onToggleByokModelEnabled,
-            onToggleLocalModelEnabled = onToggleLocalModelEnabled,
-            onToggleProvidedMediaModelEnabled = onToggleProvidedMediaModelEnabled,
-            onRetryProvidedMediaCatalog = onRetryProvidedMediaCatalog,
-            mediaSearchHandlers = mediaSearchHandlers,
-            onOpenProvidedModel = onOpenProvidedModel,
-            onRetryCatalog = onRetryEnabledModelsCatalog,
-            onRefreshCatalog = onRefreshEnabledModelsCatalog,
+            actions = actions,
             lastFetchedZone = lastFetchedZone,
             modifier = Modifier.weight(1f),
         )
