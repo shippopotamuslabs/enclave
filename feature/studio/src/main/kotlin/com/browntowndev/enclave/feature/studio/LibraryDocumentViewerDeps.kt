@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytes
 import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdfPageUseCase
 import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
 import javax.inject.Inject
 
@@ -21,6 +22,7 @@ class LibraryDocumentViewerItemDeps
         val readLibraryItemBytes: ReadLibraryItemBytesUseCase,
         val renderPdfPage: RenderLibraryItemPdfPageUseCase,
         val shareStudioMedia: ShareStudioMediaUseCase,
+        val telemetry: Telemetry,
     )
 
 /** State and pin use cases for [LibraryDocumentViewerViewModel] (ENC-943 grouping). */

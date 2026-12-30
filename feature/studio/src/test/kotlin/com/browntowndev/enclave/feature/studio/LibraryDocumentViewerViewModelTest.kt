@@ -7,12 +7,16 @@ import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdf
 import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
+import com.browntowndev.enclave.core.testing.FakeDocumentGeneratorPort
 import com.browntowndev.enclave.core.testing.FakeLibraryBlobUploadSyncPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
 import com.browntowndev.enclave.core.testing.FakeLibraryPdfRenderPort
 import com.browntowndev.enclave.core.testing.FakeShareMediaPort
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.seed
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
@@ -40,6 +44,8 @@ class LibraryDocumentViewerViewModelTest {
     private val uploadPort = FakeLibraryBlobUploadSyncPort()
     private val statePort = FakeLibraryItemStatePort()
     private val pdfRenderPort = FakeLibraryPdfRenderPort()
+    private val documentGenerator = FakeDocumentGeneratorPort()
+    private val telemetry = FakeTelemetry()
     private val sharePort = FakeShareMediaPort()
 
     private lateinit var viewModel: LibraryDocumentViewerViewModel
@@ -53,8 +59,9 @@ class LibraryDocumentViewerViewModelTest {
                     LibraryDocumentViewerItemDeps(
                         getLibraryItemById = GetLibraryItemByIdUseCase(itemPort),
                         readLibraryItemBytes = ReadLibraryItemBytesUseCase(itemPort, uploadPort),
-                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, pdfRenderPort),
+                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, uploadPort, documentGenerator, pdfRenderPort),
                         shareStudioMedia = ShareStudioMediaUseCase(sharePort),
+                        telemetry = telemetry,
                     ),
                 stateDeps =
                     LibraryDocumentViewerStateDeps(
@@ -130,41 +137,6 @@ class LibraryDocumentViewerViewModelTest {
         }
 
     @Test
-    fun `load PDF item renders first page and pages on demand without duplicates`() =
-        runTest(testDispatcher.scheduler) {
-            pdfRenderPort.pageCount = 3
-            pdfRenderPort.pngBytes = byteArrayOf(9, 8, 7)
-            itemPort.seed(sampleItem(id = "pdf-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
-            viewModel.load("pdf-1")
-            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
-
-            val loaded = requireNotNull(viewModel.uiState.value)
-            assertTrue(loaded.content is LibraryDocumentContent.Pdf)
-            assertEquals(3, (loaded.content as? LibraryDocumentContent.Pdf)?.pageCount)
-
-            viewModel.onPdfPageRequested(2)
-            viewModel.onPdfPageRequested(2)
-            runCurrent()
-            awaitState { pdfRenderPort.requests.count { it == ("file:///doc.pdf" to 2) } == 1 }
-
-            assertEquals(1, pdfRenderPort.requests.count { it == ("file:///doc.pdf" to 2) })
-        }
-
-    @Test
-    fun `toggle pin updates History pin on the item`() =
-        runTest(testDispatcher.scheduler) {
-            itemPort.seed(sampleItem(id = "doc-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
-            viewModel.load("doc-1")
-            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
-
-            viewModel.togglePinnedToHistory()
-            runCurrent()
-
-            assertTrue(requireNotNull(viewModel.uiState.value).pinnedToHistory)
-            assertTrue(requireNotNull(itemPort.getItemById("doc-1")).pinnedToHistory)
-        }
-
-    @Test
     fun `reopening the same item reloads regenerated content`() =
         runTest(testDispatcher.scheduler) {
             uploadPort.localFiles["file:///living.html"] = "<html>v1</html>".toByteArray()
@@ -197,7 +169,7 @@ class LibraryDocumentViewerViewModelTest {
         }
 
     @Test
-    fun `Office item loads as fallback kind`() =
+    fun `foreign Office item without document JSON shows a named error`() =
         runTest(testDispatcher.scheduler) {
             itemPort.seed(
                 sampleItem(
@@ -211,15 +183,70 @@ class LibraryDocumentViewerViewModelTest {
             runCurrent()
 
             val state = requireNotNull(viewModel.uiState.value)
-            assertTrue(state.content is LibraryDocumentContent.Fallback)
+            val error = state.content as? LibraryDocumentContent.Error
+            assertEquals("This document type cannot be opened here.", error?.message)
             assertEquals("Playbook", state.title)
+            val outcome = telemetry.emittedOperationOutcomes.single()
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+        }
+
+    @Test
+    fun `unloadable PDF shows a named error and records a failure outcome`() =
+        runTest(testDispatcher.scheduler) {
+            pdfRenderPort.returnsNull = true
+            uploadPort.localFiles["file:///broken.pdf"] = byteArrayOf(1, 2, 3)
+            itemPort.seed(sampleItem(id = "broken-1", mimeType = "application/pdf", localUri = "file:///broken.pdf"))
+
+            viewModel.load("broken-1")
+            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Error }
+
+            val error = requireNotNull(viewModel.uiState.value).content as? LibraryDocumentContent.Error
+            assertEquals("This PDF could not be opened. Its file may be missing or damaged.", error?.message)
+            val outcome = telemetry.emittedOperationOutcomes.single()
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals("library.document.open", outcome.operationName.value)
+        }
+
+    @Test
+    fun `PDF page that cannot be decoded shows a named error and records a failure outcome`() =
+        runTest(testDispatcher.scheduler) {
+            pdfRenderPort.pageCount = 1
+            // Garbage page bytes: decodePdfPage returns null for undecodable input.
+            pdfRenderPort.pngBytes = byteArrayOf(9, 8, 7)
+            uploadPort.localFiles["file:///garbled.pdf"] = byteArrayOf(1, 2, 3)
+            itemPort.seed(sampleItem(id = "garbled-1", mimeType = "application/pdf", localUri = "file:///garbled.pdf"))
+
+            viewModel.load("garbled-1")
+            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Error }
+
+            val content = requireNotNull(viewModel.uiState.value).content
+            val error = content as? LibraryDocumentContent.Error
+            assertEquals("This PDF could not be opened. Its file may be missing or damaged.", error?.message)
+            val outcome = telemetry.emittedOperationOutcomes.single()
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+        }
+
+    @Test
+    fun `HTML item with missing bytes shows a named error`() =
+        runTest(testDispatcher.scheduler) {
+            itemPort.seed(sampleItem(id = "html-gone", mimeType = "text/html", localUri = "file:///gone.html"))
+
+            viewModel.load("html-gone")
+            runCurrent()
+
+            val error = requireNotNull(viewModel.uiState.value).content as? LibraryDocumentContent.Error
+            assertEquals("This document could not be loaded. Its file may be missing or damaged.", error?.message)
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, telemetry.emittedOperationOutcomes.single().errorType)
         }
 }
 
-private fun sampleItem(
+internal fun sampleItem(
     id: String,
     mimeType: String,
     localUri: String,
+    documentJson: String? = null,
 ): LibraryItem =
     LibraryItem(
         id = id,
@@ -230,11 +257,13 @@ private fun sampleItem(
         modifiedAt = 200L,
         provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "session-1"),
         localUri = localUri,
+        documentJson = documentJson,
         isInteractiveHtml = mimeType == "text/html",
     )
 
 /** PDF page decode runs on IO; poll the real thread while flushing the test scheduler. */
-private fun kotlinx.coroutines.test.TestScope.awaitState(condition: () -> Boolean) {
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun kotlinx.coroutines.test.TestScope.awaitState(condition: () -> Boolean) {
     val deadline = System.currentTimeMillis() + 5_000L
     while (System.currentTimeMillis() < deadline) {
         runCurrent()
