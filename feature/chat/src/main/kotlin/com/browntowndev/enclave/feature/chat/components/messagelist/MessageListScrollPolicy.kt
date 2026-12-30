@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.feature.chat.mapping.OPTIMISTIC_PENDING_CHAT_ID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -119,6 +120,21 @@ internal sealed interface MessageListFabVisibilityUpdate {
 
     data object ScheduleAutoHide : MessageListFabVisibilityUpdate
 }
+
+/**
+ * True only when a persisted chat gives way to a different chat.
+ * Null occurs only for an empty list. The optimistic sentinel is
+ * the new-chat warm-up state: it becomes the real id when the first turn
+ * saves, so sentinel to persisted keeps scroll state. Persisted to the
+ * sentinel means a fresh chat took over the slot, so it resets.
+ */
+internal fun shouldResetMessageListScrollState(
+    previousChatId: String?,
+    newChatId: String?,
+): Boolean =
+    previousChatId != null &&
+        previousChatId != OPTIMISTIC_PENDING_CHAT_ID &&
+        previousChatId != newChatId
 
 internal fun resolveMessageListFabVisibilityUpdate(
     isScrollInProgress: Boolean,

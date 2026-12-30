@@ -18,8 +18,24 @@ import kotlin.time.Duration.Companion.seconds
 internal fun MessageListScrollToLatestEffect(
     messageListScrollToLatestEffectArgs: MessageListScrollToLatestEffectArgs,
 ) {
-    var initialScrollDone by remember(messageListScrollToLatestEffectArgs.chatId) { mutableStateOf(value = false) }
-    var lastScrolledUserMessageId by remember(messageListScrollToLatestEffectArgs.chatId) { mutableStateOf<String?>(null) }
+    // Adjust state when the chat changes. Null (empty list) and the
+    // optimistic sentinel to persisted keep state; persisted to a different
+    // chat resets it. See shouldResetMessageListScrollState.
+    var initialScrollDone by remember { mutableStateOf(value = false) }
+    var lastScrolledUserMessageId by remember { mutableStateOf<String?>(null) }
+    var previousChatId by remember { mutableStateOf(messageListScrollToLatestEffectArgs.chatId) }
+    if (
+        shouldResetMessageListScrollState(
+            previousChatId = previousChatId,
+            newChatId = messageListScrollToLatestEffectArgs.chatId,
+        )
+    ) {
+        initialScrollDone = false
+        lastScrolledUserMessageId = null
+    }
+    if (previousChatId != messageListScrollToLatestEffectArgs.chatId) {
+        previousChatId = messageListScrollToLatestEffectArgs.chatId
+    }
 
     LaunchedEffect(
         messageListScrollToLatestEffectArgs.chatId,
