@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
@@ -69,7 +68,7 @@ private fun EnabledModelsSortSheet(
 }
 
 /**
- * Sort sheet body with source-scoped fields and a single 48dp circular
+ * Sort sheet body with source-scoped fields and a single 48dp naked
  * direction-flip control rendered on the selected row only.
  */
 @Composable
@@ -121,7 +120,6 @@ internal fun EnabledModelsSortContent(
 
 private val SORT_DIVIDER_INSET = ShippopotamusSpacing.s16 + 20.dp + ShippopotamusSpacing.s8
 private val SORT_DIRECTION_TARGET_SIZE = 48.dp
-private const val SORT_DIRECTION_CONTAINER_ALPHA = 0.18f
 
 @Composable
 private fun EnabledModelsSortRow(
@@ -141,7 +139,7 @@ private fun EnabledModelsSortRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .height(60.dp)
+                .height(56.dp)
                 .selectable(selected = isSelected, role = Role.RadioButton, onClick = onTap)
                 .padding(start = ShippopotamusSpacing.s16, end = ShippopotamusSpacing.s8),
         verticalAlignment = Alignment.CenterVertically,
@@ -178,8 +176,5 @@ private fun SortDirectionButton(
         icon = if (isAscending) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
         contentDescription = if (isAscending) "Ascending" else "Descending",
         size = SORT_DIRECTION_TARGET_SIZE,
-        backgroundColor = EnclaveThemeAccessor.colors.accent.copy(alpha = SORT_DIRECTION_CONTAINER_ALPHA),
-        iconTint = EnclaveThemeAccessor.colors.accent,
-        borderColor = Color.Transparent,
     )
 }

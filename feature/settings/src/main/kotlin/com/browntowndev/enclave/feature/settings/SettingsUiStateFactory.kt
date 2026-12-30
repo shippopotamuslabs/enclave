@@ -197,9 +197,9 @@ internal data class EnabledModelsTransientState(
     val blockedMessage: String? = null,
     val mediaSearchQuery: String = "",
     val mediaSearchCategory: String? = null,
-    val mediaSearchStatusFilter: String = "active",
+    val mediaSearchStatusFilter: String = MEDIA_STATUS_ACTIVE,
     val mediaSearchStatus: MediaSearchStatusUi = MediaSearchStatusUi.IDLE,
-    val mediaSearchResults: List<com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel> = emptyList(),
+    val mediaSearchResults: List<EnabledModelUi> = emptyList(),
     val mediaSearchMessage: String? = null,
 )
 

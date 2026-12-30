@@ -24,6 +24,7 @@ internal class SettingsAssignmentsDelegate
         private val assignmentUseCases: SettingsAssignmentUseCases,
         private val errorHandler: ViewModelErrorHandler,
     ) {
+        private val mediaSearchCoordinator = MediaCatalogSearchCoordinator()
         fun onShowAssignmentDialog(
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
             show: Boolean,
@@ -274,22 +275,20 @@ internal class SettingsAssignmentsDelegate
         }
 
         /** Re-fetches the live Fal catalog for the Media tab (ENC-1158). */
-        fun onRetryProvidedMediaCatalog(scope: CoroutineScope) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.enabledModels.mediaRetryCatalog",
-                    "Failed to load models",
-                    "Couldn't reload the media catalog.",
-                ),
-            ) {
-                assignmentUseCases.observeProvidedMediaCatalog.refresh()
-            }
-        }
+        fun onRetryProvidedMediaCatalog(
+            scope: CoroutineScope,
+            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>? = null,
+        ) = refreshProvidedMediaCatalog(
+            scope,
+            assignmentUseCases.observeProvidedMediaCatalog,
+            errorHandler,
+            enabledModelsTransient,
+        )
 
         fun onMediaSearchSubmit(
             scope: CoroutineScope,
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-        ) = submitProvidedMediaSearch(scope, assignmentUseCases.observeProvidedMediaCatalog, errorHandler, enabledModelsTransient)
+        ) = mediaSearchCoordinator.submit(scope, assignmentUseCases.observeProvidedMediaCatalog, errorHandler, enabledModelsTransient)
 
         /**
          * Toggles one provided media model through its allowlist use case

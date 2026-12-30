@@ -119,7 +119,7 @@ private fun goldenMediaState(
                 sourceTab = EnabledModelsSourceTabUi.MEDIA,
                 mediaSearchQuery = if (searchStatus == MediaSearchStatusUi.LOADED) "flux" else "",
                 mediaSearchStatus = searchStatus,
-                mediaSearchResults = searchResults,
+                mediaSearchResults = searchResults.map(::toMediaSearchRowUi),
             ),
         defaultModels = emptyList(),
         catalog = goldenCloudCatalog,

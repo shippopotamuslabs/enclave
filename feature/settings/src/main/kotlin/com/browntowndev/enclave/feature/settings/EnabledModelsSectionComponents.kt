@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
@@ -47,28 +46,11 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import java.time.ZoneId
 
 internal const val ENABLED_MODELS_MEDIA_PARTNER_LINE = "Runs on Fal.ai · image, video and speech models"
 internal const val ENABLED_MODELS_TRENDING_CLOUD_CAPTION = "Cached · Weekly OpenRouter"
 internal const val ENABLED_MODELS_TRENDING_MEDIA_CAPTION = "Cached · Fal Explore order"
 internal const val ENABLED_MODELS_PINNED_CAPTION = "Pinned from your list"
-
-private val MEDIA_CATEGORY_FILTERS: List<Pair<String?, String>> =
-    listOf(
-        null to "All",
-        "text-to-image" to "Text to image",
-        "image-to-image" to "Image editing",
-        "text-to-video" to "Text to video",
-        "image-to-video" to "Image to video",
-        "text-to-speech" to "Text to speech",
-    )
-
-private val MEDIA_STATUS_FILTERS: List<Pair<String, String>> =
-    listOf(
-        "active" to "Active",
-        "deprecated" to "Deprecated",
-    )
 
 private const val CATEGORY_CHIP_BG_ALPHA = 0.14f
 private const val TRENDING_ICON_INLINE_ID = "trending"
@@ -76,38 +58,39 @@ private val REFRESH_TARGET_SIZE = 48.dp
 
 @Composable
 internal fun EnabledModelsCatalogHeaderBlock(
-    builtAtMillis: Long?,
+    headerLabel: String?,
     partnerLine: String?,
     blockedMessage: String?,
-    onRefreshClick: () -> Unit,
-    lastFetchedZone: ZoneId,
+    onRefreshClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
+    if (listOf(headerLabel, partnerLine, blockedMessage, onRefreshClick).all { it == null }) return
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text =
-                    builtAtMillis?.let { formatEnabledModelsLastFetched(it, lastFetchedZone) }
-                        ?: "Model catalog",
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.textMuted,
-                modifier = Modifier.weight(1f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            EnclaveIconButton(
-                onClick = onRefreshClick,
-                icon = Icons.Default.Refresh,
-                contentDescription = "Refresh models",
-                size = REFRESH_TARGET_SIZE,
-                iconTint = EnclaveThemeAccessor.colors.accent,
-                borderColor = Color.Transparent,
-            )
+        if (headerLabel != null || onRefreshClick != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = headerLabel.orEmpty(),
+                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                onRefreshClick?.let { onRefresh ->
+                    EnclaveIconButton(
+                        onClick = onRefresh,
+                        icon = Icons.Default.Refresh,
+                        contentDescription = "Refresh models",
+                        size = REFRESH_TARGET_SIZE,
+                    )
+                }
+            }
         }
         partnerLine?.let { line ->
             Text(
@@ -120,7 +103,7 @@ internal fun EnabledModelsCatalogHeaderBlock(
             Text(
                 text = message,
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = EnclaveThemeAccessor.colors.accent,
+                color = EnclaveThemeAccessor.colors.textPrimary,
             )
         }
     }
@@ -223,7 +206,7 @@ internal fun EnabledModelRow(
         EnabledModelRowTrailing(
             isEnabled = model.isEnabled,
             onCheckedChange = onCheckedChange,
-            onClick = onClick,
+            showChevron = onClick != null,
         )
     }
 }
@@ -283,16 +266,16 @@ private fun EnabledModelRowBody(
 private fun EnabledModelRowTrailing(
     isEnabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    onClick: (() -> Unit)?,
+    showChevron: Boolean,
 ) {
     EnclaveSwitch(checked = isEnabled, onCheckedChange = onCheckedChange)
-    if (onClick != null) {
-        Spacer(modifier = Modifier.width(2.dp))
+    if (showChevron) {
+        Spacer(modifier = Modifier.width(ShippopotamusSpacing.s4))
         Icon(
             imageVector = Icons.Default.ChevronRight,
-            contentDescription = "Configure model",
+            contentDescription = null,
             tint = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.size(20.dp).clickable(onClick = onClick),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -329,16 +312,17 @@ private fun MediaCategoryChip(label: String) {
     Text(
         text = label,
         style = EnclaveThemeAccessor.spec.typography.labelSmall,
-        color = EnclaveThemeAccessor.colors.accent,
+        color = EnclaveThemeAccessor.colors.textPrimary,
         modifier =
             Modifier
-                .padding(top = 2.dp)
+                .padding(top = ShippopotamusSpacing.s4)
                 .clip(EnclaveThemeAccessor.shapes.pillShape)
                 .background(EnclaveThemeAccessor.colors.accent.copy(alpha = CATEGORY_CHIP_BG_ALPHA))
-                .padding(horizontal = ShippopotamusSpacing.s8, vertical = 4.dp),
+                .padding(horizontal = ShippopotamusSpacing.s8, vertical = ShippopotamusSpacing.s4),
     )
 }
 
+// Hoisted Compose filter/search surface; parameters map directly to the controls rendered in order.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -377,7 +361,12 @@ internal fun MediaExplicitSearchControls(
             }
             EnabledModelsSortChip(sortOption = sortOption, onClick = onSortClick)
         }
-        EnclavePrimaryButton(text = "Search", onClick = onSearchSubmit, modifier = Modifier.fillMaxWidth())
+        EnclavePrimaryButton(
+            text = "Search",
+            onClick = onSearchSubmit,
+            enabled = search.status != MediaSearchStatusUi.LOADING,
+            modifier = Modifier.fillMaxWidth(),
+        )
         MediaSearchStatusFeedback(search = search)
     }
 }

@@ -104,6 +104,7 @@ internal fun providerChipLabel(state: EnabledModelsUiState): String {
     }
 }
 
+// ENC-943 (LongParameterList, LongMethod): Compose hoisting surface for Enabled Models tabs and actions.
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun EnabledModelsList(
@@ -186,9 +187,8 @@ internal fun EnabledModelsList(
                     noModelsText = "No BYOK models configured.",
                     onSearchQueryChange = onSearchQueryChange,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
+                    onEnabledOnlyChange = onEnabledOnlyChange,
                     onToggle = onToggleByokModelEnabled,
-                    onRefreshClick = onRefreshCatalog,
-                    lastFetchedZone = lastFetchedZone,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.MEDIA ->
@@ -201,7 +201,6 @@ internal fun EnabledModelsList(
                     onMediaSearchStatusFilterChange = onMediaSearchStatusFilterChange,
                     onMediaSearchSubmit = onMediaSearchSubmit,
                     onToggle = onToggleProvidedMediaModelEnabled,
-                    lastFetchedZone = lastFetchedZone,
                     modifier = Modifier.weight(1f),
                 )
             EnabledModelsSourceTabUi.LOCAL ->
@@ -215,15 +214,15 @@ internal fun EnabledModelsList(
                     noModelsText = "No local models configured.",
                     onSearchQueryChange = onSearchQueryChange,
                     onSortChipClick = { activeSheet = EnabledModelsActiveSheet.SORT },
+                    onEnabledOnlyChange = onEnabledOnlyChange,
                     onToggle = onToggleLocalModelEnabled,
-                    onRefreshClick = onRefreshCatalog,
-                    lastFetchedZone = lastFetchedZone,
                     modifier = Modifier.weight(1f),
                 )
         }
     }
 }
 
+// Hoisted Cloud tab state and callbacks matching EnabledModelsList.
 @Suppress("LongParameterList")
 @Composable
 private fun EnclaveCloudModelsTab(
@@ -255,11 +254,10 @@ private fun EnclaveCloudModelsTab(
     ) {
         item(key = "cloud-header") {
             EnabledModelsCatalogHeaderBlock(
-                builtAtMillis = state.builtAtMillis,
+                headerLabel = state.builtAtMillis?.let { formatEnabledModelsLastFetched(it, lastFetchedZone) },
                 partnerLine = ENABLED_MODELS_PARTNER_LINE,
                 blockedMessage = state.blockedMessage,
                 onRefreshClick = onRefreshCatalog,
-                lastFetchedZone = lastFetchedZone,
             )
         }
         cloudModelsBody(
@@ -275,6 +273,7 @@ private fun EnclaveCloudModelsTab(
     }
 }
 
+// Hoisted Cloud tab LazyListScope section builder.
 @Suppress("LongParameterList")
 private fun LazyListScope.cloudModelsBody(
     state: EnabledModelsUiState,
@@ -329,6 +328,7 @@ private fun LazyListScope.cloudModelsBody(
     }
 }
 
+// Hoisted Media tab callbacks passed through to the explicit search section.
 @Suppress("LongParameterList")
 @Composable
 private fun MediaModelsTab(
@@ -340,7 +340,6 @@ private fun MediaModelsTab(
     onMediaSearchStatusFilterChange: (String) -> Unit,
     onMediaSearchSubmit: () -> Unit,
     onToggle: (String, Boolean) -> Unit,
-    lastFetchedZone: ZoneId,
     modifier: Modifier = Modifier,
 ) {
     if (state.mediaCatalogStatus != EnabledModelsCatalogStatusUi.LOADED) {
@@ -358,11 +357,10 @@ private fun MediaModelsTab(
     ) {
         item(key = "media-header") {
             EnabledModelsCatalogHeaderBlock(
-                builtAtMillis = null,
+                headerLabel = "Model catalog",
                 partnerLine = ENABLED_MODELS_MEDIA_PARTNER_LINE,
                 blockedMessage = state.blockedMessage,
                 onRefreshClick = onRetryProvidedMediaCatalog,
-                lastFetchedZone = lastFetchedZone,
             )
         }
         mediaModelsBody(
@@ -377,6 +375,7 @@ private fun MediaModelsTab(
     }
 }
 
+// Hoisted Media tab LazyListScope section builder.
 @Suppress("LongParameterList")
 private fun LazyListScope.mediaModelsBody(
     state: EnabledModelsUiState,
@@ -415,6 +414,8 @@ private fun LazyListScope.mediaModelsBody(
     }
 }
 
+// Cohesive BYOK/Local source tab list surface.
+@OptIn(ExperimentalLayoutApi::class)
 @Suppress("LongParameterList")
 @Composable
 private fun SourceModelsTab(
@@ -427,9 +428,8 @@ private fun SourceModelsTab(
     noModelsText: String,
     onSearchQueryChange: (String) -> Unit,
     onSortChipClick: () -> Unit,
+    onEnabledOnlyChange: (Boolean) -> Unit,
     onToggle: (String, Boolean) -> Unit,
-    onRefreshClick: () -> Unit,
-    lastFetchedZone: ZoneId,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -437,14 +437,15 @@ private fun SourceModelsTab(
         contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
-        item(key = "${keyPrefix}header") {
-            EnabledModelsCatalogHeaderBlock(
-                builtAtMillis = null,
-                partnerLine = null,
-                blockedMessage = state.blockedMessage,
-                onRefreshClick = onRefreshClick,
-                lastFetchedZone = lastFetchedZone,
-            )
+        state.blockedMessage?.let { message ->
+            item(key = "${keyPrefix}blocked") {
+                EnabledModelsCatalogHeaderBlock(
+                    headerLabel = null,
+                    partnerLine = null,
+                    blockedMessage = message,
+                    onRefreshClick = null,
+                )
+            }
         }
         pinnedEnabledSection(
             keyPrefix = "${keyPrefix}pinned-",
@@ -463,7 +464,13 @@ private fun SourceModelsTab(
             )
         }
         item(key = "${keyPrefix}sort") {
-            EnabledModelsSortChip(sortOption = state.sortOption, onClick = onSortChipClick)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+                verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+            ) {
+                EnabledModelsSortChip(sortOption = state.sortOption, onClick = onSortChipClick)
+                EnabledOnlyChip(enabledOnly = state.enabledOnly, onEnabledOnlyChange = onEnabledOnlyChange)
+            }
         }
         if (models.isEmpty()) {
             item(key = "${keyPrefix}empty") {
@@ -540,6 +547,7 @@ private fun LazyListScope.trendingSection(
     }
 }
 
+// Hoisted Cloud tab header controls inside LazyColumn.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.cloudBrowseHeaderItems(
@@ -665,6 +673,7 @@ private fun EnabledModelsLocalOnlyList(
     }
 }
 
+// ENC-943: Compose hoisting surface for the modal provider picker and sort sheets.
 @Suppress("LongParameterList")
 @Composable
 private fun EnabledModelsSheets(

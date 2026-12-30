@@ -3,13 +3,18 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.settings.ObserveProvidedMediaCatalogUseCase
 import com.browntowndev.enclave.application.usecase.settings.ProvidedMediaSearchOutcome
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 private const val MILLIS_PER_SECOND = 1_000L
 private const val ROUND_UP_OFFSET_MS = 999L
+private const val SEARCH_FAILED_MESSAGE = "Couldn't search Fal models. Try again."
 
 internal fun withSourceTabClampedSort(
     current: EnabledModelsTransientState,
@@ -22,59 +27,124 @@ internal fun withSourceTabClampedSort(
                 ?: EnabledModelsSortOptionUi.NAME_ASCENDING,
     )
 
-internal fun submitProvidedMediaSearch(
+internal fun refreshProvidedMediaCatalog(
     scope: CoroutineScope,
     observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
     errorHandler: ViewModelErrorHandler,
-    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+    enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>?,
 ) {
-    val snapshot = enabledModelsTransient.value
-    enabledModelsTransient.update {
-        it.copy(
-            mediaSearchStatus = MediaSearchStatusUi.LOADING,
-            mediaSearchMessage = null,
-            blockedMessage = null,
-        )
-    }
     scope.launch(
         errorHandler.settingsCoroutineExceptionHandler(
-            "settings.enabledModels.mediaSearch",
-            "Search failed",
-            "Couldn't search the media catalog.",
+            "settings.enabledModels.mediaRetryCatalog",
+            "Failed to load models",
+            "Couldn't reload the media catalog.",
         ),
     ) {
-        when (
-            val outcome =
-                observeProvidedMediaCatalog.search(
-                    query = snapshot.mediaSearchQuery,
-                    category = snapshot.mediaSearchCategory,
-                    status = snapshot.mediaSearchStatusFilter,
-                )
-        ) {
-            is ProvidedMediaSearchOutcome.Loaded ->
-                enabledModelsTransient.update {
-                    it.copy(
-                        mediaSearchStatus = MediaSearchStatusUi.LOADED,
-                        mediaSearchResults = outcome.models,
-                        mediaSearchMessage = null,
-                    )
-                }
-            is ProvidedMediaSearchOutcome.BackoffActive -> {
-                val seconds = ((outcome.retryAfterMs + ROUND_UP_OFFSET_MS) / MILLIS_PER_SECOND).coerceAtLeast(1L)
-                enabledModelsTransient.update {
-                    it.copy(
-                        mediaSearchStatus = MediaSearchStatusUi.BACKOFF,
-                        mediaSearchMessage = "Rate limited by Fal. Try again in ${seconds}s.",
+        val refreshed = observeProvidedMediaCatalog.refresh()
+        if (!refreshed) {
+            enabledModelsTransient?.update {
+                it.copy(blockedMessage = ENABLED_MODELS_REFRESH_FAILED_MESSAGE)
+            }
+        }
+    }
+}
+
+/** Tracks the active Fal search job and sequence number so stale results never overwrite newer ones. */
+internal class MediaCatalogSearchCoordinator {
+    private val sequence = AtomicLong(0L)
+    private val activeJob = AtomicReference<Job?>(null)
+
+    fun submit(
+        scope: CoroutineScope,
+        observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
+        errorHandler: ViewModelErrorHandler,
+        enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
+    ) {
+        val requestId = sequence.incrementAndGet()
+        activeJob.getAndSet(null)?.cancel()
+        val snapshot = enabledModelsTransient.value
+        enabledModelsTransient.update {
+            it.copy(
+                mediaSearchStatus = MediaSearchStatusUi.LOADING,
+                mediaSearchMessage = null,
+                blockedMessage = null,
+            )
+        }
+        val job =
+            scope.launch(
+                errorHandler.settingsCoroutineExceptionHandler(
+                    "settings.enabledModels.mediaSearch",
+                    "Search failed",
+                    "Couldn't search the media catalog.",
+                ),
+            ) {
+                val update = runMediaSearch(observeProvidedMediaCatalog, errorHandler, snapshot)
+                if (sequence.get() != requestId) return@launch
+                enabledModelsTransient.update { current ->
+                    current.copy(
+                        mediaSearchStatus = update.status,
+                        mediaSearchResults = update.results ?: current.mediaSearchResults,
+                        mediaSearchMessage = update.message,
                     )
                 }
             }
-            is ProvidedMediaSearchOutcome.Failed ->
-                enabledModelsTransient.update {
-                    it.copy(
-                        mediaSearchStatus = MediaSearchStatusUi.FAILED,
-                        mediaSearchMessage = "Couldn't search Fal models. Try again.",
+        activeJob.set(job)
+    }
+
+    private suspend fun runMediaSearch(
+        observeProvidedMediaCatalog: ObserveProvidedMediaCatalogUseCase,
+        errorHandler: ViewModelErrorHandler,
+        snapshot: EnabledModelsTransientState,
+    ): MediaSearchUpdate =
+        try {
+            when (
+                val outcome =
+                    observeProvidedMediaCatalog.search(
+                        query = snapshot.mediaSearchQuery,
+                        category = snapshot.mediaSearchCategory,
+                        status = snapshot.mediaSearchStatusFilter,
+                    )
+            ) {
+                is ProvidedMediaSearchOutcome.Loaded ->
+                    MediaSearchUpdate(
+                        status = MediaSearchStatusUi.LOADED,
+                        results = outcome.models.map(::toMediaSearchRowUi),
+                        message = null,
+                    )
+                is ProvidedMediaSearchOutcome.BackoffActive -> {
+                    val seconds = ((outcome.retryAfterMs + ROUND_UP_OFFSET_MS) / MILLIS_PER_SECOND).coerceAtLeast(1L)
+                    MediaSearchUpdate(
+                        status = MediaSearchStatusUi.BACKOFF,
+                        results = null,
+                        message = "Rate limited by Fal. Try again in ${seconds}s.",
                     )
                 }
+                is ProvidedMediaSearchOutcome.Failed ->
+                    MediaSearchUpdate(
+                        status = MediaSearchStatusUi.FAILED,
+                        results = null,
+                        message = SEARCH_FAILED_MESSAGE,
+                    )
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            errorHandler.handleSettingsFailure(
+                operationName = "settings.enabledModels.mediaSearch",
+                userMessage = SEARCH_FAILED_MESSAGE,
+                cause = error,
+                devMessage = "Unexpected Fal media search failure",
+            )
+            MediaSearchUpdate(
+                status = MediaSearchStatusUi.FAILED,
+                results = null,
+                message = SEARCH_FAILED_MESSAGE,
+            )
         }
-    }
+
+    private data class MediaSearchUpdate(
+        val status: MediaSearchStatusUi,
+        val results: List<EnabledModelUi>?,
+        val message: String?,
+    )
 }

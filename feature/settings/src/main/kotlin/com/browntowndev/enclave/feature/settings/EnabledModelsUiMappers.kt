@@ -148,15 +148,13 @@ internal fun buildEnabledModelsUiState(
             }.enabledOnlyFiltered(transient.enabledOnly)
     val byokSortableRows = buildByokEnabledModelRows(byokCatalog, byokState, defaultModels)
     val localSortableRows = buildLocalEnabledModelRows(localCatalog, localState, defaultModels)
-    val mediaSortableRows =
-        buildMediaEnabledModelRows(
-            (mediaCatalogState as? ProvidedMediaCatalogLoadState.Loaded)?.models.orEmpty(),
-            mediaState,
-        )
+    val mediaSortableRows = buildMediaEnabledModelRows(mediaCatalogState.loadedModels(), mediaState)
     val providedEnabledCount = rows.count { it.ui.isEnabled }
     val byokEnabledCount = byokSortableRows.count { it.ui.isEnabled }
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
-    val mediaEnabledCount = mediaSortableRows.count { it.ui.isEnabled }
+    val mediaTrendingModels = mediaSortableRows.take(MAX_TRENDING_ROWS).mapIndexed { i, r -> r.ui.copy(trendingRank = i + 1) }
+    val mediaSearchState = buildMediaSearchUiState(transient, mediaState, mediaCatalogState)
+    val mergedMediaEnabled = mergeEnabledMediaRows(mediaSortableRows, mediaSearchState.results)
     return EnabledModelsUiState(
         accountPresence = accountPresence,
         sourceTab = transient.sourceTab,
@@ -169,7 +167,7 @@ internal fun buildEnabledModelsUiState(
         enabledOnly = transient.enabledOnly,
         sortOption = transient.sortOption,
         models = filtered.sortedByEnabledModelsSort(transient.sortOption).map { it.ui },
-        enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mediaEnabledCount,
+        enabledCount = providedEnabledCount + byokEnabledCount + localEnabledCount + mergedMediaEnabled.size,
         totalCount = rows.size + byokSortableRows.size + localSortableRows.size + mediaSortableRows.size,
         providedEnabledCount = providedEnabledCount,
         providedTotalCount = rows.size,
@@ -181,18 +179,59 @@ internal fun buildEnabledModelsUiState(
         localEnabledCount = localEnabledCount,
         localTotalCount = localSortableRows.size,
         mediaModels = filteredSubsectionModels(mediaSortableRows, transient, query),
-        mediaEnabledCount = mediaEnabledCount,
+        mediaEnabledCount = mergedMediaEnabled.size,
         mediaTotalCount = mediaSortableRows.size,
         mediaCatalogStatus = mediaCatalogStatusUi(mediaCatalogState),
         enabledModels = rows.filter { it.ui.isEnabled }.sortedBy { it.ui.displayName.lowercase(Locale.US) }.map { it.ui },
         trendingModels = buildCloudTrendingModels(rows, catalogState),
         byokEnabledModels = byokSortableRows.filter { it.ui.isEnabled }.map { it.ui },
         localEnabledModels = localSortableRows.filter { it.ui.isEnabled }.map { it.ui },
-        mediaEnabledModels = mediaSortableRows.filter { it.ui.isEnabled }.map { it.ui },
-        mediaTrendingModels = mediaSortableRows.take(MAX_TRENDING_ROWS).mapIndexed { i, r -> r.ui.copy(trendingRank = i + 1) },
-        mediaSearch = buildMediaSearchUiState(transient, mediaState, mediaCatalogState),
+        mediaEnabledModels = mergedMediaEnabled,
+        mediaTrendingModels = mediaTrendingModels,
+        mediaSearch = mediaSearchState,
     )
 }
+
+private fun ProvidedMediaCatalogLoadState.loadedModels(): List<DiscoveredApiModel> =
+    (this as? ProvidedMediaCatalogLoadState.Loaded)?.models.orEmpty()
+
+private fun mergeEnabledMediaRows(
+    mediaSortableRows: List<SortableEnabledModelRow>,
+    searchResults: List<EnabledModelUi>,
+): List<EnabledModelUi> =
+    (mediaSortableRows.filter { it.ui.isEnabled }.map { it.ui } + searchResults.filter { it.isEnabled })
+        .distinctBy { it.id }
+
+internal const val MEDIA_STATUS_ACTIVE = "active"
+internal const val MEDIA_STATUS_DEPRECATED = "deprecated"
+
+internal val MEDIA_CATEGORY_FILTERS: List<Pair<String?, String>> =
+    listOf(
+        null to "All",
+        "text-to-image" to "Text to image",
+        "image-to-image" to "Image editing",
+        "text-to-video" to "Text to video",
+        "image-to-video" to "Image to video",
+        "text-to-speech" to "Text to speech",
+    )
+
+internal val MEDIA_STATUS_FILTERS: List<Pair<String, String>> =
+    listOf(
+        MEDIA_STATUS_ACTIVE to "Active",
+        MEDIA_STATUS_DEPRECATED to "Deprecated",
+    )
+
+internal fun toMediaSearchRowUi(model: DiscoveredApiModel): EnabledModelUi =
+    EnabledModelUi(
+        id = model.id,
+        displayName = model.name?.takeIf { it.isNotBlank() } ?: model.id,
+        lab = model.id.substringBefore('/').trim(),
+        priceLabel = "",
+        contextLabel = "",
+        capabilityLabel = model.tasks.joinToString(" · ") { mediaTaskLabel(it) },
+        isEnabled = false,
+        categoryLabel = mediaCategoryLabel(model.category, model.tasks),
+    )
 
 private fun buildCloudTrendingModels(
     rows: List<SortableEnabledModelRow>,
@@ -211,24 +250,33 @@ private fun buildMediaSearchUiState(
     mediaState: ProvidedMediaEnabledModelsState,
     mediaCatalogState: ProvidedMediaCatalogLoadState,
 ): MediaSearchUiState {
-    val fallbackIds =
+    val catalogIds =
         (mediaCatalogState as? ProvidedMediaCatalogLoadState.Loaded)
             ?.models
             ?.mapTo(HashSet()) { it.id }
             .orEmpty()
-    val searchRows = buildMediaEnabledModelRows(transient.mediaSearchResults, mediaState, fallbackIds)
+    // Include search result IDs so unseeded non-trending rows match picker semantics and remain toggleable.
+    val fallbackIds = catalogIds + transient.mediaSearchResults.map { it.id }
+    val effectiveIds = mediaState.effectiveEnabledIds(fallbackIds)
     val sortOption =
-        if (transient.sortOption.sort in allowedEnabledModelsSortFields(EnabledModelsSourceTabUi.MEDIA)) {
-            transient.sortOption
-        } else {
-            EnabledModelsSortOptionUi.NAME_ASCENDING
-        }
+        transient.sortOption.takeIf { it.sort in allowedEnabledModelsSortFields(EnabledModelsSourceTabUi.MEDIA) }
+            ?: EnabledModelsSortOptionUi.NAME_ASCENDING
+    val mapped =
+        transient.mediaSearchResults
+            .map { row ->
+                SortableEnabledModelRow(
+                    ui = row.copy(isEnabled = row.id in effectiveIds),
+                    priceSortKey = 0.0,
+                    contextSortKey = 0,
+                )
+            }.sortedByEnabledModelsSort(sortOption)
+            .map { it.ui }
     return MediaSearchUiState(
         query = transient.mediaSearchQuery,
         category = transient.mediaSearchCategory,
         statusFilter = transient.mediaSearchStatusFilter,
         status = transient.mediaSearchStatus,
-        results = searchRows.sortedByEnabledModelsSort(sortOption).map { it.ui },
+        results = mapped,
         message = transient.mediaSearchMessage,
     )
 }
@@ -270,15 +318,13 @@ internal fun mediaTaskLabel(task: MediaTask): String =
     }
 
 private val MEDIA_CATEGORY_LABELS: Map<String, String> =
-    mapOf(
-        "text-to-image" to "Text to image",
-        "image-to-image" to "Image editing",
-        "text-to-video" to "Text to video",
-        "image-to-video" to "Image to video",
-        "text-to-speech" to "Text to speech",
-        "text-to-audio" to "Text to audio",
-        "speech-to-text" to "Speech to text",
-    )
+    MEDIA_CATEGORY_FILTERS
+        .mapNotNull { (slug, label) -> slug?.let { it to label } }
+        .toMap() +
+        mapOf(
+            "text-to-audio" to "Text to audio",
+            "speech-to-text" to "Speech to text",
+        )
 
 private val MEDIA_TASK_CATEGORY_LABELS: Map<MediaTask, String> =
     mapOf(
@@ -460,16 +506,22 @@ private fun rowMatchesQuery(
 private fun List<SortableEnabledModelRow>.enabledOnlyFiltered(enabledOnly: Boolean): List<SortableEnabledModelRow> =
     if (enabledOnly) filter { it.ui.isEnabled } else this
 
-/** Applies the transient sort option to any subsection's rows (ENC-1045 R1, ENC-1075). */
-private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: EnabledModelsSortOptionUi): List<SortableEnabledModelRow> {
-    val comparator: Comparator<SortableEnabledModelRow> =
+/** Applies the transient sort option to any row type via shared field comparators. */
+internal fun <T> List<T>.sortedByEnabledModelsOption(
+    option: EnabledModelsSortOptionUi,
+    displayName: (T) -> String,
+    price: (T) -> Double,
+    context: (T) -> Int,
+    category: (T) -> String,
+): List<T> {
+    val comparator: Comparator<T> =
         when (option.sort) {
-            EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
-            EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
-            EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
+            EnabledModelsSortUi.NAME -> compareBy { displayName(it).lowercase(Locale.US) }
+            EnabledModelsSortUi.PRICE -> compareBy { price(it) }
+            EnabledModelsSortUi.CONTEXT -> compareBy { context(it) }
             EnabledModelsSortUi.CATEGORY ->
-                compareBy<SortableEnabledModelRow> { it.ui.categoryLabel.lowercase(Locale.US) }
-                    .thenBy { it.ui.displayName.lowercase(Locale.US) }
+                compareBy<T> { category(it).lowercase(Locale.US) }
+                    .thenBy { displayName(it).lowercase(Locale.US) }
         }
     return if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {
         sortedWith(comparator)
@@ -477,6 +529,16 @@ private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: Enab
         sortedWith(comparator.reversed())
     }
 }
+
+/** Applies the transient sort option to any subsection's rows (ENC-1045 R1, ENC-1075). */
+private fun List<SortableEnabledModelRow>.sortedByEnabledModelsSort(option: EnabledModelsSortOptionUi): List<SortableEnabledModelRow> =
+    sortedByEnabledModelsOption(
+        option = option,
+        displayName = { it.ui.displayName },
+        price = { it.priceSortKey },
+        context = { it.contextSortKey },
+        category = { it.ui.categoryLabel },
+    )
 
 private data class SortableEnabledModelRow(
     val ui: EnabledModelUi,

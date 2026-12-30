@@ -153,23 +153,16 @@ private val previewEnabledModelSources: List<PreviewEnabledModelSource> =
 
 internal val previewEnabledModelRows: List<EnabledModelUi> = previewEnabledModelSources.map { it.ui }
 
-/** Preview rows sorted exactly as production sorts them for [option] (ENC-1075 R2-12). */
-private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<EnabledModelUi> {
-    val comparator: Comparator<PreviewEnabledModelSource> =
-        when (option.sort) {
-            EnabledModelsSortUi.NAME -> compareBy { it.ui.displayName.lowercase(Locale.US) }
-            EnabledModelsSortUi.PRICE -> compareBy { it.priceSortKey }
-            EnabledModelsSortUi.CONTEXT -> compareBy { it.contextSortKey }
-            EnabledModelsSortUi.CATEGORY -> compareBy { it.ui.categoryLabel.lowercase(Locale.US) }
-        }
-    val sorted =
-        if (option.direction == EnabledModelsSortDirectionUi.ASCENDING) {
-            previewEnabledModelSources.sortedWith(comparator)
-        } else {
-            previewEnabledModelSources.sortedWith(comparator.reversed())
-        }
-    return sorted.map { it.ui }
-}
+/** Preview rows sorted with the exact production comparator helper (ENC-1075 R2-12). */
+private fun sortedPreviewModels(option: EnabledModelsSortOptionUi): List<EnabledModelUi> =
+    previewEnabledModelSources
+        .sortedByEnabledModelsOption(
+            option = option,
+            displayName = { it.ui.displayName },
+            price = { it.priceSortKey },
+            context = { it.contextSortKey },
+            category = { it.ui.categoryLabel },
+        ).map { it.ui }
 
 internal val previewEnabledModelsState =
     EnabledModelsUiState(

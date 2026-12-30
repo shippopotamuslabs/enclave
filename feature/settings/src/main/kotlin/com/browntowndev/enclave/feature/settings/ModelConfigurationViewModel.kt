@@ -291,7 +291,7 @@ internal class EnabledModelsHandlers(
     )
 
     fun onRetryProvidedMediaCatalog() =
-        assignmentsDelegate.onRetryProvidedMediaCatalog(scope)
+        assignmentsDelegate.onRetryProvidedMediaCatalog(scope, enabledModelsTransient)
 
     fun onMediaSearchQueryChange(query: String) =
         enabledModelsTransient.update { it.copy(mediaSearchQuery = query, blockedMessage = null) }

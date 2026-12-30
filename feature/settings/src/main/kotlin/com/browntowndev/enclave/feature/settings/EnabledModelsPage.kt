@@ -56,7 +56,7 @@ internal fun EnabledModelsRoute(
     )
 }
 
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// Hoisted Enabled Models screen state and callback surface.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
