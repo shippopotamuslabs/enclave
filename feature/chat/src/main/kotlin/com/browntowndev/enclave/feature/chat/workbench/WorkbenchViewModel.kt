@@ -243,6 +243,10 @@ class WorkbenchViewModel
                 val result = getGitHubConnectUrl()
                 if (result is GitHubConnectionResult.Success && isValidGitHubConnectUrl(result.value)) {
                     openUrl(result.value)
+                } else {
+                    // ENC-1338: a failed fetch must surface like a failed
+                    // browser open, never drop the tap silently.
+                    onBrowserOpenFailed(IllegalArgumentException("Invalid GitHub connect URL"))
                 }
             }
         }

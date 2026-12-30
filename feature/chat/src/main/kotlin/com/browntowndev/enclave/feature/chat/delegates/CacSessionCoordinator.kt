@@ -283,7 +283,18 @@ class CacSessionCoordinator
         }
         fun onBrowserOpenFailed(error: Exception) {
             DebugLog.d(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
-            updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY)) }
+            // ENC-1338: a failed connect tap from the Empty (connected,
+            // zero repositories) state must not misreport the user as
+            // Disconnected; surface the failure copy as Failed instead.
+            updateChooser { chooser ->
+                val next =
+                    if (chooser.repoPicker == GitHubRepoPickerUiState.Empty) {
+                        GitHubRepoPickerUiState.Failed(GITHUB_CONNECT_FAILED_COPY)
+                    } else {
+                        GitHubRepoPickerUiState.Disconnected(GITHUB_CONNECT_FAILED_COPY)
+                    }
+                chooser.copy(repoPicker = next)
+            }
         }
         internal fun updateChooser(transform: (CacSessionChooserUiState) -> CacSessionChooserUiState) {
             _uiState.update { state -> state.chooser?.let { state.copy(chooser = transform(it)) } ?: state }

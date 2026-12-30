@@ -43,7 +43,6 @@ data class GitHubRepoPickerActions(
     val onRepositorySelected: (String) -> Unit = {},
     val onConnect: () -> Unit = {},
     val onRetry: () -> Unit = {},
-    val onOpenInstallations: () -> Unit = {},
 )
 
 /** Caller-supplied copy for [GitHubRepoPicker] so chat resources and settings strings stay intact. */
@@ -170,7 +169,8 @@ private fun RepoPickerEmptyContent(
     RepoPickerMutedText(copy.empty)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         EnclaveTextButton(text = copy.retry, onClick = actions.onRetry)
-        EnclaveTextButton(text = copy.manageApp, onClick = actions.onOpenInstallations)
+        // ENC-1338: the manage action re-enters the daemon connect flow.
+        EnclaveTextButton(text = copy.manageApp, onClick = actions.onConnect)
     }
 }
 
