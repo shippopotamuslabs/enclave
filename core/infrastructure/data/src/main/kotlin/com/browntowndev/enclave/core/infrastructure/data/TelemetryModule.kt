@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
 import com.browntowndev.enclave.application.port.telemetry.AutomaticErrorTrackingGatePort
+import com.browntowndev.enclave.application.port.telemetry.DecisionTracingVerbosePort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationProviderPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadPort
 import com.browntowndev.enclave.application.port.telemetry.TelemetryUploadSchedulerPort
@@ -16,6 +17,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.Teleme
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.TelemetryUploadAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.TelemetryUploadScheduler
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.AutomaticErrorTrackingGateImpl
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.FirebaseDecisionTracingVerbosePort
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryImpl
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetrySpanRecorder
 import com.google.firebase.auth.FirebaseAuth
@@ -79,4 +81,8 @@ abstract class TelemetryBindingModule {
     @Binds
     @Singleton
     abstract fun bindTelemetry(impl: TelemetryImpl): Telemetry
+
+    @Binds
+    @Singleton
+    abstract fun bindDecisionTracingVerbosePort(impl: FirebaseDecisionTracingVerbosePort): DecisionTracingVerbosePort
 }

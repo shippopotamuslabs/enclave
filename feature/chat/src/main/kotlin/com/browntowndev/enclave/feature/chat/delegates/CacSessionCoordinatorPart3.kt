@@ -21,6 +21,13 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 internal fun CacSessionChooserUiState.withEnvironments(
@@ -52,7 +59,22 @@ internal fun CacSessionChooserUiState.withEnvironments(
 
 internal fun CacSessionCoordinator.observeEntitlementAccess(scope: CoroutineScope) {
     observeEntitlementStateUseCase()
-        .onEach { entitlement -> applyEntitlementAccess(entitlement.toCacAccess().toUi()) }
+        .onEach { entitlement ->
+            // ENC-1354: one SURFACE_OBSERVED trace per entitlement observation.
+            scope.launch {
+                telemetry.emitDecisionTraceSafely(
+                    DecisionTraceOutcome(
+                        eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                        timestampMs = System.currentTimeMillis(),
+                        point = DecisionTracePoint.SURFACE_OBSERVED,
+                        surface = DecisionSurface.SESSION_COORDINATOR,
+                        entitlementStateKind = entitlement.toTraceKind(),
+                        cacAccess = entitlement.toCacAccess(),
+                    ),
+                )
+            }
+            applyEntitlementAccess(entitlement.toCacAccess().toUi())
+        }
         .launchIn(scope)
 }
 

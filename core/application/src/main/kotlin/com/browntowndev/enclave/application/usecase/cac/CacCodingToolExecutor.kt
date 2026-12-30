@@ -29,6 +29,17 @@ import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
 import kotlinx.coroutines.flow.first
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -50,6 +61,9 @@ import javax.inject.Singleton
  * failures become typed soft failures ([CacToolSoftFailure]) the model can
  * react to, including a configuration cleared after the tools were disclosed.
  */
+// ENC-1354 (LongParameterList, 7 params): Hilt DI constructor; the tracing
+// clock/telemetry pair joins five cohesive port dependencies.
+@Suppress("LongParameterList")
 @Singleton
 class CacCodingToolExecutor
     @Inject
@@ -59,6 +73,8 @@ class CacCodingToolExecutor
         private val settingsPort: SettingsPort,
         private val lifecyclePort: CacSessionLifecyclePort,
         private val entitlementPort: EntitlementPort,
+        private val clock: Clock = SystemClock(),
+        private val telemetry: Telemetry = NoopTelemetry,
     ) {
         private val commandHandlers =
             CacCommandToolHandlers(cacSessionPort = cacSessionPort, lifecyclePort = lifecyclePort)
@@ -67,7 +83,18 @@ class CacCodingToolExecutor
         suspend fun execute(request: ToolCallRequest): CacToolOutcome {
             val (params, chatId) = decodedParamsAndChatId(request)
             val settings = settingsPort.settingsFlow.first()
-            val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
+            val entitlementState = entitlementPort.entitlementState.value
+            val cacAccess = entitlementState.toCacAccess()
+            telemetry.emitDecisionTraceSafely(
+                DecisionTraceOutcome(
+                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                    timestampMs = clock.currentTimeMillis(),
+                    point = DecisionTracePoint.SURFACE_OBSERVED,
+                    surface = DecisionSurface.CODING_TOOL_GATE,
+                    entitlementStateKind = entitlementState.toTraceKind(),
+                    cacAccess = cacAccess,
+                ),
+            )
             val outcome =
                 if (cacAccess != CacAccess.Live) {
                     CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))

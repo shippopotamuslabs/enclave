@@ -28,7 +28,16 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
+import java.util.UUID
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
@@ -43,6 +52,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -171,7 +182,25 @@ class WorkbenchViewModel
         private val environmentDeps: WorkbenchEnvironmentDeps,
         internal val observeEntitlementState: ObserveEntitlementStateUseCase,
         internal val errorHandler: ViewModelErrorHandler,
+        private val telemetry: Telemetry = NoopTelemetry,
     ) : ViewModel() {
+        init {
+            // ENC-1354: one SURFACE_OBSERVED trace per distinct entitlement
+            // observation feeding the sheet access state.
+            observeEntitlementState()
+                .onEach { entitlement ->
+                    telemetry.emitDecisionTraceSafely(
+                        DecisionTraceOutcome(
+                            eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                            timestampMs = System.currentTimeMillis(),
+                            point = DecisionTracePoint.SURFACE_OBSERVED,
+                            surface = DecisionSurface.WORKBENCH_SHEET,
+                            entitlementStateKind = entitlement.toTraceKind(),
+                            cacAccess = entitlement.toCacAccess(),
+                        ),
+                    )
+                }.launchIn(viewModelScope)
+        }
         internal val getGitHubConnection: GetGitHubConnectionUseCase
             get() = connectionDeps.getGitHubConnection
         private val getGitHubConnectUrl: GetGitHubConnectUrlUseCase

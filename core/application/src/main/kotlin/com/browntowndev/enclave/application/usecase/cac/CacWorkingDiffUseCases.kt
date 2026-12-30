@@ -10,6 +10,17 @@ import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
+import java.util.UUID
 import javax.inject.Inject
 
 /** Session working-diff fetch (ENC-1070). Blank session id is [CacWorkingDiffResult.InvalidInput]. */
@@ -37,9 +48,23 @@ class FetchChatWorkingDiffUseCase
         private val bindingStore: CacChatBindingStorePort,
         private val fetchWorkingDiff: FetchCacWorkingDiffUseCase,
         private val entitlementPort: EntitlementPort,
+        private val clock: Clock = SystemClock(),
+        private val telemetry: Telemetry = NoopTelemetry,
     ) {
         suspend operator fun invoke(chatId: String): CacWorkingDiffResult<CacWorkingDiff> {
-            if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
+            val entitlementState = entitlementPort.entitlementState.value
+            val cacAccess = entitlementState.toCacAccess()
+            telemetry.emitDecisionTraceSafely(
+                DecisionTraceOutcome(
+                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                    timestampMs = clock.currentTimeMillis(),
+                    point = DecisionTracePoint.SURFACE_OBSERVED,
+                    surface = DecisionSurface.WORKING_DIFF_GATE,
+                    entitlementStateKind = entitlementState.toTraceKind(),
+                    cacAccess = cacAccess,
+                ),
+            )
+            if (cacAccess != CacAccess.Live) {
                 return CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
             }
             return when (val lookup = bindingStore.resolveChatSession(chatId)) {

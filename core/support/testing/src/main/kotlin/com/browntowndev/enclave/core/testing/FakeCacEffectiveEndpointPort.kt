@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 
 /**
  * In-memory [CacEffectiveEndpointPort] fake: tests set [endpointUrl] to
@@ -26,4 +27,17 @@ class FakeCacEffectiveEndpointPort(
 
     override suspend fun effectiveEndpointUrlOrNull(): String? =
         if (endpointError != null) null else endpointUrl
+
+    /** Optional explicit probe result (ENC-1354); null derives from the fields above. */
+    var probeResultOverride: EndpointProbeResult? = null
+
+    override suspend fun probeEndpoint(): EndpointProbeResult {
+        probeResultOverride?.let { return it }
+        reachableOverride?.let { return if (it) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE }
+        return if (endpointUrl != null && endpointError == null) {
+            EndpointProbeResult.REACHABLE_LIVE
+        } else {
+            EndpointProbeResult.NO_ENDPOINT
+        }
+    }
 }

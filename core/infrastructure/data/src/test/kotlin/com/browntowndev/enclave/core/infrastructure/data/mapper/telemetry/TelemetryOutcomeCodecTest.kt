@@ -1,7 +1,22 @@
 package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
+import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
+import com.browntowndev.enclave.domain.model.telemetry.CheckTrigger
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
+import com.browntowndev.enclave.domain.model.telemetry.DecisionDenialKind
+import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
+import com.browntowndev.enclave.domain.model.telemetry.DecisionPinning
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
+import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
+import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -108,6 +123,40 @@ class TelemetryOutcomeCodecTest {
             )
 
         assertEquals(metric, metric.toEntity().decodedEvent())
+    }
+
+    @Test
+    fun `decision trace outcome round-trips`() {
+        val outcome =
+            DecisionTraceOutcome(
+                eventId = TelemetryEventId("evt-decision-codec"),
+                timestampMs = 1_717_000_000_400L,
+                point = DecisionTracePoint.TURN_INPUTS,
+                surface = DecisionSurface.CHAT_TURN,
+                correlationId = CorrelationId("corr-1"),
+                entitlementStateKind = EntitlementStateKind.ENTITLED,
+                previousStateKind = EntitlementStateKind.CHECKING,
+                cacAccess = CacAccess.Live,
+                probeResult = EndpointProbeResult.REACHABLE_LIVE,
+                configId = DecisionConfigId("cfg-1"),
+                modelId = TelemetryModelId("test-model"),
+                isLocal = false,
+                settled = true,
+                pinning = DecisionPinning.NONE,
+                verdict = DocumentPathVerdict.CAC_DOCUMENT_PATH,
+                trigger = CheckTrigger.AUTH_STATE,
+                generation = 3L,
+                retryAttempt = 1,
+                latencyMs = 42L,
+                failureReason = DecisionFailureReason("timeout"),
+                graceOutcome = GraceOutcome.WRITE_FAILURE,
+                denialKind = DecisionDenialKind.SUBSCRIPTION_REQUIRED,
+                gateDisposition = EntitlementGateDisposition.Admit,
+                transitionCause = StateTransitionCause.VERDICT_ENTITLED,
+            )
+
+        assertEquals(outcome, outcome.toEntity().decodedEvent())
+        assertEquals(TelemetrySeverity.INFO, outcome.severity)
     }
 
     @Test

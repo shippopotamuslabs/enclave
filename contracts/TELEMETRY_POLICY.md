@@ -17,7 +17,8 @@ adopted controls as binding local rules. Enforce with
 Operational event kinds implement the closed `sealed interface TelemetryEvent`
 (ENC-1283): `InferenceOutcome` and `ToolOutcome` (logs), `OperationOutcome`
 (dual-signal log + counter; see below), and `ProviderMetric` (metrics
-histogram). Every identifier/wire-string property on a `TelemetryEvent` (and
+histogram). `DecisionTraceOutcome` (ENC-1354) is a log-only kind tracing
+entitlement/routing decisions; it increments no counter. Every identifier/wire-string property on a `TelemetryEvent` (and
 Phase-2 `SpanAttribute`) subtype uses a zero-cost `@JvmInline value class`
 wrapper — zero raw `String`, `CharSequence`, `Throwable`, or `Any` properties
 are permitted (enforced by `TelemetryConsolidationKonsistTest`). Free-form

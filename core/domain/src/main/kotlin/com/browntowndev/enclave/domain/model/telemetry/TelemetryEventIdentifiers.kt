@@ -65,3 +65,13 @@ value class TelemetryExceptionClass(
 value class TelemetryExceptionMessage(
     val value: String,
 )
+
+@JvmInline
+value class DecisionConfigId(
+    val value: String,
+)
+
+@JvmInline
+value class DecisionFailureReason(
+    val value: String,
+)

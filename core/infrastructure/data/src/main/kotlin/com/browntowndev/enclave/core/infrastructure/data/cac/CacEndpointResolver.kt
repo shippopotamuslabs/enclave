@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -78,11 +79,6 @@ class CacEndpointResolver
             return gatewayUrlProvider.gatewayUrl()?.takeIf { it.isNotBlank() }
         }
 
-        private fun URI.isValidDashboardOrigin(): Boolean =
-            scheme?.lowercase() in setOf("http", "https") &&
-                !host.isNullOrBlank() &&
-                (port == -1 || port in 1..MAX_PORT)
-
         /** Dashboard bearer (ENC-1024): fetch failure → TransportIo, signed-out → NotConfigured. */
         internal suspend fun dashboardBearerToken(forceRefresh: Boolean = false): String {
             val idToken =
@@ -135,19 +131,29 @@ class CacEndpointResolver
          * counts as unreachable. Cached briefly so turn preparation
          * does not probe per message.
          */
-        override suspend fun isEndpointReachable(): Boolean {
-            val endpoint = effectiveEndpointUrlOrNull() ?: return false
+        override suspend fun isEndpointReachable(): Boolean = probeEndpoint().isReachable
+
+        /**
+         * Live/cached probe (ENC-1354): a cache hit inside
+         * [REACHABLE_CACHE_NANOS] reports the CACHED variants; a fresh
+         * gateway probe reports the LIVE variants. No resolvable
+         * endpoint reports [EndpointProbeResult.NO_ENDPOINT].
+         */
+        override suspend fun probeEndpoint(): EndpointProbeResult {
+            val endpoint = effectiveEndpointUrlOrNull() ?: return EndpointProbeResult.NO_ENDPOINT
             val now = System.nanoTime()
             cachedReachable?.let { cached ->
-                if (now - cachedAtNanos < REACHABLE_CACHE_NANOS) return cached
+                if (now - cachedAtNanos < REACHABLE_CACHE_NANOS) {
+                    return if (cached) EndpointProbeResult.REACHABLE_CACHED else EndpointProbeResult.UNREACHABLE_CACHED
+                }
             }
-            val reachable = probeEndpoint(endpoint)
+            val reachable = probeReachable(endpoint)
             cachedReachable = reachable
             cachedAtNanos = now
-            return reachable
+            return if (reachable) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
         }
 
-        private suspend fun probeEndpoint(endpoint: String): Boolean {
+        private suspend fun probeReachable(endpoint: String): Boolean {
             val base = endpoint.trimEnd('/').removeSuffix("/mcp")
             val client = okHttpClient.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
             val request = Request.Builder().url("$base/api/environments").get().build()
@@ -163,7 +169,13 @@ class CacEndpointResolver
         }
 
         private companion object {
-            const val MAX_PORT = 65535
             const val REACHABLE_CACHE_NANOS: Long = 30_000_000_000L
         }
     }
+
+private const val MAX_DASHBOARD_PORT = 65535
+
+private fun URI.isValidDashboardOrigin(): Boolean =
+    scheme?.lowercase() in setOf("http", "https") &&
+        !host.isNullOrBlank() &&
+        (port == -1 || port in 1..MAX_DASHBOARD_PORT)

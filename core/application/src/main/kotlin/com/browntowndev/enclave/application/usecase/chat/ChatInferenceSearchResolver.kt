@@ -6,8 +6,13 @@ import com.browntowndev.enclave.application.port.inference.SearchIntentClassifie
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.telemetry.DecisionTraceLevel
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.emitDecisionTrace
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -15,6 +20,17 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
+import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.CancellationException
@@ -23,6 +39,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 
 // Mirrors FirebaseEntitlementPort CHECK_TIMEOUT_MS in :core:infrastructure:data
 // (internal there, so this module keeps its own bound with the same value).
@@ -39,6 +56,8 @@ internal class ChatInferenceSearchResolver(
     private val searchIntentClassifier: SearchIntentClassifierPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val turnContextContributors: List<TurnContextContributor>,
+    private val clock: Clock,
+    private val telemetry: Telemetry = NoopTelemetry,
 ) {
     // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -50,6 +69,7 @@ internal class ChatInferenceSearchResolver(
         explicitConfiguration: ActiveModelConfiguration?,
         historyMessages: List<Message>?,
     ): SearchConfiguration {
+        val correlationId = CorrelationId(UUID.randomUUID().toString())
         val settings = settingsRepository.settingsFlow.first()
         val config = explicitConfiguration ?: turnContextDependencies.activeModelProvider.getActiveConfiguration(modelType)
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
@@ -69,14 +89,25 @@ internal class ChatInferenceSearchResolver(
         // read. Suspend until the entitlement machine settles (bounded), then
         // compute cacAccess/cacReachable once. A timeout treats the state as
         // Checking: Hidden access, docgen this turn, and nothing pins.
-        val settledEntitlementState = awaitSettledEntitlementState()
-        val cacAccess = (settledEntitlementState ?: EntitlementState.Checking).toCacAccess()
+        val settledEntitlementState = awaitSettledEntitlementState(correlationId)
+        val settledState = settledEntitlementState ?: EntitlementState.Checking
+        val cacAccess = settledState.toCacAccess()
         // ENC-1092 availability switch input: "configured and reachable" is
         // an entitled user whose daemon gateway answers a probe at turn
         // start. The local-model half of the switch is applied when tools
         // are assembled (eligibleTools), where the active config is known.
-        val cacReachable =
-            cacAccess == CacAccess.Live && cacEffectiveEndpointPort.isEndpointReachable()
+        // ENC-1354: probeEndpoint keeps the live/cached distinction for
+        // tracing; reachability semantics are unchanged.
+        val probeResult = cacEffectiveEndpointPort.probeEndpoint()
+        val cacReachable = cacAccess == CacAccess.Live && probeResult.isReachable
+        emitTurnInputsTrace(
+            correlationId = correlationId,
+            settledState = settledState,
+            settled = settledEntitlementState != null,
+            cacAccess = cacAccess,
+            probeResult = probeResult,
+            config = config,
+        )
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
         // once and shares it with URL registration, image resolution, and
         // rehydration. Standalone callers load here only when web-search URL
@@ -110,6 +141,38 @@ internal class ChatInferenceSearchResolver(
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
             entitlementSettled = settledEntitlementState != null,
+            correlationId = correlationId,
+            settledStateKind = settledState.toTraceKind(),
+            probeResult = probeResult,
+        )
+    }
+
+    private suspend fun emitTurnInputsTrace(
+        correlationId: CorrelationId,
+        settledState: EntitlementState,
+        settled: Boolean,
+        cacAccess: CacAccess,
+        probeResult: EndpointProbeResult,
+        config: ActiveModelConfiguration?,
+    ) {
+        telemetry.emitDecisionTrace(
+            event =
+                DecisionTraceOutcome(
+                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                    timestampMs = clock.currentTimeMillis(),
+                    point = DecisionTracePoint.TURN_INPUTS,
+                    surface = DecisionSurface.CHAT_TURN,
+                    correlationId = correlationId,
+                    entitlementStateKind = settledState.toTraceKind(),
+                    cacAccess = cacAccess,
+                    probeResult = probeResult,
+                    configId = config?.id?.value?.let(::DecisionConfigId),
+                    modelId = config?.modelId?.let(::TelemetryModelId),
+                    isLocal = config?.isLocal,
+                    settled = settled,
+                ),
+            level = DecisionTraceLevel.DECISION,
+            isVerboseEnabled = { false },
         )
     }
 
@@ -118,10 +181,45 @@ internal class ChatInferenceSearchResolver(
      * null when the bounded wait times out. SignedOut is settled. Outer
      * cancellation still propagates through [withTimeoutOrNull].
      */
-    internal suspend fun awaitSettledEntitlementState(): EntitlementState? =
-        withTimeoutOrNull(ENTITLEMENT_SETTLE_TIMEOUT_MS) {
-            entitlementPort.entitlementState.first { it != EntitlementState.Checking }
-        }
+    internal suspend fun awaitSettledEntitlementState(correlationId: CorrelationId? = null): EntitlementState? {
+        val startedMs = clock.currentTimeMillis()
+        val entryKind = entitlementPort.entitlementState.value.toTraceKind()
+        telemetry.emitDecisionTrace(
+            event =
+                DecisionTraceOutcome(
+                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                    timestampMs = startedMs,
+                    point = DecisionTracePoint.GATE_ENTRY,
+                    surface = DecisionSurface.CHAT_TURN,
+                    correlationId = correlationId,
+                    entitlementStateKind = entryKind,
+                ),
+            level = DecisionTraceLevel.DECISION,
+            isVerboseEnabled = { false },
+        )
+        val settled =
+            withTimeoutOrNull(ENTITLEMENT_SETTLE_TIMEOUT_MS) {
+                entitlementPort.entitlementState.first { it != EntitlementState.Checking }
+            }
+        val latencyMs = (clock.currentTimeMillis() - startedMs).coerceAtLeast(0L)
+        telemetry.emitDecisionTrace(
+            event =
+                DecisionTraceOutcome(
+                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
+                    timestampMs = clock.currentTimeMillis(),
+                    point = DecisionTracePoint.GATE_EXIT,
+                    surface = DecisionSurface.CHAT_TURN,
+                    correlationId = correlationId,
+                    entitlementStateKind = settled?.toTraceKind() ?: EntitlementStateKind.CHECKING,
+                    settled = settled != null,
+                    latencyMs = latencyMs,
+                    failureReason = if (settled == null) DecisionFailureReason("settle_timeout") else null,
+                ),
+            level = DecisionTraceLevel.DECISION,
+            isVerboseEnabled = { false },
+        )
+        return settled
+    }
 
     // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")

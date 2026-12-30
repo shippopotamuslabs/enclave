@@ -6,7 +6,14 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.telemetry.CheckTrigger
+import com.browntowndev.enclave.domain.model.telemetry.DecisionDenialKind
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
+import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -31,6 +38,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -68,6 +76,7 @@ class FirebaseEntitlementPortTest {
     private val callable = mockk<HttpsCallableReference>()
     private val clock = TestClock(NOW)
     private val graceStore = FakeGraceStore()
+    private val telemetry = FakeTelemetry()
     private val authListenerSlot = slot<FirebaseAuth.AuthStateListener>()
     private var currentUid: String? = null
     private lateinit var context: Context
@@ -91,6 +100,7 @@ class FirebaseEntitlementPortTest {
         graceStore.entries.clear()
         graceStore.clearedUids.clear()
         graceStore.writeFailure = null
+        telemetry.emittedEvents.clear()
         clock.setTime(NOW)
         currentUid = null
         every { firebaseAuth.addAuthStateListener(capture(authListenerSlot)) } returns Unit
@@ -115,6 +125,7 @@ class FirebaseEntitlementPortTest {
             deps = EntitlementCheckDeps(firebaseAuth, functions, context, scope),
             clock = clock,
             graceStore = graceStore,
+            telemetryProvider = javax.inject.Provider { telemetry },
         )
 
     private fun signIn(uid: String) {
@@ -137,7 +148,7 @@ class FirebaseEntitlementPortTest {
         }
 
     @Test
-    fun `grace store write failure lands on error instead of wedging in checking`() =
+    fun `grace store write failure lands entitled and traces the failure`() =
         runTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
             graceStore.writeFailure = IllegalStateException("store down")
@@ -146,7 +157,99 @@ class FirebaseEntitlementPortTest {
             signIn("alice")
             scope.runCurrent()
 
+            assertEquals(EntitlementState.Entitled(FUTURE_EXPIRY), port.entitlementState.value)
+            assertTrue(
+                telemetry.emittedDecisionTraceOutcomes.any { trace ->
+                    trace.point == DecisionTracePoint.GRACE_STORE && trace.graceOutcome == GraceOutcome.WRITE_FAILURE
+                },
+                "expected GRACE_STORE WRITE_FAILURE trace, got ${telemetry.emittedDecisionTraceOutcomes}",
+            )
+        }
+
+    @Test
+    fun `auto retry recovers without an explicit retry call`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            var invocations = 0
+            every { callable.call(any()) } answers {
+                invocations++
+                if (invocations == 1) {
+                    Tasks.forException(RuntimeException("offline"))
+                } else {
+                    Tasks.forResult(callableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY)))
+                }
+            }
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
             assertEquals(EntitlementState.Error, port.entitlementState.value)
+            assertEquals(1, invocations)
+
+            scope.advanceTimeBy(FirebaseEntitlementPort.CHECK_RETRY_INITIAL_DELAY_MS + 1L)
+            scope.runCurrent()
+
+            assertEquals(2, invocations)
+            assertEquals(EntitlementState.Entitled(FUTURE_EXPIRY), port.entitlementState.value)
+        }
+
+    @Test
+    fun `auto retry stops after the bounded attempt count`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            var invocations = 0
+            every { callable.call(any()) } answers {
+                invocations++
+                Tasks.forException(RuntimeException("offline"))
+            }
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+
+            scope.advanceTimeBy(10L * 60L * 1000L)
+            scope.runCurrent()
+
+            assertEquals(FirebaseEntitlementPort.CHECK_MAX_ATTEMPTS, invocations)
+            assertEquals(EntitlementState.Error, port.entitlementState.value)
+        }
+
+    @Test
+    fun `decision traces cover check start outcome transition and denial`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+
+            val traces = telemetry.emittedDecisionTraceOutcomes
+            val started = traces.filter { it.point == DecisionTracePoint.CHECK_STARTED }
+            assertTrue(started.any { it.trigger == CheckTrigger.AUTH_STATE && (it.generation ?: 0L) >= 1L }, "$traces")
+            assertTrue(
+                traces.any { trace ->
+                    trace.point == DecisionTracePoint.CHECK_OUTCOME &&
+                        trace.entitlementStateKind == EntitlementStateKind.ENTITLED
+                },
+                "$traces",
+            )
+            assertTrue(
+                traces.any { trace ->
+                    trace.point == DecisionTracePoint.STATE_TRANSITION &&
+                        trace.previousStateKind == EntitlementStateKind.CHECKING &&
+                        trace.entitlementStateKind == EntitlementStateKind.ENTITLED &&
+                        trace.transitionCause == StateTransitionCause.VERDICT_ENTITLED
+                },
+                "$traces",
+            )
+
+            port.reportEntitlementDenial(EntitlementDenial.SubscriptionRequired)
+            scope.runCurrent()
+            assertTrue(
+                telemetry.emittedDecisionTraceOutcomes.any { trace ->
+                    trace.point == DecisionTracePoint.DENIAL_REPORTED &&
+                        trace.denialKind == DecisionDenialKind.SUBSCRIPTION_REQUIRED
+                },
+                "${telemetry.emittedDecisionTraceOutcomes}",
+            )
         }
 
     @Test
