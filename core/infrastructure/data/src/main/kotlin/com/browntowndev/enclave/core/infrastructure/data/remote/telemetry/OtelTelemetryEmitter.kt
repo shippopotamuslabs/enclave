@@ -151,6 +151,15 @@ class OtelTelemetryEmitter(
         const val OPERATION_OUTCOMES_INSTRUMENT = "enclave.operation.outcomes"
         const val OUTBOX_DROPPED_INSTRUMENT = "enclave.telemetry.outbox.dropped"
 
+        // Explicit buckets covering sub-100ms ratios/rates and real inference
+        // latencies past the 10s OTel default cap (13s–43s observed, ENC-1321).
+        val PROVIDER_METRIC_BUCKET_BOUNDARIES: List<Double> =
+            listOf(
+                0.0, 5.0, 10.0, 25.0, 50.0, 75.0, 100.0, 250.0, 500.0,
+                750.0, 1_000.0, 2_500.0, 5_000.0, 7_500.0, 10_000.0,
+                15_000.0, 20_000.0, 30_000.0, 45_000.0, 60_000.0, 120_000.0,
+            )
+
         // Bounded dot-separated segments (e.g. `model.download`); anything
         // else (URLs, paths, user input) collapses to the fallback on the
         // counter so it cannot create unbounded metric series (ENC-840).
@@ -177,6 +186,7 @@ internal class BatchInstruments(
             .histogramBuilder(OtelTelemetryEmitter.PROVIDER_METRIC_INSTRUMENT)
             .setUnit("1")
             .setDescription("Enclave provider metric observations")
+            .setExplicitBucketBoundariesAdvice(OtelTelemetryEmitter.PROVIDER_METRIC_BUCKET_BOUNDARIES)
             .build()
     }
 }

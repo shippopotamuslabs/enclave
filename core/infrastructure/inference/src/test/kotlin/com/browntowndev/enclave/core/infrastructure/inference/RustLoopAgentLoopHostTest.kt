@@ -39,8 +39,11 @@ import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnUsage
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import java.math.BigDecimal
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import io.mockk.coEvery
 import io.mockk.every
@@ -324,6 +327,59 @@ class RustLoopAgentLoopHostTest {
             assertEquals("nvidia/nemotron-3.5-lightning:free", outcome.modelId.value)
             assertEquals("https://us-central1-enclave.cloudfunctions.net/inferenceProxy", outcome.provider.value)
             assertEquals(listOf(false), emittedFlags)
+        }
+
+    @Test
+    fun `completeModelTurn emits usage tokens cache hit rate and reported cost metrics`() =
+        runTest {
+            val telemetry = FakeTelemetry()
+            val inner =
+                mockk<RustCompatibleInferenceService>(relaxed = true) {
+                    every { resolvedModelId } returns "openai/gpt-5"
+                    every { telemetryProvider } returns "https://openrouter.ai/api/v1"
+                    every { baseUrl } returns "https://openrouter.ai/api/v1"
+                    coEvery {
+                        completeSingleTurn(any(), any(), any(), any(), any(), any(), any(), any(), any())
+                    } returns
+                        AgentModelTurnResult(
+                            assistantText = "ok",
+                            toolCalls = emptyList(),
+                            finishReason = AgentFinishReason.Stop,
+                            resolvedModelId = "openai/gpt-5",
+                            usage =
+                                AgentModelTurnUsage(
+                                    inputTokens = 100,
+                                    outputTokens = 40,
+                                    cacheReadInputTokens = 25,
+                                    reportedCostUsd = BigDecimal("0.0125"),
+                                ),
+                        )
+                }
+            val host = host(feed = null, telemetry = telemetry, inner = inner)
+
+            host.completeModelTurn(
+                sessionMessages = listOf(AgentLoopMessage(id = "u1", role = Role.USER, content = "hi")),
+                systemPrompt = "",
+                activeToolNames = emptyList(),
+                allowToolCall = false,
+                contextReferenceIds = emptyList(),
+                cacheHints = emptyList(),
+                transcriptRevision = 0L,
+                onTextToken = {},
+                onThinkingToken = {},
+                onLifecycleEvent = {},
+            )
+
+            val outcome = telemetry.emittedEvents.filterIsInstance<InferenceOutcome>().single()
+            assertEquals(40, outcome.tokenCount)
+            assertEquals(BigDecimal("0.0125"), outcome.costUsd)
+            val metrics =
+                telemetry.emittedEvents
+                    .filterIsInstance<ProviderMetric>()
+                    .associate { it.metricName.value to it.metricValue }
+            assertEquals(40.0, metrics["output_tokens"])
+            assertTrue(metrics.containsKey("tokens_per_second"))
+            assertEquals(0.25, metrics["cache_hit_rate"]!!, 1e-9)
         }
 
     @Test

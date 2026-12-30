@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryCostSource
 import com.browntowndev.enclave.domain.util.HarnessOutputSanitizer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -106,7 +107,7 @@ internal class RustLoopAgentLoopHost(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                emitAttemptOutcome(attemptStartedAtMs, resultModelId = null, failure = e)
+                emitAttemptOutcome(attemptStartedAtMs, result = null, failure = e)
                 throw e
             } finally {
                 val trailingHarnessText = harnessOutputBuffer.flush()
@@ -115,7 +116,7 @@ internal class RustLoopAgentLoopHost(
                 }
                 modelTurnInProgress.set(false)
             }
-        emitAttemptOutcome(attemptStartedAtMs, resultModelId = result.resolvedModelId, failure = null)
+        emitAttemptOutcome(attemptStartedAtMs, result = result, failure = null)
         onProviderTranscript(transcriptBuilder.buildProviderTranscript(sessionMessages, result))
         result.telemetry?.let { telemetry ->
             onLifecycleEvent(AgentModelTurnLifecycleEvent.TelemetryCaptured(telemetry, modelType))
@@ -173,7 +174,7 @@ internal class RustLoopAgentLoopHost(
 
     private suspend fun emitAttemptOutcome(
         startedAtMs: Long,
-        resultModelId: String?,
+        result: AgentModelTurnResult?,
         failure: Exception?,
     ) {
         val attemptProvider =
@@ -182,11 +183,19 @@ internal class RustLoopAgentLoopHost(
                 fallback = providerLabel.ifBlank { "unknown" },
             )
         val failureKind = (failure as? AgentFailureException)?.kind
+        val reportedCost =
+            result?.usage?.reportedCostUsd
+                ?: result?.telemetry?.takeIf { it.costSource == TelemetryCostSource.PROVIDER }?.costUsd
         telemetry.emitInferenceExecutionOutcome(
             startedAtMs = startedAtMs,
             provider = attemptProvider,
-            modelId = resolveAttemptModelId(resultModelId = resultModelId),
+            modelId = resolveAttemptModelId(resultModelId = result?.resolvedModelId),
             success = failure == null,
+            tokenCount = result?.usage?.outputTokens ?: result?.telemetry?.outputTokens,
+            costUsd = reportedCost,
+            inputTokens = result?.usage?.inputTokens ?: result?.telemetry?.inputTokens,
+            cacheReadInputTokens =
+                result?.usage?.cacheReadInputTokens ?: result?.telemetry?.cacheReadInputTokens,
             baseUrl = inner.baseUrl,
             errorType = failure?.let { inferenceFailureErrorType(failureKind = failureKind, cause = it) },
             providerLabel = providerLabel.ifBlank { null },

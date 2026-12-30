@@ -10,9 +10,12 @@ import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUs
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTurnTiming
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.LOCAL_TELEMETRY_PROVIDER
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.TokenCounts
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateLiteRtPromptTokens
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.estimateTokenCount
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.inferenceFailureErrorType
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.resolveLiteRtInputTelemetry
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Role
@@ -68,6 +71,7 @@ internal class LiteRtTurnRunner(
         retryOnFail: Boolean,
     ) {
         val captureContext = telemetrySupport?.captureContext(options)
+        val attemptStartedAtMs = System.currentTimeMillis()
         try {
             runLiteRtConversationTurn(
                 scope = scope,
@@ -95,10 +99,12 @@ internal class LiteRtTurnRunner(
             scope.send(InferenceEvent.Finished(targetModelType))
             throw e
         } catch (e: LiteRtSteerRecreateException) {
+            telemetry?.emitLiteRtFailureOutcome(attemptStartedAtMs, options, targetModelType, e)
             scope.send(InferenceEvent.Error(e, targetModelType))
         } catch (e: Exception) {
             // ENC-1244: see LiteRtTurnState.steerPrefaceCommitted.
             if (retryOnFail && !state.steerPrefaceCommitted) {
+                telemetry?.emitLiteRtFailureOutcome(attemptStartedAtMs, options, targetModelType, e)
                 DebugLog.w(TAG, "LiteRT inference failed; resetting engine and retrying once", e)
                 resetLiteRtEngineForRetry()
                 state.resetForRetry()
@@ -111,6 +117,7 @@ internal class LiteRtTurnRunner(
                     retryOnFail = false,
                 )
             } else {
+                telemetry?.emitLiteRtFailureOutcome(attemptStartedAtMs, options, targetModelType, e)
                 scope.send(InferenceEvent.Error(e, targetModelType))
             }
         }
@@ -369,5 +376,31 @@ internal class LiteRtTurnRunner(
                 null
             }
         telemetrySupport?.emitCaptured(telemetry, turn.targetModelType) { event -> turn.scope.send(event) }
+        this.telemetry?.emitInferenceExecutionOutcome(
+            startedAtMs = turn.timing?.requestStartedAtMs ?: System.currentTimeMillis(),
+            provider = LOCAL_TELEMETRY_PROVIDER,
+            modelId = turn.options.modelId?.takeIf { it.isNotBlank() } ?: turn.targetModelType.name,
+            success = true,
+            tokenCount = outputTokens,
+            inputTokens = inputTelemetry.inputTokens,
+            cacheReadInputTokens = inputTelemetry.cacheReadInputTokens,
+            providerLabel = "LiteRT",
+        )
     }
+}
+
+private suspend fun Telemetry.emitLiteRtFailureOutcome(
+    startedAtMs: Long,
+    options: GenerationOptions,
+    targetModelType: ModelType,
+    cause: Throwable,
+) {
+    emitInferenceExecutionOutcome(
+        startedAtMs = startedAtMs,
+        provider = LOCAL_TELEMETRY_PROVIDER,
+        modelId = options.modelId?.takeIf { it.isNotBlank() } ?: targetModelType.name,
+        success = false,
+        errorType = inferenceFailureErrorType(failureKind = null, cause = cause),
+        providerLabel = "LiteRT",
+    )
 }

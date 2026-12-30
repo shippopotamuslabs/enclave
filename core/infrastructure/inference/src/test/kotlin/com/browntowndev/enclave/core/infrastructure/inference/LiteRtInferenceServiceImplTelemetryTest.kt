@@ -6,12 +6,15 @@ import com.browntowndev.enclave.application.port.inference.ConversationTelemetry
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.usecase.chat.ProcessThinkingTokensUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -27,6 +30,7 @@ class LiteRtInferenceServiceImplTelemetryTest {
     private lateinit var telemetrySupport: InferenceTelemetrySupport
     private lateinit var service: LiteRtInferenceServiceImpl
     private val toolExecutionEventPort = FakeToolExecutionEventPort()
+    private val fakeTelemetry = FakeTelemetry()
 
     @BeforeEach
     fun setup() {
@@ -46,7 +50,9 @@ class LiteRtInferenceServiceImplTelemetryTest {
                 toolExecutionEventPort = toolExecutionEventPort,
                 modelType = ModelType.DEFAULT,
                 telemetrySupport = telemetrySupport,
-            )
+            ).also {
+                it.bindSteer(feed = CloudTurnSteerFeed(com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry()), telemetry = fakeTelemetry)
+            }
     }
 
     @Test
@@ -86,6 +92,17 @@ class LiteRtInferenceServiceImplTelemetryTest {
             assertNotNull(telemetry.firstOutputTokenAtMs)
             assertTrue(telemetry.firstOutputTokenAtMs!! >= telemetry.requestStartedAtMs)
             assertTrue(telemetry.completedAtMs!! >= telemetry.firstOutputTokenAtMs!!)
+            val outcome = fakeTelemetry.emittedEvents.filterIsInstance<InferenceOutcome>().single()
+            assertEquals("local", outcome.provider.value)
+            assertEquals("test-litert", outcome.modelId.value)
+            assertEquals(42, outcome.tokenCount)
+            assertTrue(outcome.success)
+            val metricNames =
+                fakeTelemetry.emittedEvents
+                    .filterIsInstance<ProviderMetric>()
+                    .map { it.metricName.value }
+                    .toSet()
+            assertTrue(metricNames.containsAll(setOf("latency_ms", "output_tokens", "tokens_per_second")))
         }
 
     @Test
