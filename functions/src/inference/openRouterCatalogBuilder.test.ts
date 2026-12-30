@@ -1,20 +1,18 @@
 import { expect } from 'chai';
 import 'mocha';
 import {
-    aggregateWeeklyTrendingModelIds,
     buildMergedOpenRouterCatalog,
     CatalogBuildResult,
     createOpenRouterCatalogService,
     encodeModelPath,
-    fetchWeeklyTrendingModelIds,
     isModelAllProvidersDown,
     MergedCatalogBlob,
     modelRequiresDataCollection,
-    OPENROUTER_RANKINGS_DAILY_URL,
     OpenRouterModelEndpoint,
     normalizeOpenRouterEndpoints,
     normalizeOpenRouterLiveModels,
 } from './openRouterCatalogBuilder';
+import { OPENROUTER_RANKINGS_DAILY_URL } from './openRouterRankings';
 import {
     CATALOG_BUILD_LOCK_STALE_MS,
     CatalogBlobReadResult,
@@ -820,74 +818,19 @@ describe('openRouterCatalogService (ENC-1082)', () => {
     });
 });
 
-describe('weekly OpenRouter trending rankings (ENC-1331)', () => {
-    it('aggregates trailing 7 UTC days with BigInt sums, excludes other, and caps at 10', () => {
-        const rows: Array<Record<string, unknown>> = [
-            // Older than 7-day window (excluded)
-            { date: '2026-12-23', model_permaslug: 'old/model', total_tokens: '999999999999999999999' },
-            // Reserved "other" row (excluded)
-            { date: '2026-12-30', model_permaslug: 'other', total_tokens: '999999999999999999999' },
-            // Invalid total_tokens (ignored)
-            { date: '2026-12-30', model_permaslug: 'bad/tokens', total_tokens: '12.5' },
-            // Beyond Number.MAX_SAFE_INTEGER to verify BigInt summing
-            { date: '2026-12-24', model_permaslug: 'top/one', total_tokens: '9007199254740993' },
-            { date: '2026-12-30', model_permaslug: 'top/one', total_tokens: '10' },
-            { date: '2026-12-30', model_permaslug: 'top/two', total_tokens: '9007199254740993' },
-        ];
-        for (let i = 3; i <= 12; i += 1) {
-            rows.push({
-                date: '2026-12-29',
-                model_permaslug: `ranked/m${String(i).padStart(2, '0')}`,
-                total_tokens: String(1000 - i),
-            });
-        }
-        const ranked = aggregateWeeklyTrendingModelIds({
-            data: rows,
-            meta: { end_date: '2026-12-30' },
-        });
-        expect(ranked).to.have.lengthOf(10);
-        expect(ranked[0]).to.equal('top/one');
-        expect(ranked[1]).to.equal('top/two');
-        expect(ranked).to.not.include('old/model');
-        expect(ranked).to.not.include('other');
-        expect(ranked).to.not.include('bad/tokens');
-        expect(ranked[9]).to.equal('ranked/m10');
-    });
-
-    it('falls back to [] on unauthorized, rate-limited, or throwing rankings fetch', async () => {
-        const urls: string[] = [];
-        const unauthorized = await fetchWeeklyTrendingModelIds({
-            upstreamFetch: (async (url: string | URL | Request) => {
-                urls.push(String(url));
-                return new Response('unauthorized', { status: 401 });
-            }) as typeof fetch,
-        });
-        expect(unauthorized).to.deep.equal([]);
-        expect(urls[0]).to.equal(OPENROUTER_RANKINGS_DAILY_URL);
-
-        const throwing = await fetchWeeklyTrendingModelIds({
-            upstreamFetch: (async () => {
-                throw new Error('network down');
-            }) as typeof fetch,
-        });
-        expect(throwing).to.deep.equal([]);
-    });
-
-    it('attaches trendingModelIds to the built blob and passes apiKey header', async () => {
-        const seenHeaders: Array<string | null> = [];
+describe('weekly OpenRouter trending integration', () => {
+    it('attaches canonical-mapped trendingModelIds and records ok status', async () => {
         const result = await buildMergedOpenRouterCatalog({
             apiKey: 'or-key',
             nowMs: () => NOW,
             sleep: async () => undefined,
-            upstreamFetch: (async (url: string | URL | Request, init?: RequestInit) => {
+            upstreamFetch: (async (url: string | URL | Request) => {
                 const urlStr = String(url);
-                const auth = new Headers(init?.headers).get('authorization');
-                seenHeaders.push(auth);
                 if (urlStr === OPENROUTER_RANKINGS_DAILY_URL) {
                     return new Response(
                         JSON.stringify({
                             data: [
-                                { date: '2026-12-30', model_permaslug: 'anthropic/claude-sonnet-4.5', total_tokens: '500' },
+                                { date: '2026-12-30', model_permaslug: 'anthropic/claude-sonnet-4.5-20250929', total_tokens: '500' },
                                 { date: '2026-12-30', model_permaslug: 'other', total_tokens: '9999' },
                             ],
                         }),
@@ -895,7 +838,17 @@ describe('weekly OpenRouter trending rankings (ENC-1331)', () => {
                     );
                 }
                 if (urlStr.endsWith('/models')) {
-                    return new Response(JSON.stringify(modelsPayload()), { status: 200 });
+                    return new Response(
+                        JSON.stringify({
+                            data: [
+                                {
+                                    ...modelsPayload().data[1],
+                                    canonical_slug: 'anthropic/claude-sonnet-4.5-20250929',
+                                },
+                            ],
+                        }),
+                        { status: 200 },
+                    );
                 }
                 return new Response(JSON.stringify(endpointsPayload(0, 'Anthropic', 'anthropic')), { status: 200 });
             }) as typeof fetch,
@@ -903,7 +856,57 @@ describe('weekly OpenRouter trending rankings (ENC-1331)', () => {
         expect(result.kind).to.equal('ok');
         if (result.kind !== 'ok') return;
         expect(result.blob.trendingModelIds).to.deep.equal(['anthropic/claude-sonnet-4.5']);
-        expect(seenHeaders.every((header) => header === 'Bearer or-key')).to.equal(true);
+        expect(result.stats.trendingStatus).to.equal('ok');
+        expect(result.stats.trendingCount).to.equal(1);
+    });
+
+    it('preserves prior cached trendingModelIds when rebuild rankings are unavailable', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const oldPath = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
+        await blobStore.write(oldPath, {
+            builtAt: NOW - 60 * 60 * 1000,
+            modelCount: 1,
+            models: [{ id: 'a/b', name: 'A/B', endpoints: [] }],
+            trendingModelIds: ['a/b'],
+        });
+        metaStore.meta = {
+            builtAt: NOW - 60 * 60 * 1000,
+            modelCount: 1,
+            blobPath: oldPath,
+            buildInProgress: false,
+            buildStartedAt: null,
+            buildToken: null,
+            lastFailedAt: null,
+        };
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => ({
+                kind: 'ok',
+                blob: { builtAt: NOW, modelCount: 1, models: [{ id: 'a/b', name: 'A/B', endpoints: [] }] },
+                stats: {
+                    totalModels: 1,
+                    succeeded: 1,
+                    notFound: 0,
+                    failed: 0,
+                    totalEndpoints: 0,
+                    downModels: 0,
+                    durationMs: 5,
+                    builtAt: NOW,
+                    trendingStatus: 'unavailable',
+                    trendingCount: 0,
+                    trendingReason: 'rankings_upstream_error',
+                    trendingHttpStatus: 401,
+                },
+            }),
+        });
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.trendingModelIds).to.deep.equal(['a/b']);
     });
 
     it('serves cached trendingModelIds from blob store', async () => {

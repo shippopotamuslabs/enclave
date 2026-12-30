@@ -16,6 +16,11 @@ import {
     isLockActive,
     versionedCatalogBlobPath,
 } from './openRouterCatalogStore';
+import {
+    fetchWeeklyTrendingModelIds,
+    RankingsFailureReason,
+    resolveTrendingIdsToCatalog,
+} from './openRouterRankings';
 
 /**
  * ENC-1082: Global merged OpenRouter catalog builder & single-flight service.
@@ -30,15 +35,9 @@ import {
 
 export const CATALOG_DEFAULT_CONCURRENCY = 12;
 export const CATALOG_DEFAULT_MAX_RETRIES = 2;
-export const OPENROUTER_RANKINGS_DAILY_URL = 'https://openrouter.ai/api/v1/datasets/rankings-daily';
-export const OPENROUTER_TRENDING_WINDOW_DAYS = 7;
-export const OPENROUTER_TRENDING_LIMIT = 10;
 const CATALOG_UPSTREAM_TIMEOUT_MS = 30_000;
 const CATALOG_RETRY_BASE_MS = 250;
 const CATALOG_RETRY_MAX_MS = 5_000;
-const ISO_DAY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const NON_NEGATIVE_INT_REGEX = /^\d+$/;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface OpenRouterEndpointPricing {
     promptUsdPerMillion?: number;
@@ -77,11 +76,7 @@ export interface MergedCatalogBlob {
     builtAt: number;
     modelCount: number;
     models: MergedCatalogModel[];
-    /**
-     * ENC-1331: weekly top model slugs aggregated from OpenRouter's
-     * `GET /api/v1/datasets/rankings-daily` over the trailing 7 UTC days.
-     * Absent on blobs built before ENC-1331 (read as empty array).
-     */
+    /** Weekly top model IDs from OpenRouter rankings-daily. */
     trendingModelIds?: string[];
 }
 
@@ -94,6 +89,10 @@ export interface CatalogBuildStats {
     downModels: number;
     durationMs: number;
     builtAt: number;
+    trendingStatus?: 'ok' | 'unavailable';
+    trendingCount?: number;
+    trendingReason?: RankingsFailureReason;
+    trendingHttpStatus?: number;
 }
 
 export type CatalogBuildResult =
@@ -109,7 +108,7 @@ export type CatalogBuildResult =
       };
 
 export type LiveModelsFetchResult =
-    | { kind: 'ok'; models: DiscoveredModel[] }
+    | { kind: 'ok'; models: DiscoveredModel[]; canonicalSlugToModelId?: Map<string, string> }
     | { kind: 'error'; status: number; message: string; reason: string; retryAfter?: string; cause?: unknown };
 
 export type CatalogServeResult =
@@ -331,7 +330,16 @@ export async function fetchOpenRouterLiveModels(params: {
     if (!isRecord(payload) || !Array.isArray(payload.data) || models.length === 0) {
         return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE, reason: 'models_malformed_payload' };
     }
-    return { kind: 'ok', models };
+    const canonicalSlugToModelId = new Map<string, string>();
+    for (const row of payload.data) {
+        if (!isRecord(row)) continue;
+        const id = nonEmptyString(row.id);
+        const canonicalSlug = nonEmptyString(row.canonical_slug);
+        if (id && canonicalSlug && !canonicalSlugToModelId.has(canonicalSlug)) {
+            canonicalSlugToModelId.set(canonicalSlug, id);
+        }
+    }
+    return { kind: 'ok', models, canonicalSlugToModelId };
 }
 
 export function encodeModelPath(modelId: string): string | undefined {
@@ -444,101 +452,6 @@ function dedupeModelsById(models: DiscoveredModel[]): DiscoveredModel[] {
     return result;
 }
 
-function parseUtcDayMs(raw: unknown): number | undefined {
-    if (typeof raw !== 'string' || !ISO_DAY_REGEX.test(raw)) {
-        return undefined;
-    }
-    const [year, month, day] = raw.split('-').map((part) => Number.parseInt(part, 10));
-    const ms = Date.UTC(year, month - 1, day);
-    const check = new Date(ms);
-    if (
-        check.getUTCFullYear() !== year ||
-        check.getUTCMonth() !== month - 1 ||
-        check.getUTCDate() !== day
-    ) {
-        return undefined;
-    }
-    return ms;
-}
-
-/**
- * ENC-1331: aggregates OpenRouter `rankings-daily` rows across the trailing
- * 7 UTC days (anchored to `meta.end_date` or the latest valid row date) by
- * summing `BigInt(total_tokens)` per `model_permaslug`, excluding `"other"`.
- */
-export function aggregateWeeklyTrendingModelIds(
-    payload: unknown,
-    limit: number = OPENROUTER_TRENDING_LIMIT,
-    windowDays: number = OPENROUTER_TRENDING_WINDOW_DAYS,
-): string[] {
-    if (!isRecord(payload) || !Array.isArray(payload.data) || limit <= 0 || windowDays <= 0) {
-        return [];
-    }
-    let anchorDayMs = isRecord(payload.meta) ? parseUtcDayMs(payload.meta.end_date) : undefined;
-    if (anchorDayMs === undefined) {
-        for (const row of payload.data) {
-            if (!isRecord(row)) continue;
-            const dayMs = parseUtcDayMs(row.date);
-            if (dayMs !== undefined && (anchorDayMs === undefined || dayMs > anchorDayMs)) {
-                anchorDayMs = dayMs;
-            }
-        }
-    }
-    if (anchorDayMs === undefined) {
-        return [];
-    }
-    const minDayMs = anchorDayMs - (windowDays - 1) * DAY_MS;
-    const totals = new Map<string, bigint>();
-    for (const row of payload.data) {
-        if (!isRecord(row)) continue;
-        const dayMs = parseUtcDayMs(row.date);
-        if (dayMs === undefined || dayMs < minDayMs || dayMs > anchorDayMs) continue;
-        const slug = nonEmptyString(row.model_permaslug);
-        if (!slug || slug.toLowerCase() === 'other') continue;
-        const rawTokens = row.total_tokens;
-        if (typeof rawTokens !== 'string' || !NON_NEGATIVE_INT_REGEX.test(rawTokens)) continue;
-        const tokens = BigInt(rawTokens);
-        totals.set(slug, (totals.get(slug) ?? BigInt(0)) + tokens);
-    }
-    return [...totals.entries()]
-        .sort((a, b) => (b[1] > a[1] ? 1 : b[1] < a[1] ? -1 : a[0].localeCompare(b[0])))
-        .slice(0, limit)
-        .map(([slug]) => slug);
-}
-
-/**
- * Best-effort fetch of weekly trending model slugs from OpenRouter Data API.
- * Always resolves to `[]` when unauthorized, rate-limited, or unavailable so
- * catalog builds never fail due to rankings unavailability.
- */
-export async function fetchWeeklyTrendingModelIds(params: {
-    upstreamFetch: typeof fetch;
-    apiKey?: string;
-}): Promise<string[]> {
-    const headers = requestHeaders(params.apiKey);
-    let upstream: Response;
-    try {
-        upstream = await params.upstreamFetch(OPENROUTER_RANKINGS_DAILY_URL, {
-            method: 'GET',
-            ...(headers ? { headers } : {}),
-            redirect: 'manual',
-            signal: AbortSignal.timeout(CATALOG_UPSTREAM_TIMEOUT_MS),
-        });
-    } catch {
-        return [];
-    }
-    if (upstream.status < 200 || upstream.status >= 300) {
-        await cancelBodySafely(upstream);
-        return [];
-    }
-    try {
-        const payload: unknown = await upstream.json();
-        return aggregateWeeklyTrendingModelIds(payload);
-    } catch {
-        return [];
-    }
-}
-
 /**
  * Fetches `/models`, fans out `/models/{id}/endpoints` in bounded parallel
  * batches with per-call retry, and returns a single merged catalog blob.
@@ -604,14 +517,45 @@ export async function buildMergedOpenRouterCatalog(
         }
     };
 
+    const rankingsAbort = new AbortController();
     const trendingPromise = fetchWeeklyTrendingModelIds({
         upstreamFetch: deps.upstreamFetch,
         apiKey: deps.apiKey,
+        signal: rankingsAbort.signal,
     });
     await Promise.all(Array.from({ length: Math.min(concurrency, baseModels.length) }, () => worker()));
-    const trendingModelIds = await trendingPromise;
 
+    if (failed > 0) {
+        rankingsAbort.abort();
+        const builtAt = deps.nowMs();
+        return {
+            kind: 'error',
+            status: firstFailureStatus,
+            message: UPSTREAM_ERROR_MESSAGE,
+            reason: 'partial_fanout_failure',
+            stats: {
+                totalModels: baseModels.length,
+                succeeded,
+                notFound,
+                failed,
+                totalEndpoints,
+                downModels,
+                durationMs: Math.max(0, builtAt - startMs),
+                builtAt,
+            },
+            ...(firstFailureCause !== undefined ? { cause: firstFailureCause } : {}),
+        };
+    }
+
+    const rankingsResult = await trendingPromise;
     const builtAt = deps.nowMs();
+    const trendingModelIds =
+        rankingsResult.kind === 'ok'
+            ? resolveTrendingIdsToCatalog(
+                  rankingsResult.modelIds,
+                  listResult.canonicalSlugToModelId ?? new Map(),
+              )
+            : undefined;
     const stats: CatalogBuildStats = {
         totalModels: baseModels.length,
         succeeded,
@@ -621,22 +565,24 @@ export async function buildMergedOpenRouterCatalog(
         downModels,
         durationMs: Math.max(0, builtAt - startMs),
         builtAt,
+        trendingStatus: rankingsResult.kind,
+        trendingCount: trendingModelIds?.length ?? 0,
+        ...(rankingsResult.kind === 'unavailable'
+            ? {
+                  trendingReason: rankingsResult.reason,
+                  ...(rankingsResult.status !== undefined ? { trendingHttpStatus: rankingsResult.status } : {}),
+              }
+            : {}),
     };
-
-    if (failed > 0) {
-        return {
-            kind: 'error',
-            status: firstFailureStatus,
-            message: UPSTREAM_ERROR_MESSAGE,
-            reason: 'partial_fanout_failure',
-            stats,
-            ...(firstFailureCause !== undefined ? { cause: firstFailureCause } : {}),
-        };
-    }
 
     return {
         kind: 'ok',
-        blob: { builtAt, modelCount: merged.length, models: merged, trendingModelIds },
+        blob: {
+            builtAt,
+            modelCount: merged.length,
+            models: merged,
+            ...(trendingModelIds !== undefined ? { trendingModelIds } : {}),
+        },
         stats,
     };
 }
@@ -701,19 +647,28 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         };
     };
 
-    const runLockedBuild = async (token: string): Promise<CatalogBuildResult> => {
+    const runLockedBuild = async (
+        token: string,
+        previousTrendingIds?: readonly string[],
+    ): Promise<CatalogBuildResult> => {
         try {
             const result = await deps.buildCatalog();
             if (result.kind !== 'ok') {
                 await deps.metaStore.releaseBuildLock(token, deps.nowMs());
                 return result;
             }
-            const nextBlobPath = versionedCatalogBlobPath(result.blob.builtAt, token);
-            const blobBytes = await deps.blobStore.write(nextBlobPath, result.blob);
+            const blobToPersist: MergedCatalogBlob =
+                result.blob.trendingModelIds === undefined &&
+                previousTrendingIds &&
+                previousTrendingIds.length > 0
+                    ? { ...result.blob, trendingModelIds: [...previousTrendingIds] }
+                    : result.blob;
+            const nextBlobPath = versionedCatalogBlobPath(blobToPersist.builtAt, token);
+            const blobBytes = await deps.blobStore.write(nextBlobPath, blobToPersist);
             const commitResult = await deps.metaStore.commitBuild({
                 token,
-                builtAt: result.blob.builtAt,
-                modelCount: result.blob.modelCount,
+                builtAt: blobToPersist.builtAt,
+                modelCount: blobToPersist.modelCount,
                 blobPath: nextBlobPath,
             });
             if (!commitResult.committed) {
@@ -726,12 +681,12 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                     stats: result.stats,
                 };
             }
-            memoryEntry = result.blob;
+            memoryEntry = blobToPersist;
             if (commitResult.previousBlobPath && commitResult.previousBlobPath !== nextBlobPath) {
                 await deps.blobStore.delete?.(commitResult.previousBlobPath);
             }
             deps.onBuildCommitted?.({ stats: result.stats, blobBytes, blobPath: nextBlobPath });
-            return result;
+            return { ...result, blob: blobToPersist };
         } catch (error) {
             try {
                 await deps.metaStore.releaseBuildLock(token, deps.nowMs());
@@ -818,7 +773,9 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                 );
             }
 
-            const buildResult = await runLockedBuild(lock.token);
+            const previousTrendingIds =
+                meta && meta.builtAt > 0 ? (await loadBlobForMeta(meta)).blob?.trendingModelIds : undefined;
+            const buildResult = await runLockedBuild(lock.token, previousTrendingIds);
             if (buildResult.kind === 'ok') {
                 return {
                     kind: 'ok',
@@ -855,7 +812,10 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                     reason: 'build_in_progress',
                 };
             }
-            return runLockedBuild(lock.token);
+            const meta = await deps.metaStore.read();
+            const previousTrendingIds =
+                meta && meta.builtAt > 0 ? (await loadBlobForMeta(meta)).blob?.trendingModelIds : undefined;
+            return runLockedBuild(lock.token, previousTrendingIds);
         },
     };
 }

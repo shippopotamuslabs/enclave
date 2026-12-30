@@ -340,22 +340,11 @@ private fun parseModels(
     )
 }
 
-private fun parseTrendingModelIds(element: JsonElement?): List<String> {
-    val array = element as? JsonArray ?: return emptyList()
-    val seen = LinkedHashSet<String>()
-    array.forEach { item ->
-        val id =
-            (item as? JsonPrimitive)
-                ?.takeIf { it.isString }
-                ?.contentOrNull
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-        if (id != null) {
-            seen.add(id)
-        }
-    }
-    return seen.toList()
-}
+private fun parseTrendingModelIds(element: JsonElement?): List<String> =
+    (element as? JsonArray)
+        ?.mapNotNull(::nonBlankStringOrNull)
+        ?.distinct()
+        .orEmpty()
 
 private val WHITESPACE_REGEX = Regex("\\s+")
 
@@ -424,15 +413,17 @@ private fun parseEndpoints(element: JsonElement?): List<OpenRouterModelEndpoint>
     }
 }
 
-private fun stringOrNull(
-    obj: JsonObject,
-    field: String,
-): String? =
-    (obj[field] as? JsonPrimitive)
+private fun nonBlankStringOrNull(element: JsonElement?): String? =
+    (element as? JsonPrimitive)
         ?.takeIf { it.isString }
         ?.contentOrNull
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
+
+private fun stringOrNull(
+    obj: JsonObject,
+    field: String,
+): String? = nonBlankStringOrNull(obj[field])
 
 private fun intOrNullStrict(
     obj: JsonObject,
