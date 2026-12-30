@@ -12,6 +12,7 @@ import {
     normalizeOpenRouterEndpoints,
     normalizeOpenRouterLiveModels,
 } from './openRouterCatalogBuilder';
+import { OPENROUTER_RANKINGS_DAILY_URL } from './openRouterRankings';
 import {
     CATALOG_BUILD_LOCK_STALE_MS,
     CatalogBlobReadResult,
@@ -398,6 +399,7 @@ describe('openRouterCatalogBuilder (ENC-1082)', () => {
         expect(result.kind).to.equal('ok');
         if (result.kind !== 'ok') return;
         expect(calls).to.have.lengthOf(3);
+        expect(result.stats.trendingReason).to.equal('rankings_missing_api_key');
         expect(result.stats.downModels).to.equal(1);
         expect(result.blob.models[0].endpoints[0].providerName).to.equal('Nvidia');
     });
@@ -410,7 +412,11 @@ describe('openRouterCatalogBuilder (ENC-1082)', () => {
             sleep: async () => undefined,
             maxRetries: 2,
             upstreamFetch: (async (url: string | URL | Request) => {
-                if (String(url).endsWith('/models')) {
+                const u = String(url);
+                if (u === OPENROUTER_RANKINGS_DAILY_URL) {
+                    return new Response(JSON.stringify({ data: [] }), { status: 200 });
+                }
+                if (u.endsWith('/models')) {
                     return new Response(JSON.stringify({ data: [modelsPayload().data[0]] }), { status: 200 });
                 }
                 attempts += 1;
@@ -809,5 +815,162 @@ describe('openRouterCatalogService (ENC-1082)', () => {
         if (res.kind !== 'error') return;
         expect(res.reason).to.equal('cache_unavailable');
         expect(builds).to.equal(0);
+    });
+});
+
+describe('weekly OpenRouter trending integration', () => {
+    it('attaches canonical-mapped trendingModelIds and records ok status', async () => {
+        const result = await buildMergedOpenRouterCatalog({
+            apiKey: 'or-key',
+            nowMs: () => NOW,
+            sleep: async () => undefined,
+            upstreamFetch: (async (url: string | URL | Request) => {
+                const urlStr = String(url);
+                if (urlStr === OPENROUTER_RANKINGS_DAILY_URL) {
+                    return new Response(
+                        JSON.stringify({
+                            data: [
+                                { date: '2026-12-30', model_permaslug: 'anthropic/claude-sonnet-4.5-20250929', total_tokens: '500' },
+                                { date: '2026-12-30', model_permaslug: 'other', total_tokens: '9999' },
+                            ],
+                        }),
+                        { status: 200 },
+                    );
+                }
+                if (urlStr.endsWith('/models')) {
+                    return new Response(
+                        JSON.stringify({
+                            data: [
+                                {
+                                    ...modelsPayload().data[1],
+                                    canonical_slug: 'anthropic/claude-sonnet-4.5-20250929',
+                                },
+                            ],
+                        }),
+                        { status: 200 },
+                    );
+                }
+                return new Response(JSON.stringify(endpointsPayload(0, 'Anthropic', 'anthropic')), { status: 200 });
+            }) as typeof fetch,
+        });
+        expect(result.kind).to.equal('ok');
+        if (result.kind !== 'ok') return;
+        expect(result.blob.trendingModelIds).to.deep.equal(['anthropic/claude-sonnet-4.5']);
+        expect(result.stats.trendingStatus).to.equal('ok');
+        expect(result.stats.trendingCount).to.equal(1);
+    });
+
+    it('preserves prior cached trendingModelIds when rebuild rankings are unavailable', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const oldPath = versionedCatalogBlobPath(NOW - 60 * 60 * 1000, 'old');
+        await blobStore.write(oldPath, {
+            builtAt: NOW - 60 * 60 * 1000,
+            modelCount: 1,
+            models: [{ id: 'a/b', name: 'A/B', endpoints: [] }],
+            trendingModelIds: ['a/b'],
+        });
+        metaStore.meta = {
+            builtAt: NOW - 60 * 60 * 1000,
+            modelCount: 1,
+            blobPath: oldPath,
+            buildInProgress: false,
+            buildStartedAt: null,
+            buildToken: null,
+            lastFailedAt: null,
+        };
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => ({
+                kind: 'ok',
+                blob: { builtAt: NOW, modelCount: 1, models: [{ id: 'a/b', name: 'A/B', endpoints: [] }] },
+                stats: {
+                    totalModels: 1,
+                    succeeded: 1,
+                    notFound: 0,
+                    failed: 0,
+                    totalEndpoints: 0,
+                    downModels: 0,
+                    durationMs: 5,
+                    builtAt: NOW,
+                    trendingStatus: 'unavailable',
+                    trendingCount: 0,
+                    trendingReason: 'rankings_upstream_error',
+                    trendingHttpStatus: 401,
+                },
+            }),
+        });
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.trendingModelIds).to.deep.equal(['a/b']);
+    });
+
+    it('serves cached trendingModelIds from blob store', async () => {
+        const metaStore = new FakeMetaStore();
+        const blobStore = new FakeBlobStore();
+        const blobPath = versionedCatalogBlobPath(NOW, 'tok');
+        await blobStore.write(blobPath, {
+            builtAt: NOW,
+            modelCount: 1,
+            models: [{ id: 'a/b', name: 'A/B', endpoints: [] }],
+            trendingModelIds: ['a/b'],
+        });
+        metaStore.meta = {
+            builtAt: NOW,
+            modelCount: 1,
+            blobPath,
+            buildInProgress: false,
+            buildStartedAt: null,
+            buildToken: null,
+            lastFailedAt: null,
+        };
+        const service = createOpenRouterCatalogService({
+            metaStore,
+            blobStore,
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            buildCatalog: async () => okBuild(NOW),
+        });
+        const res = await service.getCatalog({ refresh: false });
+        expect(res.kind).to.equal('ok');
+        if (res.kind !== 'ok') return;
+        expect(res.trendingModelIds).to.deep.equal(['a/b']);
+    });
+
+    it('preserves rankings cause on onBuildCommitted without leaking it into blob', async () => {
+        const rootCause = new Error('rankings exploded');
+        let reportedCause: unknown;
+        const service = createOpenRouterCatalogService({
+            metaStore: new FakeMetaStore(),
+            blobStore: new FakeBlobStore(),
+            readFreshnessFloorMs: async () => 30 * 60 * 1000,
+            nowMs: () => NOW,
+            onBuildCommitted: ({ trendingCause }) => {
+                reportedCause = trendingCause;
+            },
+            buildCatalog: async () =>
+                buildMergedOpenRouterCatalog({
+                    apiKey: 'or-key',
+                    nowMs: () => NOW,
+                    sleep: async () => undefined,
+                    upstreamFetch: (async (url: string | URL | Request) => {
+                        const u = String(url);
+                        if (u === OPENROUTER_RANKINGS_DAILY_URL) {
+                            throw rootCause;
+                        }
+                        if (u.endsWith('/models')) {
+                            return new Response(JSON.stringify({ data: [modelsPayload().data[1]] }), { status: 200 });
+                        }
+                        return new Response(JSON.stringify(endpointsPayload(0, 'Anthropic', 'anthropic')), { status: 200 });
+                    }) as typeof fetch,
+                }),
+        });
+        const res = await service.getCatalog({ refresh: true });
+        expect(res.kind).to.equal('ok');
+        expect(reportedCause).to.equal(rootCause);
     });
 });

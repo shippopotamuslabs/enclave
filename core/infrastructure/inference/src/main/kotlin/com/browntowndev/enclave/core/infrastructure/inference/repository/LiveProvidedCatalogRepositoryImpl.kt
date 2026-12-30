@@ -237,6 +237,7 @@ class LiveProvidedCatalogRepositoryImpl
                         ProvidedCatalogLoadState.Loaded(
                             models = parsed.models,
                             builtAtMillis = parsed.builtAtMillis,
+                            trendingModelIds = parsed.trendingModelIds,
                         )
                     lastSuccessfulFetchMillis = clockMillis()
                     true
@@ -305,6 +306,7 @@ class LiveProvidedCatalogRepositoryImpl
 private data class ParsedCatalog(
     val models: List<ProvidedRosterModel>,
     val builtAtMillis: Long?,
+    val trendingModelIds: List<String>,
     val totalRows: Int,
     val skippedRows: Int,
 )
@@ -321,6 +323,11 @@ private fun parseModels(
             null
         } ?: return null
     val builtAtMillis = longOrNullStrict(root, "builtAt")?.takeIf { it > 0L }
+    val trendingModelIds =
+        (root["trendingModelIds"] as? JsonArray)
+            ?.mapNotNull(::nonBlankStringOrNull)
+            ?.distinct()
+            .orEmpty()
     var skipped = 0
     val models = mutableListOf<ProvidedRosterModel>()
     val seenIds = mutableSetOf<String>()
@@ -331,6 +338,7 @@ private fun parseModels(
     return ParsedCatalog(
         models = models,
         builtAtMillis = builtAtMillis,
+        trendingModelIds = trendingModelIds,
         totalRows = rows.size,
         skippedRows = skipped,
     )
@@ -403,15 +411,17 @@ private fun parseEndpoints(element: JsonElement?): List<OpenRouterModelEndpoint>
     }
 }
 
-private fun stringOrNull(
-    obj: JsonObject,
-    field: String,
-): String? =
-    (obj[field] as? JsonPrimitive)
+private fun nonBlankStringOrNull(element: JsonElement?): String? =
+    (element as? JsonPrimitive)
         ?.takeIf { it.isString }
         ?.contentOrNull
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
+
+private fun stringOrNull(
+    obj: JsonObject,
+    field: String,
+): String? = nonBlankStringOrNull(obj[field])
 
 private fun intOrNullStrict(
     obj: JsonObject,

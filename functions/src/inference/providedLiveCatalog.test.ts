@@ -69,8 +69,8 @@ class FakeResponse extends EventEmitter {
         return this.jsonBody as { error: { code: string; message: string } };
     }
 
-    catalogBody(): { models: Array<Record<string, unknown>>; builtAt: number } {
-        return this.jsonBody as { models: Array<Record<string, unknown>>; builtAt: number };
+    catalogBody(): { models: Array<Record<string, unknown>>; builtAt: number; trendingModelIds: string[] } {
+        return this.jsonBody as { models: Array<Record<string, unknown>>; builtAt: number; trendingModelIds: string[] };
     }
 }
 
@@ -89,6 +89,7 @@ function makeFakeReader(
         builtAt: BUILT_AT,
         rebuilt: false,
         fromMemory: true,
+        trendingModelIds: ['acme/special-model:free'],
         models: [
             {
                 id: 'acme/special-model:free',
@@ -221,6 +222,7 @@ describe('providedLiveCatalog (ENC-1072 / ENC-1082)', () => {
         expect(res.statusCode).to.equal(200);
         expect(res.catalogBody().builtAt).to.equal(BUILT_AT);
         expect(res.catalogBody().models[0].id).to.equal('acme/special-model:free');
+        expect(res.catalogBody().trendingModelIds).to.deep.equal(['acme/special-model:free']);
         expect(calls).to.deep.equal([{ refresh: false }]);
     });
 

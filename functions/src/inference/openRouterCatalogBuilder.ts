@@ -5,7 +5,7 @@ import {
     UPSTREAM_ERROR_MESSAGE,
     upstreamErrorMessage,
 } from './byokModelDiscovery';
-import { isRecord, nonNegativeFiniteNumber } from './byokShared';
+import { bearerAuthHeaders, isRecord, nonNegativeFiniteNumber, trimmedNonEmptyString } from './byokShared';
 import { BYOK_PROVIDER_MATRIX } from './byokProviderMatrix';
 import {
     CATALOG_BUILD_FAILURE_BACKOFF_MS,
@@ -16,6 +16,12 @@ import {
     isLockActive,
     versionedCatalogBlobPath,
 } from './openRouterCatalogStore';
+import {
+    buildCanonicalSlugToModelId,
+    fetchWeeklyTrendingModelIds,
+    RankingsFailureReason,
+    resolveTrendingIdsToCatalog,
+} from './openRouterRankings';
 
 /**
  * ENC-1082: Global merged OpenRouter catalog builder & single-flight service.
@@ -71,6 +77,8 @@ export interface MergedCatalogBlob {
     builtAt: number;
     modelCount: number;
     models: MergedCatalogModel[];
+    /** Weekly top model IDs from OpenRouter rankings-daily. */
+    trendingModelIds?: string[];
 }
 
 export interface CatalogBuildStats {
@@ -82,10 +90,14 @@ export interface CatalogBuildStats {
     downModels: number;
     durationMs: number;
     builtAt: number;
+    trendingStatus?: 'ok' | 'unavailable';
+    trendingCount?: number;
+    trendingReason?: RankingsFailureReason;
+    trendingHttpStatus?: number;
 }
 
 export type CatalogBuildResult =
-    | { kind: 'ok'; blob: MergedCatalogBlob; stats: CatalogBuildStats }
+    | { kind: 'ok'; blob: MergedCatalogBlob; stats: CatalogBuildStats; trendingCause?: unknown }
     | {
           kind: 'error';
           status: number;
@@ -97,11 +109,18 @@ export type CatalogBuildResult =
       };
 
 export type LiveModelsFetchResult =
-    | { kind: 'ok'; models: DiscoveredModel[] }
+    | { kind: 'ok'; models: DiscoveredModel[]; canonicalSlugToModelId: ReadonlyMap<string, string> }
     | { kind: 'error'; status: number; message: string; reason: string; retryAfter?: string; cause?: unknown };
 
 export type CatalogServeResult =
-    | { kind: 'ok'; models: MergedCatalogModel[]; builtAt: number; rebuilt: boolean; fromMemory: boolean }
+    | {
+          kind: 'ok';
+          models: MergedCatalogModel[];
+          builtAt: number;
+          rebuilt: boolean;
+          fromMemory: boolean;
+          trendingModelIds: string[];
+      }
     | { kind: 'error'; status: number; message: string; reason: string; retryAfter?: string; cause?: unknown };
 
 export interface CatalogBuilderDeps {
@@ -120,7 +139,12 @@ export interface CatalogServiceDeps {
     readFreshnessFloorMs: () => Promise<number>;
     buildCatalog: () => Promise<CatalogBuildResult>;
     nowMs: () => number;
-    onBuildCommitted?: (info: { stats: CatalogBuildStats; blobBytes: number; blobPath: string }) => void;
+    onBuildCommitted?: (info: {
+        stats: CatalogBuildStats;
+        blobBytes: number;
+        blobPath: string;
+        trendingCause?: unknown;
+    }) => void;
     onBlobCorruption?: (info: { path: string; reason: string; cause?: unknown }) => void;
 }
 
@@ -136,22 +160,12 @@ function finiteOrUndefined(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function nonEmptyString(value: unknown): string | undefined {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
-}
-
 async function cancelBodySafely(response: Response): Promise<void> {
     try {
         await response.body?.cancel();
     } catch {
         // Response body cancellation is best-effort connection cleanup.
     }
-}
-
-function requestHeaders(apiKey: string | undefined): Record<string, string> | undefined {
-    return apiKey && apiKey.trim().length > 0
-        ? { Authorization: `Bearer ${apiKey.trim()}` }
-        : undefined;
 }
 
 function isRetryableNetworkError(error: unknown): boolean {
@@ -197,13 +211,13 @@ export function normalizeOpenRouterEndpoints(payload: unknown): OpenRouterModelE
         if (!isRecord(raw)) {
             continue;
         }
-        const providerName = nonEmptyString(raw.provider_name);
-        const tag = nonEmptyString(raw.tag) ?? providerName?.toLowerCase().replace(/\s+/g, '-');
+        const providerName = trimmedNonEmptyString(raw.provider_name);
+        const tag = trimmedNonEmptyString(raw.tag) ?? providerName?.toLowerCase().replace(/\s+/g, '-');
         if (!providerName || !tag) {
             continue;
         }
-        const name = nonEmptyString(raw.name) ?? providerName;
-        const quantization = nonEmptyString(raw.quantization);
+        const name = trimmedNonEmptyString(raw.name) ?? providerName;
+        const quantization = trimmedNonEmptyString(raw.quantization);
         const status = finiteOrUndefined(raw.status);
         const contextLength = positiveFiniteOrUndefined(raw.context_length);
         const maxCompletionTokens = positiveFiniteOrUndefined(raw.max_completion_tokens);
@@ -274,7 +288,7 @@ export async function fetchOpenRouterLiveModels(params: {
     apiKey?: string;
 }): Promise<LiveModelsFetchResult> {
     const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models`;
-    const headers = requestHeaders(params.apiKey);
+    const headers = bearerAuthHeaders(params.apiKey);
     let upstream: Response;
     try {
         upstream = await params.upstreamFetch(url, {
@@ -312,7 +326,11 @@ export async function fetchOpenRouterLiveModels(params: {
     if (!isRecord(payload) || !Array.isArray(payload.data) || models.length === 0) {
         return { kind: 'error', status: 502, message: UPSTREAM_ERROR_MESSAGE, reason: 'models_malformed_payload' };
     }
-    return { kind: 'ok', models };
+    return {
+        kind: 'ok',
+        models,
+        canonicalSlugToModelId: buildCanonicalSlugToModelId(payload.data),
+    };
 }
 
 export function encodeModelPath(modelId: string): string | undefined {
@@ -354,7 +372,7 @@ async function fetchModelEndpointsWithRetry(
         return { kind: 'not_found' };
     }
     const url = `${BYOK_PROVIDER_MATRIX.openrouter.baseUrl}/models/${encoded}/endpoints`;
-    const headers = requestHeaders(deps.apiKey);
+    const headers = bearerAuthHeaders(deps.apiKey);
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         let upstream: Response;
@@ -490,10 +508,15 @@ export async function buildMergedOpenRouterCatalog(
         }
     };
 
+    const rankingsAbort = new AbortController();
+    const trendingPromise = fetchWeeklyTrendingModelIds({
+        upstreamFetch: deps.upstreamFetch,
+        apiKey: deps.apiKey,
+        signal: rankingsAbort.signal,
+    });
     await Promise.all(Array.from({ length: Math.min(concurrency, baseModels.length) }, () => worker()));
 
-    const builtAt = deps.nowMs();
-    const stats: CatalogBuildStats = {
+    const buildBaseStats = (builtAt: number): CatalogBuildStats => ({
         totalModels: baseModels.length,
         succeeded,
         notFound,
@@ -502,23 +525,52 @@ export async function buildMergedOpenRouterCatalog(
         downModels,
         durationMs: Math.max(0, builtAt - startMs),
         builtAt,
-    };
+    });
 
     if (failed > 0) {
+        rankingsAbort.abort();
+        // Consume the internal abort rejection so early return never leaks an unhandled promise rejection.
+        trendingPromise.catch((abortError: unknown) => abortError);
         return {
             kind: 'error',
             status: firstFailureStatus,
             message: UPSTREAM_ERROR_MESSAGE,
             reason: 'partial_fanout_failure',
-            stats,
+            stats: buildBaseStats(deps.nowMs()),
             ...(firstFailureCause !== undefined ? { cause: firstFailureCause } : {}),
         };
     }
 
+    const rankingsResult = await trendingPromise;
+    const builtAt = deps.nowMs();
+    const trendingModelIds =
+        rankingsResult.kind === 'ok'
+            ? resolveTrendingIdsToCatalog(rankingsResult.modelIds, listResult.canonicalSlugToModelId)
+            : undefined;
+    const stats: CatalogBuildStats = {
+        ...buildBaseStats(builtAt),
+        trendingStatus: rankingsResult.kind,
+        trendingCount: trendingModelIds?.length ?? 0,
+        ...(rankingsResult.kind === 'unavailable'
+            ? {
+                  trendingReason: rankingsResult.reason,
+                  ...(rankingsResult.status !== undefined ? { trendingHttpStatus: rankingsResult.status } : {}),
+              }
+            : {}),
+    };
+
     return {
         kind: 'ok',
-        blob: { builtAt, modelCount: merged.length, models: merged },
+        blob: {
+            builtAt,
+            modelCount: merged.length,
+            models: merged,
+            ...(trendingModelIds !== undefined ? { trendingModelIds } : {}),
+        },
         stats,
+        ...(rankingsResult.kind === 'unavailable' && rankingsResult.cause !== undefined
+            ? { trendingCause: rankingsResult.cause }
+            : {}),
     };
 }
 
@@ -564,6 +616,18 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         return { blob: readResult.blob, fromMemory: false };
     };
 
+    const serveResultFromBlob = (
+        blob: MergedCatalogBlob,
+        options: { rebuilt: boolean; fromMemory: boolean },
+    ): CatalogServeResult => ({
+        kind: 'ok',
+        models: [...blob.models],
+        builtAt: blob.builtAt,
+        rebuilt: options.rebuilt,
+        fromMemory: options.fromMemory,
+        trendingModelIds: [...(blob.trendingModelIds ?? [])],
+    });
+
     const serveExisting = async (meta: CatalogMeta | undefined): Promise<CatalogServeResult | undefined> => {
         if (!meta || meta.builtAt <= 0) {
             return undefined;
@@ -572,28 +636,50 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
         if (!loaded.blob) {
             return undefined;
         }
-        return {
-            kind: 'ok',
-            models: [...loaded.blob.models],
-            builtAt: loaded.blob.builtAt,
-            rebuilt: false,
-            fromMemory: loaded.fromMemory,
-        };
+        return serveResultFromBlob(loaded.blob, { rebuilt: false, fromMemory: loaded.fromMemory });
     };
 
-    const runLockedBuild = async (token: string): Promise<CatalogBuildResult> => {
+    const tryReadPreviousTrendingIds = async (
+        priorMeta: CatalogMeta | undefined,
+    ): Promise<{ ids?: string[]; error?: unknown }> => {
+        try {
+            const meta = priorMeta ?? (await deps.metaStore.read());
+            if (!meta || meta.builtAt <= 0 || !meta.blobPath) {
+                return {};
+            }
+            const loaded = await loadBlobForMeta(meta);
+            return { ids: loaded.blob?.trendingModelIds };
+        } catch (error) {
+            return { error };
+        }
+    };
+
+    const runLockedBuild = async (
+        token: string,
+        priorMeta?: CatalogMeta,
+    ): Promise<CatalogBuildResult> => {
         try {
             const result = await deps.buildCatalog();
             if (result.kind !== 'ok') {
                 await deps.metaStore.releaseBuildLock(token, deps.nowMs());
                 return result;
             }
-            const nextBlobPath = versionedCatalogBlobPath(result.blob.builtAt, token);
-            const blobBytes = await deps.blobStore.write(nextBlobPath, result.blob);
+            const salvage =
+                result.stats.trendingStatus === 'unavailable'
+                    ? await tryReadPreviousTrendingIds(priorMeta)
+                    : {};
+            const previousTrendingIds = salvage.ids;
+            const trendingCause = result.trendingCause ?? salvage.error;
+            const blobToPersist: MergedCatalogBlob =
+                previousTrendingIds && previousTrendingIds.length > 0
+                    ? { ...result.blob, trendingModelIds: [...previousTrendingIds] }
+                    : result.blob;
+            const nextBlobPath = versionedCatalogBlobPath(blobToPersist.builtAt, token);
+            const blobBytes = await deps.blobStore.write(nextBlobPath, blobToPersist);
             const commitResult = await deps.metaStore.commitBuild({
                 token,
-                builtAt: result.blob.builtAt,
-                modelCount: result.blob.modelCount,
+                builtAt: blobToPersist.builtAt,
+                modelCount: blobToPersist.modelCount,
                 blobPath: nextBlobPath,
             });
             if (!commitResult.committed) {
@@ -606,12 +692,17 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                     stats: result.stats,
                 };
             }
-            memoryEntry = result.blob;
+            memoryEntry = blobToPersist;
             if (commitResult.previousBlobPath && commitResult.previousBlobPath !== nextBlobPath) {
                 await deps.blobStore.delete?.(commitResult.previousBlobPath);
             }
-            deps.onBuildCommitted?.({ stats: result.stats, blobBytes, blobPath: nextBlobPath });
-            return result;
+            deps.onBuildCommitted?.({
+                stats: result.stats,
+                blobBytes,
+                blobPath: nextBlobPath,
+                ...(trendingCause !== undefined ? { trendingCause } : {}),
+            });
+            return { ...result, blob: blobToPersist };
         } catch (error) {
             try {
                 await deps.metaStore.releaseBuildLock(token, deps.nowMs());
@@ -698,15 +789,9 @@ export function createOpenRouterCatalogService(deps: CatalogServiceDeps): OpenRo
                 );
             }
 
-            const buildResult = await runLockedBuild(lock.token);
+            const buildResult = await runLockedBuild(lock.token, meta);
             if (buildResult.kind === 'ok') {
-                return {
-                    kind: 'ok',
-                    models: [...buildResult.blob.models],
-                    builtAt: buildResult.blob.builtAt,
-                    rebuilt: true,
-                    fromMemory: false,
-                };
+                return serveResultFromBlob(buildResult.blob, { rebuilt: true, fromMemory: false });
             }
 
             const existing = await serveExisting(meta);

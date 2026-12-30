@@ -128,6 +128,26 @@ class ObserveProvidedRosterUseCaseTest {
         }
 
     @Test
+    fun `preserves trendingModelIds from loaded live catalog state`() =
+        runTest {
+            val liveModels = listOf(model("openai/gpt-5"), model("acme/new-model"))
+            val roster = FakeProvidedCatalogPort(initialRoster = emptyList())
+            val live =
+                FakeLiveProvidedCatalogPort(
+                    initialState =
+                        ProvidedCatalogLoadState.Loaded(
+                            models = liveModels,
+                            builtAtMillis = 42L,
+                            trendingModelIds = listOf("acme/new-model", "openai/gpt-5"),
+                        ),
+                )
+            val useCase = ObserveProvidedRosterUseCase(roster, live)
+
+            val loaded = useCase.current().catalogState as ProvidedCatalogLoadState.Loaded
+            assertEquals(listOf("acme/new-model", "openai/gpt-5"), loaded.trendingModelIds)
+        }
+
+    @Test
     fun `failed live catalog returns Failed state and zero roster models`() =
         runTest {
             val roster = FakeProvidedCatalogPort(

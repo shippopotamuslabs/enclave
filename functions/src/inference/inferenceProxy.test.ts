@@ -1884,6 +1884,7 @@ describe('inferenceProxy (ENC-740)', () => {
                         builtAt: 1_700_000_000_000,
                         rebuilt: false,
                         fromMemory: true,
+                        trendingModelIds: [],
                         models: normalizeOpenRouterLiveModels(livePayload()).map((m) => ({
                             ...m,
                             endpoints: [],

@@ -18,6 +18,7 @@ sealed interface ProvidedCatalogLoadState {
     data class Loaded(
         val models: List<ProvidedRosterModel>,
         val builtAtMillis: Long? = null,
+        val trendingModelIds: List<String> = emptyList(),
     ) : ProvidedCatalogLoadState
 
     data class Failed(

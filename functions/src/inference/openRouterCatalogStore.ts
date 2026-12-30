@@ -1,7 +1,7 @@
 import { Bucket } from '@google-cloud/storage';
 import * as admin from 'firebase-admin';
 import { randomUUID } from 'node:crypto';
-import { isRecord } from './byokShared';
+import { isRecord, trimmedNonEmptyString } from './byokShared';
 import { readRemoteConfigDefaultValue } from './providedRoster';
 import type { MergedCatalogBlob, MergedCatalogModel } from './openRouterCatalogBuilder';
 
@@ -87,8 +87,20 @@ function finiteOrUndefined(value: unknown): number | undefined {
     return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function nonEmptyString(value: unknown): string | undefined {
-    return typeof value === 'string' && value.trim().length > 0 ? value.trim() : undefined;
+function parseTrendingModelIds(raw: unknown): string[] | undefined {
+    if (!Array.isArray(raw)) {
+        return undefined;
+    }
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of raw) {
+        const id = trimmedNonEmptyString(item);
+        if (id && !seen.has(id)) {
+            seen.add(id);
+            result.push(id);
+        }
+    }
+    return result;
 }
 
 function parseMetaData(data: unknown): CatalogMeta | undefined {
@@ -98,10 +110,10 @@ function parseMetaData(data: unknown): CatalogMeta | undefined {
     return {
         builtAt: finiteOrUndefined(data.builtAt) ?? 0,
         modelCount: finiteOrUndefined(data.modelCount) ?? 0,
-        blobPath: nonEmptyString(data.blobPath) ?? '',
+        blobPath: trimmedNonEmptyString(data.blobPath) ?? '',
         buildInProgress: data.buildInProgress === true,
         buildStartedAt: finiteOrUndefined(data.buildStartedAt) ?? null,
-        buildToken: nonEmptyString(data.buildToken) ?? null,
+        buildToken: trimmedNonEmptyString(data.buildToken) ?? null,
         lastFailedAt: finiteOrUndefined(data.lastFailedAt) ?? null,
     };
 }
@@ -310,12 +322,14 @@ export function createStorageCatalogBlobStore(
             ) {
                 return { kind: 'corrupt', reason: 'invalid_shape' };
             }
+            const trendingModelIds = parseTrendingModelIds(parsed.trendingModelIds);
             return {
                 kind: 'ok',
                 blob: {
                     builtAt: parsed.builtAt,
                     modelCount: finiteOrUndefined(parsed.modelCount) ?? parsed.models.length,
                     models: parsed.models as MergedCatalogModel[],
+                    ...(trendingModelIds !== undefined ? { trendingModelIds } : {}),
                 },
             };
         },

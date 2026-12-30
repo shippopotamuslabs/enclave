@@ -236,6 +236,7 @@ export async function handleProvidedLiveCatalogRequest(
         res.status(200).json({
             models: result.models,
             builtAt: result.builtAt,
+            trendingModelIds: result.trendingModelIds,
         });
     } catch (error) {
         if (res.headersSent) {
@@ -287,11 +288,14 @@ export function getDefaultOpenRouterCatalogService(): OpenRouterCatalogService {
                 nowMs: () => Date.now(),
             }),
         nowMs: () => Date.now(),
-        onBuildCommitted: ({ stats, blobBytes, blobPath }) => {
+        onBuildCommitted: ({ stats, blobBytes, blobPath, trendingCause }) => {
             logger.info('openrouter catalog build complete', {
                 ...stats,
                 blobBytes,
                 blobPath,
+                ...(trendingCause !== undefined
+                    ? { trendingError: trendingCause instanceof Error ? trendingCause.message : String(trendingCause) }
+                    : {}),
             });
         },
         onBlobCorruption: ({ path, reason }) => {
