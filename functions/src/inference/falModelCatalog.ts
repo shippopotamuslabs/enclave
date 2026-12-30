@@ -30,8 +30,8 @@ import { secretValue } from './providedPipeline';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
 /**
- * ENC-1027 / ENC-1328: Producer for fal.ai model discovery and single-model
- * OpenAPI descriptors backed by fal's Platform API (`GET https://api.fal.ai/v1/models`).
+ * Producer for fal.ai model discovery and single-model OpenAPI descriptors
+ * backed by fal's Platform API (`GET https://api.fal.ai/v1/models`).
  *
  * Interactive modes:
  * - Browse (no `modelId`, no `query`): one metadata-only trending page
@@ -42,7 +42,7 @@ import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
  * - Schema (`modelId` present): the only interactive call that sets
  *   `expand=openapi-3.0`, returning full input/output schemas.
  *
- * Key selection (Sean's ENC-1027 direction):
+ * Key selection:
  * - BYOK vaulted (`credentialId` present): unwrap the caller's `fal`
  *   vault credential in-process and query fal with it.
  * - BYOK just-typed (`apiKey` present, pre-enrollment): validate and
@@ -588,6 +588,23 @@ function deriveCapabilitiesAndTasks(
     };
 }
 
+function extractFalModelMetadata(rawModel: Record<string, unknown>): {
+    id: string;
+    name: string;
+    category?: string;
+    status?: string;
+} | undefined {
+    const id = nonEmptyString(rawModel.endpoint_id) ?? nonEmptyString(rawModel.id);
+    if (!id) {
+        return undefined;
+    }
+    const metadata = isRecord(rawModel.metadata) ? rawModel.metadata : undefined;
+    const category = nonEmptyString(metadata?.category) ?? nonEmptyString(rawModel.category);
+    const status = nonEmptyString(metadata?.status) ?? nonEmptyString(rawModel.status);
+    const name = nonEmptyString(metadata?.display_name) ?? nonEmptyString(rawModel.name) ?? id;
+    return { id, name, category, status };
+}
+
 /**
  * Pure descriptor derivation from one `GET /v1/models?expand=openapi-3.0`
  * model entry. Returns `undefined` when the entry lacks an `endpoint_id`,
@@ -599,8 +616,8 @@ export function deriveFalModelDescriptor(rawModel: unknown): FalModelDescriptor 
     if (!isRecord(rawModel)) {
         return undefined;
     }
-    const id = nonEmptyString(rawModel.endpoint_id) ?? nonEmptyString(rawModel.id);
-    if (!id) {
+    const meta = extractFalModelMetadata(rawModel);
+    if (!meta) {
         return undefined;
     }
     const openapi = rawModel.openapi;
@@ -647,42 +664,32 @@ export function deriveFalModelDescriptor(rawModel: unknown): FalModelDescriptor 
         mediaUrlPaths: outputObj ? collectOutputMediaPaths(outputObj, schemas) : [],
     };
 
-    const metadata = isRecord(rawModel.metadata) ? rawModel.metadata : undefined;
-    const category = nonEmptyString(metadata?.category) ?? nonEmptyString(rawModel.category);
-    const name = nonEmptyString(metadata?.display_name) ?? nonEmptyString(rawModel.name) ?? id;
-    const capabilities = deriveCapabilitiesAndTasks(category, imageInput, outputSchema);
+    const capabilities = deriveCapabilitiesAndTasks(meta.category, imageInput, outputSchema);
 
     return {
-        id,
-        name,
-        ...(category ? { category } : {}),
+        id: meta.id,
+        name: meta.name,
+        ...(meta.category ? { category: meta.category } : {}),
+        ...(meta.status ? { status: meta.status } : {}),
         ...capabilities,
         inputSchema,
         outputSchema,
     };
 }
 
-/**
- * Derives a metadata-only model summary from one unexpanded
- * `GET /v1/models` entry (ENC-1328). OpenAPI schema is fetched only
- * on the single-model `modelId` path.
- */
+/** Derives a metadata-only model summary from one unexpanded `GET /v1/models` entry. */
 export function deriveFalModelSummary(rawModel: unknown): FalModelSummary | undefined {
     if (!isRecord(rawModel)) {
         return undefined;
     }
-    const id = nonEmptyString(rawModel.endpoint_id) ?? nonEmptyString(rawModel.id);
-    if (!id) {
+    const meta = extractFalModelMetadata(rawModel);
+    if (!meta) {
         return undefined;
     }
-    const metadata = isRecord(rawModel.metadata) ? rawModel.metadata : undefined;
-    const category = nonEmptyString(metadata?.category) ?? nonEmptyString(rawModel.category);
-    const status = nonEmptyString(metadata?.status) ?? nonEmptyString(rawModel.status);
-    const name = nonEmptyString(metadata?.display_name) ?? nonEmptyString(rawModel.name) ?? id;
-    const normalizedCat = category?.toLowerCase() ?? '';
+    const normalizedCat = meta.category?.toLowerCase() ?? '';
     const isImageToImage = normalizedCat === 'image-to-image';
     const isImageToVideo = normalizedCat === 'image-to-video';
-    const baseCaps = deriveCapabilitiesAndTasks(category, 'NONE', { mediaUrlPaths: [] });
+    const baseCaps = deriveCapabilitiesAndTasks(meta.category, 'NONE', { mediaUrlPaths: [] });
     const tasks: FalMediaTask[] =
         isImageToImage
             ? ['EDIT_IMAGE']
@@ -690,10 +697,10 @@ export function deriveFalModelSummary(rawModel: unknown): FalModelSummary | unde
               ? ['IMAGE_TO_VIDEO']
               : baseCaps.tasks;
     return {
-        id,
-        name,
-        ...(category ? { category } : {}),
-        ...(status ? { status } : {}),
+        id: meta.id,
+        name: meta.name,
+        ...(meta.category ? { category: meta.category } : {}),
+        ...(meta.status ? { status: meta.status } : {}),
         isImageGenerationCapable: baseCaps.isImageGenerationCapable,
         isVideoGenerationCapable: baseCaps.isVideoGenerationCapable,
         isAudioGenerationCapable: baseCaps.isAudioGenerationCapable,
@@ -810,8 +817,7 @@ export interface PublishedCatalogPage {
 
 /**
  * Searches the published catalog blob and returns one bounded
- * metadata-only page (ENC-1328): exact category match and
- * case-insensitive substring over id + name. No cursor pagination.
+ * metadata-only page.
  */
 export function slicePublishedFalCatalog(
     models: FalModelDescriptor[],
@@ -1109,6 +1115,7 @@ export async function handleFalModelCatalogRequest(
         },
         {
             rateLimitPolicy: FAL_MODEL_CATALOG_RATE_LIMIT,
+            emitRateLimitSourceHeader: true,
             onRateLimited: (bucket) => {
                 logger.warn('fal model catalog: rate limited', {
                     limiter: 'own_bucket',
@@ -1133,11 +1140,7 @@ export async function handleFalModelCatalogRequest(
               ? 'api_key'
               : 'server_secret';
     try {
-        // ENC-1328: On Provided search (`query` present, `status=active`),
-        // search the published catalog blob in one bounded metadata-only page.
-        // Browse (no `query`) fetches Fal live with `sort=relevant` for true
-        // trending order; single-model (`modelId`) fetches live with
-        // `expand=openapi-3.0`. Any blob miss or read failure falls back live.
+        // Browse hits Fal live because the published blob is not sorted by trending order.
         if (
             keyBranch === 'server_secret' &&
             parsed.modelId === undefined &&

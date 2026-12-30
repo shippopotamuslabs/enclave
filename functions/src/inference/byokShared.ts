@@ -89,6 +89,7 @@ export interface ByokGateMessages {
 export interface ByokGateOptions {
     rateLimitPolicy?: CallableRateLimitPolicy;
     onRateLimited?: (bucket: string) => void;
+    emitRateLimitSourceHeader?: boolean;
 }
 
 /**
@@ -121,7 +122,9 @@ export async function runByokGate(
     } else if (gate.code === 'permission-denied') {
         sendError(res, 403, 'entitlement_required', 'Enclave subscription required.');
     } else {
-        res.setHeader?.('X-Enclave-Rate-Limit-Source', 'own_bucket');
+        if (options?.emitRateLimitSourceHeader) {
+            res.setHeader?.('X-Enclave-Rate-Limit-Source', 'own_bucket');
+        }
         options?.onRateLimited?.(policy.bucket);
         sendError(res, 429, 'rate_limited', messages.rateLimited);
     }

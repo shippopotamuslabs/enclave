@@ -406,14 +406,19 @@ describe('providedFalMediaCatalog (ENC-1315)', () => {
         expect((await service.readPublishedModels())?.map((m) => m.id)).to.deep.equal(['fal-ai/stale-model']);
 
         // Corrupt blob: a cold service (empty memory cache) reports a
-        // miss, and the handler falls back live.
+        // miss, and a Provided search falls back live after reading it.
         blobStore.corruptPaths.add(blobPath);
         blobStore.blobs.delete(blobPath);
         const coldService = makeService(fetch, metaStore, blobStore).service;
+        let readCalls = 0;
         const deps = handlerDeps(fetch, undefined);
-        deps.readPublishedCatalog = () => coldService.readPublishedModels();
-        const res = await runCatalogRequest({}, deps);
+        deps.readPublishedCatalog = async () => {
+            readCalls += 1;
+            return coldService.readPublishedModels();
+        };
+        const res = await runCatalogRequest({ query: 'live' }, deps);
         expect(res.statusCode).to.equal(200);
+        expect(readCalls).to.equal(1);
         expect(res.catalogBody().models.map((m) => m.id)).to.deep.equal(['fal-ai/live-model']);
         expect(fetch.calls).to.have.length(1);
     });
