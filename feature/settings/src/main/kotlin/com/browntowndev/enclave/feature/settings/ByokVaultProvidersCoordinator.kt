@@ -1,9 +1,15 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.usecase.byok.BlockedSaveReason
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
-import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialOutcome
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.VaultEnrollPersistenceException
 import com.browntowndev.enclave.application.usecase.byok.VaultLegacyKeyClearException
+import com.browntowndev.enclave.application.usecase.byok.VaultRowShape
+import com.browntowndev.enclave.application.usecase.byok.blockedSaveReason
+import com.browntowndev.enclave.application.usecase.byok.vaultBlockedReasonCode
+import com.browntowndev.enclave.application.usecase.byok.vaultSaveRowShapeCode
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCases
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
@@ -12,10 +18,12 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
+import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -32,6 +40,7 @@ private data class SaveVaultedCredentialsNowArgs(
     val rowShape: VaultRowShape,
     val existingCredentialsId: String?,
     val existingVaultCredentialId: String?,
+    val isSignedIn: Boolean,
     val onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
     val onShowSnackbar: (String) -> Unit,
 )
@@ -95,7 +104,7 @@ internal fun resolveVaultDeleteProvider(
 internal class ByokVaultProvidersCoordinator(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
-    private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
+    private val saveByokCredentialUseCase: SaveByokCredentialUseCase,
     private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     private val outcomeEmitter: ByokVaultOutcomeEmitter,
 ) {
@@ -190,6 +199,7 @@ internal class ByokVaultProvidersCoordinator(
             rowShape = rowShape,
             existingCredentialsId = existingCredentialsId,
             existingVaultCredentialId = draftVaultValues.existingVaultCredentialId,
+            isSignedIn = isSignedIn,
             onSuccess = onSuccess,
             onShowSnackbar = onShowSnackbar,
         )
@@ -214,6 +224,7 @@ internal class ByokVaultProvidersCoordinator(
         rowShape: VaultRowShape,
         existingCredentialsId: String?,
         existingVaultCredentialId: String?,
+        isSignedIn: Boolean,
         onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
         onShowSnackbar: (String) -> Unit,
     ) {
@@ -227,6 +238,7 @@ internal class ByokVaultProvidersCoordinator(
                     rowShape = rowShape,
                     existingCredentialsId = existingCredentialsId,
                     existingVaultCredentialId = existingVaultCredentialId,
+                    isSignedIn = isSignedIn,
                     onSuccess = onSuccess,
                     onShowSnackbar = onShowSnackbar,
                 )
@@ -259,18 +271,49 @@ internal class ByokVaultProvidersCoordinator(
         args: SaveVaultedCredentialsNowArgs,
     ): ByokVaultCredential? =
         try {
+            // ENC-1345: the shared BYOK save owns the enroll call (and
+            // its baseUrl=null rule below via the enroll impl); this
+            // coordinator keeps only the post-enroll settings steps.
             // The vault proxy drives the provider's canonical
             // endpoint only, so a custom base URL is never forwarded
-            // (null enrolls the canonical base) — and custom headers
-            // are not forwarded by the proxy either.
-            enrollByokVaultCredentialUseCase(
-                provider = args.provider,
-                label = args.assetDraft.displayName,
-                apiKey = args.currentApiKey.value,
-                existingCredentialsId = args.existingCredentialsId?.let(::ApiCredentialsId),
-                baseUrl = null,
-                previousCredentialAlias = args.assetDraft.credentialAlias.takeIf { it.isNotBlank() },
-            )
+            // — and custom headers are not forwarded by the proxy
+            // either.
+            when (
+                val outcome =
+                    saveByokCredentialUseCase(
+                        credentials =
+                            ApiCredentials(
+                                id = ApiCredentialsId(args.existingCredentialsId.orEmpty()),
+                                displayName = args.assetDraft.displayName,
+                                provider = args.provider,
+                                baseUrl = args.assetDraft.baseUrl,
+                                credentialAlias = args.assetDraft.credentialAlias,
+                            ),
+                        apiKey = args.currentApiKey.value,
+                        isSignedIn = args.isSignedIn,
+                    )
+            ) {
+                // Blocked/SavedLocally are unreachable here (the
+                // pre-launch gate above already refused blocked typed
+                // keys, and blank keys never reach this path); map
+                // them defensively through the one save-failure
+                // handler so no new user copy is invented.
+                is SaveByokCredentialOutcome.Enrolled -> outcome.metadata
+                is SaveByokCredentialOutcome.SavedLocally -> {
+                    handleSaveFailure(
+                        IllegalStateException("Vault save returned a local-only save for a typed key."),
+                        args,
+                    )
+                    null
+                }
+                is SaveByokCredentialOutcome.Blocked -> {
+                    handleSaveFailure(
+                        InferenceModelNotConfiguredException(outcome.reason.message),
+                        args,
+                    )
+                    null
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: VaultEnrollPersistenceException) {

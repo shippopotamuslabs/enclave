@@ -1,11 +1,19 @@
 package com.browntowndev.enclave.application.usecase.usecase
 
+import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialOutcome
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
+import com.browntowndev.enclave.core.testing.FakeAuthManager
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.domain.model.auth.AccountPresence
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
-import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 // ---------------------------------------------------------------------------
 // FakeSaveApiCredentialsUseCase
@@ -14,11 +22,60 @@ import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurati
 class FakeSaveApiCredentialsUseCase : SaveApiCredentialsUseCase {
     var idToReturn: ApiCredentialsId = ApiCredentialsId("fake-creds")
 
+    data class Args(
+        val credentials: ApiCredentials,
+        val apiKey: String,
+        val sourceCredentialAlias: String?,
+    )
+
+    val calls = mutableListOf<Args>()
+
     override suspend fun invoke(
         credentials: ApiCredentials,
         apiKey: String,
         sourceCredentialAlias: String?,
-    ): ApiCredentialsId = idToReturn
+    ): ApiCredentialsId {
+        calls += Args(credentials, apiKey, sourceCredentialAlias)
+        return idToReturn
+    }
+}
+
+// ---------------------------------------------------------------------------
+// FakeSaveByokCredentialUseCase
+// ---------------------------------------------------------------------------
+
+class FakeSaveByokCredentialUseCase : SaveByokCredentialUseCase {
+    var result: SaveByokCredentialOutcome =
+        SaveByokCredentialOutcome.SavedLocally(ApiCredentialsId("fake-creds"))
+    var failure: Throwable? = null
+
+    data class Args(
+        val credentials: ApiCredentials,
+        val apiKey: String,
+        val isSignedIn: Boolean,
+    )
+
+    val calls = mutableListOf<Args>()
+
+    override suspend fun invoke(
+        credentials: ApiCredentials,
+        apiKey: String,
+        isSignedIn: Boolean,
+    ): SaveByokCredentialOutcome {
+        calls += Args(credentials, apiKey, isSignedIn)
+        failure?.let { throw it }
+        return result
+    }
+}
+
+// ---------------------------------------------------------------------------
+// FakeObserveAccountPresenceUseCase
+// ---------------------------------------------------------------------------
+
+class FakeObserveAccountPresenceUseCase(
+    var presence: AccountPresence = AccountPresence.SignedIn,
+) : ObserveAccountPresenceUseCase(FakeAuthManager(), FakeSettingsPort()) {
+    override fun invoke(): Flow<AccountPresence> = flowOf(presence)
 }
 
 // ---------------------------------------------------------------------------

@@ -53,7 +53,7 @@ class ByokModelOnPresetSettingsRedTest {
                 clock =
                     com.browntowndev.enclave.domain.util
                         .SystemClock(),
-                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                saveByokCredentialUseCase = FakeSaveByokCredentialUseCase(),
                 deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
             )
         mapper = ApiModelAssetUiMapper()

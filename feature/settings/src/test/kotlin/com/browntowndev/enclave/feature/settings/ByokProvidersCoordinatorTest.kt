@@ -72,7 +72,7 @@ class ByokProvidersCoordinatorTest {
                 clock =
                     com.browntowndev.enclave.domain.util
                         .SystemClock(),
-                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                saveByokCredentialUseCase = FakeSaveByokCredentialUseCase(),
                 deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
             )
     }
@@ -538,7 +538,7 @@ class ByokProvidersCoordinatorTest {
                     operationOutcomeEmitter =
                         OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                     clock = SystemClock(),
-                    enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                    saveByokCredentialUseCase = FakeSaveByokCredentialUseCase(),
                     deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
                 )
             val apiState =
@@ -581,7 +581,7 @@ class ByokProvidersCoordinatorTest {
                     operationOutcomeEmitter =
                         OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                     clock = SystemClock(),
-                    enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                    saveByokCredentialUseCase = FakeSaveByokCredentialUseCase(),
                     deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
                 )
             val apiState =
@@ -623,7 +623,7 @@ class ByokProvidersCoordinatorTest {
                 operationOutcomeEmitter =
                     OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
                 clock = SystemClock(),
-                enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+                saveByokCredentialUseCase = FakeSaveByokCredentialUseCase(),
                 deleteByokVaultCredentialUseCase = FakeDeleteByokVaultCredentialUseCase(),
             )
         val apiState =

@@ -1,14 +1,25 @@
 package com.browntowndev.enclave.application.usecase.onboarding
 
+import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialOutcome
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
+import com.browntowndev.enclave.application.usecase.usecase.FakeObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.usecase.FakeSaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.usecase.FakeSaveApiModelConfigurationUseCase
+import com.browntowndev.enclave.application.usecase.usecase.FakeSaveByokCredentialUseCase
+import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
+import com.browntowndev.enclave.core.testing.FakeApiModelPort
+import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
+import com.browntowndev.enclave.domain.model.auth.AccountPresence
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ApiModelSavedPricing
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.config.OpenRouterDataCollectionPolicy
 import com.browntowndev.enclave.domain.model.config.OpenRouterProviderSort
 import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
@@ -26,22 +37,25 @@ import org.junit.jupiter.api.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BulkAssignApiProviderUseCaseTest {
-    private lateinit var fakeSaveCredentials: FakeSaveApiCredentialsUseCase
+    private lateinit var fakeSaveByok: FakeSaveByokCredentialUseCase
+    private lateinit var fakePresence: FakeObserveAccountPresenceUseCase
     private lateinit var fakeSaveConfig: FakeSaveApiModelConfigurationUseCase
     private lateinit var fakeSetDefault: FakeSetDefaultModelUseCase
     private lateinit var useCase: BulkAssignApiProviderUseCaseImpl
 
     @BeforeEach
     fun setUp() {
-        fakeSaveCredentials = FakeSaveApiCredentialsUseCase()
+        fakeSaveByok = FakeSaveByokCredentialUseCase()
+        fakePresence = FakeObserveAccountPresenceUseCase()
         fakeSaveConfig = FakeSaveApiModelConfigurationUseCase()
         fakeSetDefault = FakeSetDefaultModelUseCase()
 
         useCase =
             BulkAssignApiProviderUseCaseImpl(
-                saveApiCredentialsUseCase = fakeSaveCredentials,
+                saveByokCredentialUseCase = fakeSaveByok,
                 saveApiModelConfigurationUseCase = fakeSaveConfig,
                 setDefaultModelUseCase = fakeSetDefault,
+                observeAccountPresenceUseCase = fakePresence,
             )
     }
 
@@ -80,7 +94,7 @@ class BulkAssignApiProviderUseCaseTest {
     @DisplayName("OB-14 — BulkAssignApiProviderUseCase assigns all five TEXT_SLOTS")
     fun `OB-14 invoke assigns credentials to all five TEXT_SLOTS and returns credentialsId`() =
         runTest {
-            fakeSaveCredentials.idToReturn = ApiCredentialsId("creds-abc")
+            fakeSaveByok.result = SaveByokCredentialOutcome.SavedLocally(ApiCredentialsId("creds-abc"))
             fakeSaveConfig.idToReturn = Result.success(ApiModelConfigurationId("config-xyz"))
 
             val credentials =
@@ -139,7 +153,7 @@ class BulkAssignApiProviderUseCaseTest {
     @Test
     fun `invoke persists the full configuration fields and assigns TEXT_SLOTS`() =
         runTest {
-            fakeSaveCredentials.idToReturn = ApiCredentialsId("creds-abc")
+            fakeSaveByok.result = SaveByokCredentialOutcome.SavedLocally(ApiCredentialsId("creds-abc"))
             fakeSaveConfig.idToReturn = Result.success(ApiModelConfigurationId("config-xyz"))
 
             val credentials =
@@ -245,5 +259,191 @@ class BulkAssignApiProviderUseCaseTest {
                 fakeSaveConfig.recordedConfigurations.single(),
             )
             assertEquals(BulkAssignApiProviderUseCase.TEXT_SLOTS, fakeSetDefault.calls.map { it.modelType })
+        }
+
+    // -------- ENC-1345: shared BYOK save routing --------
+
+    private fun realWiredUseCase(
+        repository: FakeApiModelPort,
+        vaultPort: FakeByokVaultPort,
+        fakeSaveCredentials: FakeSaveApiCredentialsUseCase,
+    ): BulkAssignApiProviderUseCaseImpl =
+        BulkAssignApiProviderUseCaseImpl(
+            saveByokCredentialUseCase =
+                SaveByokCredentialUseCaseImpl(
+                    enrollByokVaultCredentialUseCase =
+                        EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider()),
+                    saveApiCredentialsUseCase = fakeSaveCredentials,
+                    apiModelRepository = repository,
+                ),
+            saveApiModelConfigurationUseCase = fakeSaveConfig,
+            setDefaultModelUseCase = fakeSetDefault,
+            observeAccountPresenceUseCase = fakePresence,
+        )
+
+    private fun openRouterCredentials() =
+        ApiCredentials(
+            id = ApiCredentialsId(""),
+            displayName = "OpenRouter",
+            provider = ApiProvider.OPENROUTER,
+            credentialAlias = "openrouter",
+        )
+
+    private fun openRouterDraft() =
+        ApiPresetDraft(modelId = "openrouter/gpt-4o", displayName = "OpenRouter Preset")
+
+    @Test
+    fun `signed-in typed key enrolls and assigns against the marker row`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            repository.saveCredentialsResultId = ApiCredentialsId("marker-row")
+            val vaultPort = FakeByokVaultPort()
+            val fakeSaveCredentials = FakeSaveApiCredentialsUseCase()
+            fakePresence.presence = AccountPresence.SignedIn
+            val wired = realWiredUseCase(repository, vaultPort, fakeSaveCredentials)
+
+            val result =
+                wired.invoke(
+                    credentials = openRouterCredentials(),
+                    apiKey = "sk-typed",
+                    presetDraft = openRouterDraft(),
+                    targetSlots = BulkAssignApiProviderUseCase.TEXT_SLOTS,
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(ApiCredentialsId("marker-row"), result.getOrThrow())
+            assertEquals(1, vaultPort.enrollCalls.size)
+            assertEquals("sk-typed", vaultPort.enrollCalls.single().third)
+            assertTrue(fakeSaveCredentials.calls.isEmpty())
+            val savedRow = repository.saveCredentialsCalls.single()
+            assertEquals("", savedRow.apiKey)
+            assertEquals(
+                ByokVaultCredentialMarker.aliasFor("cred-1"),
+                savedRow.credentials.credentialAlias,
+            )
+            assertEquals(
+                ApiCredentialsId("marker-row"),
+                fakeSaveConfig.recordedConfigurations.single().apiCredentialsId,
+            )
+            assertEquals(BulkAssignApiProviderUseCase.TEXT_SLOTS, fakeSetDefault.calls.map { it.modelType })
+        }
+
+    @Test
+    fun `signed-out typed key fails blocked with zero saves`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val fakeSaveCredentials = FakeSaveApiCredentialsUseCase()
+            fakePresence.presence = AccountPresence.NoAccount
+            val wired = realWiredUseCase(repository, vaultPort, fakeSaveCredentials)
+
+            val result =
+                wired.invoke(
+                    credentials = openRouterCredentials(),
+                    apiKey = "sk-typed",
+                    presetDraft = openRouterDraft(),
+                )
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is InferenceModelNotConfiguredException)
+            assertEquals(
+                "Sign in to store your provider key in your vault.",
+                result.exceptionOrNull()?.message,
+            )
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(repository.saveCredentialsCalls.isEmpty())
+            assertTrue(fakeSaveCredentials.calls.isEmpty())
+            assertTrue(fakeSaveConfig.recordedConfigurations.isEmpty())
+            assertTrue(fakeSetDefault.calls.isEmpty())
+        }
+
+    @Test
+    fun `signed-in non-proxy provider typed key fails blocked with zero saves`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val fakeSaveCredentials = FakeSaveApiCredentialsUseCase()
+            fakePresence.presence = AccountPresence.SignedIn
+            val wired = realWiredUseCase(repository, vaultPort, fakeSaveCredentials)
+            val credentials =
+                ApiCredentials(
+                    id = ApiCredentialsId(""),
+                    displayName = "Anthropic",
+                    provider = ApiProvider.ANTHROPIC,
+                    credentialAlias = "anthropic",
+                )
+
+            val result =
+                wired.invoke(
+                    credentials = credentials,
+                    apiKey = "sk-ant",
+                    presetDraft = ApiPresetDraft(modelId = "claude-sonnet", displayName = "Anthropic"),
+                )
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is InferenceModelNotConfiguredException)
+            assertEquals(
+                "Anthropic cloud chat is not available through Enclave functions yet.",
+                result.exceptionOrNull()?.message,
+            )
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(repository.saveCredentialsCalls.isEmpty())
+            assertTrue(fakeSaveCredentials.calls.isEmpty())
+            assertTrue(fakeSaveConfig.recordedConfigurations.isEmpty())
+            assertTrue(fakeSetDefault.calls.isEmpty())
+        }
+
+    @Test
+    fun `blank key saves locally exactly as before`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val fakeSaveCredentials = FakeSaveApiCredentialsUseCase()
+            fakeSaveCredentials.idToReturn = ApiCredentialsId("local-row")
+            fakePresence.presence = AccountPresence.NoAccount
+            val wired = realWiredUseCase(repository, vaultPort, fakeSaveCredentials)
+
+            val result =
+                wired.invoke(
+                    credentials = openRouterCredentials(),
+                    apiKey = "",
+                    presetDraft = openRouterDraft(),
+                )
+
+            assertTrue(result.isSuccess)
+            assertEquals(ApiCredentialsId("local-row"), result.getOrThrow())
+            assertEquals(1, fakeSaveCredentials.calls.size)
+            assertEquals("", fakeSaveCredentials.calls.single().apiKey)
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertEquals(
+                ApiCredentialsId("local-row"),
+                fakeSaveConfig.recordedConfigurations.single().apiCredentialsId,
+            )
+            assertEquals(5, fakeSetDefault.calls.size)
+        }
+
+    @Test
+    fun `enroll failure fails with no preset or default writes`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val failure = IllegalStateException("enroll boom")
+            vaultPort.enrollFailure = failure
+            val fakeSaveCredentials = FakeSaveApiCredentialsUseCase()
+            fakePresence.presence = AccountPresence.SignedIn
+            val wired = realWiredUseCase(repository, vaultPort, fakeSaveCredentials)
+
+            val result =
+                wired.invoke(
+                    credentials = openRouterCredentials(),
+                    apiKey = "sk-typed",
+                    presetDraft = openRouterDraft(),
+                )
+
+            assertTrue(result.isFailure)
+            assertEquals(failure, result.exceptionOrNull())
+            assertTrue(repository.saveCredentialsCalls.isEmpty())
+            assertTrue(fakeSaveConfig.recordedConfigurations.isEmpty())
+            assertTrue(fakeSetDefault.calls.isEmpty())
         }
 }

@@ -2,6 +2,8 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
@@ -73,7 +75,12 @@ internal interface ByokVaultTestSupport {
             errorHandler = FakeViewModelErrorHandler(),
             operationOutcomeEmitter = OperationOutcomeEmitter(telemetry = telemetry, clock = SystemClock()),
             clock = SystemClock(),
-            enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider),
+            saveByokCredentialUseCase =
+                SaveByokCredentialUseCaseImpl(
+                    enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider),
+                    saveApiCredentialsUseCase = SaveApiCredentialsUseCaseImpl(repository),
+                    apiModelRepository = repository,
+                ),
             deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
         )
 
@@ -85,7 +92,7 @@ internal interface ByokVaultTestSupport {
         ByokVaultProvidersCoordinator(
             apiProviderUseCases = apiProviderUseCases,
             apiModelAssetUiMapper = ApiModelAssetUiMapper(),
-            enrollByokVaultCredentialUseCase = FakeEnrollByokVaultCredentialUseCase(),
+            saveByokCredentialUseCase = FakeSaveByokCredentialUseCase(),
             deleteByokVaultCredentialUseCase = deleteUseCase,
             outcomeEmitter =
                 ByokVaultOutcomeEmitter(
