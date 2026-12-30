@@ -1,566 +1,1995 @@
 {
-  "title": "Enclave — Tools & Errors",
   "uid": "smq29j8",
-  "description": "Logs, BigQuery, and telemetry pipeline visibility for Enclave errors: tool outcomes and error messages, inference failures, Crashlytics exceptions, and telemetry emit failures. Exceptions row migrated to Crashlytics BigQuery export (firebase_crashlytics, streaming) on 2026-12-13; Tools/Inference rows remain on Loki via otelProxy.",
-  "tags": [
-    "enclave",
-    "errors",
-    "otel"
-  ],
-  "timezone": "browser",
-  "schemaVersion": 39,
-  "version": 8,
-  "refresh": "1m",
-  "time": {
-    "from": "now-7d",
-    "to": "now"
-  },
-  "editable": true,
-  "graphTooltip": 0,
-  "links": [],
-  "templating": {
-    "list": [
+  "apiVersion": "v2",
+  "version": 9,
+  "updated": "2026-12-29T21:47:28.000Z",
+  "dashboard": {
+    "annotations": [
       {
-        "name": "DS_LOKI",
-        "label": "Loki — PLACEHOLDER, pick at import",
-        "type": "datasource",
-        "query": "loki",
-        "regex": "",
-        "hide": 0,
-        "includeAll": false,
-        "multi": false,
-        "skipUrlSync": false,
-        "options": [],
-        "current": {
-          "selected": false,
-          "text": "PLACEHOLDER_DS_LOKI",
-          "value": "PLACEHOLDER_DS_LOKI"
+        "kind": "AnnotationQuery",
+        "spec": {
+          "builtIn": true,
+          "enable": true,
+          "hide": true,
+          "iconColor": "rgba(0, 211, 255, 1)",
+          "name": "Annotations & Alerts",
+          "query": {
+            "datasource": {
+              "name": "-- Grafana --"
+            },
+            "group": "grafana",
+            "kind": "DataQuery",
+            "spec": {},
+            "version": "v0"
+          }
+        }
+      }
+    ],
+    "cursorSync": "Crosshair",
+    "description": "Enclave tool reliability, inference failures, exceptions and telemetry pipeline errors. Scoped to service_name=\"Enclave\" logs. Exceptions row migrated to Crashlytics BigQuery export (firebase_crashlytics, streaming) on 2026-12-13; Tools/Inference rows remain on Loki via otelProxy.",
+    "editable": true,
+    "elements": {
+      "panel-1": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "bg77imidd3f28f"
+                      },
+                      "group": "grafana-bigquery-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "direction": "backward",
+                        "editorMode": "code",
+                        "expr": "sum by (exception_type) (count_over_time({service_name=\"Enclave\"} |= \"EXCEPTION_RECORD\" [1h]))",
+                        "format": 1,
+                        "legendFormat": "{{exception_type}}",
+                        "location": "",
+                        "project": "enclave-497101",
+                        "queryType": "range",
+                        "rawQuery": true,
+                        "rawSql": "SELECT TIMESTAMP_TRUNC(event_timestamp, HOUR) AS time, IF(is_fatal, 'fatal', 'non-fatal') AS metric, COUNT(*) AS value FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY time, metric ORDER BY time",
+                        "sql": {
+                          "columns": [
+                            {
+                              "parameters": [],
+                              "type": "function"
+                            }
+                          ],
+                          "groupBy": [
+                            {
+                              "property": {
+                                "type": "string"
+                              },
+                              "type": "groupBy"
+                            }
+                          ],
+                          "limit": 50
+                        },
+                        "step": "1h"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": [
+                {
+                  "group": "prepareTimeSeries",
+                  "kind": "Transformation",
+                  "spec": {
+                    "options": {
+                      "format": "multi"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Crashlytics events per hour, fatal vs non-fatal. Bad: any spike or a new exception type.",
+          "id": 1,
+          "links": [],
+          "title": "Exceptions per hour (Crashlytics)",
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "exceptions / hour",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "bars",
+                    "fillOpacity": 70,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "auto",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "decimals": 0,
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  },
+                  "unit": "short"
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byRegexp",
+                      "options": "/non-fatal/"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      },
+                      {
+                        "id": "displayName",
+                        "value": "Non-fatal"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byRegexp",
+                      "options": "/(^|[^-])fatal/"
+                    },
+                    "properties": [
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "red",
+                          "mode": "fixed"
+                        }
+                      },
+                      {
+                        "id": "displayName",
+                        "value": "Fatal"
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "legend": {
+                  "calcs": [
+                    "sum",
+                    "max"
+                  ],
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": true,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-11": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "bg77imidd3f28f"
+                      },
+                      "group": "grafana-bigquery-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "editorMode": "code",
+                        "format": 1,
+                        "location": "",
+                        "project": "enclave-497101",
+                        "rawQuery": true,
+                        "rawSql": "SELECT application.display_version AS app_version, application.build_version AS build, COUNTIF(is_fatal) AS fatals, COUNTIF(NOT is_fatal) AS non_fatals, COUNT(*) AS total FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY app_version, build ORDER BY total DESC",
+                        "sql": {
+                          "columns": [
+                            {
+                              "parameters": [],
+                              "type": "function"
+                            }
+                          ],
+                          "groupBy": [
+                            {
+                              "property": {
+                                "type": "string"
+                              },
+                              "type": "groupBy"
+                            }
+                          ],
+                          "limit": 50
+                        }
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "",
+          "id": 11,
+          "links": [],
+          "title": "Exceptions by app version",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "app_version"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "App version"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "build"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Build"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "fatals"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Fatal"
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "transparent",
+                              "value": 0
+                            },
+                            {
+                              "color": "red",
+                              "value": 1
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "color-background"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "non_fatals"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Non-fatal"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "total"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Total"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "blue",
+                          "mode": "fixed"
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "gauge"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "showRowNumbers": false,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "Total"
+                  }
+                ],
+                "zebraStriping": true
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-2": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "topk(10, sum by (error_message, provider, model_id) (count_over_time({service_name=\"Enclave\"} |= \"INFERENCE_OUTCOME\" | success=\"false\" [$__range])))",
+                        "format": "table",
+                        "queryType": "instant"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": [
+                {
+                  "group": "organize",
+                  "kind": "Transformation",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      },
+                      "renameByName": {
+                        "Value": "Count",
+                        "Value #A": "Count",
+                        "error_message": "Error message",
+                        "model_id": "Model",
+                        "provider": "Provider"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Top 10 failure messages by provider and model. Bad: a recurring auth/quota/timeout message.",
+          "id": 2,
+          "links": [],
+          "title": "Top inference error messages",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Count"
+                    },
+                    "properties": [
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "thresholds"
+                        }
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "percentage",
+                          "steps": [
+                            {
+                              "color": "blue",
+                              "value": 0
+                            },
+                            {
+                              "color": "orange",
+                              "value": 50
+                            },
+                            {
+                              "color": "red",
+                              "value": 80
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "gauge"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Error message"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.wrapText",
+                        "value": true
+                      },
+                      {
+                        "id": "custom.inspect",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "showRowNumbers": false,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "Count"
+                  }
+                ],
+                "zebraStriping": false
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-3": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "{service_name=\"Enclave\"} | enclave_emit_error!=\"\"",
+                        "queryType": "range"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Fallback records with enclave_emit_error, meaning telemetry emission failed. Bad: any entries at all.",
+          "id": 3,
+          "links": [],
+          "title": "Telemetry emit errors",
+          "vizConfig": {
+            "group": "logs",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {},
+                "overrides": []
+              },
+              "options": {
+                "dedupStrategy": "none",
+                "enableInfiniteScrolling": false,
+                "enableLogDetails": true,
+                "prettifyLogMessage": true,
+                "showControls": false,
+                "showFieldSelector": false,
+                "showLevel": true,
+                "showLogAttributes": true,
+                "showTime": true,
+                "sortOrder": "Descending",
+                "timestampResolution": "ms",
+                "unwrappedColumns": false,
+                "wrapLogMessage": true
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-5": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum by (provider) (count_over_time({service_name=\"Enclave\"} |= \"INFERENCE_OUTCOME\" | success=\"false\" [1h]))",
+                        "legendFormat": "{{provider}}",
+                        "step": "1h"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Failed inference calls per hour. Bad: spikes or a provider failing persistently.",
+          "id": 5,
+          "links": [],
+          "title": "Inference failures per hour by provider",
+          "vizConfig": {
+            "group": "timeseries",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "palette-classic"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "failures / hour",
+                    "axisPlacement": "auto",
+                    "barAlignment": 0,
+                    "barWidthFactor": 0.6,
+                    "drawStyle": "bars",
+                    "fillOpacity": 70,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "insertNulls": false,
+                    "lineInterpolation": "linear",
+                    "lineWidth": 1,
+                    "pointSize": 5,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "showPoints": "auto",
+                    "showValues": false,
+                    "spanNulls": false,
+                    "stacking": {
+                      "group": "A",
+                      "mode": "normal"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "decimals": 0,
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  },
+                  "unit": "short"
+                },
+                "overrides": []
+              },
+              "options": {
+                "legend": {
+                  "calcs": [
+                    "sum",
+                    "max"
+                  ],
+                  "displayMode": "table",
+                  "placement": "bottom",
+                  "showLegend": true
+                },
+                "tooltip": {
+                  "hideZeros": true,
+                  "mode": "multi",
+                  "sort": "desc"
+                }
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-6": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum by (tool_name) (count_over_time({service_name=\"Enclave\"} |= \"TOOL_OUTCOME\" | success=\"false\" [$__range])) / sum by (tool_name) (count_over_time({service_name=\"Enclave\"} |= \"TOOL_OUTCOME\" [$__range])) * 100",
+                        "format": "table",
+                        "queryType": "instant"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": [
+                {
+                  "group": "organize",
+                  "kind": "Transformation",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Failure % for tools with at least one failure. Bad: long bars.",
+          "id": 6,
+          "links": [],
+          "title": "Tool failure % by tool",
+          "vizConfig": {
+            "group": "barchart",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "custom": {
+                    "axisBorderShow": false,
+                    "axisCenteredZero": false,
+                    "axisColorMode": "text",
+                    "axisLabel": "",
+                    "axisPlacement": "auto",
+                    "fillOpacity": 80,
+                    "gradientMode": "none",
+                    "hideFrom": {
+                      "legend": false,
+                      "tooltip": false,
+                      "viz": false
+                    },
+                    "lineWidth": 1,
+                    "scaleDistribution": {
+                      "type": "linear"
+                    },
+                    "thresholdsStyle": {
+                      "mode": "off"
+                    }
+                  },
+                  "decimals": 1,
+                  "min": 0,
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "yellow",
+                        "value": 2
+                      },
+                      {
+                        "color": "red",
+                        "value": 10
+                      }
+                    ]
+                  },
+                  "unit": "percent"
+                },
+                "overrides": []
+              },
+              "options": {
+                "barRadius": 0,
+                "barWidth": 0.97,
+                "fullHighlight": false,
+                "groupWidth": 0.7,
+                "legend": {
+                  "calcs": [],
+                  "displayMode": "list",
+                  "placement": "bottom",
+                  "showLegend": false
+                },
+                "orientation": "horizontal",
+                "showValue": "always",
+                "stacking": "none",
+                "tooltip": {
+                  "hideZeros": false,
+                  "mode": "single",
+                  "sort": "none"
+                },
+                "xField": "tool_name",
+                "xTickLabelRotation": 0,
+                "xTickLabelSpacing": 0
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-7": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "topk(10, sum by (tool_name, error_message) (count_over_time({service_name=\"Enclave\"} |= \"TOOL_OUTCOME\" | success=\"false\" [$__range])))",
+                        "format": "table",
+                        "queryType": "instant"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": [
+                {
+                  "group": "organize",
+                  "kind": "Transformation",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      },
+                      "renameByName": {
+                        "Value": "Count",
+                        "Value #A": "Count",
+                        "error_message": "Error message",
+                        "tool_name": "Tool"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Top 10 error messages from failed tool calls. Bad: one message dominating or a new message appearing.",
+          "id": 7,
+          "links": [],
+          "title": "Top tool error messages",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Count"
+                    },
+                    "properties": [
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "mode": "thresholds"
+                        }
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "percentage",
+                          "steps": [
+                            {
+                              "color": "blue",
+                              "value": 0
+                            },
+                            {
+                              "color": "orange",
+                              "value": 50
+                            },
+                            {
+                              "color": "red",
+                              "value": 80
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "gauge"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Error message"
+                    },
+                    "properties": [
+                      {
+                        "id": "custom.wrapText",
+                        "value": true
+                      },
+                      {
+                        "id": "custom.inspect",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "showRowNumbers": false,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "Count"
+                  }
+                ],
+                "zebraStriping": false
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-8": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum by (tool_name) (count_over_time({service_name=\"Enclave\"} |= \"TOOL_OUTCOME\" [$__range]))",
+                        "format": "table",
+                        "queryType": "instant"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum by (tool_name) (count_over_time({service_name=\"Enclave\"} |= \"TOOL_OUTCOME\" | success=\"false\" [$__range]))",
+                        "format": "table",
+                        "queryType": "instant"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "B"
+                  }
+                },
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "grafanacloud-logs"
+                      },
+                      "group": "loki",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum by (tool_name) (count_over_time({service_name=\"Enclave\"} |= \"TOOL_OUTCOME\" | success=\"false\" [$__range])) / sum by (tool_name) (count_over_time({service_name=\"Enclave\"} |= \"TOOL_OUTCOME\" [$__range])) * 100",
+                        "format": "table",
+                        "queryType": "instant"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "C"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": [
+                {
+                  "group": "merge",
+                  "kind": "Transformation",
+                  "spec": {
+                    "options": {}
+                  }
+                },
+                {
+                  "group": "organize",
+                  "kind": "Transformation",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      },
+                      "renameByName": {
+                        "Value #A": "Calls",
+                        "Value #B": "Failures",
+                        "Value #C": "Failure %",
+                        "tool_name": "Tool"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Calls, failures and failure % per tool in range. Bad: a tool with a high failure %.",
+          "id": 8,
+          "links": [],
+          "title": "Tool outcomes by tool",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Failure %"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "percent"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 1
+                      },
+                      {
+                        "id": "thresholds",
+                        "value": {
+                          "mode": "absolute",
+                          "steps": [
+                            {
+                              "color": "green",
+                              "value": 0
+                            },
+                            {
+                              "color": "yellow",
+                              "value": 2
+                            },
+                            {
+                              "color": "red",
+                              "value": 10
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "color-background"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Failures"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "short"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "gauge"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Calls"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "short"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "showRowNumbers": false,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "Failure %"
+                  }
+                ],
+                "zebraStriping": false
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      },
+      "panel-9": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "bg77imidd3f28f"
+                      },
+                      "group": "grafana-bigquery-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "direction": "backward",
+                        "editorMode": "code",
+                        "expr": "{service_name=\"Enclave\"} |= \"EXCEPTION_RECORD\" | keep exception_type, exception_tag, exception_message",
+                        "format": 1,
+                        "location": "",
+                        "maxLines": 50,
+                        "project": "enclave-497101",
+                        "queryType": "range",
+                        "rawQuery": true,
+                        "rawSql": "WITH e AS (SELECT * FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp)), agg AS (SELECT issue_id, COUNT(*) AS issue_events, COUNT(DISTINCT user.id) AS issue_users, MIN(event_timestamp) AS first_seen FROM e GROUP BY issue_id) SELECT e.event_timestamp AS time, IF(e.is_fatal, 'fatal', 'non-fatal') AS fatality, e.issue_title, e.issue_subtitle, agg.issue_events, agg.issue_users, agg.first_seen, (SELECT STRING_AGG(CONCAT(x.type, ': ', IFNULL(x.exception_message, '')), ' <- ') FROM UNNEST(e.exceptions) x) AS exception_chain, e.blame_frame.symbol AS blame_symbol, e.application.display_version AS app_version, CONCAT(e.device.manufacturer, ' ', e.device.model) AS device, e.operating_system.display_version AS os_version, e.user.id AS user_id, (SELECT value FROM UNNEST(e.custom_keys) WHERE key = 'session.id') AS session_id, (SELECT value FROM UNNEST(e.custom_keys) WHERE key = 'correlation.id') AS correlation_id, e.issue_id FROM e JOIN agg USING (issue_id) ORDER BY e.event_timestamp DESC LIMIT 50",
+                        "sql": {
+                          "columns": [
+                            {
+                              "parameters": [],
+                              "type": "function"
+                            }
+                          ],
+                          "groupBy": [
+                            {
+                              "property": {
+                                "type": "string"
+                              },
+                              "type": "groupBy"
+                            }
+                          ],
+                          "limit": 50
+                        }
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "50 most recent events with issue totals for the range. Bad: one issue repeating or a new first-seen issue.",
+          "id": 9,
+          "links": [],
+          "title": "Recent exceptions (Crashlytics)",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    },
+                    "footer": {
+                      "reducers": []
+                    },
+                    "inspect": false
+                  },
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": 0
+                      },
+                      {
+                        "color": "red",
+                        "value": 80
+                      }
+                    ]
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "time"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Time"
+                      },
+                      {
+                        "id": "unit",
+                        "value": "dateTimeAsLocal"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "fatality"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Severity"
+                      },
+                      {
+                        "id": "mappings",
+                        "value": [
+                          {
+                            "options": {
+                              "fatal": {
+                                "color": "red",
+                                "index": 0,
+                                "text": "Fatal"
+                              },
+                              "non-fatal": {
+                                "color": "orange",
+                                "index": 1,
+                                "text": "Non-fatal"
+                              }
+                            },
+                            "type": "value"
+                          }
+                        ]
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "type": "color-text"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "issue_title"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Issue"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "issue_subtitle"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Issue subtitle"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "issue_events"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Issue events"
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "blue",
+                          "mode": "fixed"
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "gauge"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "issue_users"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Issue users"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "first_seen"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Issue first seen"
+                      },
+                      {
+                        "id": "unit",
+                        "value": "dateTimeFromNow"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "exception_chain"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Exception chain"
+                      },
+                      {
+                        "id": "custom.inspect",
+                        "value": true
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "blame_symbol"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Blame frame"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "app_version"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "App version"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "device"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Device"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "os_version"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "OS"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "user_id"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "User ID"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "session_id"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Session ID"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "correlation_id"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Correlation ID"
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "issue_id"
+                    },
+                    "properties": [
+                      {
+                        "id": "displayName",
+                        "value": "Issue ID"
+                      },
+                      {
+                        "id": "links",
+                        "value": [
+                          {
+                            "targetBlank": true,
+                            "title": "Open in Crashlytics",
+                            "url": "https://console.firebase.google.com/project/enclave-497101/crashlytics/app/android:com.browntowndev.enclave/issues/${__value.raw}"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "showRowNumbers": false,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "Time"
+                  }
+                ],
+                "zebraStriping": true
+              }
+            },
+            "version": "13.4.0-50351026126"
+          }
+        }
+      }
+    },
+    "layout": {
+      "kind": "RowsLayout",
+      "spec": {
+        "rows": [
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "collapse": false,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "columnWidthMode": "standard",
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-8"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-6"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-7"
+                        }
+                      }
+                    }
+                  ],
+                  "maxColumnCount": 3,
+                  "rowHeightMode": "standard"
+                }
+              },
+              "title": "Tools"
+            }
+          },
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "collapse": false,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "columnWidthMode": "standard",
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-5"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-2"
+                        }
+                      }
+                    }
+                  ],
+                  "maxColumnCount": 3,
+                  "rowHeightMode": "standard"
+                }
+              },
+              "title": "Inference failures"
+            }
+          },
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "collapse": false,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "columnWidthMode": "standard",
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-1"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-9"
+                        }
+                      }
+                    },
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-11"
+                        }
+                      }
+                    }
+                  ],
+                  "maxColumnCount": 3,
+                  "rowHeightMode": "standard"
+                }
+              },
+              "title": "Exceptions"
+            }
+          },
+          {
+            "kind": "RowsLayoutRow",
+            "spec": {
+              "collapse": false,
+              "layout": {
+                "kind": "AutoGridLayout",
+                "spec": {
+                  "columnWidthMode": "standard",
+                  "items": [
+                    {
+                      "kind": "AutoGridLayoutItem",
+                      "spec": {
+                        "element": {
+                          "kind": "ElementReference",
+                          "name": "panel-3"
+                        }
+                      }
+                    }
+                  ],
+                  "maxColumnCount": 3,
+                  "rowHeightMode": "standard"
+                }
+              },
+              "title": "Telemetry pipeline"
+            }
+          }
+        ]
+      }
+    },
+    "links": [],
+    "liveNow": false,
+    "preferences": {
+      "layout": {
+        "kind": "AutoGridLayout",
+        "spec": {
+          "columnWidthMode": "standard",
+          "items": [],
+          "maxColumnCount": 3,
+          "rowHeightMode": "standard"
+        }
+      }
+    },
+    "preload": false,
+    "tags": [
+      "enclave",
+      "errors",
+      "otel"
+    ],
+    "timeSettings": {
+      "autoRefresh": "",
+      "autoRefreshIntervals": [
+        "5s",
+        "10s",
+        "30s",
+        "1m",
+        "5m",
+        "15m",
+        "30m",
+        "1h",
+        "2h",
+        "1d"
+      ],
+      "fiscalYearStartMonth": 0,
+      "from": "now-7d",
+      "hideTimepicker": false,
+      "timezone": "browser",
+      "to": "now"
+    },
+    "title": "Enclave \u2014 Tools & Errors",
+    "variables": [
+      {
+        "kind": "QueryVariable",
+        "spec": {
+          "allowCustomValue": true,
+          "current": {
+            "text": [
+              "All"
+            ],
+            "value": [
+              "$__all"
+            ]
+          },
+          "definition": "",
+          "hide": "dontHide",
+          "includeAll": true,
+          "multi": true,
+          "name": "app_version",
+          "options": [],
+          "query": {
+            "datasource": {
+              "name": "bg77imidd3f28f"
+            },
+            "group": "grafana-bigquery-datasource",
+            "kind": "DataQuery",
+            "spec": {
+              "editorMode": "code",
+              "format": 1,
+              "location": "",
+              "project": "enclave-497101",
+              "rawQuery": true,
+              "rawSql": "SELECT DISTINCT application.display_version AS __text, application.display_version AS __value FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` ORDER BY 1",
+              "refId": "tempvar",
+              "sql": {
+                "columns": [
+                  {
+                    "parameters": [],
+                    "type": "function"
+                  }
+                ],
+                "groupBy": [
+                  {
+                    "property": {
+                      "type": "string"
+                    },
+                    "type": "groupBy"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "version": "v0"
+          },
+          "refresh": "onDashboardLoad",
+          "regex": "",
+          "regexApplyTo": "value",
+          "skipUrlSync": false,
+          "sort": "disabled"
         }
       },
       {
-        "name": "DS_BIGQUERY",
-        "label": "BigQuery — PLACEHOLDER, pick at import",
-        "type": "datasource",
-        "query": "grafana-bigquery-datasource",
-        "regex": "",
-        "hide": 0,
-        "includeAll": false,
-        "multi": false,
-        "skipUrlSync": false,
-        "options": [],
-        "current": {
-          "selected": false,
-          "text": "PLACEHOLDER_DS_BIGQUERY",
-          "value": "PLACEHOLDER_DS_BIGQUERY"
+        "kind": "QueryVariable",
+        "spec": {
+          "allowCustomValue": true,
+          "current": {
+            "text": [
+              "All"
+            ],
+            "value": [
+              "$__all"
+            ]
+          },
+          "definition": "",
+          "hide": "dontHide",
+          "includeAll": true,
+          "multi": true,
+          "name": "issue_id",
+          "options": [],
+          "query": {
+            "datasource": {
+              "name": "bg77imidd3f28f"
+            },
+            "group": "grafana-bigquery-datasource",
+            "kind": "DataQuery",
+            "spec": {
+              "editorMode": "code",
+              "format": 1,
+              "location": "",
+              "project": "enclave-497101",
+              "rawQuery": true,
+              "rawSql": "SELECT DISTINCT issue_id AS __text, issue_id AS __value FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` ORDER BY 1",
+              "refId": "tempvar",
+              "sql": {
+                "columns": [
+                  {
+                    "parameters": [],
+                    "type": "function"
+                  }
+                ],
+                "groupBy": [
+                  {
+                    "property": {
+                      "type": "string"
+                    },
+                    "type": "groupBy"
+                  }
+                ],
+                "limit": 50
+              }
+            },
+            "version": "v0"
+          },
+          "refresh": "onDashboardLoad",
+          "regex": "",
+          "regexApplyTo": "value",
+          "skipUrlSync": false,
+          "sort": "disabled"
         }
       }
     ]
-  },
-  "panels": [
-    {
-      "id": 12,
-      "type": "row",
-      "title": "Tools",
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 0
-      },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "id": 8,
-      "type": "table",
-      "title": "Tool outcomes by tool",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 0,
-        "y": 1
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${DS_LOKI}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (enclave_tool_name, enclave_tool_outcome) (count_over_time({service_name=~\".+\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          },
-          "instant": true,
-          "format": "table"
-        },
-        {
-          "refId": "B",
-          "expr": "sum by (enclave_tool_name) (count_over_time({service_name=~\".+\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          },
-          "instant": true,
-          "format": "table"
-        },
-        {
-          "refId": "C",
-          "expr": "sum by (enclave_tool_name) (count_over_time({service_name=~\".+\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" | enclave_tool_outcome=\"error\" [$__interval]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          },
-          "instant": true,
-          "format": "table"
-        }
-      ],
-      "description": "Tool calls split by tool and outcome, derived from parsed enclave_tool_name and enclave_tool_outcome labels.",
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "renameByName": {
-              "Value #A": "Calls",
-              "Value #B": "Total calls",
-              "Value #C": "Errors"
-            }
-          }
-        },
-        {
-          "id": "calculateField",
-          "options": {
-            "mode": "binary",
-            "reduce": {
-              "reducer": "sum"
-            },
-            "binary": {
-              "left": "Errors",
-              "operator": "/",
-              "right": "Total calls"
-            },
-            "alias": "Failure %",
-            "replaceFields": false
-          }
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 6,
-      "type": "barchart",
-      "title": "Tool failure %",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 8,
-        "y": 1
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${DS_LOKI}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (enclave_tool_name) (count_over_time({service_name=~\".+\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" | enclave_tool_outcome=\"error\" [$__interval])) / sum by (enclave_tool_name) (count_over_time({service_name=~\".+\"} |= \"enclave_tool_name\" | regexp \"(?P<enclave_tool_name>[a-zA-Z0-9_]+)\\\" outcome=(?P<enclave_tool_outcome>\\w+)\" [$__interval])) * 100",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          },
-          "instant": true,
-          "format": "table"
-        }
-      ],
-      "description": "Share of tool calls with outcome error, by tool.",
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "renameByName": {
-              "Value": "Failure %"
-            }
-          }
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 7,
-      "type": "table",
-      "title": "Top tool error messages",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 16,
-        "y": 1
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${DS_LOKI}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "topk(20, sum by (enclave_tool_error_message) (count_over_time({service_name=~\".+\"} |= \"enclave_tool_error_message\" | regexp \"error_message=(?P<enclave_tool_error_message>.+?)(?:\\s\\w+=|$)\" | enclave_tool_outcome=\"error\" [$__interval])))",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          },
-          "instant": true,
-          "format": "table"
-        }
-      ],
-      "description": "Most frequent enclave_tool_error_message values among tool calls with outcome error.",
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "renameByName": {
-              "enclave_tool_error_message": "Error message",
-              "Value": "Count"
-            }
-          }
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 13,
-      "type": "row",
-      "title": "Inference failures",
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 10
-      },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "id": 5,
-      "type": "timeseries",
-      "title": "Inference failures per hour by provider",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 0,
-        "y": 11
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${DS_LOKI}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sum by (provider) (count_over_time({service_name=~\".+\"} |= \"inference_failures\" | regexp \"provider=(?P<provider>\\w+)\" [1h]))",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          },
-          "legendFormat": "{{provider}}",
-          "step": "1h",
-          "interval": "1h"
-        }
-      ],
-      "description": "Hourly count of inference_failures log lines, split by provider.",
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 2,
-      "type": "table",
-      "title": "Top inference error messages",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 8,
-        "y": 11
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${DS_LOKI}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "topk(20, sum by (enclave_inference_error) (count_over_time({service_name=~\".+\"} |= \"inference_failures\" | regexp \"enclave_inference_error=(?P<enclave_inference_error>.+?)(?:\\s\\w+=|$)\" [1h])))",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          },
-          "instant": true,
-          "format": "table"
-        }
-      ],
-      "description": "Most frequent enclave_inference_error values among inference_failures lines.",
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "renameByName": {
-              "enclave_inference_error": "Error",
-              "Value": "Count"
-            }
-          }
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 14,
-      "type": "row",
-      "title": "Exceptions",
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 20
-      },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "id": 1,
-      "type": "timeseries",
-      "title": "Exceptions per hour (Crashlytics)",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 0,
-        "y": 21
-      },
-      "datasource": {
-        "type": "grafana-bigquery-datasource",
-        "uid": "${DS_BIGQUERY}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-bigquery-datasource",
-            "uid": "${DS_BIGQUERY}"
-          },
-          "rawSql": "SELECT TIMESTAMP_TRUNC(event_timestamp, HOUR) AS time, IF(is_fatal, 'fatal', 'non-fatal') AS metric, COUNT(*) AS value FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY time, metric ORDER BY time",
-          "format": "table"
-        }
-      ],
-      "description": "Captured exceptions per hour by class. Bad: any spike or a new exception type.",
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 9,
-      "type": "table",
-      "title": "Recent exceptions",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 8,
-        "y": 21
-      },
-      "datasource": {
-        "type": "grafana-bigquery-datasource",
-        "uid": "${DS_BIGQUERY}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-bigquery-datasource",
-            "uid": "${DS_BIGQUERY}"
-          },
-          "rawSql": "SELECT event_timestamp AS time, issue_title, issue_subtitle, IF(is_fatal, 'fatal', 'non-fatal') AS fatality, application.display_version AS app_version, user.id AS user_id, (SELECT value FROM UNNEST(custom_keys) WHERE key = 'session.id') AS session_id, (SELECT value FROM UNNEST(custom_keys) WHERE key = 'correlation.id') AS correlation_id FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) ORDER BY event_timestamp DESC LIMIT 50",
-          "format": "table"
-        }
-      ],
-      "description": "50 most recent exceptions. Bad: the same exception repeating rapidly.",
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 4,
-      "type": "table",
-      "title": "Exception detail (Crashlytics)",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 16,
-        "y": 21
-      },
-      "datasource": {
-        "type": "grafana-bigquery-datasource",
-        "uid": "${DS_BIGQUERY}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-bigquery-datasource",
-            "uid": "${DS_BIGQUERY}"
-          },
-          "rawSql": "SELECT event_timestamp AS time, issue_title, (SELECT STRING_AGG(CONCAT(type, ': ', IFNULL(exception_message, '')), ' <- ') FROM UNNEST(exceptions)) AS exception_chain, blame_frame.symbol AS blame_symbol, device.manufacturer AS manufacturer, device.model AS model, operating_system.display_version AS os_version FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) ORDER BY event_timestamp DESC LIMIT 50",
-          "format": "table"
-        }
-      ],
-      "description": "Full exception records incl. exception_stacktrace (expand a row). Bad: any unexpected crash path.",
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 10,
-      "type": "table",
-      "title": "Top Crashlytics issues",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 0,
-        "y": 30
-      },
-      "datasource": {
-        "type": "grafana-bigquery-datasource",
-        "uid": "${DS_BIGQUERY}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-bigquery-datasource",
-            "uid": "${DS_BIGQUERY}"
-          },
-          "rawSql": "SELECT issue_id, issue_title, issue_subtitle, COUNT(*) AS events, COUNT(DISTINCT user.id) AS users, MIN(event_timestamp) AS first_seen, MAX(event_timestamp) AS last_seen FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY issue_id, issue_title, issue_subtitle ORDER BY events DESC LIMIT 10",
-          "format": "table"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 11,
-      "type": "table",
-      "title": "Exceptions by app version",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 8,
-        "y": 30
-      },
-      "datasource": {
-        "type": "grafana-bigquery-datasource",
-        "uid": "${DS_BIGQUERY}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "grafana-bigquery-datasource",
-            "uid": "${DS_BIGQUERY}"
-          },
-          "rawSql": "SELECT application.display_version AS app_version, application.build_version AS build, COUNTIF(is_fatal) AS fatals, COUNTIF(NOT is_fatal) AS non_fatals, COUNT(*) AS total FROM `enclave-497101.firebase_crashlytics.com_browntowndev_enclave_ANDROID_REALTIME` WHERE $__timeFilter(event_timestamp) GROUP BY app_version, build ORDER BY total DESC",
-          "format": "table"
-        }
-      ],
-      "options": {},
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    },
-    {
-      "id": 15,
-      "type": "row",
-      "title": "Telemetry pipeline",
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 39
-      },
-      "collapsed": false,
-      "panels": []
-    },
-    {
-      "id": 3,
-      "type": "logs",
-      "title": "Telemetry emit errors",
-      "gridPos": {
-        "h": 9,
-        "w": 8,
-        "x": 0,
-        "y": 40
-      },
-      "datasource": {
-        "type": "loki",
-        "uid": "${DS_LOKI}"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "{service_name=~\".+\"} | enclave_emit_error!=\"\"",
-          "datasource": {
-            "type": "loki",
-            "uid": "${DS_LOKI}"
-          }
-        }
-      ],
-      "options": {
-        "showTime": true,
-        "showLabels": true,
-        "wrapLogMessage": true,
-        "sortOrder": "Descending"
-      },
-      "fieldConfig": {
-        "defaults": {},
-        "overrides": []
-      }
-    }
-  ]
+  }
 }
