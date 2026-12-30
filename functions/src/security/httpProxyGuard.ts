@@ -13,7 +13,6 @@
  */
 
 import * as admin from 'firebase-admin';
-import { ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 
 /**
  * The one production ID-token verifier for the HTTP proxies:
@@ -132,23 +131,25 @@ const GATE_REJECTION_WIRE: Record<
  * The one direct gate-rejection lookup (ENC-1327): computes the
  * status once, then builds the log fields and the wire
  * status/errorCode/message from that same derivation, so a site
- * cannot log one status and send another. Only the two varying
- * messages are required; the permission-denied message is the
- * invariant ENTITLEMENT_REQUIRED_MESSAGE imported from
- * `entitlement/assertEntitled`. Log fields (no status; callers
- * add `status: d.status` beside the spread): gateCode, reason
- * (the unauthenticated reason, else the gate code), and
+ * cannot log one status and send another. Callers supply all
+ * three messages (Record<HttpProxyGateRejectionCode, string>);
+ * this module stays import-free of entitlement. `logFields` is
+ * the complete log meta: status, gateCode, reason (the
+ * unauthenticated reason, else the gate code), and
  * authErrorCode only when present. Bounded enum/code values
  * only; never token material.
  */
 export function describeGateRejection(
     gate: HttpProxyGateRejection,
-    messages: { unauthenticated: string; 'resource-exhausted': string },
+    messages: Record<HttpProxyGateRejectionCode, string>,
 ) {
     const { status, errorCode } = GATE_REJECTION_WIRE[gate.code];
+    const reason: UnauthenticatedReason | HttpProxyGateRejectionCode =
+        gate.code === 'unauthenticated' ? gate.reason : gate.code;
     const logFields = {
+        status,
         gateCode: gate.code,
-        reason: gate.code === 'unauthenticated' ? gate.reason : gate.code,
+        reason,
         ...(gate.code === 'unauthenticated' && gate.authErrorCode
             ? { authErrorCode: gate.authErrorCode }
             : {}),
@@ -156,10 +157,7 @@ export function describeGateRejection(
     return {
         status,
         errorCode,
-        message:
-            gate.code === 'permission-denied'
-                ? ENTITLEMENT_REQUIRED_MESSAGE
-                : messages[gate.code],
+        message: messages[gate.code],
         rateLimited: gate.code === 'resource-exhausted',
         logFields,
     };

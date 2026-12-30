@@ -1,7 +1,7 @@
 import * as admin from 'firebase-admin';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     createFirestoreCallableRateLimiter,
@@ -339,6 +339,7 @@ export async function handleOtlpProxyRequest(
     if (!gate.ok) {
         const d = describeGateRejection(gate, {
             unauthenticated: 'User must be logged in to upload telemetry.',
+            'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
             'resource-exhausted': 'Telemetry upload rate limit exceeded. Please try again later.',
         });
         // Token-free diagnostic: never log Authorization header or token material.
@@ -346,7 +347,6 @@ export async function handleOtlpProxyRequest(
             JSON.stringify({
                 event: 'otel_proxy_gate_rejected',
                 signal,
-                status: d.status,
                 ...d.logFields,
             }),
         );

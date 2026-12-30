@@ -1,6 +1,6 @@
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
-import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     enforceCallableRateLimit,
@@ -1163,11 +1163,12 @@ export async function handleInferenceProxyRequest(
                 unauthenticated: byokBranch
                     ? 'User must be logged in to use BYOK proxy.'
                     : 'User must be logged in to use inference.',
+                'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
                 'resource-exhausted': byokBranch
                     ? 'BYOK proxy rate limit exceeded. Please try again later.'
                     : 'Inference rate limit exceeded. Please try again later.',
             });
-            logger.warn('inference proxy: gate rejected', { status: d.status, ...d.logFields });
+            logger.warn('inference proxy: gate rejected', d.logFields);
             sendError(res, d.status, d.errorCode, d.message);
             return;
         }

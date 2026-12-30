@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { assertUserEntitled } from '../entitlement/assertEntitled';
+import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CAC_GATEWAY_RATE_LIMIT,
     CallableRateLimiter,
@@ -12,6 +12,8 @@ import {
     describeGateRejection,
     HttpProxyGateOutcome,
     HttpProxyGateRejection,
+    HttpProxyGateRejectionCode,
+    UnauthenticatedReason,
     HttpProxyRequestLike,
     HttpProxyResponseLike,
     rawBodyFromRequest,
@@ -76,7 +78,7 @@ export interface CacGatewayRefusedCallEvent {
     method: string | null;
     outcome: 'refused';
     status: number;
-    reason: string;
+    reason: UnauthenticatedReason | HttpProxyGateRejectionCode | StructuralRefusalCode;
     // Firebase auth error code from a failed ID-token verification
     // (e.g. auth/id-token-expired); absent when none was supplied.
     authErrorCode?: string;
@@ -258,7 +260,7 @@ const STRUCTURAL_REFUSALS = {
     invalid_request: { status: 400, message: 'Invalid request.' },
 } as const;
 
-type StructuralRefusalCode = keyof typeof STRUCTURAL_REFUSALS;
+export type StructuralRefusalCode = keyof typeof STRUCTURAL_REFUSALS;
 
 /** Logs a structural refusal and sends its error from the code's table entry. */
 function refuseStructural(
@@ -281,6 +283,7 @@ function rejectGate(
 ): void {
     const d = describeGateRejection(gate, {
         unauthenticated: 'User must be logged in to use CAC.',
+        'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
         'resource-exhausted':
             CAC_GATEWAY_RATE_LIMIT.errorMessage ??
             'CAC gateway rate limit exceeded. Please try again later.',

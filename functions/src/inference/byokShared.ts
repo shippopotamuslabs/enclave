@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
+import { ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
 import {
     CallableRateLimiter,
     CallableRateLimitPolicy,
@@ -123,9 +124,10 @@ export async function runByokGate(
     // diagnosable from logs alone.
     const d = describeGateRejection(gate, {
         unauthenticated: messages.unauthenticated,
+        'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
         'resource-exhausted': messages.rateLimited,
     });
-    logger.warn('byok gate: rejected', { status: d.status, ...d.logFields });
+    logger.warn('byok gate: rejected', d.logFields);
     if (d.rateLimited) {
         options?.onRateLimited?.(policy.bucket);
     }
