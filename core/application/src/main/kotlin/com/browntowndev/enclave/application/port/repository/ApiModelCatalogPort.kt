@@ -30,6 +30,7 @@ class ApiModelCatalogException(
     override val message: String,
     cause: Throwable? = null,
     val retryAfterMs: Long? = null,
+    val isUpstreamRateLimit: Boolean = false,
 ) : RuntimeException(message, cause)
 
 /**

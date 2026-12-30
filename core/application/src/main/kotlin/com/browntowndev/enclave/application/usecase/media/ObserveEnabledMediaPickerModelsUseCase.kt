@@ -173,7 +173,7 @@ class ObserveEnabledMediaPickerModelsUseCase
         ): CategoryFetchOutcome =
             when (
                 val outcome =
-                    backoff.runGuarded {
+                    backoff.runGuarded(credential = credential) {
                         apiModelCatalogPort.fetchFalCatalogPage(
                             credential = credential,
                             category = category,
@@ -181,13 +181,15 @@ class ObserveEnabledMediaPickerModelsUseCase
                     }
             ) {
                 is FalCatalogCallOutcome.Success -> CategoryFetchOutcome.Loaded(outcome.value)
-                is FalCatalogCallOutcome.BackoffActive -> CategoryFetchOutcome.StopAll
+                is FalCatalogCallOutcome.BackoffActive ->
+                    if (backoff.isRateLimited(null)) CategoryFetchOutcome.StopAll else CategoryFetchOutcome.StopCredential
                 is FalCatalogCallOutcome.Failed -> classifyCategoryFailure(outcome.error)
             }
 
         private fun classifyCategoryFailure(error: ApiModelCatalogException): CategoryFetchOutcome =
             when (error.errorCode) {
-                ApiModelCatalogErrorCode.RATE_LIMITED,
+                ApiModelCatalogErrorCode.RATE_LIMITED ->
+                    if (error.isUpstreamRateLimit) CategoryFetchOutcome.StopCredential else CategoryFetchOutcome.StopAll
                 ApiModelCatalogErrorCode.UNAUTHENTICATED,
                 ApiModelCatalogErrorCode.NOT_ENTITLED,
                 -> CategoryFetchOutcome.StopAll

@@ -234,6 +234,7 @@ class ApiModelCatalogRepositoryImpl
                     errorCode = classifyUpstreamError(serverCode = errorInfo.code, httpStatus = errorInfo.status),
                     message = "$failureLabel ($displayCode): $detail",
                     retryAfterMs = errorInfo.retryAfterMs,
+                    isUpstreamRateLimit = errorInfo.rateLimitSource == "upstream",
                 )
             }
             return text.orEmpty()
@@ -273,7 +274,11 @@ private suspend fun executeCatalogRequest(
     request: Request,
     tag: String,
 ) = try {
-    ProvidedHttpSupport.executeTextOrError(okHttpClient, request, tag)
+    ProvidedHttpSupport.executeTextOrError(
+        client = okHttpClient,
+        request = request,
+        tag = tag,
+    )
 } catch (e: CancellationException) {
     throw e
 } catch (e: IOException) {

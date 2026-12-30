@@ -20,7 +20,7 @@ data class DiscoveredApiModelUi(
     val isVideoGenerationCapable: Boolean = false,
     val isAudioGenerationCapable: Boolean = false,
     val tasks: Set<MediaTaskUi> = emptySet(),
-    val hasInputSchema: Boolean = false,
+    val hasResolvedFalDetail: Boolean = false,
 )
 
 @Immutable

@@ -149,7 +149,7 @@ class ObserveProvidedMediaCatalogUseCase
         ): ProvidedMediaSearchOutcome =
             when (
                 val outcome =
-                    backoff.runGuarded {
+                    backoff.runGuarded(credential = "") {
                         apiModelCatalogPort.fetchFalCatalogPage(
                             credential = "",
                             category = category,
@@ -166,33 +166,39 @@ class ObserveProvidedMediaCatalogUseCase
         private suspend fun fetchCatalog(): Boolean {
             val cached = state.value as? ProvidedMediaCatalogLoadState.Loaded
             state.value = cached ?: ProvidedMediaCatalogLoadState.Loading
-            return when (
-                val outcome =
-                    backoff.runGuarded {
-                        apiModelCatalogPort.fetchFalCatalogPage(
-                            credential = "",
-                            category = null,
-                            query = null,
-                            status = "active",
-                        ).models
-                    }
-            ) {
-                is FalCatalogCallOutcome.Success -> {
-                    state.value = ProvidedMediaCatalogLoadState.Loaded(models = outcome.value)
-                    true
-                }
-                is FalCatalogCallOutcome.BackoffActive -> {
-                    state.value = cached ?: ProvidedMediaCatalogLoadState.Failed
-                    false
-                }
-                is FalCatalogCallOutcome.Failed -> {
-                    state.value =
-                        if (outcome.error.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
-                            cached ?: ProvidedMediaCatalogLoadState.Failed
-                        } else {
-                            ProvidedMediaCatalogLoadState.Failed
+            return try {
+                when (
+                    val outcome =
+                        backoff.runGuarded(credential = "") {
+                            apiModelCatalogPort.fetchFalCatalogPage(
+                                credential = "",
+                                category = null,
+                                query = null,
+                                status = "active",
+                            ).models
                         }
-                    false
+                ) {
+                    is FalCatalogCallOutcome.Success -> {
+                        state.value = ProvidedMediaCatalogLoadState.Loaded(models = outcome.value)
+                        true
+                    }
+                    is FalCatalogCallOutcome.BackoffActive -> {
+                        state.value = cached ?: ProvidedMediaCatalogLoadState.Failed
+                        false
+                    }
+                    is FalCatalogCallOutcome.Failed -> {
+                        state.value =
+                            if (outcome.error.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
+                                cached ?: ProvidedMediaCatalogLoadState.Failed
+                            } else {
+                                ProvidedMediaCatalogLoadState.Failed
+                            }
+                        false
+                    }
+                }
+            } finally {
+                if (state.value === ProvidedMediaCatalogLoadState.Loading) {
+                    state.value = ProvidedMediaCatalogLoadState.Failed
                 }
             }
         }

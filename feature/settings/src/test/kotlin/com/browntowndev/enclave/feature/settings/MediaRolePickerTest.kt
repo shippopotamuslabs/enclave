@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogPort
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.application.usecase.media.MediaPickerModelSource
 import com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase

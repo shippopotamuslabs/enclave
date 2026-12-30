@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.repository.ApiModelCatalogError
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,9 +25,9 @@ sealed interface FalCatalogCallOutcome<out T> {
 }
 
 /**
- * Shared thread-safe cooldown tracker for the per-uid Fal catalog rate-limit
- * bucket so Settings and pickers honor the same `Retry-After` window without
- * bursting retries across surfaces or credentials.
+ * Shared thread-safe cooldown tracker for Fal catalog rate limits: own-bucket
+ * 429s apply across all credentials (per-uid bucket), while upstream 429s are
+ * scoped per credential key so one key's limit never hides unaffected keys.
  */
 @Singleton
 class FalCatalogRateLimitBackoff
@@ -34,23 +35,45 @@ class FalCatalogRateLimitBackoff
     constructor(
         private val clock: Clock,
     ) {
-        private val rateLimitedUntilMs = AtomicLong(0L)
+        private val ownBucketUntilMs = AtomicLong(0L)
+        private val upstreamUntilByCredential = ConcurrentHashMap<String, AtomicLong>()
 
-        fun isRateLimited(): Boolean = clock.currentTimeMillis() < rateLimitedUntilMs.get()
+        fun isRateLimited(credential: String? = null): Boolean = remainingMs(credential) > 0L
 
-        fun remainingMs(): Long = (rateLimitedUntilMs.get() - clock.currentTimeMillis()).coerceAtLeast(0L)
+        fun remainingMs(credential: String? = null): Long {
+            val now = clock.currentTimeMillis()
+            val ownRemaining = (ownBucketUntilMs.get() - now).coerceAtLeast(0L)
+            if (credential == null) return ownRemaining
+            val upstreamRemaining =
+                ((upstreamUntilByCredential[credential]?.get() ?: 0L) - now).coerceAtLeast(0L)
+            return maxOf(ownRemaining, upstreamRemaining)
+        }
 
-        fun record(retryAfterMs: Long?) {
+        fun record(
+            retryAfterMs: Long?,
+            credential: String? = null,
+            isUpstream: Boolean = false,
+        ) {
             val now = clock.currentTimeMillis()
             val delayMs = (retryAfterMs ?: DEFAULT_BACKOFF_MS).coerceIn(MIN_BACKOFF_MS, MAX_BACKOFF_MS)
             val deadline =
                 if (Long.MAX_VALUE - now < delayMs) Long.MAX_VALUE else now + delayMs
-            rateLimitedUntilMs.updateAndGet { current -> maxOf(current, deadline) }
+            val target =
+                if (isUpstream && credential != null) {
+                    upstreamUntilByCredential.computeIfAbsent(credential) { AtomicLong(0L) }
+                } else {
+                    ownBucketUntilMs
+                }
+            target.updateAndGet { current -> maxOf(current, deadline) }
         }
 
-        suspend fun <T> runGuarded(block: suspend () -> T): FalCatalogCallOutcome<T> {
-            if (isRateLimited()) {
-                return FalCatalogCallOutcome.BackoffActive(remainingMs())
+        suspend fun <T> runGuarded(
+            credential: String? = null,
+            block: suspend () -> T,
+        ): FalCatalogCallOutcome<T> {
+            val remaining = remainingMs(credential)
+            if (remaining > 0L) {
+                return FalCatalogCallOutcome.BackoffActive(remaining)
             }
             return try {
                 FalCatalogCallOutcome.Success(block())
@@ -58,7 +81,11 @@ class FalCatalogRateLimitBackoff
                 throw e
             } catch (e: ApiModelCatalogException) {
                 if (e.errorCode == ApiModelCatalogErrorCode.RATE_LIMITED) {
-                    record(e.retryAfterMs)
+                    record(
+                        retryAfterMs = e.retryAfterMs,
+                        credential = credential,
+                        isUpstream = e.isUpstreamRateLimit,
+                    )
                 }
                 FalCatalogCallOutcome.Failed(e)
             }

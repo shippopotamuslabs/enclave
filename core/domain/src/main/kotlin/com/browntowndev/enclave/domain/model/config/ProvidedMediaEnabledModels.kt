@@ -66,7 +66,11 @@ data class ProvidedMediaEnabledModelsState(
                 enabledModelIds + ProvidedMediaEnabledModelsPolicy.normalizeIds(unseededBaselineIds) - disabledModelIds
             }
         val updated = if (enabled) baseIds + modelId else baseIds - modelId
-        return ProvidedMediaEnabledModelsState(enabledModelIds = updated, isSeeded = true, disabledModelIds = emptySet())
+        return ProvidedMediaEnabledModelsState(
+            enabledModelIds = updated,
+            isSeeded = true,
+            disabledModelIds = emptySet(),
+        )
     }
 
     /**

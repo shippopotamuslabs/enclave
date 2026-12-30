@@ -387,7 +387,13 @@ class FakeApiModelCatalogPort : ApiModelCatalogPort {
         query: String?,
         status: String,
     ): ApiModelCatalogResult {
-        val call = FetchFalCatalogPageCall(credential, category, query, status)
+        val call =
+            FetchFalCatalogPageCall(
+                credential = credential,
+                category = category,
+                query = query,
+                status = status,
+            )
         fetchFalCatalogPageCalls += call
         falPageHandler?.let { return it(call) }
         return fetchModels(provider = ApiProvider.FAL, credential = credential)
