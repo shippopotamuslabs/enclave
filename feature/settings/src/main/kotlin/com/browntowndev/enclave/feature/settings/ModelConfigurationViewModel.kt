@@ -3,16 +3,25 @@ package com.browntowndev.enclave.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
+import com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -35,14 +44,25 @@ private const val ASSIGNMENT_STATE_SHARING_TIMEOUT_MS = 5_000L
  * its transient flow lives in [AssignmentStateHolder], shared with
  * [SettingsViewModel] for the assembled enabled-models slice.
  */
+/**
+ * Observe-style use cases for this destination, bundled so the Hilt
+ * constructor stays under the parameter limit (ENC-897).
+ */
+internal class ModelConfigurationObservables
+    @Inject
+    constructor(
+        val downloadWork: ObserveDownloadWorkUseCase,
+        val mediaPicker: ObserveEnabledMediaPickerModelsUseCase,
+    )
+
 @HiltViewModel
 internal class ModelConfigurationViewModel
     @Inject
     constructor(
         private val assignmentsDelegate: SettingsAssignmentsDelegate,
-        settingsUseCases: SettingsUseCases,
+        private val settingsUseCases: SettingsUseCases,
         private val settingsUiStateFactory: SettingsUiStateFactory,
-        observeDownloadWorkUseCase: ObserveDownloadWorkUseCase,
+        private val observables: ModelConfigurationObservables,
         internal val assignmentHolder: AssignmentStateHolder,
         internal val byokState: ByokConfigureStateHolder,
     ) : ViewModel() {
@@ -65,8 +85,8 @@ internal class ModelConfigurationViewModel
                     apiState = byokState.apiState,
                     assignmentsState = assignmentHolder.assignmentsState,
                     localAssets = settingsUseCases.localModels.getLocalModelAssets(),
-                    modelPackRows = localModelPackRowsFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
-                    localModelPresence = localModelPresenceFlow(settingsUseCases.localModels, observeDownloadWorkUseCase),
+                    modelPackRows = localModelPackRowsFlow(settingsUseCases.localModels, observables.downloadWork),
+                    localModelPresence = localModelPresenceFlow(settingsUseCases.localModels, observables.downloadWork),
                     enabledModelsState = settingsUseCases.assignments.observeEnabledModels(),
                     byokEnabledModelsState = settingsUseCases.assignments.observeByokEnabledModels(),
                     localEnabledModelsState = settingsUseCases.assignments.observeLocalEnabledModels(),
@@ -80,8 +100,12 @@ internal class ModelConfigurationViewModel
                     currentExaApiKey = byokState.currentExaApiKey,
                 ),
                 byokState.currentApiKey,
-            ) { state, apiKey ->
-                state.copy(currentApiKey = apiKey)
+                mediaPickerAssetsFlow(settingsUseCases),
+            ) { state, apiKey, mediaPickerAssets ->
+                state.copy(
+                    currentApiKey = apiKey,
+                    assignments = state.assignments.copy(mediaPickerAssets = mediaPickerAssets),
+                )
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(ASSIGNMENT_STATE_SHARING_TIMEOUT_MS),
@@ -96,15 +120,79 @@ internal class ModelConfigurationViewModel
             }
         }
 
+        /**
+         * Enabled Fal models for the open media role sheet (ENC-1315):
+         * refetched when the editing slot, assignments, or preset rows
+         * change. Non-picker slots and a closed dialog emit no rows.
+         */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private fun mediaPickerAssetsFlow(
+            useCases: SettingsUseCases,
+        ): Flow<List<MediaProviderAssetUi>> =
+            combine(
+                assignmentHolder.assignmentsState,
+                useCases.assignments.getDefaultModels(),
+                mediaProviderAssetsFlow,
+            ) { state, defaults, assets -> Triple(state, defaults, assets) }
+                .flatMapLatest { (state, defaults, assets) ->
+                    flow {
+                        val spec = if (state.isOpen) state.editingSlot?.let { mediaRoleSpec(it) } else null
+                        if (spec == null || state.editingSlot == null) {
+                            emit(emptyList())
+                        } else {
+                            val rows =
+                                observables.mediaPicker(
+                                    capability = spec.capability,
+                                    requiredTask = spec.task,
+                                    currentAssignmentKeys =
+                                        currentMediaAssignmentKeys(state.editingSlot, defaults, assets),
+                                )
+                            emit(rows.toMediaPickerAssets(assets))
+                        }
+                    }
+                }
+
+        /**
+         * A synthetic picker selection materializes its preset row first
+         * (ENC-1315), then assigns through the same delegate path preset
+         * rows use. Preset selections pass straight through.
+         */
         fun onSetDefaultModel(
             modelType: ModelType,
             target: DefaultModelTarget,
-        ) = assignmentsDelegate.onSetDefaultModel(
-            viewModelScope,
-            assignmentHolder.assignmentsState,
-            modelType,
-            target,
-        )
+        ) {
+            val mediaTarget = target as? DefaultModelTarget.Media
+            val slotTask = mediaRoleSpec(modelType)?.task
+            if (mediaTarget == null || slotTask == null || decodeMediaPickerRowId(mediaTarget.providerId.value) == null) {
+                assignmentsDelegate.onSetDefaultModel(
+                    viewModelScope,
+                    assignmentHolder.assignmentsState,
+                    modelType,
+                    target,
+                )
+                return
+            }
+            viewModelScope.launch {
+                try {
+                    val resolved =
+                        materializeMediaPickerTarget(mediaTarget, slotTask, mediaProviderAssetsFlow.first()) { asset ->
+                            settingsUseCases.media.saveMediaProvider(asset, null)
+                        }
+                    assignmentsDelegate.onSetDefaultModel(
+                        viewModelScope,
+                        assignmentHolder.assignmentsState,
+                        modelType,
+                        resolved,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    assignmentHolder.assignmentsState.update {
+                        it.copy(errorMessage = "Failed to update ${modelType.displayName()} model")
+                    }
+                }
+            }
+        }
 
         fun onShowAssignmentDialog(
             show: Boolean,

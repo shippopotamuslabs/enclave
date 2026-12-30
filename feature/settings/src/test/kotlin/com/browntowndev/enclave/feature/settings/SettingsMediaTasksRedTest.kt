@@ -89,17 +89,19 @@ class SettingsMediaTasksRedTest {
 
     @Test
     fun `SETTINGS-03 image-to-video slot picker filters to IMAGE_TO_VIDEO providers`() {
+        // ENC-1315: the three Fal role sheets read enabled picker rows
+        // (assignments.mediaPickerAssets), not saved preset rows.
         composeModelConfiguration(
             assignments = listOf(assignment(ModelTypeUi.IMAGE_TO_VIDEO, "Image to Video")),
             editingSlot = ModelTypeUi.IMAGE_TO_VIDEO,
-            mediaAssets =
+            mediaPickerAssets =
                 listOf(
-                    mediaAsset("t2v", "Fal Text Video", MediaCapability.VIDEO, setOf(MediaTask.TEXT_TO_VIDEO)),
                     mediaAsset("i2v", "Fal Image Video", MediaCapability.VIDEO, setOf(MediaTask.IMAGE_TO_VIDEO)),
                 ),
         )
 
         composeExtension.onNodeWithText("Fal Text Video").assertDoesNotExist()
+        composeExtension.onNodeWithText("fal.ai").performClick()
         composeExtension.onNodeWithText("Fal Image Video").assertExists()
     }
 
@@ -493,6 +495,7 @@ class SettingsMediaTasksRedTest {
         assignments: List<DefaultModelAssignmentUi>,
         editingSlot: ModelTypeUi? = null,
         mediaAssets: List<MediaProviderAssetUi> = emptyList(),
+        mediaPickerAssets: List<MediaProviderAssetUi> = emptyList(),
         localModels: List<LocalModelAssetUi> = emptyList(),
         modelPacks: List<ModelPackUi> = emptyList(),
     ) {
@@ -506,6 +509,7 @@ class SettingsMediaTasksRedTest {
                                     assignments = assignments,
                                     isDialogOpen = editingSlot != null,
                                     editingSlot = editingSlot,
+                                    mediaPickerAssets = mediaPickerAssets,
                                 ),
                             localModelsSheet = LocalModelsSheetUiState(models = localModels, modelPacks = modelPacks),
                             mediaProvidersSheet = MediaProvidersSheetUiState(assets = mediaAssets),

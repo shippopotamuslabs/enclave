@@ -371,6 +371,13 @@ data class ModelAssignmentsUiState(
     val providedAssets: List<com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi> = emptyList(),
     /** Gated preselection: non-null only when the current Provided id is visible in [providedAssets]. */
     val selectedProvidedModelId: String? = null,
+    /**
+     * Enabled Fal picker rows for the three media role sheets (ENC-1315),
+     * computed outside composition by the Model Configuration ViewModel.
+     * Rows without a preset carry a synthetic `media-picker:` id.
+     */
+    val mediaPickerAssets: List<com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi> =
+        emptyList(),
     /** Role-named save failure rendered inside the open sheet (ENC-1311). */
     val dialogErrorMessage: String? = null,
 )
