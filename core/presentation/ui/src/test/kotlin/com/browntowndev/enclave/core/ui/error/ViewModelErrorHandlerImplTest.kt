@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -484,6 +485,54 @@ class ViewModelErrorHandlerImplTest {
             val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(OperationErrorType.NETWORK_TIMEOUT, outcome.errorType)
+            assertNull(outcome.exceptionClass)
+            assertNull(outcome.exceptionMessage)
+        }
+
+    @Test
+    fun `exceptional failure attaches exception class and scrubbed message`() =
+        runTest {
+            errorHandler.errorEvents.test {
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "settings.github.connection.load",
+                        classification = FailureClassification.EXCEPTIONAL,
+                        userMessage = "ignored",
+                        cause = IllegalStateException("bad token Bearer sk-proj-1234567890abcdef"),
+                        errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                    ),
+                )
+                awaitItem()
+                applicationScope.advanceUntilIdle()
+            }
+
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
+            assertEquals("java.lang.IllegalStateException", outcome.exceptionClass?.value)
+            val scrubbed = outcome.exceptionMessage?.value
+            assertTrue(scrubbed != null && scrubbed.contains("bad token"))
+            assertTrue(scrubbed?.contains("sk-proj-1234567890abcdef") == false)
+        }
+
+    @Test
+    fun `exceptional failure with null exception message still emits exception class`() =
+        runTest {
+            errorHandler.errorEvents.test {
+                errorHandler.handleError(
+                    ViewModelErrorRequest(
+                        operationName = "settings.github.connection.load",
+                        classification = FailureClassification.EXCEPTIONAL,
+                        userMessage = "ignored",
+                        cause = NullPointerException(),
+                        errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                    ),
+                )
+                awaitItem()
+                applicationScope.advanceUntilIdle()
+            }
+
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
+            assertEquals("java.lang.NullPointerException", outcome.exceptionClass?.value)
+            assertNull(outcome.exceptionMessage)
         }
 
     private fun isCorrelationId(value: String?): Boolean {

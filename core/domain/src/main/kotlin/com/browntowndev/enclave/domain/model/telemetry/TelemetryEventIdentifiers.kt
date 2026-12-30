@@ -55,3 +55,13 @@ value class TelemetryInstallIdHash(
 value class TelemetryAppVersion(
     val value: String,
 )
+
+@JvmInline
+value class TelemetryExceptionClass(
+    val value: String,
+)
+
+@JvmInline
+value class TelemetryExceptionMessage(
+    val value: String,
+)

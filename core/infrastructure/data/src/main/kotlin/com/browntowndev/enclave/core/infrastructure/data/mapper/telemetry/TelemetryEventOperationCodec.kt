@@ -2,23 +2,47 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryAppVersion
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionClass
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionMessage
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryInstallIdHash
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySessionId
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 
-internal fun redactOperationOutcome(outcome: OperationOutcome): OperationOutcome =
-    outcome.copy(
+internal fun redactOperationOutcome(outcome: OperationOutcome): OperationOutcome {
+    val isExceptional = outcome.effectiveFailureClass == FailureClassification.EXCEPTIONAL
+    val exceptionClass =
+        if (isExceptional) {
+            TelemetryPayloadRedactor.redact(outcome.exceptionClass?.value)?.takeIf { it.isNotBlank() }?.let(::TelemetryExceptionClass)
+        } else {
+            null
+        }
+    val exceptionMessage =
+        if (isExceptional) {
+            outcome.exceptionMessage?.value
+                ?.let(TelemetryPiiScrubber::scrub)
+                ?.take(TelemetryPiiScrubber.MAX_EXCEPTION_MESSAGE_CHARS)
+                ?.takeIf { it.isNotBlank() }
+                ?.let(::TelemetryExceptionMessage)
+        } else {
+            null
+        }
+    return outcome.copy(
         operationName = OperationName(TelemetryPayloadRedactor.redact(outcome.operationName.value).orEmpty()),
         correlationId = TelemetryPayloadRedactor.redact(outcome.correlationId?.value)?.let(::CorrelationId),
+        exceptionClass = exceptionClass,
+        exceptionMessage = exceptionMessage,
     )
+}
 
 internal fun encodeOperationOutcome(outcome: OperationOutcome): String =
     buildJsonObject {
@@ -34,6 +58,10 @@ internal fun encodeOperationOutcome(outcome: OperationOutcome): String =
         outcome.sessionId?.let { put("sessionId", JsonPrimitive(it.value)) }
         outcome.installIdHash?.let { put("installIdHash", JsonPrimitive(it.value)) }
         outcome.appVersion?.let { put("appVersion", JsonPrimitive(it.value)) }
+        if (outcome.effectiveFailureClass == FailureClassification.EXCEPTIONAL) {
+            outcome.exceptionClass?.let { put("exceptionClass", JsonPrimitive(it.value)) }
+            outcome.exceptionMessage?.let { put("exceptionMessage", JsonPrimitive(it.value)) }
+        }
     }.toString()
 
 internal fun decodeOperationOutcome(payloadJson: String): OperationOutcome {
@@ -52,5 +80,7 @@ internal fun decodeOperationOutcome(payloadJson: String): OperationOutcome {
         sessionId = json.stringOrNull("sessionId")?.let(::TelemetrySessionId),
         installIdHash = json.stringOrNull("installIdHash")?.let(::TelemetryInstallIdHash),
         appVersion = json.stringOrNull("appVersion")?.let(::TelemetryAppVersion),
+        exceptionClass = json.stringOrNull("exceptionClass")?.let(::TelemetryExceptionClass),
+        exceptionMessage = json.stringOrNull("exceptionMessage")?.let(::TelemetryExceptionMessage),
     )
 }

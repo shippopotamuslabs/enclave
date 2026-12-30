@@ -235,6 +235,10 @@ data class OperationOutcome(
     val sessionId: TelemetrySessionId? = null,
     val installIdHash: TelemetryInstallIdHash? = null,
     val appVersion: TelemetryAppVersion? = null,
+    // Exception identity for EXCEPTIONAL failures only (ENC-1322); scrubbed
+    // and bounded at emit/codec. Expected failures and successes keep null.
+    val exceptionClass: TelemetryExceptionClass? = null,
+    val exceptionMessage: TelemetryExceptionMessage? = null,
 ) : TelemetryEvent {
     /**
      * The failure's classification: null on success; on failure derived from

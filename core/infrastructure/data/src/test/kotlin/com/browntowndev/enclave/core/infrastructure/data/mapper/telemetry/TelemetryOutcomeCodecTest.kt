@@ -13,7 +13,12 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryAppVersion
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionClass
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionMessage
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryInstallIdHash
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryMetricName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
@@ -188,5 +193,48 @@ class TelemetryOutcomeCodecTest {
 
         assertEquals(OperationErrorType.UNKNOWN, domain.errorType)
         assertEquals(FailureClassification.EXCEPTIONAL, domain.effectiveFailureClass)
+    }
+
+    @Test
+    fun `exceptional operation outcome scrubs truncates and round-trips exception identity`() {
+        val longMessage = "boom token=glc_eyJvIjoiMTIzNDU2In0= " + "x".repeat(600)
+        val outcome =
+            OperationOutcome(
+                eventId = TelemetryEventId("evt-op-ex"),
+                timestampMs = 1_717_000_000_500L,
+                operationName = OperationName("settings.github.connection.load"),
+                outcome = OperationOutcomeKind.FAILURE,
+                errorType = OperationErrorType.UNEXPECTED_FAILURE,
+                exceptionClass = TelemetryExceptionClass("java.lang.IllegalStateException"),
+                exceptionMessage = TelemetryExceptionMessage(longMessage),
+            )
+
+        val entity = outcome.toEntity()
+        assertFalse(entity.payloadJson.contains("glc_eyJvIjoiMTIzNDU2In0="))
+        val decoded = entity.decodedEvent() as OperationOutcome
+        assertEquals("java.lang.IllegalStateException", decoded.exceptionClass?.value)
+        assertEquals(TelemetryPiiScrubber.MAX_EXCEPTION_MESSAGE_CHARS, decoded.exceptionMessage?.value?.length)
+        assertTrue(decoded.exceptionMessage?.value?.startsWith("boom ") == true)
+    }
+
+    @Test
+    fun `expected operation outcome drops exception identity leaving encoded payload unchanged`() {
+        val base =
+            OperationOutcome(
+                eventId = TelemetryEventId("evt-op-exp"),
+                timestampMs = 1_717_000_000_600L,
+                operationName = OperationName("model.download"),
+                outcome = OperationOutcomeKind.FAILURE,
+                errorType = OperationErrorType.NETWORK_TIMEOUT,
+            )
+        val withException =
+            base.copy(
+                exceptionClass = TelemetryExceptionClass("java.net.SocketTimeoutException"),
+                exceptionMessage = TelemetryExceptionMessage("timed out"),
+            )
+
+        assertEquals(base.toEntity().payloadJson, withException.toEntity().payloadJson)
+        assertNull((withException.toEntity().decodedEvent() as OperationOutcome).exceptionClass)
+        assertNull((withException.toEntity().decodedEvent() as OperationOutcome).exceptionMessage)
     }
 }
