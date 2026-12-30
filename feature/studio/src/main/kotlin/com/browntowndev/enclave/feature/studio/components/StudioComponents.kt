@@ -158,11 +158,11 @@ fun StudioOptionsSheetContent(
         )
 
         EnclaveNavRow(
-            title = state.activeModelDisplayName ?: "Default",
+            title = state.activeModelDisplayName?.takeIf { it.isNotBlank() } ?: "None Assigned",
             subtitle = state.resolvedModelTypeLabel,
-            onClick = onOpenModelPicker,
+            onClick = if (state.hasModelPicker) onOpenModelPicker else ({}),
             modifier = Modifier.padding(horizontal = 8.dp),
-            showChevron = false,
+            showChevron = state.hasModelPicker,
         )
 
         Spacer(modifier = Modifier.height(8.dp))

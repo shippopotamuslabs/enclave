@@ -15,6 +15,23 @@ val ModelType.studioCapability: MediaCapability
             else -> MediaCapability.IMAGE
         }
 
+/**
+ * Whether Studio offers a model picker for this slot. Every media slot
+ * (image, video, music) routes its picker through the same capable-presets
+ * and enabled Fal picker sources; non-media types have no Studio picker.
+ */
+val ModelType.hasStudioModelPicker: Boolean
+    get() =
+        when (this) {
+            ModelType.IMAGE_GENERATION,
+            ModelType.IMAGE_EDIT,
+            ModelType.VIDEO_GENERATION,
+            ModelType.IMAGE_TO_VIDEO,
+            ModelType.MUSIC_GENERATION,
+            -> true
+            else -> false
+        }
+
 /** The [MediaTask] a Studio slot requires of a media provider, or null when no task filter applies. */
 fun ModelType.studioRequiredMediaTask(): MediaTask? =
     when (this) {

@@ -71,7 +71,13 @@ private fun PillSelectorSample() {
 private fun StudioSeedContent() {
     Surface(color = MaterialTheme.colorScheme.surface) {
         StudioOptionsSheetContent(
-            state = StudioUiState(mediaType = StudioMediaTypeUi.MUSIC),
+            state =
+                StudioUiState(
+                    mediaType = StudioMediaTypeUi.MUSIC,
+                    activeModelDisplayName = "Lyria Music",
+                    hasModelPicker = true,
+                    resolvedModelTypeLabel = "Music Generation",
+                ),
             onDismiss = {},
             onUpdateSettings = {},
             onContinualModeChange = {},

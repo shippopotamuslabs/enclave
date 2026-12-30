@@ -143,6 +143,7 @@ internal class StudioSessionPlaybackFlows(
     isCapabilitiesLoading: MutableStateFlow<Boolean>,
     activeProviderFlow: Flow<MediaProviderAsset?>,
     activeModelDisplayNameFlow: Flow<String?>,
+    hasModelPickerFlow: Flow<Boolean>,
     hasImageEditModelFlow: Flow<Boolean>,
     hasImageToVideoModelFlow: Flow<Boolean>,
     isImageGenerationConfiguredFlow: Flow<Boolean>,
@@ -153,13 +154,15 @@ internal class StudioSessionPlaybackFlows(
             isCapabilitiesLoading,
             activeProviderFlow,
             activeModelDisplayNameFlow,
-        ) { capabilitySnapshot, capabilitiesLoading, activeProvider, activeModelDisplayName ->
+            hasModelPickerFlow,
+        ) { capabilitySnapshot, capabilitiesLoading, activeProvider, activeModelDisplayName, hasModelPicker ->
             CapabilitiesPlaybackInputs(
                 capabilities = capabilitySnapshot,
                 isCapabilitiesLoading =
                     capabilitiesLoading &&
                         remoteCapabilitiesCoordinator.requiresRemoteCapabilitiesLoading(activeProvider),
                 activeModelDisplayName = activeModelDisplayName,
+                hasModelPicker = hasModelPicker,
             )
         }
 
@@ -179,6 +182,7 @@ internal class StudioSessionPlaybackFlows(
                 hasImageEditModel = hasImageEdit,
                 hasImageToVideoModel = hasImageToVideo,
                 activeModelDisplayName = capabilitiesPlayback.activeModelDisplayName,
+                hasModelPicker = capabilitiesPlayback.hasModelPicker,
             )
         }
 

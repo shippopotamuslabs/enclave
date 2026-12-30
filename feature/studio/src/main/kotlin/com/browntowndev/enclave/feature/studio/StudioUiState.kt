@@ -52,6 +52,7 @@ data class StudioUiState(
     val hasImageEditModel: Boolean = false,
     val hasImageToVideoModel: Boolean = false,
     val activeModelDisplayName: String? = null,
+    val hasModelPicker: Boolean = false,
     val modelPickerAssets: StudioCapablePresetsUi = StudioCapablePresetsUi(),
     val isModelPickerVisible: Boolean = false,
     val selectedModelIdInPicker: String? = null,
