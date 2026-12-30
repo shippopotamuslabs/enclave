@@ -28,6 +28,7 @@ class EnabledModelsSortSheetTest {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
+                    sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
                     onSelect = { selectedOptions.add(it) },
                     onFlipDirection = { flippedOptions.add(it) },
                     onDismiss = {},
@@ -52,6 +53,7 @@ class EnabledModelsSortSheetTest {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
+                    sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
                     onSelect = { selectedOptions.add(it) },
                     onFlipDirection = { flippedOptions.add(it) },
                     onDismiss = {},
@@ -76,6 +78,7 @@ class EnabledModelsSortSheetTest {
             EnclaveTheme {
                 EnabledModelsSortContent(
                     sortOption = EnabledModelsSortOptionUi.NAME_ASCENDING,
+                    sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
                     onSelect = { selectedOptions.add(it) },
                     onFlipDirection = { flippedOptions.add(it) },
                     onDismiss = {},

@@ -134,15 +134,15 @@ internal class SettingsAssignmentsDelegate
 
         fun onMediaSearchQueryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>, query: String,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearchQuery = query) }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearch = it.mediaSearch.copy(query = query)) }
 
         fun onMediaSearchCategoryChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>, category: String?,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearchCategory = category) }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearch = it.mediaSearch.copy(category = category)) }
 
         fun onMediaSearchStatusFilterChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>, statusFilter: String,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearchStatusFilter = statusFilter) }
+        ) = updateEnabledModelsTransient(enabledModelsTransient) { it.copy(mediaSearch = it.mediaSearch.copy(statusFilter = statusFilter)) }
 
         fun onRetryEnabledModelsCatalog(
             scope: CoroutineScope,
@@ -190,7 +190,7 @@ internal class SettingsAssignmentsDelegate
                 // existing behavior: the failed card already explains it.
                 if (forceRefresh && !refreshed) {
                     enabledModelsTransient.update {
-                        it.copy(blockedMessage = ENABLED_MODELS_REFRESH_FAILED_MESSAGE)
+                        it.copy(blockedMessage = EnabledModelsBlockedReason.RefreshFailed)
                     }
                 }
             }
@@ -228,13 +228,15 @@ internal class SettingsAssignmentsDelegate
                         is SetEnabledModelOutcome.BlockedByActiveAssignments ->
                             current.copy(
                                 blockedMessage =
-                                    "Reassign this model from " +
-                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
-                                        "first, then disable it.",
+                                    EnabledModelsBlockedReason.ToggleBlocked(
+                                        "Reassign this model from " +
+                                            "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
+                                            "first, then disable it.",
+                                    ),
                             )
                         SetEnabledModelOutcome.InvalidModelId ->
                             current.copy(
-                                blockedMessage = "Could not update this model.",
+                                blockedMessage = EnabledModelsBlockedReason.ToggleBlocked("Could not update this model."),
                             )
                         SetEnabledModelOutcome.Updated ->
                             current.copy(blockedMessage = null)
@@ -271,13 +273,15 @@ internal class SettingsAssignmentsDelegate
                         is SetByokModelEnabledOutcome.BlockedByActiveAssignments ->
                             current.copy(
                                 blockedMessage =
-                                    "Reassign this model from " +
-                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
-                                        "first, then disable it.",
+                                    EnabledModelsBlockedReason.ToggleBlocked(
+                                        "Reassign this model from " +
+                                            "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
+                                            "first, then disable it.",
+                                    ),
                             )
                         SetByokModelEnabledOutcome.InvalidModelId ->
                             current.copy(
-                                blockedMessage = "Could not update this model.",
+                                blockedMessage = EnabledModelsBlockedReason.ToggleBlocked("Could not update this model."),
                             )
                         SetByokModelEnabledOutcome.Updated ->
                             current.copy(blockedMessage = null)
@@ -328,7 +332,7 @@ internal class SettingsAssignmentsDelegate
                 enabledModelsTransient.update { current ->
                     when (outcome) {
                         SetProvidedMediaModelEnabledOutcome.InvalidModelId ->
-                            current.copy(blockedMessage = "Could not update this model.")
+                            current.copy(blockedMessage = EnabledModelsBlockedReason.ToggleBlocked("Could not update this model."))
                         SetProvidedMediaModelEnabledOutcome.Updated ->
                             current.copy(blockedMessage = null)
                     }
@@ -363,13 +367,15 @@ internal class SettingsAssignmentsDelegate
                         is SetLocalModelEnabledOutcome.BlockedByActiveAssignments ->
                             current.copy(
                                 blockedMessage =
-                                    "Reassign this model from " +
-                                        "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
-                                        "first, then disable it.",
+                                    EnabledModelsBlockedReason.ToggleBlocked(
+                                        "Reassign this model from " +
+                                            "${sortedAssignedSlotLabels(outcome.assignedSlots).joinToString()} " +
+                                            "first, then disable it.",
+                                    ),
                             )
                         SetLocalModelEnabledOutcome.InvalidModelId ->
                             current.copy(
-                                blockedMessage = "Could not update this model.",
+                                blockedMessage = EnabledModelsBlockedReason.ToggleBlocked("Could not update this model."),
                             )
                         SetLocalModelEnabledOutcome.Updated ->
                             current.copy(blockedMessage = null)

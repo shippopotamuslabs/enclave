@@ -43,32 +43,15 @@ internal fun EnabledModelsSortIfVisible(
     onDismiss: () -> Unit,
 ) {
     if (show) {
-        EnabledModelsSortSheet(
-            sortOption = sortOption,
-            sourceTab = sourceTab,
-            onSelect = onSelect,
-            onFlipDirection = onFlipDirection,
-            onDismiss = onDismiss,
-        )
-    }
-}
-
-@Composable
-private fun EnabledModelsSortSheet(
-    sortOption: EnabledModelsSortOptionUi,
-    sourceTab: EnabledModelsSourceTabUi,
-    onSelect: (EnabledModelsSortOptionUi) -> Unit,
-    onFlipDirection: (EnabledModelsSortOptionUi) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    EnabledModelsSheet(onDismiss = onDismiss) {
-        EnabledModelsSortContent(
-            sortOption = sortOption,
-            sourceTab = sourceTab,
-            onSelect = onSelect,
-            onFlipDirection = onFlipDirection,
-            onDismiss = onDismiss,
-        )
+        EnabledModelsSheet(onDismiss = onDismiss) {
+            EnabledModelsSortContent(
+                sortOption = sortOption,
+                sourceTab = sourceTab,
+                onSelect = onSelect,
+                onFlipDirection = onFlipDirection,
+                onDismiss = onDismiss,
+            )
+        }
     }
 }
 
@@ -81,10 +64,10 @@ private fun EnabledModelsSortSheet(
 @Composable
 internal fun EnabledModelsSortContent(
     sortOption: EnabledModelsSortOptionUi,
+    sourceTab: EnabledModelsSourceTabUi,
     onSelect: (EnabledModelsSortOptionUi) -> Unit,
     onFlipDirection: (EnabledModelsSortOptionUi) -> Unit = {},
     onDismiss: () -> Unit,
-    sourceTab: EnabledModelsSourceTabUi = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
     modifier: Modifier = Modifier,
 ) {
     val fields = allowedEnabledModelsSortFields(sourceTab)

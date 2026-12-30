@@ -326,18 +326,13 @@ private fun MediaCategoryChip(label: String) {
     )
 }
 
-// Hoisted Compose filter/search surface; parameters map directly to the controls rendered in order.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MediaExplicitSearchControls(
     search: MediaSearchUiState,
     sortOption: EnabledModelsSortOptionUi,
-    onQueryChange: (String) -> Unit,
-    onCategoryChange: (String?) -> Unit,
-    onStatusChange: (String) -> Unit,
+    handlers: MediaSearchHandlers,
     onSortClick: () -> Unit,
-    onSearchSubmit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -346,7 +341,7 @@ internal fun MediaExplicitSearchControls(
     ) {
         EnclaveSearchField(
             value = search.query,
-            onValueChange = onQueryChange,
+            onValueChange = handlers.onQueryChange,
             placeholder = "Search Fal models",
         )
         FlowRow(
@@ -354,7 +349,7 @@ internal fun MediaExplicitSearchControls(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
         ) {
             MEDIA_CATEGORY_FILTERS.forEach { (value, label) ->
-                EnclaveFilterChip(label = label, selected = search.category == value, onClick = { onCategoryChange(value) })
+                EnclaveFilterChip(label = label, selected = search.category == value, onClick = { handlers.onCategoryChange(value) })
             }
         }
         FlowRow(
@@ -362,13 +357,17 @@ internal fun MediaExplicitSearchControls(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
         ) {
             MEDIA_STATUS_FILTERS.forEach { (value, label) ->
-                EnclaveFilterChip(label = label, selected = search.statusFilter == value, onClick = { onStatusChange(value) })
+                EnclaveFilterChip(
+                    label = label,
+                    selected = search.statusFilter == value,
+                    onClick = { handlers.onStatusFilterChange(value) },
+                )
             }
             EnabledModelsSortChip(sortOption = sortOption, onClick = onSortClick)
         }
         EnclavePrimaryButton(
             text = "Search",
-            onClick = onSearchSubmit,
+            onClick = handlers.onSubmit,
             enabled = search.status != MediaSearchStatusUi.LOADING,
             modifier = Modifier.fillMaxWidth(),
         )

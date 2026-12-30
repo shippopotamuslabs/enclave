@@ -16,6 +16,10 @@ import java.util.concurrent.atomic.AtomicReference
 
 private const val MILLIS_PER_SECOND = 1_000L
 private const val ROUND_UP_OFFSET_MS = 999L
+
+// Same range FalCatalogRateLimitBackoff.record enforces for retry-after values.
+private const val MIN_RETRY_AFTER_MS = 1_000L
+private const val MAX_RETRY_AFTER_MS = 15 * 60_000L
 private const val SEARCH_FAILED_MESSAGE = "Couldn't search Fal models. Try again."
 
 internal fun withSourceTabClampedSort(
@@ -24,9 +28,7 @@ internal fun withSourceTabClampedSort(
 ): EnabledModelsTransientState =
     current.copy(
         sourceTab = sourceTab,
-        sortOption =
-            current.sortOption.takeIf { it.sort in allowedEnabledModelsSortFields(sourceTab) }
-                ?: EnabledModelsSortOptionUi.NAME_ASCENDING,
+        sortOption = current.sortOption.clampedTo(sourceTab),
     )
 
 internal fun refreshProvidedMediaCatalog(
@@ -47,7 +49,7 @@ internal fun refreshProvidedMediaCatalog(
         val isLoaded = observeProvidedMediaCatalog.loadState.value is ProvidedMediaCatalogLoadState.Loaded
         if (!refreshed && isLoaded) {
             enabledModelsTransient.update {
-                it.copy(blockedMessage = ENABLED_MODELS_REFRESH_FAILED_MESSAGE)
+                it.copy(blockedMessage = EnabledModelsBlockedReason.RefreshFailed)
             }
         }
     }
@@ -68,8 +70,7 @@ internal class MediaCatalogSearchCoordinator {
         val snapshot = enabledModelsTransient.value
         enabledModelsTransient.update {
             it.copy(
-                mediaSearchStatus = MediaSearchStatusUi.LOADING,
-                mediaSearchMessage = null,
+                mediaSearch = it.mediaSearch.copy(status = MediaSearchStatusUi.LOADING, message = null),
                 blockedMessage = null,
             )
         }
@@ -99,9 +100,12 @@ internal class MediaCatalogSearchCoordinator {
         if (sequence.get() != requestId) return
         enabledModelsTransient.update { current ->
             current.copy(
-                mediaSearchStatus = update.status,
-                mediaSearchResults = update.results ?: current.mediaSearchResults,
-                mediaSearchMessage = update.message,
+                mediaSearch =
+                    current.mediaSearch.copy(
+                        status = update.status,
+                        results = update.results ?: current.mediaSearch.results,
+                        message = update.message,
+                    ),
             )
         }
     }
@@ -112,14 +116,17 @@ internal class MediaCatalogSearchCoordinator {
     ) {
         if (sequence.get() != requestId) return
         enabledModelsTransient.update { current ->
-            if (current.mediaSearchStatus == MediaSearchStatusUi.LOADING) {
+            if (current.mediaSearch.status == MediaSearchStatusUi.LOADING) {
                 current.copy(
-                    mediaSearchStatus =
-                        if (current.mediaSearchResults.isNotEmpty()) {
-                            MediaSearchStatusUi.LOADED
-                        } else {
-                            MediaSearchStatusUi.IDLE
-                        },
+                    mediaSearch =
+                        current.mediaSearch.copy(
+                            status =
+                                if (current.mediaSearch.results.isNotEmpty()) {
+                                    MediaSearchStatusUi.LOADED
+                                } else {
+                                    MediaSearchStatusUi.IDLE
+                                },
+                        ),
                 )
             } else {
                 current
@@ -136,9 +143,9 @@ internal class MediaCatalogSearchCoordinator {
             when (
                 val outcome =
                     observeProvidedMediaCatalog.search(
-                        query = snapshot.mediaSearchQuery,
-                        category = snapshot.mediaSearchCategory,
-                        status = snapshot.mediaSearchStatusFilter,
+                        query = snapshot.mediaSearch.query,
+                        category = snapshot.mediaSearch.category,
+                        status = snapshot.mediaSearch.statusFilter,
                     )
             ) {
                 is ProvidedMediaSearchOutcome.Loaded ->
@@ -168,7 +175,8 @@ internal class MediaCatalogSearchCoordinator {
         }
 
     private fun backoffUpdate(retryAfterMs: Long): MediaSearchUpdate {
-        val seconds = ((retryAfterMs + ROUND_UP_OFFSET_MS) / MILLIS_PER_SECOND).coerceAtLeast(1L)
+        val coercedMs = retryAfterMs.coerceIn(MIN_RETRY_AFTER_MS, MAX_RETRY_AFTER_MS)
+        val seconds = ((coercedMs + ROUND_UP_OFFSET_MS) / MILLIS_PER_SECOND).coerceAtLeast(1L)
         return MediaSearchUpdate(
             status = MediaSearchStatusUi.BACKOFF,
             results = null,

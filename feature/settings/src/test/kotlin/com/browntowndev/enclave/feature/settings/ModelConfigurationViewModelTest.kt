@@ -570,8 +570,8 @@ class ModelConfigurationViewModelTest {
             // unseeded-enabled OpenRouter BYOK row + 2 unseeded media rows (ENC-1158).
             assertEquals(8, section.enabledCount)
             assertEquals(9, section.totalCount)
-            assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled.not())
-            assertTrue(section.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
+            assertTrue(section.cloud.models.single { it.id == "openai/gpt-5" }.isEnabled.not())
+            assertTrue(section.cloud.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
         }
 
     @Test
@@ -580,8 +580,8 @@ class ModelConfigurationViewModelTest {
             seedBlockedGpt5Assignment()
 
             val section = viewModel.uiState.value.enabledModels
-            assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled)
-            assertTrue(section.blockedMessage?.contains("Default") == true, "was ${section.blockedMessage}")
+            assertTrue(section.cloud.models.single { it.id == "openai/gpt-5" }.isEnabled)
+            assertTrue((section.blockedMessage as? EnabledModelsBlockedReason.ToggleBlocked)?.message?.contains("Default") == true, "was ${section.blockedMessage}")
         }
 
     @Test
@@ -597,7 +597,7 @@ class ModelConfigurationViewModelTest {
             assertEquals("Failed to update enabled model", request.userMessage)
             val section = viewModel.uiState.value.enabledModels
             assertEquals(9, section.enabledCount)
-            assertTrue(section.models.single { it.id == "openai/gpt-5" }.isEnabled)
+            assertTrue(section.cloud.models.single { it.id == "openai/gpt-5" }.isEnabled)
             assertEquals(null, section.blockedMessage)
         }
 
@@ -648,9 +648,9 @@ class ModelConfigurationViewModelTest {
         runTest {
             advanceUntilIdle()
             val before = viewModel.uiState.value.enabledModels
-            assertEquals(2, before.mediaTotalCount)
-            assertEquals(2, before.mediaEnabledCount)
-            assertEquals(EnabledModelsCatalogStatusUi.LOADED, before.mediaCatalogStatus)
+            assertEquals(2, before.media.totalCount)
+            assertEquals(2, before.media.enabledCount)
+            assertEquals(EnabledModelsCatalogStatusUi.LOADED, before.media.catalogStatus)
 
             viewModel.enabledModelsHandlers.onToggleProvidedMediaModelEnabled(
                 modelId = "fal-ai/flux/schnell",
@@ -659,9 +659,9 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             val after = viewModel.uiState.value.enabledModels
-            assertEquals(1, after.mediaEnabledCount)
-            assertFalse(after.mediaModels.single { it.id == "fal-ai/flux/schnell" }.isEnabled)
-            assertTrue(after.mediaModels.single { it.id == "fal-ai/flux/dev" }.isEnabled)
+            assertEquals(1, after.media.enabledCount)
+            assertFalse(after.media.models.single { it.id == "fal-ai/flux/schnell" }.isEnabled)
+            assertTrue(after.media.models.single { it.id == "fal-ai/flux/dev" }.isEnabled)
         }
 
     @Test
@@ -679,7 +679,7 @@ class ModelConfigurationViewModelTest {
 
             assertEquals(
                 EnabledModelsCatalogStatusUi.FAILED,
-                viewModel.uiState.value.enabledModels.mediaCatalogStatus,
+                viewModel.uiState.value.enabledModels.media.catalogStatus,
             )
 
             mediaCatalogPort.fetchModelsFailure = null
@@ -688,9 +688,9 @@ class ModelConfigurationViewModelTest {
 
             assertEquals(
                 EnabledModelsCatalogStatusUi.LOADED,
-                viewModel.uiState.value.enabledModels.mediaCatalogStatus,
+                viewModel.uiState.value.enabledModels.media.catalogStatus,
             )
-            assertEquals(2, viewModel.uiState.value.enabledModels.mediaTotalCount)
+            assertEquals(2, viewModel.uiState.value.enabledModels.media.totalCount)
         }
 
     @Test
@@ -703,7 +703,7 @@ class ModelConfigurationViewModelTest {
 
             val section = viewModel.uiState.value.enabledModels
             assertEquals(null, section.blockedMessage)
-            assertTrue(section.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
+            assertTrue(section.cloud.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
         }
 
     @Test
@@ -750,7 +750,7 @@ class ModelConfigurationViewModelTest {
             viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = false)
             advanceUntilIdle()
             assertEquals(emptySet<String>(), viewModel.uiState.value.enabledModels.selectedLabs)
-            assertTrue(viewModel.uiState.value.enabledModels.models.isEmpty())
+            assertTrue(viewModel.uiState.value.enabledModels.cloud.models.isEmpty())
 
             viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = true)
             advanceUntilIdle()
@@ -834,7 +834,7 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                "Could not update this model.",
+                EnabledModelsBlockedReason.ToggleBlocked("Could not update this model."),
                 viewModel.uiState.value.enabledModels.blockedMessage,
             )
         }
@@ -846,7 +846,7 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
-            assertEquals(listOf("deepseek/deepseek-chat-v3.1"), section.models.map { it.id })
+            assertEquals(listOf("deepseek/deepseek-chat-v3.1"), section.cloud.models.map { it.id })
             assertEquals(9, section.enabledCount)
         }
 
@@ -875,8 +875,12 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             assertEquals(
-                "Could not refresh models. Check your connection and try again.",
+                EnabledModelsBlockedReason.RefreshFailed,
                 viewModel.uiState.value.enabledModels.blockedMessage,
+            )
+            assertEquals(
+                ENABLED_MODELS_REFRESH_FAILED_MESSAGE,
+                viewModel.uiState.value.enabledModels.blockedMessage?.displayText,
             )
             assertTrue(errorHandler.handledRequests.isEmpty())
         }

@@ -103,7 +103,7 @@ class EnabledModelsNavSubtitleTest {
         val state =
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
-                mediaCatalogStatus = EnabledModelsCatalogStatusUi.LOADED,
+                media = MediaSectionUi(catalogStatus = EnabledModelsCatalogStatusUi.LOADED),
             )
 
         assertEquals("0 of 0 models enabled", enabledModelsNavSubtitle(state))
@@ -114,7 +114,7 @@ class EnabledModelsNavSubtitleTest {
         val state =
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.SIGNED_OUT,
-                mediaCatalogStatus = EnabledModelsCatalogStatusUi.LOADED,
+                media = MediaSectionUi(catalogStatus = EnabledModelsCatalogStatusUi.LOADED),
                 enabledCount = 1,
                 totalCount = 2,
             )
@@ -129,7 +129,7 @@ class EnabledModelsNavSubtitleTest {
         val state =
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
-                mediaCatalogStatus = EnabledModelsCatalogStatusUi.LOADING,
+                media = MediaSectionUi(catalogStatus = EnabledModelsCatalogStatusUi.LOADING),
                 enabledCount = 2,
                 totalCount = 3,
             )
@@ -142,7 +142,7 @@ class EnabledModelsNavSubtitleTest {
         val state =
             EnabledModelsUiState(
                 catalogStatus = EnabledModelsCatalogStatusUi.LOADED,
-                mediaCatalogStatus = EnabledModelsCatalogStatusUi.FAILED,
+                media = MediaSectionUi(catalogStatus = EnabledModelsCatalogStatusUi.FAILED),
                 enabledCount = 2,
                 totalCount = 3,
             )

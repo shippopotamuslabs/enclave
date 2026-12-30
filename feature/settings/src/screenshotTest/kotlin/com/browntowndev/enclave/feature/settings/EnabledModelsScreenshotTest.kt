@@ -117,9 +117,12 @@ private fun goldenMediaState(
         transient =
             EnabledModelsTransientState(
                 sourceTab = EnabledModelsSourceTabUi.MEDIA,
-                mediaSearchQuery = if (searchStatus == MediaSearchStatusUi.LOADED) "flux" else "",
-                mediaSearchStatus = searchStatus,
-                mediaSearchResults = searchResults.map(::toMediaSearchRowUi),
+                mediaSearch =
+                    MediaSearchUiState(
+                        query = if (searchStatus == MediaSearchStatusUi.LOADED) "flux" else "",
+                        status = searchStatus,
+                        results = searchResults.map(::toMediaSearchRowUi),
+                    ),
             ),
         defaultModels = emptyList(),
         catalog = goldenCloudCatalog,
@@ -225,7 +228,9 @@ fun EnabledModelsMediaSearchLightPreview() {
                 goldenMediaState(
                     searchStatus = MediaSearchStatusUi.LOADED,
                     searchResults = listOf(goldenMediaCatalog.first()),
-                ).copy(mediaEnabledModels = emptyList(), mediaEnabledCount = 0, mediaTrendingModels = emptyList()),
+                ).let { base ->
+                    base.copy(media = base.media.copy(enabledModels = emptyList(), enabledCount = 0, trendingModels = emptyList()))
+                },
             )
         }
     }
@@ -241,7 +246,9 @@ fun EnabledModelsMediaSearchDarkPreview() {
                 goldenMediaState(
                     searchStatus = MediaSearchStatusUi.LOADED,
                     searchResults = listOf(goldenMediaCatalog.first()),
-                ).copy(mediaEnabledModels = emptyList(), mediaEnabledCount = 0, mediaTrendingModels = emptyList()),
+                ).let { base ->
+                    base.copy(media = base.media.copy(enabledModels = emptyList(), enabledCount = 0, trendingModels = emptyList()))
+                },
             )
         }
     }

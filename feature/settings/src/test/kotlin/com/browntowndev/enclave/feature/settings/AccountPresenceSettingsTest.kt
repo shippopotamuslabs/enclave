@@ -65,8 +65,8 @@ class AccountPresenceSettingsTest {
         assertFalse(state.xSearchEditor.enabled)
         assertFalse(state.dataControls.canDeleteAccount)
         assertEquals(AccountPresenceUi.NO_ACCOUNT, state.enabledModels.accountPresence)
-        assertTrue(state.enabledModels.models.isEmpty())
-        assertTrue(state.enabledModels.byokModels.isEmpty())
+        assertTrue(state.enabledModels.cloud.models.isEmpty())
+        assertTrue(state.enabledModels.byok.models.isEmpty())
         assertTrue(state.assignments.providedAssets.isEmpty())
     }
 
@@ -112,7 +112,7 @@ class AccountPresenceSettingsTest {
         assertTrue(state.xSearchEditor.enabled)
         assertTrue(state.dataControls.canDeleteAccount)
         assertEquals(AccountPresenceUi.SIGNED_IN, state.enabledModels.accountPresence)
-        assertEquals(1, state.enabledModels.byokModels.size)
+        assertEquals(1, state.enabledModels.byok.models.size)
     }
 
     private fun args(

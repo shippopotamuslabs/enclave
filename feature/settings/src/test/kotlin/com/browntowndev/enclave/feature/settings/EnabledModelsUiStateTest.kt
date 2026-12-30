@@ -60,7 +60,7 @@ class EnabledModelsUiStateTest {
 
         assertEquals(3, state.enabledCount)
         assertEquals(3, state.totalCount)
-        assertTrue(state.models.all { it.isEnabled })
+        assertTrue(state.cloud.models.all { it.isEnabled })
     }
 
     @Test
@@ -75,7 +75,7 @@ class EnabledModelsUiStateTest {
             )
 
         assertEquals(0, state.enabledCount)
-        assertTrue(state.models.none { it.isEnabled })
+        assertTrue(state.cloud.models.none { it.isEnabled })
     }
 
     @Test
@@ -89,7 +89,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(listOf("google/gemini-3-flash-preview"), state.models.map { it.id })
+        assertEquals(listOf("google/gemini-3-flash-preview"), state.cloud.models.map { it.id })
     }
 
     @Test
@@ -103,7 +103,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertEquals(listOf("openai/gpt-5"), state.cloud.models.map { it.id })
         assertEquals(listOf("deepseek", "google", "openai"), state.labs)
         assertEquals(setOf("openai"), state.selectedLabs)
     }
@@ -121,7 +121,7 @@ class EnabledModelsUiStateTest {
 
         assertEquals(
             setOf("openai/gpt-5", "google/gemini-3-flash-preview"),
-            state.models.map { it.id }.toSet(),
+            state.cloud.models.map { it.id }.toSet(),
         )
         assertEquals(setOf("openai", "google"), state.selectedLabs)
         // Headline counts stay unfiltered.
@@ -139,7 +139,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertTrue(state.models.isEmpty())
+        assertTrue(state.cloud.models.isEmpty())
         assertEquals(emptySet<String>(), state.selectedLabs)
         assertEquals(3, state.totalCount)
     }
@@ -155,7 +155,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(3, state.models.size)
+        assertEquals(3, state.cloud.models.size)
         assertEquals(setOf("deepseek", "google", "openai"), state.selectedLabs)
     }
 
@@ -170,8 +170,8 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals("deepseek/deepseek-chat-v3.1", state.models.first().id)
-        assertEquals("openai/gpt-5", state.models.last().id)
+        assertEquals("deepseek/deepseek-chat-v3.1", state.cloud.models.first().id)
+        assertEquals("openai/gpt-5", state.cloud.models.last().id)
     }
 
     @Test
@@ -186,7 +186,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals("google/gemini-3-flash-preview", state.models.first().id)
+        assertEquals("google/gemini-3-flash-preview", state.cloud.models.first().id)
     }
 
     @Test
@@ -200,13 +200,13 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        val gpt5 = state.models.single { it.id == "openai/gpt-5" }
+        val gpt5 = state.cloud.models.single { it.id == "openai/gpt-5" }
         assertEquals("$1.25 in / $10.00 out per 1M tokens", gpt5.priceLabel)
         assertEquals("400,000 context", gpt5.contextLabel)
         assertEquals("Vision · Reasoning", gpt5.capabilityLabel)
         assertEquals("openai", gpt5.lab)
 
-        val deepseek = state.models.single { it.id == "deepseek/deepseek-chat-v3.1" }
+        val deepseek = state.cloud.models.single { it.id == "deepseek/deepseek-chat-v3.1" }
         assertEquals("Reasoning", deepseek.capabilityLabel)
     }
 
@@ -233,7 +233,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = zeroPriced.map { it.modelId }.toSet(),
             )
 
-        assertEquals("", state.models.single().priceLabel)
+        assertEquals("", state.cloud.models.single().priceLabel)
     }
 
     @Test
@@ -254,8 +254,8 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(listOf("Default"), state.models.single { it.id == "openai/gpt-5" }.assignedSlotLabels)
-        assertTrue(state.models.single { it.id == "deepseek/deepseek-chat-v3.1" }.assignedSlotLabels.isEmpty())
+        assertEquals(listOf("Default"), state.cloud.models.single { it.id == "openai/gpt-5" }.assignedSlotLabels)
+        assertTrue(state.cloud.models.single { it.id == "deepseek/deepseek-chat-v3.1" }.assignedSlotLabels.isEmpty())
     }
 
     @Test
@@ -284,7 +284,7 @@ class EnabledModelsUiStateTest {
 
         assertEquals(4, state.totalCount)
         assertEquals(3, state.enabledCount)
-        assertTrue(!state.models.single { it.id == "acme/new-model" }.isEnabled)
+        assertTrue(!state.cloud.models.single { it.id == "acme/new-model" }.isEnabled)
     }
 
     @Test
@@ -314,8 +314,8 @@ class EnabledModelsUiStateTest {
 
         assertEquals(4, state.totalCount)
         assertEquals(3, state.enabledCount)
-        assertTrue(!state.models.single { it.id == "acme/new-model" }.isEnabled)
-        assertTrue(state.models.filter { it.id != "acme/new-model" }.all { it.isEnabled })
+        assertTrue(!state.cloud.models.single { it.id == "acme/new-model" }.isEnabled)
+        assertTrue(state.cloud.models.filter { it.id != "acme/new-model" }.all { it.isEnabled })
     }
 
     @Test
@@ -335,8 +335,8 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
                 byokCatalog = byokCatalog,
             )
-        assertEquals(2, unseeded.byokEnabledCount)
-        assertEquals("Vision", unseeded.byokModels.single { it.id == "cfg-or-1" }.capabilityLabel)
+        assertEquals(2, unseeded.byok.enabledCount)
+        assertEquals("Vision", unseeded.byok.models.single { it.id == "cfg-or-1" }.capabilityLabel)
 
         val seeded =
             buildEnabledModelsUiState(
@@ -352,9 +352,9 @@ class EnabledModelsUiStateTest {
                     ),
                 byokCatalog = byokCatalog,
             )
-        assertEquals(1, seeded.byokEnabledCount)
-        assertEquals(2, seeded.byokTotalCount)
-        assertTrue(!seeded.byokModels.single { it.id == "cfg-or-1" }.isEnabled)
+        assertEquals(1, seeded.byok.enabledCount)
+        assertEquals(2, seeded.byok.totalCount)
+        assertTrue(!seeded.byok.models.single { it.id == "cfg-or-1" }.isEnabled)
     }
 
     @Test
@@ -387,10 +387,10 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalog,
             )
 
-        assertEquals(listOf("Default"), state.localModels.single { it.id == "loc-1" }.assignedSlotLabels)
-        assertEquals(1, state.localEnabledCount)
-        assertEquals(2, state.localTotalCount)
-        assertTrue(!state.localModels.single { it.id == "loc-2" }.isEnabled)
+        assertEquals(listOf("Default"), state.local.models.single { it.id == "loc-1" }.assignedSlotLabels)
+        assertEquals(1, state.local.enabledCount)
+        assertEquals(2, state.local.totalCount)
+        assertTrue(!state.local.models.single { it.id == "loc-2" }.isEnabled)
     }
 
     private val byokCatalog =
@@ -457,7 +457,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
                 localCatalog = localCatalogEntries,
             )
-        assertEquals(listOf("loc-2"), byAsset.localModels.map { it.id })
+        assertEquals(listOf("loc-2"), byAsset.local.models.map { it.id })
 
         val byName =
             buildEnabledModelsUiState(
@@ -468,7 +468,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
                 localCatalog = localCatalogEntries,
             )
-        assertEquals(listOf("loc-1"), byName.localModels.map { it.id })
+        assertEquals(listOf("loc-1"), byName.local.models.map { it.id })
     }
 
     @Test
@@ -484,8 +484,8 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertEquals(listOf("cfg-or-1", "cfg-or-2"), state.byokModels.map { it.id })
-        assertEquals(listOf("loc-2", "loc-1"), state.localModels.map { it.id })
+        assertEquals(listOf("cfg-or-1", "cfg-or-2"), state.byok.models.map { it.id })
+        assertEquals(listOf("loc-2", "loc-1"), state.local.models.map { it.id })
     }
 
     @Test
@@ -499,7 +499,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
                 byokCatalog = byokCatalog,
             )
-        assertEquals(listOf("cfg-or-1", "cfg-or-2"), byPrice.byokModels.map { it.id })
+        assertEquals(listOf("cfg-or-1", "cfg-or-2"), byPrice.byok.models.map { it.id })
 
         val byContext =
             buildEnabledModelsUiState(
@@ -512,8 +512,8 @@ class EnabledModelsUiStateTest {
                 byokCatalog = byokCatalog,
                 localCatalog = localCatalogEntries,
             )
-        assertEquals(listOf("cfg-or-1", "cfg-or-2"), byContext.byokModels.map { it.id })
-        assertEquals(listOf("loc-1", "loc-2"), byContext.localModels.map { it.id })
+        assertEquals(listOf("cfg-or-1", "cfg-or-2"), byContext.byok.models.map { it.id })
+        assertEquals(listOf("loc-1", "loc-2"), byContext.local.models.map { it.id })
     }
 
     @Test
@@ -529,14 +529,14 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertTrue(state.models.isEmpty())
-        assertTrue(state.byokModels.isEmpty())
-        assertTrue(state.localModels.isEmpty())
+        assertTrue(state.cloud.models.isEmpty())
+        assertTrue(state.byok.models.isEmpty())
+        assertTrue(state.local.models.isEmpty())
         // Headline totals span all three subsections, unfiltered.
         assertEquals(7, state.totalCount)
         assertEquals(7, state.enabledCount)
-        assertEquals(2, state.byokTotalCount)
-        assertEquals(2, state.localTotalCount)
+        assertEquals(2, state.byok.totalCount)
+        assertEquals(2, state.local.totalCount)
     }
 
     @Test
@@ -552,9 +552,9 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertTrue(state.models.isEmpty())
-        assertEquals(listOf("cfg-or-2"), state.byokModels.map { it.id })
-        assertTrue(state.localModels.isEmpty())
+        assertTrue(state.cloud.models.isEmpty())
+        assertEquals(listOf("cfg-or-2"), state.byok.models.map { it.id })
+        assertTrue(state.local.models.isEmpty())
     }
 
     @Test
@@ -570,9 +570,9 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
-        assertEquals(2, state.byokModels.size)
-        assertEquals(2, state.localModels.size)
+        assertEquals(listOf("openai/gpt-5"), state.cloud.models.map { it.id })
+        assertEquals(2, state.byok.models.size)
+        assertEquals(2, state.local.models.size)
     }
 
     @Test
@@ -598,12 +598,12 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertEquals(3, state.models.count { it.isEnabled })
-        assertEquals(1, state.byokEnabledCount)
-        assertEquals(1, state.localEnabledCount)
+        assertEquals(3, state.cloud.models.count { it.isEnabled })
+        assertEquals(1, state.byok.enabledCount)
+        assertEquals(1, state.local.enabledCount)
         assertEquals(5, state.enabledCount)
         assertEquals(
-            state.models.size + state.byokTotalCount + state.localTotalCount,
+            state.cloud.models.size + state.byok.totalCount + state.local.totalCount,
             state.totalCount,
         )
         assertEquals(7, state.totalCount)
@@ -622,11 +622,11 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        val alpha = state.byokModels.single { it.id == "cfg-or-1" }
+        val alpha = state.byok.models.single { it.id == "cfg-or-1" }
         assertEquals("$1.00 in / $2.00 out per 1M tokens", alpha.priceLabel)
         assertEquals("400,000 context", alpha.contextLabel)
 
-        val local = state.localModels.single { it.id == "loc-1" }
+        val local = state.local.models.single { it.id == "loc-1" }
         assertEquals("", local.priceLabel)
         assertEquals("131,072 context", local.contextLabel)
     }
@@ -650,12 +650,12 @@ class EnabledModelsUiStateTest {
                     ),
             )
 
-        assertEquals("", state.byokModels.single().priceLabel)
-        assertEquals("", state.byokModels.single().contextLabel)
-        assertEquals("", state.localModels.single().contextLabel)
+        assertEquals("", state.byok.models.single().priceLabel)
+        assertEquals("", state.byok.models.single().contextLabel)
+        assertEquals("", state.local.models.single().contextLabel)
     }
 
-    private fun byokCatalogIds(state: EnabledModelsUiState): List<String> = state.byokModels.map { it.id }
+    private fun byokCatalogIds(state: EnabledModelsUiState): List<String> = state.byok.models.map { it.id }
 
     @Test
     fun `partner line is the verbatim catalog line`() {
@@ -735,8 +735,8 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertTrue(state.models.first { it.id == "openai/gpt-5" }.allProvidersDown)
-        assertTrue(state.models.filter { it.id != "openai/gpt-5" }.none { it.allProvidersDown })
+        assertTrue(state.cloud.models.first { it.id == "openai/gpt-5" }.allProvidersDown)
+        assertTrue(state.cloud.models.filter { it.id != "openai/gpt-5" }.none { it.allProvidersDown })
     }
 
     @Test
@@ -754,8 +754,8 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertTrue(state.models.first { it.id == "openai/gpt-5" }.requiresDataCollection)
-        assertTrue(state.models.filter { it.id != "openai/gpt-5" }.none { it.requiresDataCollection })
+        assertTrue(state.cloud.models.first { it.id == "openai/gpt-5" }.requiresDataCollection)
+        assertTrue(state.cloud.models.filter { it.id != "openai/gpt-5" }.none { it.requiresDataCollection })
     }
 
     private fun endpoint(providerSlug: String = "openai") =
@@ -790,7 +790,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertEquals(listOf("openai/gpt-5"), state.cloud.models.map { it.id })
         assertTrue(state.availableOnly)
     }
 
@@ -805,7 +805,7 @@ class EnabledModelsUiStateTest {
                 defaultEnabledIds = defaultEnabledIds,
             )
 
-        assertEquals(3, state.models.size)
+        assertEquals(3, state.cloud.models.size)
     }
 
     @Test
@@ -818,7 +818,7 @@ class EnabledModelsUiStateTest {
                 catalog = availabilityCatalog,
                 defaultEnabledIds = defaultEnabledIds,
             )
-        assertTrue(byLab.models.isEmpty())
+        assertTrue(byLab.cloud.models.isEmpty())
 
         val bySearch =
             buildEnabledModelsUiState(
@@ -828,7 +828,7 @@ class EnabledModelsUiStateTest {
                 catalog = availabilityCatalog,
                 defaultEnabledIds = defaultEnabledIds,
             )
-        assertTrue(bySearch.models.isEmpty())
+        assertTrue(bySearch.cloud.models.isEmpty())
 
         // Headline totals stay unfiltered (ENC-1075).
         assertEquals(3, byLab.totalCount)
@@ -848,9 +848,9 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
-        assertEquals(2, state.byokModels.size)
-        assertEquals(2, state.localModels.size)
+        assertEquals(listOf("openai/gpt-5"), state.cloud.models.map { it.id })
+        assertEquals(2, state.byok.models.size)
+        assertEquals(2, state.local.models.size)
         assertEquals(7, state.totalCount)
     }
 
@@ -877,9 +877,9 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
-        assertEquals(listOf("cfg-or-1"), state.byokModels.map { it.id })
-        assertEquals(listOf("loc-1"), state.localModels.map { it.id })
+        assertEquals(listOf("openai/gpt-5"), state.cloud.models.map { it.id })
+        assertEquals(listOf("cfg-or-1"), state.byok.models.map { it.id })
+        assertEquals(listOf("loc-1"), state.local.models.map { it.id })
         assertTrue(state.enabledOnly)
         // Headline counts stay unfiltered (ENC-1159).
         assertEquals(3, state.enabledCount)
@@ -899,9 +899,9 @@ class EnabledModelsUiStateTest {
                 localCatalog = localCatalogEntries,
             )
 
-        assertEquals(3, state.models.size)
-        assertEquals(2, state.byokModels.size)
-        assertEquals(2, state.localModels.size)
+        assertEquals(3, state.cloud.models.size)
+        assertEquals(2, state.byok.models.size)
+        assertEquals(2, state.local.models.size)
     }
 
     @Test
@@ -915,7 +915,7 @@ class EnabledModelsUiStateTest {
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
             )
-        assertTrue(bySearch.models.isEmpty())
+        assertTrue(bySearch.cloud.models.isEmpty())
 
         val bySort =
             buildEnabledModelsUiState(
@@ -935,7 +935,7 @@ class EnabledModelsUiStateTest {
             )
         assertEquals(
             listOf("openai/gpt-5", "google/gemini-3-flash-preview"),
-            bySort.models.map { it.id },
+            bySort.cloud.models.map { it.id },
         )
 
         val bySourceTab =
@@ -957,8 +957,8 @@ class EnabledModelsUiStateTest {
                 byokCatalog = byokCatalog,
             )
         assertEquals(EnabledModelsSourceTabUi.BYOK, bySourceTab.sourceTab)
-        assertEquals(listOf("openai/gpt-5"), bySourceTab.models.map { it.id })
-        assertEquals(listOf("cfg-or-1"), bySourceTab.byokModels.map { it.id })
+        assertEquals(listOf("openai/gpt-5"), bySourceTab.cloud.models.map { it.id })
+        assertEquals(listOf("cfg-or-1"), bySourceTab.byok.models.map { it.id })
     }
 
     @Test
@@ -970,7 +970,7 @@ class EnabledModelsUiStateTest {
                 defaultModels = emptyList(),
                 catalog = catalog,
                 defaultEnabledIds = defaultEnabledIds,
-            ).models.map { it.id }
+            ).cloud.models.map { it.id }
 
         // NAME descending reverses alphabetical order.
         assertEquals("openai/gpt-5", sortedIds(EnabledModelsSortOptionUi.NAME_DESCENDING).first())
@@ -994,7 +994,7 @@ class EnabledModelsUiStateTest {
             )
 
         assertEquals(setOf("openai"), state.selectedLabs)
-        assertEquals(listOf("openai/gpt-5"), state.models.map { it.id })
+        assertEquals(listOf("openai/gpt-5"), state.cloud.models.map { it.id })
     }
 
     @Test
@@ -1009,7 +1009,7 @@ class EnabledModelsUiStateTest {
             )
 
         assertEquals(emptySet<String>(), state.selectedLabs)
-        assertTrue(state.models.isEmpty())
+        assertTrue(state.cloud.models.isEmpty())
     }
 
     @Test
@@ -1082,10 +1082,10 @@ class EnabledModelsUiStateTest {
             )
 
         assertEquals(EnabledModelsSourceTabUi.BYOK, state.sourceTab)
-        assertEquals(1, state.providedEnabledCount)
-        assertEquals(3, state.providedTotalCount)
-        assertEquals(1, state.byokEnabledCount)
-        assertEquals(1, state.byokTotalCount)
+        assertEquals(1, state.cloud.enabledCount)
+        assertEquals(3, state.cloud.totalCount)
+        assertEquals(1, state.byok.enabledCount)
+        assertEquals(1, state.byok.totalCount)
         assertEquals(2, state.enabledCount)
         assertEquals(4, state.totalCount)
     }
@@ -1130,16 +1130,16 @@ class EnabledModelsUiStateTest {
                     ),
             )
 
-        assertEquals(EnabledModelsCatalogStatusUi.LOADED, state.mediaCatalogStatus)
-        assertEquals(1, state.mediaEnabledCount)
-        assertEquals(2, state.mediaTotalCount)
-        assertEquals(listOf("fal-ai/flux/dev", "fal-ai/flux/schnell"), state.mediaModels.map { it.id })
+        assertEquals(EnabledModelsCatalogStatusUi.LOADED, state.media.catalogStatus)
+        assertEquals(1, state.media.enabledCount)
+        assertEquals(2, state.media.totalCount)
+        assertEquals(listOf("fal-ai/flux/dev", "fal-ai/flux/schnell"), state.media.models.map { it.id })
         assertEquals(
             "Text to Image · Edit Image",
-            state.mediaModels.single { it.id == "fal-ai/flux/dev" }.capabilityLabel,
+            state.media.models.single { it.id == "fal-ai/flux/dev" }.capabilityLabel,
         )
         // Headline counts include media rows (ENC-1158).
-        assertEquals(state.enabledCount, state.providedEnabledCount + 1)
+        assertEquals(state.enabledCount, state.cloud.enabledCount + 1)
     }
 
     @Test
@@ -1158,7 +1158,7 @@ class EnabledModelsUiStateTest {
                     ),
                 mediaState = seeded,
             )
-        assertEquals(listOf("fal-ai/flux/schnell"), searched.mediaModels.map { it.id })
+        assertEquals(listOf("fal-ai/flux/schnell"), searched.media.models.map { it.id })
 
         val enabledOnly =
             mediaStateOf(
@@ -1169,19 +1169,19 @@ class EnabledModelsUiStateTest {
                     ),
                 mediaState = seeded,
             )
-        assertEquals(listOf("fal-ai/flux/dev"), enabledOnly.mediaModels.map { it.id })
+        assertEquals(listOf("fal-ai/flux/dev"), enabledOnly.media.models.map { it.id })
     }
 
     @Test
     fun `media loading and failed states map with empty rows`() {
         val loading = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Loading)
-        assertEquals(EnabledModelsCatalogStatusUi.LOADING, loading.mediaCatalogStatus)
-        assertEquals(0, loading.mediaTotalCount)
-        assertTrue(loading.mediaModels.isEmpty())
+        assertEquals(EnabledModelsCatalogStatusUi.LOADING, loading.media.catalogStatus)
+        assertEquals(0, loading.media.totalCount)
+        assertTrue(loading.media.models.isEmpty())
 
         val failed = mediaStateOf(mediaCatalogState = ProvidedMediaCatalogLoadState.Failed)
-        assertEquals(EnabledModelsCatalogStatusUi.FAILED, failed.mediaCatalogStatus)
-        assertTrue(failed.mediaModels.isEmpty())
+        assertEquals(EnabledModelsCatalogStatusUi.FAILED, failed.media.catalogStatus)
+        assertTrue(failed.media.models.isEmpty())
     }
 
     @Test
@@ -1195,6 +1195,6 @@ class EnabledModelsUiStateTest {
                     ),
             )
 
-        assertEquals(listOf("fal-ai/flux/schnell", "fal-ai/flux/dev"), state.mediaModels.map { it.id })
+        assertEquals(listOf("fal-ai/flux/schnell", "fal-ai/flux/dev"), state.media.models.map { it.id })
     }
 }

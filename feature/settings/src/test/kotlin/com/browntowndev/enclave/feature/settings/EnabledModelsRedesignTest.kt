@@ -56,12 +56,12 @@ class EnabledModelsRedesignTest {
                     ),
             )
 
-        assertTrue(state.models.isEmpty())
-        assertEquals(listOf("lab/model-1", "lab/model-3"), state.enabledModels.map { it.id })
-        assertEquals(10, state.trendingModels.size)
-        assertEquals("lab/model-12", state.trendingModels.first().id)
-        assertEquals(1, state.trendingModels.first().trendingRank)
-        assertEquals(10, state.trendingModels.last().trendingRank)
+        assertTrue(state.cloud.models.isEmpty())
+        assertEquals(listOf("lab/model-1", "lab/model-3"), state.cloud.enabledModels.map { it.id })
+        assertEquals(10, state.cloud.trendingModels.size)
+        assertEquals("lab/model-12", state.cloud.trendingModels.first().id)
+        assertEquals(1, state.cloud.trendingModels.first().trendingRank)
+        assertEquals(10, state.cloud.trendingModels.last().trendingRank)
     }
 
     @Test
@@ -93,10 +93,10 @@ class EnabledModelsRedesignTest {
         )
         assertEquals(
             listOf("Image editing", "Text to image", "Text to video"),
-            state.mediaModels.map { it.categoryLabel },
+            state.media.models.map { it.categoryLabel },
         )
-        assertEquals(listOf("fal-ai/flux"), state.mediaEnabledModels.map { it.id })
-        assertEquals(listOf(1, 2, 3), state.mediaTrendingModels.map { it.trendingRank })
+        assertEquals(listOf("fal-ai/flux"), state.media.enabledModels.map { it.id })
+        assertEquals(listOf(1, 2, 3), state.media.trendingModels.map { it.trendingRank })
     }
 
     @Test
@@ -110,8 +110,11 @@ class EnabledModelsRedesignTest {
                 transient =
                     EnabledModelsTransientState(
                         sourceTab = EnabledModelsSourceTabUi.MEDIA,
-                        mediaSearchStatus = MediaSearchStatusUi.LOADED,
-                        mediaSearchResults = listOf(searchRow),
+                        mediaSearch =
+                            MediaSearchUiState(
+                                status = MediaSearchStatusUi.LOADED,
+                                results = listOf(searchRow),
+                            ),
                     ),
                 defaultModels = emptyList(),
                 catalog = emptyList(),
@@ -119,11 +122,39 @@ class EnabledModelsRedesignTest {
                 mediaCatalogState = ProvidedMediaCatalogLoadState.Loaded(trending),
             )
 
-        assertEquals(true, state.mediaSearch.results.single().isEnabled)
-        assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.mediaEnabledModels.map { it.id }.toSet())
-        // Catalog count stays bounded by mediaTotalCount so "X of Y enabled" never exceeds Y.
-        assertEquals(1, state.mediaEnabledCount)
-        assertEquals(1, state.mediaTotalCount)
+        assertEquals(true, state.media.search.results.single().isEnabled)
+        assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.media.enabledModels.map { it.id }.toSet())
+        // Catalog count stays bounded by totalCount so "X of Y enabled" never exceeds Y.
+        assertEquals(1, state.media.enabledCount)
+        assertEquals(1, state.media.totalCount)
+        // The pinned Enabled header count source equals the merged pinned list size.
+        assertEquals(state.media.enabledModels.size, 2)
+    }
+
+    @Test
+    fun `search-only enabled media model stays pinned when later search fails`() {
+        val trending = listOf(DiscoveredApiModel(id = "fal-ai/flux", name = "FLUX", category = "text-to-image"))
+        val searchRow = toMediaSearchRowUi(DiscoveredApiModel(id = "fal-ai/veo3", name = "Veo 3", category = "text-to-video"))
+        val state =
+            buildEnabledModelsUiState(
+                accountPresence = AccountPresenceUi.SIGNED_IN,
+                enabledState = EnabledModelsState(isSeeded = true),
+                transient =
+                    EnabledModelsTransientState(
+                        sourceTab = EnabledModelsSourceTabUi.MEDIA,
+                        mediaSearch =
+                            MediaSearchUiState(
+                                status = MediaSearchStatusUi.FAILED,
+                                results = listOf(searchRow),
+                            ),
+                    ),
+                defaultModels = emptyList(),
+                catalog = emptyList(),
+                mediaState = ProvidedMediaEnabledModelsState(isSeeded = false, disabledModelIds = emptySet()),
+                mediaCatalogState = ProvidedMediaCatalogLoadState.Loaded(trending),
+            )
+
+        assertEquals(setOf("fal-ai/flux", "fal-ai/veo3"), state.media.enabledModels.map { it.id }.toSet())
     }
 
     @Test
@@ -160,17 +191,17 @@ class EnabledModelsRedesignTest {
             val useCase = ObserveProvidedMediaCatalogUseCase(port, backoff)
             val errorHandler = FakeViewModelErrorHandler()
             val coordinator = MediaCatalogSearchCoordinator()
-            val transient = MutableStateFlow(EnabledModelsTransientState(mediaSearchQuery = "flux"))
+            val transient = MutableStateFlow(EnabledModelsTransientState(mediaSearch = MediaSearchUiState(query = "flux")))
 
             coordinator.submit(this, useCase, errorHandler, transient)
             advanceUntilIdle()
-            assertEquals(MediaSearchStatusUi.LOADED, transient.value.mediaSearchStatus)
-            assertEquals(listOf("fal-ai/flux-2"), transient.value.mediaSearchResults.map { it.id })
+            assertEquals(MediaSearchStatusUi.LOADED, transient.value.mediaSearch.status)
+            assertEquals(listOf("fal-ai/flux-2"), transient.value.mediaSearch.results.map { it.id })
 
             port.falPageHandler = { throw IllegalStateException("boom") }
             coordinator.submit(this, useCase, errorHandler, transient)
             advanceUntilIdle()
-            assertEquals(MediaSearchStatusUi.FAILED, transient.value.mediaSearchStatus)
+            assertEquals(MediaSearchStatusUi.FAILED, transient.value.mediaSearch.status)
 
             port.falPageHandler = {
                 throw ApiModelCatalogException(
@@ -181,21 +212,22 @@ class EnabledModelsRedesignTest {
             }
             coordinator.submit(this, useCase, errorHandler, transient)
             advanceUntilIdle()
-            assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearchStatus)
-            assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearchMessage)
+            assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearch.status)
+            assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearch.message)
 
             coordinator.submit(this, useCase, errorHandler, transient)
             advanceUntilIdle()
-            assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearchStatus)
-            assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearchMessage)
+            assertEquals(MediaSearchStatusUi.BACKOFF, transient.value.mediaSearch.status)
+            assertEquals("Rate limited by Fal. Try again in 2s.", transient.value.mediaSearch.message)
         }
 
     @Test
-    fun `sourceTabBlockedMessage hides refresh failures and keeps toggle blocks`() {
-        assertEquals(null, sourceTabBlockedMessage(ENABLED_MODELS_REFRESH_FAILED_MESSAGE))
-        assertEquals(null, sourceTabBlockedMessage(null))
+    fun `toggleBlockedMessage hides refresh failures and keeps toggle blocks`() {
+        assertEquals(null, EnabledModelsBlockedReason.RefreshFailed.toggleBlockedMessage())
+        assertEquals(null, (null as EnabledModelsBlockedReason?).toggleBlockedMessage())
         val toggleBlock = "Reassign this model from Chat first, then disable it."
-        assertEquals(toggleBlock, sourceTabBlockedMessage(toggleBlock))
+        assertEquals(toggleBlock, EnabledModelsBlockedReason.ToggleBlocked(toggleBlock).toggleBlockedMessage())
+        assertEquals(ENABLED_MODELS_REFRESH_FAILED_MESSAGE, EnabledModelsBlockedReason.RefreshFailed.displayText)
     }
 
     @Test

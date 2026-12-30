@@ -46,10 +46,13 @@ internal fun EnabledModelsRoute(
         onToggleLocalModelEnabled = viewModel.enabledModelsHandlers::onToggleLocalModelEnabled,
         onToggleProvidedMediaModelEnabled = viewModel.enabledModelsHandlers::onToggleProvidedMediaModelEnabled,
         onRetryProvidedMediaCatalog = viewModel.enabledModelsHandlers::onRetryProvidedMediaCatalog,
-        onMediaSearchQueryChange = viewModel.enabledModelsHandlers::onMediaSearchQueryChange,
-        onMediaSearchCategoryChange = viewModel.enabledModelsHandlers::onMediaSearchCategoryChange,
-        onMediaSearchStatusFilterChange = viewModel.enabledModelsHandlers::onMediaSearchStatusFilterChange,
-        onMediaSearchSubmit = viewModel.enabledModelsHandlers::onMediaSearchSubmit,
+        mediaSearchHandlers =
+            MediaSearchHandlers(
+                onQueryChange = viewModel.enabledModelsHandlers::onMediaSearchQueryChange,
+                onCategoryChange = viewModel.enabledModelsHandlers::onMediaSearchCategoryChange,
+                onStatusFilterChange = viewModel.enabledModelsHandlers::onMediaSearchStatusFilterChange,
+                onSubmit = viewModel.enabledModelsHandlers::onMediaSearchSubmit,
+            ),
         onRetryEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRetryEnabledModelsCatalog,
         onRefreshEnabledModelsCatalog = viewModel.enabledModelsHandlers::onRefreshEnabledModelsCatalog,
         onOpenProvidedModel = onOpenProvidedModel,
@@ -75,10 +78,7 @@ fun EnabledModelsScreen(
     onToggleLocalModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onToggleProvidedMediaModelEnabled: (String, Boolean) -> Unit = { _, _ -> },
     onRetryProvidedMediaCatalog: () -> Unit = {},
-    onMediaSearchQueryChange: (String) -> Unit = {},
-    onMediaSearchCategoryChange: (String?) -> Unit = {},
-    onMediaSearchStatusFilterChange: (String) -> Unit = {},
-    onMediaSearchSubmit: () -> Unit = {},
+    mediaSearchHandlers: MediaSearchHandlers = MediaSearchHandlers(),
     onRetryEnabledModelsCatalog: () -> Unit = {},
     onRefreshEnabledModelsCatalog: () -> Unit = {},
     onOpenProvidedModel: (String) -> Unit = {},
@@ -110,10 +110,7 @@ fun EnabledModelsScreen(
             onToggleLocalModelEnabled = onToggleLocalModelEnabled,
             onToggleProvidedMediaModelEnabled = onToggleProvidedMediaModelEnabled,
             onRetryProvidedMediaCatalog = onRetryProvidedMediaCatalog,
-            onMediaSearchQueryChange = onMediaSearchQueryChange,
-            onMediaSearchCategoryChange = onMediaSearchCategoryChange,
-            onMediaSearchStatusFilterChange = onMediaSearchStatusFilterChange,
-            onMediaSearchSubmit = onMediaSearchSubmit,
+            mediaSearchHandlers = mediaSearchHandlers,
             onOpenProvidedModel = onOpenProvidedModel,
             onRetryCatalog = onRetryEnabledModelsCatalog,
             onRefreshCatalog = onRefreshEnabledModelsCatalog,
@@ -130,7 +127,7 @@ internal fun enabledModelsNavSubtitle(state: EnabledModelsUiState): String? =
             state.catalogStatus == EnabledModelsCatalogStatusUi.LOADED ||
                 state.catalogStatus == EnabledModelsCatalogStatusUi.SIGNED_OUT
         ) &&
-        state.mediaCatalogStatus == EnabledModelsCatalogStatusUi.LOADED
+        state.media.catalogStatus == EnabledModelsCatalogStatusUi.LOADED
     ) {
         "${state.enabledCount} of ${state.totalCount} models enabled"
     } else {
