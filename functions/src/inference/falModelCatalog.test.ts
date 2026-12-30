@@ -8,7 +8,8 @@ import {
     InMemoryCallableRateLimiter,
 } from '../security/callableGuard';
 import { createFakeKmsEnvelopeClient, InMemoryByokVaultStore } from './byokTestFakes';
-import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
+import { captureWarnLogs } from './inferenceTestFakes';
+import { expectGateRejectionLogs } from './gateLogAssertions';
 import { handleByokCredentialEnroll } from './byokVault';
 import {
     deriveFalModelDescriptor,

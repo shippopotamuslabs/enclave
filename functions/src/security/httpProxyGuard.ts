@@ -118,6 +118,15 @@ export type HttpProxyGateOutcome =
 
 export type HttpProxyGateRejection = Extract<HttpProxyGateOutcome, { ok: false }>;
 
+/**
+ * The invariant permission-denied wire message (ENC-1327): every proxy
+ * sends this exact copy for a `permission-denied` gate rejection, so
+ * the literal lives once here with the wire table. `assertEntitled`
+ * re-exports it for its own `createEntitlementRequiredError` copy and
+ * for direct importers; this module does not import entitlement copy.
+ */
+export const ENTITLEMENT_REQUIRED_MESSAGE = 'Enclave subscription required.';
+
 const GATE_REJECTION_WIRE: Record<
     HttpProxyGateRejectionCode,
     { status: number; errorCode: 'unauthenticated' | 'entitlement_required' | 'rate_limited' }
@@ -131,15 +140,16 @@ const GATE_REJECTION_WIRE: Record<
  * The one direct gate-rejection lookup (ENC-1327): computes the
  * status once, then builds the log fields and the wire
  * status/errorCode/message from that same derivation, so a site
- * cannot log one status and send another. All three messages are
- * required. Log fields: status, gateCode, reason (the
- * unauthenticated reason, else the gate code), and authErrorCode
- * only when present. Bounded enum/code values only; never token
- * material.
+ * cannot log one status and send another. Only the two varying
+ * messages are required; the permission-denied message is the
+ * invariant ENTITLEMENT_REQUIRED_MESSAGE above. Log fields:
+ * status, gateCode, reason (the unauthenticated reason, else the
+ * gate code), and authErrorCode only when present. Bounded
+ * enum/code values only; never token material.
  */
 export function describeGateRejection(
     gate: HttpProxyGateRejection,
-    messages: Record<HttpProxyGateRejectionCode, string>,
+    messages: { unauthenticated: string; 'resource-exhausted': string },
 ) {
     const { status, errorCode } = GATE_REJECTION_WIRE[gate.code];
     const logFields = {
@@ -153,7 +163,11 @@ export function describeGateRejection(
     return {
         status,
         errorCode,
-        message: messages[gate.code],
+        message:
+            gate.code === 'permission-denied'
+                ? ENTITLEMENT_REQUIRED_MESSAGE
+                : messages[gate.code],
+        rateLimited: gate.code === 'resource-exhausted',
         logFields,
     };
 }

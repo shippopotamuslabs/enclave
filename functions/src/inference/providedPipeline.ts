@@ -1,6 +1,6 @@
 import { logger } from 'firebase-functions';
 import { defineSecret } from 'firebase-functions/params';
-import { ENTITLEMENT_REQUIRED_MESSAGE, EntitlementDocs } from '../entitlement/assertEntitled';
+import { EntitlementDocs } from '../entitlement/assertEntitled';
 import {
     describeGateRejection,
     HttpProxyRequestLike,
@@ -135,7 +135,6 @@ export async function handleProvidedRequest<D extends ProvidedPipelineDeps, V>(
             const d = describeGateRejection(gate, {
                 unauthenticated: config.unauthenticatedMessage,
                 'resource-exhausted': config.rateLimitedMessage,
-                'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
             });
             logger.warn(`${label}: gate rejected`, { operation: operationId, ...d.logFields });
             sendError(res, d.status, d.errorCode, d.message);

@@ -31,7 +31,8 @@ import {
     normalizeOpenRouterLiveModels,
     ProvidedLiveModelResolver,
 } from './providedLiveCatalog';
-import { captureWarnLogs, expectGateRejectionLogs } from './inferenceTestFakes';
+import { captureWarnLogs } from './inferenceTestFakes';
+import { expectGateRejectionLogs } from './gateLogAssertions';
 import { createDefaultUpstreamKeyResolver, KeyNotProvisionedError } from './upstreamKeyResolver';
 import { InMemoryUserKeySecretStore } from './userKeyStore';
 

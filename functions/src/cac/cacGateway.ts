@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { defineSecret, defineString } from 'firebase-functions/params';
-import { assertUserEntitled, ENTITLEMENT_REQUIRED_MESSAGE } from '../entitlement/assertEntitled';
+import { assertUserEntitled } from '../entitlement/assertEntitled';
 import {
     CAC_GATEWAY_RATE_LIMIT,
     CallableRateLimiter,
@@ -284,7 +284,6 @@ function rejectGate(
         'resource-exhausted':
             CAC_GATEWAY_RATE_LIMIT.errorMessage ??
             'CAC gateway rate limit exceeded. Please try again later.',
-        'permission-denied': ENTITLEMENT_REQUIRED_MESSAGE,
     });
     logRefused(deps, method, {
         status: d.status,
