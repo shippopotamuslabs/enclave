@@ -134,7 +134,9 @@ class CompositeToolExecutor
             result: ToolExecutionResult,
             startedAtMs: Long,
         ) {
-            if (shouldEmitCompositeToolTelemetry(request.toolName)) {
+            // MediaToolExecutor emits its own outcome (ENC-1230); emitting
+            // here too would double-count every media execution.
+            if (shouldEmitCompositeToolTelemetry(request.toolName) && !isMediaGenerationTool(request.toolName)) {
                 if (toolResultIndicatesFailure(result.resultJson)) {
                     val softFailureCode = toolResultErrorMessage(result.resultJson)
                     telemetry.emitToolExecutionOutcome(
@@ -242,6 +244,11 @@ class CompositeToolExecutor
             )
 
         private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
+
+        private fun isMediaGenerationTool(toolName: String): Boolean =
+            toolName == ToolDefinition.GENERATE_IMAGE.name ||
+                toolName == ToolDefinition.GENERATE_VIDEO.name ||
+                toolName == ToolDefinition.GENERATE_MUSIC.name
 
         private fun unsupportedXLookupJson(): String =
             buildJsonObject {

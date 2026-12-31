@@ -1,14 +1,18 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.usecase.media.GenerateImageUseCase
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.media.GeneratedMediaAsset
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -21,10 +25,12 @@ import kotlin.test.assertFailsWith
  */
 class MediaToolExecutorTest {
     private val generateMediaUseCase = FakeGenerateMediaUseCase()
+    private val telemetry = FakeTelemetry()
 
     private val executor =
         MediaToolExecutor(
             generateMediaUseCase = generateMediaUseCase,
+            telemetry = telemetry,
         )
 
     @Test
@@ -88,7 +94,7 @@ class MediaToolExecutorTest {
 
     @Test
     fun `S-CHAT-04 Executor never calls GenerateImageUseCase directly`() {
-        val constructor = MediaToolExecutor::class.java.constructors.single()
+        val constructor = MediaToolExecutor::class.java.constructors.single { it.parameterTypes.size == 2 }
         val parameterTypes = constructor.parameterTypes.map { it.name }
 
         assertFalse(parameterTypes.any { it.contains("GenerateImageUseCase") })
@@ -139,6 +145,125 @@ class MediaToolExecutorTest {
             assertTrue(result.resultJson.contains("\"success\":false"))
             assertTrue(result.resultJson.contains("Network error: Gateway timeout"))
         }
+
+    // ENC-1230: exactly one outcome per execution; success carries no error type.
+    @Test
+    fun `success emits exactly one success outcome without error type`() =
+        runTest {
+            generateMediaUseCase.result =
+                Result.success(
+                    listOf(
+                        GeneratedMediaAsset(
+                            id = "chat_media_abc",
+                            localUri = "file:///x",
+                            prompt = "a sunset",
+                            mediaType = "IMAGE",
+                            createdAt = 0,
+                        ),
+                    ),
+                )
+
+            executor.execute(imageToolRequest("""{"prompt":"a sunset","count":1}"""))
+
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+            assertTrue(outcome.success)
+            assertNull(outcome.errorType)
+        }
+
+    @Test
+    fun `missing api key failure emits one AUTH_UNAUTHENTICATED outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error =
+                    IllegalStateException(
+                        "Media generation runs through Enclave functions and requires sign-in.",
+                    ),
+                expectedCode = MEDIA_CODE_MISSING_API_KEY,
+                expectedErrorType = OperationErrorType.AUTH_UNAUTHENTICATED,
+            )
+        }
+
+    @Test
+    fun `invalid model failure emits one VALIDATION_FAILED outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error = IllegalArgumentException("Model 'fal-x' does not support image editing."),
+                expectedCode = MEDIA_CODE_INVALID_MODEL,
+                expectedErrorType = OperationErrorType.VALIDATION_FAILED,
+            )
+        }
+
+    @Test
+    fun `model not configured failure emits one RESOURCE_NOT_FOUND outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error = IllegalStateException("No image generation provider assigned"),
+                expectedCode = MEDIA_CODE_MODEL_NOT_CONFIGURED,
+                expectedErrorType = OperationErrorType.RESOURCE_NOT_FOUND,
+            )
+        }
+
+    @Test
+    fun `provider error failure emits one HTTP_5XX outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error = IllegalStateException("Media generation failed (upstream_error): boom"),
+                expectedCode = MEDIA_CODE_PROVIDER_ERROR,
+                expectedErrorType = OperationErrorType.HTTP_5XX,
+            )
+        }
+
+    @Test
+    fun `invalid request failure emits one VALIDATION_FAILED outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error = IllegalArgumentException("Settings type does not match capability IMAGE"),
+                expectedCode = MEDIA_CODE_INVALID_REQUEST,
+                expectedErrorType = OperationErrorType.VALIDATION_FAILED,
+            )
+        }
+
+    @Test
+    fun `IOException failure emits one NETWORK_OFFLINE outcome`() =
+        runTest {
+            generateMediaUseCase.result = Result.failure(java.io.IOException("Service Unavailable"))
+
+            val result = executor.execute(imageToolRequest("""{"prompt":"a sunset","count":1}"""))
+
+            assertEquals("""{"success":false,"error":"Network error: Service Unavailable"}""", result.resultJson)
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+            assertFalse(outcome.success)
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
+        }
+
+    @Test
+    fun `thrown IOException emits one NETWORK_OFFLINE outcome`() =
+        runTest {
+            generateMediaUseCase.failure = java.io.IOException("Gateway timeout")
+
+            val result = executor.execute(imageToolRequest("""{"prompt":"a sunset","count":1}"""))
+
+            assertEquals("""{"success":false,"error":"Network error: Gateway timeout"}""", result.resultJson)
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+            assertFalse(outcome.success)
+            assertEquals(OperationErrorType.NETWORK_OFFLINE, outcome.errorType)
+        }
+
+    private suspend fun assertMediaFailureEmits(
+        error: Throwable,
+        expectedCode: String,
+        expectedErrorType: OperationErrorType,
+    ) {
+        generateMediaUseCase.result = Result.failure(error)
+
+        val result = executor.execute(imageToolRequest("""{"prompt":"a sunset","count":1}"""))
+
+        assertEquals(expectedCode, mediaSoftFailureCode(error))
+        assertEquals("""{"success":false,"error":"${error.message}"}""", result.resultJson)
+        val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+        assertFalse(outcome.success)
+        assertEquals(expectedErrorType, outcome.errorType)
+    }
 
     private fun imageToolRequest(argumentsJson: String): ToolCallRequest =
         ToolCallRequest(

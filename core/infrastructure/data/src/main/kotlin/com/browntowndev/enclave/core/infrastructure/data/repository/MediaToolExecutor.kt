@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.media.GenerateMediaUseCase
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
@@ -20,55 +21,79 @@ open class MediaToolExecutor
     @Inject
     constructor(
         private val generateMediaUseCase: GenerateMediaUseCase,
+        private val telemetry: Telemetry? = null,
     ) : ToolExecutorPort {
         open override suspend fun execute(request: ToolCallRequest): ToolExecutionResult =
             when (request.toolName) {
                 ToolDefinition.GENERATE_IMAGE.name,
                 ToolDefinition.GENERATE_VIDEO.name,
                 ToolDefinition.GENERATE_MUSIC.name,
-                -> {
-                    try {
-                        val decodedRequest =
-                            request.copy(parameters = ToolArgumentsCodec.decode(request))
-                        val mediaRequest = MediaGenerationRequestMapper.fromToolCall(decodedRequest)
-                        DebugLog.d(TAG, "Executing ${request.toolName}: promptChars=${mediaRequest.prompt.length}")
-                        generateMediaUseCase(mediaRequest).fold(
-                            onSuccess = { assets ->
-                                ToolExecutionResult(
-                                    toolName = request.toolName,
-                                    resultJson = buildResultJson(assets),
-                                )
-                            },
-                            onFailure = { error ->
-                                val message =
-                                    if (error is java.io.IOException) {
-                                        "Network error: ${error.message}"
-                                    } else {
-                                        error.message ?: "Unknown error during media generation"
-                                    }
-                                ToolExecutionResult(
-                                    toolName = request.toolName,
-                                    resultJson = buildErrorJson(message),
-                                )
-                            },
-                        )
-                    } catch (e: java.io.IOException) {
-                        DebugLog.w(
-                            TAG,
-                            "Media generation failed with network error: ${
-                                com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-                                    .scrub(e.message)
-                                    .orEmpty()
-                            }",
-                        )
-                        ToolExecutionResult(
-                            toolName = request.toolName,
-                            resultJson = buildErrorJson("Network error: ${e.message}"),
-                        )
-                    }
-                }
+                -> executeMedia(request)
                 else -> throw IllegalArgumentException("Unsupported media tool: ${request.toolName}")
             }
+
+        private suspend fun executeMedia(request: ToolCallRequest): ToolExecutionResult {
+            val startedAtMs = System.currentTimeMillis()
+            return try {
+                val decodedRequest =
+                    request.copy(parameters = ToolArgumentsCodec.decode(request))
+                val mediaRequest = MediaGenerationRequestMapper.fromToolCall(decodedRequest)
+                DebugLog.d(TAG, "Executing ${request.toolName}: promptChars=${mediaRequest.prompt.length}")
+                val mediaResult = generateMediaUseCase(mediaRequest)
+                val toolResult =
+                    mediaResult.fold(
+                        onSuccess = { assets ->
+                            ToolExecutionResult(
+                                toolName = request.toolName,
+                                resultJson = buildResultJson(assets),
+                            )
+                        },
+                        onFailure = { error ->
+                            val message =
+                                if (error is java.io.IOException) {
+                                    "Network error: ${error.message}"
+                                } else {
+                                    error.message ?: "Unknown error during media generation"
+                                }
+                            ToolExecutionResult(
+                                toolName = request.toolName,
+                                resultJson = buildErrorJson(message),
+                            )
+                        },
+                    )
+                emitMediaOutcome(request, startedAtMs, mediaResult.exceptionOrNull())
+                toolResult
+            } catch (e: java.io.IOException) {
+                DebugLog.w(
+                    TAG,
+                    "Media generation failed with network error: ${
+                        com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
+                            .scrub(e.message)
+                            .orEmpty()
+                    }",
+                )
+                emitMediaOutcome(request, startedAtMs, e)
+                ToolExecutionResult(
+                    toolName = request.toolName,
+                    resultJson = buildErrorJson("Network error: ${e.message}"),
+                )
+            }
+        }
+
+        private suspend fun emitMediaOutcome(
+            request: ToolCallRequest,
+            startedAtMs: Long,
+            failure: Throwable?,
+        ) {
+            telemetry.emitToolExecutionOutcome(
+                startedAtMs = startedAtMs,
+                toolName = request.toolName,
+                success = failure == null,
+                errorType = failure?.let { toolSoftFailureErrorType(mediaSoftFailureCode(it)) },
+                provider = request.provider,
+                modelId = request.modelId ?: request.modelType.name,
+            )
+        }
 
         private fun buildResultJson(assets: List<GeneratedMediaAsset>): String =
             buildResultJson(

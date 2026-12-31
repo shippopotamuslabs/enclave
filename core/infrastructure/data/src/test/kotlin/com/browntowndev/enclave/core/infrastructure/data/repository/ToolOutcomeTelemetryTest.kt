@@ -213,4 +213,29 @@ class ToolOutcomeTelemetryTest {
         assertEquals(OperationErrorType.HTTP_5XX, toolSoftFailureErrorType(null))
         assertEquals(OperationErrorType.HTTP_5XX, toolSoftFailureErrorType("something_new"))
     }
+
+    // ENC-1230: every media soft-failure code pins its bounded type.
+    @Test
+    fun `media soft failure codes pin their bounded error type`() {
+        assertEquals(
+            OperationErrorType.AUTH_UNAUTHENTICATED,
+            toolSoftFailureErrorType(MEDIA_CODE_MISSING_API_KEY),
+        )
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            toolSoftFailureErrorType(MEDIA_CODE_INVALID_MODEL),
+        )
+        assertEquals(
+            OperationErrorType.RESOURCE_NOT_FOUND,
+            toolSoftFailureErrorType(MEDIA_CODE_MODEL_NOT_CONFIGURED),
+        )
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            toolSoftFailureErrorType(MEDIA_CODE_PROVIDER_ERROR),
+        )
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            toolSoftFailureErrorType(MEDIA_CODE_INVALID_REQUEST),
+        )
+    }
 }

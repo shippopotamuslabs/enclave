@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.typedSignalOperationErrorType
 import java.io.FileNotFoundException
+import java.io.IOException
 
 /**
  * Bounded error type for a tool exception escaping a routed executor
@@ -52,7 +53,52 @@ internal fun toolSoftFailureErrorType(code: String?): OperationErrorType {
         "unsupported" -> OperationErrorType.RESOURCE_NOT_FOUND
         // web_extract blocked-URL result (ExtractToolExecutorImpl).
         "url_not_allowed" -> OperationErrorType.VALIDATION_FAILED
+        // MediaToolExecutor bounded soft-failure codes (ENC-1230).
+        MEDIA_CODE_MISSING_API_KEY -> OperationErrorType.AUTH_UNAUTHENTICATED
+        MEDIA_CODE_INVALID_MODEL -> OperationErrorType.VALIDATION_FAILED
+        MEDIA_CODE_MODEL_NOT_CONFIGURED -> OperationErrorType.RESOURCE_NOT_FOUND
+        MEDIA_CODE_PROVIDER_ERROR -> OperationErrorType.HTTP_5XX
+        MEDIA_CODE_INVALID_REQUEST -> OperationErrorType.VALIDATION_FAILED
         else -> providedSearchProxyErrorType(code)
+    }
+}
+
+internal const val MEDIA_CODE_MISSING_API_KEY = "missing_api_key"
+internal const val MEDIA_CODE_INVALID_MODEL = "invalid_model"
+internal const val MEDIA_CODE_MODEL_NOT_CONFIGURED = "model_not_configured"
+internal const val MEDIA_CODE_PROVIDER_ERROR = "provider_error"
+internal const val MEDIA_CODE_INVALID_REQUEST = "invalid_request"
+
+/**
+ * Bounded soft-failure code for a media generation failure (ENC-1230):
+ * stable markers from Enclave's own media paths classify the kind, and
+ * everything else falls to the provider-error bucket. The code rides
+ * telemetry only; the user-facing error JSON keeps the original message.
+ */
+private val MEDIA_MISSING_API_KEY_MARKERS =
+    listOf("(unauthenticated)", "(key_not_provisioned)", "requires sign-in", "API key")
+
+private val MEDIA_NOT_CONFIGURED_MARKERS =
+    listOf(
+        "(not_configured)",
+        "not configured",
+        "model selected",
+        "provider assigned",
+        "model assigned",
+        "provider not found",
+    )
+
+internal fun mediaSoftFailureCode(error: Throwable): String {
+    val message = error.message.orEmpty()
+    return when {
+        error is IOException -> "Network error: $message"
+        "does not support" in message -> MEDIA_CODE_INVALID_MODEL
+        error is SecurityException || MEDIA_MISSING_API_KEY_MARKERS.any { it in message } ->
+            MEDIA_CODE_MISSING_API_KEY
+        "(invalid_request)" in message || error is IllegalArgumentException ->
+            MEDIA_CODE_INVALID_REQUEST
+        MEDIA_NOT_CONFIGURED_MARKERS.any { it in message } -> MEDIA_CODE_MODEL_NOT_CONFIGURED
+        else -> MEDIA_CODE_PROVIDER_ERROR
     }
 }
 
