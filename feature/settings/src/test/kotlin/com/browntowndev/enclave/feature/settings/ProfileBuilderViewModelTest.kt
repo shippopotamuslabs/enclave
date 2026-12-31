@@ -460,7 +460,7 @@ class ProfileBuilderViewModelTest {
 
             val request = errorHandler.handledRequests.single()
             assertEquals("profile.analysis.progress", request.operationName)
-            assertEquals("Failed to load profile", viewModel.uiState.value.analysisError)
-            assertFalse(viewModel.uiState.value.isAnalysisComplete)
+            assertEquals("pass failed", viewModel.uiState.value.analysisError)
+            assertTrue(viewModel.uiState.value.isAnalysisComplete)
         }
 }

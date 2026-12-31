@@ -997,6 +997,23 @@ class CacSessionCoordinatorTest {
             assertEquals("CAC repo picker browser open failed (IllegalStateException)", request.devMessage)
         }
 
+    @Test
+    fun `browser open failure after dismissing the chooser records no outcome`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            coordinator.dismissChooser()
+
+            coordinator.onBrowserOpenFailed(IllegalStateException("no browser"))
+
+            assertTrue(errorHandler.handledRequests.isEmpty())
+            assertEquals(null, coordinator.uiState.value.chooser)
+        }
+
     // ENC-1338: a failed connect tap from Empty (connected, zero
     // repositories) surfaces Failed, never a false Disconnected.
     @Test

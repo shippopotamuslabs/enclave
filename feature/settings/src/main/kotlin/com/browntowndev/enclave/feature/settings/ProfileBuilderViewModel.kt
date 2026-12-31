@@ -242,19 +242,22 @@ class ProfileBuilderViewModel
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        analysisFailureRecorder.runOnce {
-                            errorHandler.handleSettingsFailure(
-                                operationName = "profile.analysis.load",
-                                userMessage = "Failed to load profile",
-                                cause = e,
-                                devMessage = "profile_analysis_load_failed",
-                            )
-                        }
-                        _uiState.update {
-                            it.copy(
-                                isAnalysisComplete = false,
-                                analysisError = "Failed to load profile",
-                            )
+                        val claimed =
+                            analysisFailureRecorder.runOnce {
+                                errorHandler.handleSettingsFailure(
+                                    operationName = "profile.analysis.load",
+                                    userMessage = "Failed to load profile",
+                                    cause = e,
+                                    devMessage = "profile_analysis_load_failed",
+                                )
+                            }
+                        if (claimed) {
+                            _uiState.update {
+                                it.copy(
+                                    isAnalysisComplete = false,
+                                    analysisError = "Failed to load profile",
+                                )
+                            }
                         }
                         return@launch
                     }
@@ -343,10 +346,11 @@ private class ProfileAnalysisFailureRecorder {
         recorded = false
     }
 
-    fun runOnce(record: () -> Unit) {
-        if (recorded) return
+    fun runOnce(record: () -> Unit): Boolean {
+        if (recorded) return false
         recorded = true
         record()
+        return true
     }
 }
 
