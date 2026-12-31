@@ -21,9 +21,6 @@ import com.browntowndev.enclave.feature.studio.LibraryRoute
 import com.browntowndev.enclave.feature.studio.LibraryViewModel
 import com.browntowndev.enclave.feature.studio.MultimodalViewModel
 import com.browntowndev.enclave.feature.studio.MediaRehydrateRequest
-import com.browntowndev.enclave.feature.studio.deleteMedia
-import com.browntowndev.enclave.feature.studio.onAnimateMedia
-import com.browntowndev.enclave.feature.studio.shareSingleMedia
 import com.browntowndev.enclave.feature.studio.StudioDetailScreen
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.feature.studio.FullscreenMediaSaveRoute
@@ -304,7 +301,7 @@ private fun StudioDetailRoute(
 
     LaunchedEffect(assetId, animatePrompt, autoAnimate) {
         if (autoAnimate) {
-            studioViewModel.onAnimateMedia(
+            studioViewModel.mediaAlbumActions.onAnimateMedia(
                 assetId = assetId,
                 autoAnimate = true,
                 customPrompt = animatePrompt,
@@ -328,14 +325,14 @@ private fun StudioDetailRoute(
                 )
             },
             onAnimateMedia = { assetId, autoAnimate, customPrompt ->
-                studioViewModel.onAnimateMedia(
+                studioViewModel.mediaAlbumActions.onAnimateMedia(
                     assetId = assetId,
                     autoAnimate = autoAnimate,
                     customPrompt = customPrompt,
                 )
             },
-            onShareMedia = studioViewModel::shareSingleMedia,
-            onDeleteMedia = studioViewModel::deleteMedia,
+            onShareMedia = studioViewModel.mediaAlbumActions::shareSingleMedia,
+            onDeleteMedia = studioViewModel.mediaAlbumActions::deleteMedia,
             onSaveMedia = onSaveMedia,
             videoGenerationState = studioUiState.videoGenerationState,
             hasImageToVideoModel = studioUiState.hasImageToVideoModel,

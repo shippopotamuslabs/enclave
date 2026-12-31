@@ -26,7 +26,11 @@ import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
+import com.browntowndev.enclave.application.port.cac.CacArtifactPort
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -364,6 +368,157 @@ class IngestCacSessionArtifactsUseCaseTest {
             assertEquals(setOf("art-v2", "art-manifest"), artifactPort.ackedArtifactIds.toSet())
         }
 
+    @Test
+    fun invoke_samePathChangedBytes_overwritesSameEntryInPlace() =
+        runTest {
+            seedBytes("art-1", "notes.txt", "text/plain", "v1".toByteArray())
+
+            useCase(SESSION, CHAT)
+            val first = itemPort.observeAllItems().first().single()
+            resetSessionArtifacts()
+            seedBytes("art-2", "notes.txt", "text/plain", "v2-longer".toByteArray())
+
+            val result = useCase(SESSION, CHAT)
+
+            assertTrue(result.isFullyDrained)
+            val items = itemPort.observeAllItems().first()
+            assertEquals(1, items.size)
+            assertEquals(first.id, items.single().id)
+            assertEquals(sha256Hex("v2-longer".toByteArray()), items.single().contentHash)
+            assertTrue(items.single().localUri != first.localUri)
+        }
+
+    @Test
+    fun invoke_differentPathAndDifferentSession_staySeparateEntries() =
+        runTest {
+            seedBytes("art-1", "notes.txt", "text/plain", "same-bytes".toByteArray())
+            seedBytes("art-2", "other.txt", "text/plain", "same-bytes".toByteArray())
+
+            useCase(SESSION, CHAT)
+            assertEquals(2, itemPort.observeAllItems().first().size)
+
+            seedBytesOtherSession("art-3", "notes.txt", "same-bytes".toByteArray())
+            useCase(SESSION_OTHER, CHAT)
+            assertEquals(3, itemPort.observeAllItems().first().size)
+        }
+
+    @Test
+    fun invoke_nestedPath_overwritesSameEntry() =
+        runTest {
+            seedBytes("art-1", "sub/doc.txt", "text/plain", "nested-v1".toByteArray())
+
+            useCase(SESSION, CHAT)
+            val first = itemPort.observeAllItems().first().single()
+            resetSessionArtifacts()
+            seedBytes("art-2", "sub/doc.txt", "text/plain", "nested-v2".toByteArray())
+
+            useCase(SESSION, CHAT)
+
+            val items = itemPort.observeAllItems().first()
+            assertEquals(1, items.size)
+            assertEquals(first.id, items.single().id)
+            assertEquals(sha256Hex("nested-v2".toByteArray()), items.single().contentHash)
+        }
+
+    @Test
+    fun invoke_htmlManifestVersion_updatesOnEntryAndClearsOnOpaqueOverwrite() =
+        runTest {
+            seedHtmlWithManifest("art-m1", "art-h1", schemaVersion = 3, schemaHash = "hash-3", body = "one")
+            useCase(SESSION, CHAT)
+            val first = itemPort.observeAllItems().first().single()
+            assertEquals(3, first.schemaVersion)
+            assertEquals("hash-3", first.schemaHash)
+
+            resetSessionArtifacts()
+            seedHtmlWithManifest("art-m2", "art-h2", schemaVersion = 4, schemaHash = "hash-4", body = "two")
+            useCase(SESSION, CHAT)
+            val second = itemPort.observeAllItems().first().single()
+            assertEquals(1, itemPort.observeAllItems().first().size)
+            assertEquals(first.id, second.id)
+            assertEquals(4, second.schemaVersion)
+            assertEquals("hash-4", second.schemaHash)
+
+            resetSessionArtifacts()
+            seedBytes("art-h3", "page.html", "text/html", "<html><body>three</body></html>".toByteArray())
+            useCase(SESSION, CHAT)
+            val third = itemPort.observeAllItems().first().single()
+            assertEquals(1, itemPort.observeAllItems().first().size)
+            assertEquals(first.id, third.id)
+            assertEquals(null, third.schemaVersion)
+            assertEquals(null, third.schemaHash)
+        }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun invoke_sameSessionSerializesAcrossInstances_diffSessionRunsParallel() =
+        runTest {
+            seedBytes("art-1", "notes.txt", "text/plain", "hello".toByteArray())
+            seedBytesOtherSession("art-2", "other.txt", "other".toByteArray())
+            val blockingPort = BlockingListPort(artifactPort, blockedSession = SESSION)
+            val useCaseA =
+                IngestCacSessionArtifactsUseCase(blockingPort, ingest, fileStore, titlePort, messagePort)
+            val useCaseB =
+                IngestCacSessionArtifactsUseCase(blockingPort, ingest, fileStore, titlePort, messagePort)
+
+            val first = async { useCaseA(SESSION, CHAT) }
+            blockingPort.entered.await()
+            val second = async { useCaseB(SESSION, CHAT) }
+            val other = async { useCaseB(SESSION_OTHER, CHAT) }
+            runCurrent()
+
+            // The second same-session ingest waits on the shared serializer
+            // before it can list artifacts; the other session runs free.
+            assertEquals(1, blockingPort.activeFor(SESSION))
+            assertTrue(other.isCompleted)
+
+            blockingPort.release.complete(Unit)
+            first.await()
+            second.await()
+
+            assertEquals(1, blockingPort.maxConcurrentFor(SESSION))
+        }
+
+    private fun resetSessionArtifacts() {
+        artifactPort.artifactsBySession[SESSION]?.clear()
+    }
+
+    private fun seedHtmlWithManifest(
+        manifestArtifactId: String,
+        htmlArtifactId: String,
+        schemaVersion: Int,
+        schemaHash: String,
+        body: String,
+    ) {
+        artifactPort.manifestsByArtifactId[manifestArtifactId] =
+            CacOutboxManifest(
+                listOf(
+                    CacOutboxManifestItem(
+                        filename = "page.html",
+                        schemaVersion = schemaVersion,
+                        schemaHash = schemaHash,
+                    ),
+                ),
+            )
+        seedBytes(manifestArtifactId, "outbox-manifest.json", "application/json", "{}".toByteArray())
+        seedBytes(htmlArtifactId, "page.html", "text/html", "<html><body>$body</body></html>".toByteArray())
+    }
+
+    private fun seedBytesOtherSession(
+        artifactId: String,
+        filename: String,
+        bytes: ByteArray,
+    ) {
+        val sha = sha256Hex(bytes)
+        artifactPort.seed(
+            SESSION_OTHER,
+            CacArtifactInfo(artifactId, filename, "text/plain", bytes.size.toLong(), sha),
+            CacArtifactDownload(bytes, "text/plain"),
+        )
+    }
+
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
     private suspend fun seedLivingV1() {
         itemPort.seed(
             LibraryItem(
@@ -429,6 +584,7 @@ class IngestCacSessionArtifactsUseCaseTest {
 
     private companion object {
         const val SESSION: String = "sess-1"
+        const val SESSION_OTHER: String = "sess-2"
         const val CHAT: String = "chat-1"
         const val V1_STATE: String = "{\"discovered\":true,\"name\":\"Ciri\"}"
         const val V1_SCHEMA: String =
@@ -443,4 +599,57 @@ class IngestCacSessionArtifactsUseCaseTest {
         const val DOCX_MIME: String =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
+}
+
+/**
+ * Artifact port whose listing for one session blocks on [release], so a
+ * test can hold one ingest inside its critical section deterministically.
+ */
+private class BlockingListPort(
+    private val delegate: FakeCacArtifactPort,
+    private val blockedSession: String,
+) : CacArtifactPort {
+    val entered = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+
+    private val activeBySession = mutableMapOf<String, Int>()
+    private val maxBySession = mutableMapOf<String, Int>()
+
+    fun activeFor(sessionId: String): Int = synchronized(this) { activeBySession[sessionId] ?: 0 }
+
+    fun maxConcurrentFor(sessionId: String): Int = synchronized(this) { maxBySession[sessionId] ?: 0 }
+
+    override suspend fun listArtifacts(sessionId: String): List<CacArtifactInfo> {
+        if (sessionId == blockedSession) {
+            synchronized(this) {
+                val active = (activeBySession[sessionId] ?: 0) + 1
+                activeBySession[sessionId] = active
+                maxBySession[sessionId] = maxOf(maxBySession[sessionId] ?: 0, active)
+            }
+            entered.complete(Unit)
+            try {
+                release.await()
+            } finally {
+                synchronized(this) {
+                    activeBySession[sessionId] = (activeBySession[sessionId] ?: 1) - 1
+                }
+            }
+        }
+        return delegate.listArtifacts(sessionId)
+    }
+
+    override suspend fun downloadArtifact(
+        sessionId: String,
+        artifactId: String,
+    ): CacArtifactDownload = delegate.downloadArtifact(sessionId, artifactId)
+
+    override suspend fun fetchOutboxManifest(
+        sessionId: String,
+        artifactId: String,
+    ): CacOutboxManifest? = delegate.fetchOutboxManifest(sessionId, artifactId)
+
+    override suspend fun ackArtifact(
+        sessionId: String,
+        artifactId: String,
+    ): Boolean = delegate.ackArtifact(sessionId, artifactId)
 }

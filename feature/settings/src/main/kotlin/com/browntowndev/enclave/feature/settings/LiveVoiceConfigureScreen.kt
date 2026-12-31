@@ -372,15 +372,3 @@ private fun VoiceDropdownSection(
         optionLabel = { it.displayName },
     )
 }
-
-internal data class ModelSelectionSheetIfVisibleArgs(
-    val show: Boolean,
-    val uiState: SettingsUiState,
-    val draft: LiveVoiceProviderAssetUi,
-    val onLiveVoiceAssetFieldChange: (LiveVoiceProviderAssetUi) -> Unit,
-    val onUpdateModelSearchQuery: (String) -> Unit,
-    val onToggleModelProviderFilter: (String) -> Unit,
-    val onClearModelProviderFilters: () -> Unit,
-    val onUpdateModelSortOption: (ModelSortOption) -> Unit,
-    val onDismiss: () -> Unit,
-)

@@ -24,6 +24,29 @@ internal class SettingsSearchDelegate
         private val enrollVaultCredentialByServerIdUseCase: EnrollVaultCredentialByServerIdUseCase,
         private val deleteByokVaultCredentialUseCase: DeleteByokVaultCredentialUseCase,
     ) {
+        internal val searchSkillKeyHandler =
+            SettingsSearchSkillKeyHandler(
+                preferencesUseCases = preferencesUseCases,
+                errorHandler = errorHandler,
+                deleteSearchVaultCredentialBestEffort = ::deleteSearchVaultCredentialBestEffort,
+            )
+
+        internal val searchSkillStateHandler =
+            SettingsSearchSkillStateHandler(
+                preferencesUseCases = preferencesUseCases,
+                errorHandler = errorHandler,
+                saveSearchSkillSettings = { scope, editorState, transient, tavilyKey, exaKey, isSignedIn, onSuccess ->
+                    onSaveSearchSkillSettings(
+                        scope,
+                        editorState,
+                        transient,
+                        tavilyKey,
+                        exaKey,
+                        isSignedIn,
+                        onSuccess,
+                    )
+                },
+            )
         // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         fun onSaveSearchSkillSettings(

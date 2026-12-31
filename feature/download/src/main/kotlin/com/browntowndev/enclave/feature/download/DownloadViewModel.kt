@@ -128,8 +128,6 @@ class DownloadViewModel
         private var hasPendingDownloadCheck = false
         private var workObservationJob: Job? = null
 
-        @Volatile
-        internal var downloadsStarted = false
 
         private val _wifiOnly = MutableStateFlow(true)
         internal val coordinator =
@@ -138,15 +136,24 @@ class DownloadViewModel
                 modelsResult = modelsResult,
                 initialErrorMessage = initialErrorMessage,
                 initialOrchestratorState = modelDownloadOrchestrator.downloadState.value,
-                observeOptionalPackDecisions = observeOptionalPackDecisions,
-                setOptionalPackDecision = setOptionalPackDecision,
+                deps =
+                    OptionalPackBatchDeps(
+                        observeOptionalPackDecisions = observeOptionalPackDecisions,
+                        setOptionalPackDecision = setOptionalPackDecision,
+                        onStartBatch = { slice ->
+                            modelDownloadOrchestrator.startDownloads(modelsResult = slice, wifiOnly = _wifiOnly.value)
+                        },
+                        onCancelActiveWork = { modelDownloadOrchestrator.cancelDownloads() },
+                        onObserveWorkProgress = ::observeWorkProgress,
+                    ),
                 scope = viewModelScope,
-                onStartBatch = { slice ->
-                    modelDownloadOrchestrator.startDownloads(modelsResult = slice, wifiOnly = _wifiOnly.value)
-                },
-                onCancelActiveWork = { modelDownloadOrchestrator.cancelDownloads() },
-                onObserveWorkProgress = ::observeWorkProgress,
             )
+
+        /** Optional-pack actions owned by this ViewModel (ENC-1412); see [DownloadOptionalPackActions]. */
+        internal val optionalPackActions = DownloadOptionalPackActions(coordinator)
+
+        /** Pause/resume/cancel transport owned by this ViewModel (ENC-1412); see [DownloadTransportActions]. */
+        internal val transportActions = DownloadTransportActions(modelDownloadOrchestrator, vmScope)
 
         val uiState: StateFlow<DownloadUiState> =
             combine(
@@ -246,9 +253,9 @@ class DownloadViewModel
                             currentStatus != DownloadStatus.PAUSED &&
                             currentStatus != DownloadStatus.WIFI_BLOCKED &&
                             currentStatus != DownloadStatus.ERROR
-                    if (downloadsStarted && isStalledStatus) {
+                    if (transportActions.downloadsStarted && isStalledStatus) {
                         DebugLog.d(TAG, "checkModels: downloadsStarted=true but status=$currentStatus, resetting guard")
-                        downloadsStarted = false
+                        transportActions.downloadsStarted = false
                     }
                     startDownloads()
                 } else {
@@ -266,11 +273,11 @@ class DownloadViewModel
         }
 
         fun startDownloads() {
-            if (!screenPlan.hasMissingEssentials || downloadsStarted) {
+            if (!screenPlan.hasMissingEssentials || transportActions.downloadsStarted) {
                 DebugLog.d(TAG, "startDownloads: skipping (hasMissingEssentials=${screenPlan.hasMissingEssentials})")
                 return
             }
-            downloadsStarted = true
+            transportActions.downloadsStarted = true
             coordinator.markEssentialsActive()
             DebugLog.d(TAG, "startDownloads called for essentials (wifiOnly=${_wifiOnly.value})")
 
@@ -299,7 +306,7 @@ class DownloadViewModel
 
         fun retryFailed() {
             DebugLog.i(TAG, "User action: retry failed downloads")
-            downloadsStarted = false
+            transportActions.downloadsStarted = false
             coordinator.markEssentialsActive()
             viewModelScope.launch {
                 modelDownloadOrchestrator.pauseDownloads()
@@ -312,7 +319,7 @@ class DownloadViewModel
         fun downloadOnMobileData() {
             DebugLog.i(TAG, "User action: download on mobile data (override WiFi-only)")
             _wifiOnly.value = false
-            downloadsStarted = false
+            transportActions.downloadsStarted = false
             viewModelScope.launch {
                 modelDownloadOrchestrator.downloadOnMobileData()
                 observeWorkProgress()

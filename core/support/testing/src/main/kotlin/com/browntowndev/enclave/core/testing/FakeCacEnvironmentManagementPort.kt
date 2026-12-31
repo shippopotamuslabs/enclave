@@ -13,8 +13,7 @@ import com.browntowndev.enclave.domain.util.sha256Hex
  * and exact full-revision token verification on approval and publish (ENC-814, ENC-1132).
  */
 class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
-    private val environments = linkedMapOf<String, CacEnvironmentApprovalSummary>()
-    private val computeSpecs = linkedMapOf<String, CacComputeSpec>()
+    private val store = FakeCacEnvironmentStore()
     var remoteError: CacRemoteException? = null
 
     /** When set, [createEnvironment] summaries carry this name instead of the requested one (daemon normalization). */
@@ -23,27 +22,13 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     /** When positive, [createEnvironment] suspends for this long first (in-flight bind tests). */
     var createEnvironmentDelayMillis: Long = 0
 
-    fun computeSpecFor(name: String): CacComputeSpec? = computeSpecs[name.trim()]
+    fun computeSpecFor(name: String): CacComputeSpec? = store.computeSpecFor(name)
 
     /** Seeds a daemon summary or local draft as if already stored (ENC-1132 tests). */
-    fun seedEnvironment(summary: CacEnvironmentApprovalSummary) {
-        environments[summary.name.trim()] = summary
-        if (summary is CacEnvironmentApprovalSummary.LocalDraft) {
-            computeSpecs[summary.name.trim()] = summary.computeSpec
-        }
-    }
+    fun seedEnvironment(summary: CacEnvironmentApprovalSummary) = store.seed(summary)
 
     /** Flips a PUBLISHING daemon environment to PUBLISHED with a checkpoint (ENC-1132 tests). */
-    fun markPublished(name: String) {
-        val key = name.trim()
-        val daemon = environments[key] as? CacEnvironmentApprovalSummary.Daemon ?: return
-        environments[key] =
-            daemon.copy(
-                status = CacEnvironmentStatus.PUBLISHED,
-                publishError = null,
-                checkpointRef = daemon.checkpointRef ?: "checkpoint-1",
-            )
-    }
+    fun markPublished(name: String) = store.markPublished(name)
 
     override suspend fun saveEnvironmentDraft(draft: CacEnvironmentDraft): CacEnvironmentApprovalSummary {
         remoteError?.let { throw it }
@@ -67,8 +52,8 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
                 status = CacEnvironmentStatus.PENDING_APPROVAL,
                 scriptRevision = 1,
             )
-        computeSpecs[normalized.name] = normalized.computeSpec
-        environments[normalized.name] = summary
+        store.putComputeSpec(normalized.name, normalized.computeSpec)
+        store.put(summary)
         return summary
     }
 
@@ -80,7 +65,7 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
         remoteError?.let { throw it }
         val key = name.trim()
         val repo = repoSlug.trim()
-        environments[key]?.let { existing ->
+        store.get(key)?.let { existing ->
             if (existing.repoSlug.isNotBlank() && existing.repoSlug != repo) {
                 throw CacRemoteException.DaemonError("Environment '$key' is bound to ${existing.repoSlug}, not $repo")
             }
@@ -94,13 +79,13 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
                 revisionToken = "",
                 status = CacEnvironmentStatus.DRAFT,
             )
-        environments[key] = summary
+        store.put(summary)
         return summary
     }
 
     override suspend fun getEnvironmentForApproval(name: String): CacEnvironmentApprovalSummary? {
         remoteError?.let { throw it }
-        return environments[name.trim()]
+        return store.get(name)
     }
 
     override suspend fun approveEnvironment(
@@ -117,7 +102,7 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
 
     override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> {
         remoteError?.let { throw it }
-        return environments.values.toList()
+        return store.all()
     }
 
     private fun revisionBoundTransition(
@@ -128,7 +113,7 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     ): CacEnvironmentApprovalSummary {
         remoteError?.let { throw it }
         val key = name.trim()
-        val existing = daemonEnvironmentOrThrow(environments, key)
+        val existing = store.daemonOrThrow(key)
         if (existing.revisionToken != expectedRevisionToken.trim()) {
             throw IllegalStateException("Revision token mismatch for '$key'")
         }
@@ -137,7 +122,7 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
                 status = newStatus,
                 publishError = if (clearPublishError) null else existing.publishError,
             )
-        environments[key] = updated
+        store.put(updated)
         return updated
     }
 }

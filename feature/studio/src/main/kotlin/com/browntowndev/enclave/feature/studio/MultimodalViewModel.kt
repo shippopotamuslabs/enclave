@@ -12,6 +12,8 @@ import com.browntowndev.enclave.application.usecase.studio.GetSelectedStudioMedi
 import com.browntowndev.enclave.application.usecase.studio.SetSelectedStudioMediaTypeUseCase
 
 import com.browntowndev.enclave.feature.studio.coordinators.StudioAlbumSelectionCoordinator
+import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaAlbumActions
+import com.browntowndev.enclave.feature.studio.coordinators.StudioPromptSettingsActions
 import com.browntowndev.enclave.feature.studio.coordinators.StudioCapabilitiesCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioGenerationCoordinator
 import com.browntowndev.enclave.feature.studio.coordinators.StudioMediaActionsCoordinator
@@ -99,6 +101,22 @@ class MultimodalViewModel
                 onUnassign = { optionalPackCoordinator.onUnassign(viewModelScope) },
             )
 
+        internal val promptSettingsActions =
+            StudioPromptSettingsActions(
+                actionCoordinators = actionCoordinators,
+                speechCoordinator = speechCoordinator,
+                mediaTypeUseCases = mediaTypeUseCases,
+                sessionInputs = sessionInputs,
+                errorHandler = errorHandler,
+                scope = viewModelScope,
+            )
+        val mediaAlbumActions =
+            StudioMediaAlbumActions(
+                actionCoordinators = actionCoordinators,
+                albumSelectionCoordinator = albumSelectionCoordinator,
+                scope = viewModelScope,
+            )
+
         private val _moderationEvents = Channel<ModerationEvent>(Channel.BUFFERED)
         val moderationEvents: Flow<ModerationEvent> = _moderationEvents.receiveAsFlow()
 
@@ -156,7 +174,7 @@ class MultimodalViewModel
                     ),
                 )
             } else if (arguments.animateAssetId != null) {
-                onAnimateMedia(
+                mediaAlbumActions.onAnimateMedia(
                     assetId = arguments.animateAssetId,
                     autoAnimate = arguments.autoAnimate,
                     customPrompt = arguments.animatePrompt,

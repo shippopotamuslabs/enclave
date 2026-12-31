@@ -8,8 +8,8 @@ internal object StudioGenerationErrorMessages {
 
     fun toSnackbarMessage(raw: String?): String {
         if (raw.isNullOrBlank()) return DEFAULT_MESSAGE
-        extractProviderMessage(raw)?.let { return mapProviderMessage(it) }
-        return raw.truncateForSnackbar()
+        StudioProviderMessageParser.extractProviderMessage(raw)?.let { return StudioProviderMessageParser.mapProviderMessage(it) }
+        return StudioProviderMessageParser.truncateForSnackbar(raw)
     }
 
     /**
@@ -19,7 +19,7 @@ internal object StudioGenerationErrorMessages {
      */
     fun isModerationError(raw: String?): Boolean {
         if (raw.isNullOrBlank()) return false
-        extractProviderMessage(raw)?.let { return isModerationProviderMessage(it) }
-        return isModerationProviderMessage(raw)
+        StudioProviderMessageParser.extractProviderMessage(raw)?.let { return StudioProviderMessageParser.isModerationProviderMessage(it) }
+        return StudioProviderMessageParser.isModerationProviderMessage(raw)
     }
 }

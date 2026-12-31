@@ -227,7 +227,7 @@ class MultimodalViewModelOverrideTest {
                 commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
                 advanceUntilIdle()
 
-                viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
+                viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.VIDEO.toUi())
                 advanceUntilIdle()
 
                 assertNull(overrideCoordinator.state.value.committedOverride)
@@ -246,7 +246,7 @@ class MultimodalViewModelOverrideTest {
                 advanceUntilIdle()
 
                 commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal Aura"))
-                viewModel.onPromptChange("sunset")
+                viewModel.promptSettingsActions.onPromptChange("sunset")
                 advanceUntilIdle()
 
                 viewModel.generate()
@@ -270,10 +270,10 @@ class MultimodalViewModelOverrideTest {
                 backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
                 advanceUntilIdle()
 
-                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                viewModel.promptSettingsActions.onUpdateReferenceImage("content://.../ref.jpg")
                 advanceUntilIdle()
 
-                viewModel.onOpenModelPicker()
+                viewModel.promptSettingsActions.onOpenModelPicker()
                 advanceUntilIdle()
 
                 assertEquals(ModelType.IMAGE_EDIT, overrideCoordinator.state.value.picker.modelType)
@@ -291,7 +291,7 @@ class MultimodalViewModelOverrideTest {
                 backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
                 advanceUntilIdle()
 
-                viewModel.onOpenModelPicker()
+                viewModel.promptSettingsActions.onOpenModelPicker()
                 advanceUntilIdle()
 
                 assertTrue(
@@ -314,7 +314,7 @@ class MultimodalViewModelOverrideTest {
                 commitOverride(StudioModelOverride.MediaProvider(MediaProviderId("fal-t2i"), "Fal T2I"))
                 advanceUntilIdle()
 
-                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                viewModel.promptSettingsActions.onUpdateReferenceImage("content://.../ref.jpg")
                 advanceUntilIdle()
 
                 assertNull(overrideCoordinator.state.value.committedOverride)
@@ -327,7 +327,7 @@ class MultimodalViewModelOverrideTest {
                 backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
                 advanceUntilIdle()
 
-                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                viewModel.promptSettingsActions.onUpdateReferenceImage("content://.../ref.jpg")
                 advanceUntilIdle()
                 overrideCoordinator.openPicker(ModelType.IMAGE_EDIT, null)
                 overrideCoordinator.stageSelection(
@@ -336,7 +336,7 @@ class MultimodalViewModelOverrideTest {
                 overrideCoordinator.confirmSelection()
                 advanceUntilIdle()
 
-                viewModel.onUpdateReferenceImage(null)
+                viewModel.promptSettingsActions.onUpdateReferenceImage(null)
                 advanceUntilIdle()
 
                 assertNull(overrideCoordinator.state.value.committedOverride)
@@ -349,7 +349,7 @@ class MultimodalViewModelOverrideTest {
                 backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
                 advanceUntilIdle()
 
-                viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
+                viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.VIDEO.toUi())
                 advanceUntilIdle()
                 overrideCoordinator.openPicker(ModelType.VIDEO_GENERATION, null)
                 overrideCoordinator.stageSelection(
@@ -358,7 +358,7 @@ class MultimodalViewModelOverrideTest {
                 overrideCoordinator.confirmSelection()
                 advanceUntilIdle()
 
-                viewModel.onUpdateReferenceImage("content://.../ref.jpg")
+                viewModel.promptSettingsActions.onUpdateReferenceImage("content://.../ref.jpg")
                 advanceUntilIdle()
 
                 assertNull(overrideCoordinator.state.value.committedOverride)
@@ -393,7 +393,7 @@ class MultimodalViewModelOverrideTest {
                         presetName = "Lyria Music",
                     ),
                 )
-                viewModel.onMediaTypeChange(MediaCapability.MUSIC.toUi())
+                viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.MUSIC.toUi())
                 advanceUntilIdle()
 
                 assertEquals("Lyria Music", viewModel.uiState.value.activeModelDisplayName)
@@ -416,7 +416,7 @@ class MultimodalViewModelOverrideTest {
                         modelId = "fal-ai/lyria-music",
                     ),
                 )
-                viewModel.onMediaTypeChange(MediaCapability.MUSIC.toUi())
+                viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.MUSIC.toUi())
                 advanceUntilIdle()
 
                 assertEquals("fal-ai/lyria-music", viewModel.uiState.value.activeModelDisplayName)
@@ -437,19 +437,19 @@ class MultimodalViewModelOverrideTest {
                         presetName = "Lyria Music",
                     ),
                 )
-                viewModel.onMediaTypeChange(MediaCapability.MUSIC.toUi())
+                viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.MUSIC.toUi())
                 advanceUntilIdle()
 
-                viewModel.onOpenModelPicker()
+                viewModel.promptSettingsActions.onOpenModelPicker()
                 advanceUntilIdle()
 
                 assertEquals(ModelType.MUSIC_GENERATION, overrideCoordinator.state.value.picker.modelType)
                 val option =
                     viewModel.uiState.value.modelPickerAssets.mediaAssets
                         .single { it.id == "fal-music" }
-                viewModel.onStageModelSelection(option)
+                viewModel.promptSettingsActions.onStageModelSelection(option)
                 advanceUntilIdle()
-                viewModel.onConfirmModelSelection()
+                viewModel.mediaAlbumActions.onConfirmModelSelection()
                 advanceUntilIdle()
 
                 assertEquals(

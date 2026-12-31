@@ -22,6 +22,22 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 private const val SEGMENT_CROSSFADE_DURATION_MS = 180
 
+internal data class LibraryScreenBodyArgs(
+    val uiState: LibraryUiState,
+    val derived: LibraryDerived,
+    val selectedAlbumIds: Set<String>,
+    val selectedMediaItemIds: Set<String>,
+    val topPadding: androidx.compose.ui.unit.Dp,
+    val onMediaItemMeasured: (String, Float) -> Unit,
+    val onMediaClick: (String, String) -> Unit,
+    val onAlbumClick: (String) -> Unit,
+    val onAlbumSelectionToggled: (String) -> Unit,
+    val onMediaItemSelectionToggled: (String) -> Unit,
+    val onSelectSegment: (LibrarySegmentUi) -> Unit,
+    val documentsController: LibraryDocumentsController?,
+    val onDocumentClick: (String, String) -> Unit,
+)
+
 @Composable
 internal fun LibraryScreenBody(args: LibraryScreenBodyArgs) {
     Box(modifier = Modifier.fillMaxSize()) {

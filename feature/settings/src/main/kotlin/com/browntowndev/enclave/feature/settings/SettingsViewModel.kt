@@ -272,10 +272,11 @@ internal class SettingsViewModel
 
         fun onSearchSkillTabChange(index: Int) = generalDelegate.onSearchSkillTabChange(transientState.sheetVisibility, index)
 
-        fun onSearchEnabledChange(enabled: Boolean) = searchDelegate.onSearchEnabledChange(byokState.searchSkillState, enabled)
+        fun onSearchEnabledChange(enabled: Boolean) =
+            searchDelegate.searchSkillStateHandler.onSearchEnabledChange(byokState.searchSkillState, enabled)
 
         fun onTavilyApiKeyChange(key: String) =
-            searchDelegate.onTavilyApiKeyChange(
+            searchDelegate.searchSkillKeyHandler.onTavilyApiKeyChange(
                 viewModelScope,
                 byokState.currentTavilyApiKey,
                 byokState.searchSkillState,
@@ -283,10 +284,10 @@ internal class SettingsViewModel
                 key,
             )
 
-        fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, byokState.currentTavilyApiKey)
+        fun onClearTavilyApiKey() = searchDelegate.searchSkillKeyHandler.onClearTavilyApiKey(viewModelScope, byokState.currentTavilyApiKey)
 
         fun onExaApiKeyChange(key: String) =
-            searchDelegate.onExaApiKeyChange(
+            searchDelegate.searchSkillKeyHandler.onExaApiKeyChange(
                 viewModelScope,
                 byokState.currentExaApiKey,
                 byokState.searchSkillState,
@@ -294,15 +295,16 @@ internal class SettingsViewModel
                 key,
             )
 
-        fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, byokState.currentExaApiKey)
+        fun onClearExaApiKey() = searchDelegate.searchSkillKeyHandler.onClearExaApiKey(viewModelScope, byokState.currentExaApiKey)
 
-        fun onSearchProviderChange(provider: SearchProviderUi) = searchDelegate.onSearchProviderChange(byokState.searchSkillState, provider)
+        fun onSearchProviderChange(provider: SearchProviderUi) =
+            searchDelegate.searchSkillStateHandler.onSearchProviderChange(byokState.searchSkillState, provider)
 
         fun onUpdateShowSearchProviderSwitchAlert(show: Boolean) =
-            searchDelegate.onUpdateShowSearchProviderSwitchAlert(viewModelScope, show)
+            searchDelegate.searchSkillStateHandler.onUpdateShowSearchProviderSwitchAlert(viewModelScope, show)
 
         fun onSaveSearchSkillSettings(onSuccess: () -> Unit) =
-            searchDelegate.onSaveSearchSkillSettings(
+            searchDelegate.searchSkillStateHandler.onSaveSearchSkillSettings(
                 viewModelScope,
                 uiStateProvider.persistedSettings,
                 byokState.searchSkillState,

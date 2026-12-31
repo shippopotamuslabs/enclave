@@ -1,15 +1,9 @@
 package com.browntowndev.enclave.core.ui.cac
 
-import com.browntowndev.enclave.domain.model.cac.GitHubChecksOverall
-import com.browntowndev.enclave.domain.model.cac.GitHubChecksSummary
-import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 import com.browntowndev.enclave.domain.model.cac.GitHubMergeBlockReason
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestFile
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestFileStatus
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestMergeability
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
-import com.browntowndev.enclave.domain.model.cac.GitHubReviewState
 
 /** Maps Slice 1 PR domain values onto presentation models for the viewer components. */
 fun GitHubPullRequest.toHeaderUi(): GitHubPrHeaderContentUi =
@@ -40,35 +34,6 @@ fun GitHubPullRequest.toMergeUi(): GitHubPrMergeContentUi =
             GitHubPrMergeContentUi.Blocked(GitHubPrMergeBlockReasonUi.Unknown)
     }
 
-fun GitHubPullRequestFile.toUi(): GitHubPrFileUi =
-    GitHubPrFileUi(
-        path = path,
-        status = status.toUi(),
-        additions = additions,
-        deletions = deletions,
-        previousPath = previousPath,
-    )
-
-fun GitHubChecksSummary.toUi(): GitHubPrChecksContentUi =
-    GitHubPrChecksContentUi(
-        overall = overall.toUi(),
-        runs = runs.map { it.toUi() },
-    )
-
-fun GitHubReviewState.toUi(): GitHubPrReviewContentUi =
-    GitHubPrReviewContentUi(
-        decision = decision.toUi(),
-        conversationCount = conversationCount,
-        unresolvedConversationCount = unresolvedConversationCount,
-    )
-
-fun GitHubFileDiff.toUi(): GitHubPrFileDiffUi =
-    GitHubPrFileDiffUi(
-        path = path,
-        hunks = hunks.map { it.toUi() },
-        truncated = truncated,
-    )
-
 private fun GitHubPullRequestState.toUi(): GitHubPrLifecycleUi =
     when (this) {
         GitHubPullRequestState.OPEN -> GitHubPrLifecycleUi.Open
@@ -88,23 +53,4 @@ private fun GitHubMergeBlockReason.toUi(): GitHubPrMergeBlockReasonUi =
         GitHubMergeBlockReason.CLOSED -> GitHubPrMergeBlockReasonUi.Closed
         GitHubMergeBlockReason.ALREADY_MERGED -> GitHubPrMergeBlockReasonUi.AlreadyMerged
         GitHubMergeBlockReason.UNKNOWN -> GitHubPrMergeBlockReasonUi.Unknown
-    }
-
-private fun GitHubPullRequestFileStatus.toUi(): GitHubPrFileStatusUi =
-    when (this) {
-        GitHubPullRequestFileStatus.ADDED -> GitHubPrFileStatusUi.Added
-        GitHubPullRequestFileStatus.REMOVED -> GitHubPrFileStatusUi.Removed
-        GitHubPullRequestFileStatus.MODIFIED -> GitHubPrFileStatusUi.Modified
-        GitHubPullRequestFileStatus.RENAMED -> GitHubPrFileStatusUi.Renamed
-        GitHubPullRequestFileStatus.COPIED -> GitHubPrFileStatusUi.Copied
-        GitHubPullRequestFileStatus.CHANGED -> GitHubPrFileStatusUi.Changed
-        GitHubPullRequestFileStatus.UNCHANGED -> GitHubPrFileStatusUi.Unchanged
-    }
-
-private fun GitHubChecksOverall.toUi(): GitHubPrChecksOverallUi =
-    when (this) {
-        GitHubChecksOverall.NONE -> GitHubPrChecksOverallUi.None
-        GitHubChecksOverall.PENDING -> GitHubPrChecksOverallUi.Pending
-        GitHubChecksOverall.PASSING -> GitHubPrChecksOverallUi.Passing
-        GitHubChecksOverall.FAILING -> GitHubPrChecksOverallUi.Failing
     }

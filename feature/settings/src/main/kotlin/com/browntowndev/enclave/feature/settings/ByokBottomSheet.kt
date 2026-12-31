@@ -22,7 +22,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.rememberHideAndNavigate
 import com.browntowndev.enclave.core.ui.component.enclave.rememberHideSheet
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 private sealed interface ByokSheetView {
     data object AssetList : ByokSheetView
@@ -259,56 +258,4 @@ private fun ByokLastModelAlertDialog(onDismiss: () -> Unit) {
             EnclaveTextButton(text = "OK", onClick = onDismiss)
         },
     )
-}
-
-internal fun byokDeleteTitle(target: ByokDeleteTarget): String =
-    if (target is ByokDeleteTarget.Asset) "Delete Provider?" else "Delete Preset?"
-
-internal fun byokDeleteMessage(target: ByokDeleteTarget): String =
-    when (target) {
-        is ByokDeleteTarget.Asset -> assetDeleteMessage(target)
-        is ByokDeleteTarget.Config -> "Delete ${target.displayName}? This preset will be removed."
-    }
-
-private fun assetDeleteMessage(target: ByokDeleteTarget.Asset): String =
-    "Delete ${target.displayName}? This removes the provider and all of its presets." +
-        if (target.vaultCredentialId != null) {
-            " The key in your vault will also be deleted."
-        } else {
-            ""
-        }
-
-internal data class ByokDeleteConfirmationDialogArgs(
-    val target: ByokDeleteTarget,
-    val onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
-    val onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    val onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
-    val hideSheet: () -> Unit,
-    val onDismiss: () -> Unit,
-)
-
-internal sealed interface ByokDeleteTarget {
-    val displayName: String
-
-    data class Asset(
-        val id: String,
-        override val displayName: String,
-        val vaultCredentialId: String? = null,
-        val provider: ApiProvider,
-    ) : ByokDeleteTarget {
-        companion object {
-            internal fun fromUiAsset(asset: ApiModelAssetUi): Asset =
-                Asset(
-                    asset.credentialsId,
-                    asset.displayName,
-                    asset.draftVaultValues().existingVaultCredentialId,
-                    asset.provider.toDomain(),
-                )
-        }
-    }
-
-    data class Config(
-        val id: String,
-        override val displayName: String,
-    ) : ByokDeleteTarget
 }
