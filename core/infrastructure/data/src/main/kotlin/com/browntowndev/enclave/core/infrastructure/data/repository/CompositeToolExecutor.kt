@@ -90,6 +90,9 @@ class CompositeToolExecutor
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Media tools are not excluded here: MediaToolExecutor emits
+                // only its own result/IO paths, so an escaping exception
+                // still needs exactly one composite emit.
                 if (shouldEmitCompositeToolTelemetry(request.toolName)) {
                     telemetry.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
@@ -134,9 +137,9 @@ class CompositeToolExecutor
             result: ToolExecutionResult,
             startedAtMs: Long,
         ) {
-            // MediaToolExecutor emits its own outcome (ENC-1230); emitting
-            // here too would double-count every media execution.
-            if (shouldEmitCompositeToolTelemetry(request.toolName) && !isMediaGenerationTool(request.toolName)) {
+            // MediaToolExecutor and web_search emit their own outcomes
+            // (ENC-1230); emitting here too would double-count them.
+            if (request.toolName !in SELF_EMITTING_TOOL_NAME_SET) {
                 if (toolResultIndicatesFailure(result.resultJson)) {
                     val softFailureCode = toolResultErrorMessage(result.resultJson)
                     telemetry.emitToolExecutionOutcome(
@@ -243,12 +246,10 @@ class CompositeToolExecutor
                     .toResultJson(),
             )
 
-        private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
+        private val SELF_EMITTING_TOOL_NAME_SET: Set<String> =
+            ToolDefinition.MEDIA_TOOL_NAME_SET + ToolDefinition.WEB_SEARCH.name
 
-        private fun isMediaGenerationTool(toolName: String): Boolean =
-            toolName == ToolDefinition.GENERATE_IMAGE.name ||
-                toolName == ToolDefinition.GENERATE_VIDEO.name ||
-                toolName == ToolDefinition.GENERATE_MUSIC.name
+        private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
 
         private fun unsupportedXLookupJson(): String =
             buildJsonObject {

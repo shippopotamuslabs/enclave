@@ -61,7 +61,7 @@ open class MediaToolExecutor
                             )
                         },
                     )
-                emitMediaOutcome(request, startedAtMs, mediaResult.exceptionOrNull())
+                emitMediaOutcome(request = request, startedAtMs = startedAtMs, failure = mediaResult.exceptionOrNull())
                 toolResult
             } catch (e: java.io.IOException) {
                 DebugLog.w(
@@ -72,7 +72,7 @@ open class MediaToolExecutor
                             .orEmpty()
                     }",
                 )
-                emitMediaOutcome(request, startedAtMs, e)
+                emitMediaOutcome(request = request, startedAtMs = startedAtMs, failure = e)
                 ToolExecutionResult(
                     toolName = request.toolName,
                     resultJson = buildErrorJson("Network error: ${e.message}"),
@@ -89,7 +89,7 @@ open class MediaToolExecutor
                 startedAtMs = startedAtMs,
                 toolName = request.toolName,
                 success = failure == null,
-                errorType = failure?.let { toolSoftFailureErrorType(mediaSoftFailureCode(it)) },
+                errorType = failure?.let { mediaSoftFailureErrorType(it) },
                 provider = request.provider,
                 modelId = request.modelId ?: request.modelType.name,
             )

@@ -178,8 +178,77 @@ class MediaToolExecutorTest {
                     IllegalStateException(
                         "Media generation runs through Enclave functions and requires sign-in.",
                     ),
-                expectedCode = MEDIA_CODE_MISSING_API_KEY,
                 expectedErrorType = OperationErrorType.AUTH_UNAUTHENTICATED,
+            )
+        }
+
+    @Test
+    fun `provided key not provisioned failure emits one AUTH_UNAUTHENTICATED outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error =
+                    IllegalStateException(
+                        "Media generation failed (provided_key_not_provisioned): Inference key not provisioned.",
+                    ),
+                expectedErrorType = OperationErrorType.AUTH_UNAUTHENTICATED,
+            )
+        }
+
+    @Test
+    fun `wrapped IOException failure emits one NETWORK_OFFLINE outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error =
+                    IllegalStateException(
+                        "Media generation request failed: timeout",
+                        java.io.IOException("timeout"),
+                    ),
+                expectedErrorType = OperationErrorType.NETWORK_OFFLINE,
+            )
+        }
+
+    @Test
+    fun `invalid request code failure emits one VALIDATION_FAILED outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error =
+                    IllegalStateException(
+                        "Media generation failed (invalid_request): Invalid API key format",
+                    ),
+                expectedErrorType = OperationErrorType.VALIDATION_FAILED,
+            )
+        }
+
+    @Test
+    fun `entitlement required failure emits one AUTH_NOT_ENTITLED outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error =
+                    IllegalStateException(
+                        "Media generation failed (entitlement_required): Subscription required",
+                    ),
+                expectedErrorType = OperationErrorType.AUTH_NOT_ENTITLED,
+            )
+        }
+
+    @Test
+    fun `rate limited failure emits one RATE_LIMITED outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error = IllegalStateException("Media generation failed (rate_limited): Too many requests"),
+                expectedErrorType = OperationErrorType.RATE_LIMITED,
+            )
+        }
+
+    @Test
+    fun `unsupported music failure emits one RESOURCE_NOT_FOUND outcome`() =
+        runTest {
+            assertMediaFailureEmits(
+                error =
+                    UnsupportedOperationException(
+                        "Music generation is not available through Enclave functions yet.",
+                    ),
+                expectedErrorType = OperationErrorType.RESOURCE_NOT_FOUND,
             )
         }
 
@@ -188,7 +257,6 @@ class MediaToolExecutorTest {
         runTest {
             assertMediaFailureEmits(
                 error = IllegalArgumentException("Model 'fal-x' does not support image editing."),
-                expectedCode = MEDIA_CODE_INVALID_MODEL,
                 expectedErrorType = OperationErrorType.VALIDATION_FAILED,
             )
         }
@@ -198,7 +266,6 @@ class MediaToolExecutorTest {
         runTest {
             assertMediaFailureEmits(
                 error = IllegalStateException("No image generation provider assigned"),
-                expectedCode = MEDIA_CODE_MODEL_NOT_CONFIGURED,
                 expectedErrorType = OperationErrorType.RESOURCE_NOT_FOUND,
             )
         }
@@ -208,7 +275,6 @@ class MediaToolExecutorTest {
         runTest {
             assertMediaFailureEmits(
                 error = IllegalStateException("Media generation failed (upstream_error): boom"),
-                expectedCode = MEDIA_CODE_PROVIDER_ERROR,
                 expectedErrorType = OperationErrorType.HTTP_5XX,
             )
         }
@@ -218,7 +284,6 @@ class MediaToolExecutorTest {
         runTest {
             assertMediaFailureEmits(
                 error = IllegalArgumentException("Settings type does not match capability IMAGE"),
-                expectedCode = MEDIA_CODE_INVALID_REQUEST,
                 expectedErrorType = OperationErrorType.VALIDATION_FAILED,
             )
         }
@@ -251,14 +316,12 @@ class MediaToolExecutorTest {
 
     private suspend fun assertMediaFailureEmits(
         error: Throwable,
-        expectedCode: String,
         expectedErrorType: OperationErrorType,
     ) {
         generateMediaUseCase.result = Result.failure(error)
 
         val result = executor.execute(imageToolRequest("""{"prompt":"a sunset","count":1}"""))
 
-        assertEquals(expectedCode, mediaSoftFailureCode(error))
         assertEquals("""{"success":false,"error":"${error.message}"}""", result.resultJson)
         val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
         assertFalse(outcome.success)
