@@ -94,6 +94,50 @@ class DecisionTracingTest {
             assertEquals(DocumentPathVerdict.DOCGEN_PATH, verdict.verdict)
         }
 
+    // ENC-1356: an unconfirmed probe failure fails open to the CAC path.
+    @Test
+    fun `unconfirmed probe failure fails open to the cac verdict`() =
+        runTest {
+            val telemetry = FakeTelemetry()
+            prepare(
+                chatInferencePreparer(
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    telemetry = telemetry,
+                    probeResultOverride = EndpointProbeResult.UNREACHABLE_LIVE,
+                ),
+            )
+
+            val inputs =
+                telemetry.emittedDecisionTraceOutcomes.single { it.point == DecisionTracePoint.TURN_INPUTS }
+            assertEquals(EndpointProbeResult.UNREACHABLE_LIVE, inputs.probeResult)
+            val verdict =
+                telemetry.emittedDecisionTraceOutcomes.single { it.point == DecisionTracePoint.TURN_VERDICT }
+            assertEquals(DocumentPathVerdict.CAC_DOCUMENT_PATH, verdict.verdict)
+        }
+
+    // ENC-1356: a confirmed-down verdict fails turn preparation loudly;
+    // TURN_INPUTS still traces the confirmed probe result.
+    @Test
+    fun `confirmed down probe verdict fails turn preparation`() =
+        runTest {
+            val telemetry = FakeTelemetry()
+            org.junit.jupiter.api.assertThrows<com.browntowndev.enclave.domain.model.cac.CacEnvironmentUnconfirmedException> {
+                prepare(
+                    chatInferencePreparer(
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                        telemetry = telemetry,
+                        probeResultOverride = EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
+                    ),
+                )
+            }
+
+            val inputs =
+                telemetry.emittedDecisionTraceOutcomes.single { it.point == DecisionTracePoint.TURN_INPUTS }
+            assertEquals(EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE, inputs.probeResult)
+        }
+
     @Test
     fun `emission failure does not fail turn preparation`() =
         runTest {

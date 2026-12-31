@@ -234,6 +234,13 @@ internal class SearchConfiguration(
     val xSearchConfigured: Boolean,
     val cacAccess: CacAccess,
     val cacReachable: Boolean,
+    // ENC-1356: true only on a confirmed-down probe verdict (consecutive
+    // failures, no recent success). The tool plan builder fails the turn
+    // loudly on this verdict instead of silently routing to docgen.
+    val cacConfirmedDown: Boolean = false,
+    // ENC-1356: false only when no endpoint URL resolved at all
+    // (NO_ENDPOINT). There is nothing to fail open to on that verdict.
+    val cacEndpointResolved: Boolean = true,
     val userMessage: Message?,
     val reasoningBudget: Int,
     // ENC-1342: true only when cacAccess/cacReachable were computed from a

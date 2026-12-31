@@ -8,6 +8,8 @@ import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentUnconfirmedException
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -112,6 +114,9 @@ internal class ChatInferenceToolPlanBuilder(
                 cacReachable = searchConfig.cacReachable,
                 isLocalModel = searchConfig.config?.isLocal == true,
                 sessionActivatedNames = priorActivatedNames,
+                cacAccess = searchConfig.cacAccess,
+                cacConfirmedDown = searchConfig.cacConfirmedDown,
+                cacEndpointResolved = searchConfig.cacEndpointResolved,
             )
         val pinning =
             when {
@@ -303,15 +308,40 @@ internal class ChatInferenceToolPlanBuilder(
  * for the rest of the chat so a document never silently swaps backends
  * mid-creation. A fresh chat evaluates CAC reachability and model locality
  * anew.
+ *
+ * ENC-1356: the reachability probe is no longer decisive by itself.
+ * Established pinning and model locality still govern first. For a
+ * [CacAccess.Live], non-local turn that would take the CAC path, an
+ * unconfirmed probe failure fails open: offer the coding tools and let
+ * a real tool call surface its own typed failure. Only a
+ * confirmed-down verdict (consecutive failures, no recent success)
+ * fails the turn, with [CacEnvironmentUnconfirmedException] — never a
+ * silent reroute to docgen. Non-Live access never reaches CAC, a
+ * confirmed-down verdict never touches local-model or docgen-pinned
+ * turns, and NO_ENDPOINT (no resolved endpoint) stays on docgen
+ * because there is nothing to fail open to.
  */
+// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
 internal fun resolveCacDocumentPathActive(
     cacReachable: Boolean,
     isLocalModel: Boolean,
     sessionActivatedNames: Set<String>,
+    cacAccess: CacAccess = CacAccess.Hidden,
+    cacConfirmedDown: Boolean = false,
+    cacEndpointResolved: Boolean = true,
 ): Boolean {
-    if (sessionActivatedNames.any { it in ToolDefinition.CODING_TOOL_NAME_SET }) return true
-    if (sessionActivatedNames.any { it in ARTIFACT_TOOL_NAMES }) return false
-    return cacReachable && !isLocalModel
+    val pinnedToCoding = sessionActivatedNames.any { it in ToolDefinition.CODING_TOOL_NAME_SET }
+    if (pinnedToCoding && cacConfirmedDown) throw CacEnvironmentUnconfirmedException()
+    return when {
+        pinnedToCoding -> true
+        sessionActivatedNames.any { it in ARTIFACT_TOOL_NAMES } -> false
+        isLocalModel -> false
+        cacAccess != CacAccess.Live -> cacReachable
+        !cacEndpointResolved -> false
+        cacConfirmedDown -> throw CacEnvironmentUnconfirmedException()
+        else -> true
+    }
 }
 
 private val ARTIFACT_TOOL_NAMES: Set<String> =

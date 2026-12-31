@@ -101,6 +101,13 @@ internal class ChatInferenceSearchResolver(
         val probeResult =
             if (cacAccess == CacAccess.Live) cacEffectiveEndpointPort.probeEndpoint() else null
         val cacReachable = probeResult?.isReachable == true
+        // ENC-1356: only a confirmed-down verdict (retries exhausted, no
+        // recent success) may fail the turn; an unconfirmed failure
+        // fails open at the tool plan builder.
+        val cacConfirmedDown = probeResult?.isConfirmedDown == true
+        // ENC-1356: NO_ENDPOINT is not a probe failure — there is no
+        // endpoint to fail open to, so the docgen path stays.
+        val cacEndpointResolved = probeResult != EndpointProbeResult.NO_ENDPOINT
         emitTurnInputsTrace(
             correlationId = correlationId,
             settledState = settledState,
@@ -139,6 +146,8 @@ internal class ChatInferenceSearchResolver(
             xSearchConfigured = xSearchConfigured,
             cacAccess = cacAccess,
             cacReachable = cacReachable,
+            cacConfirmedDown = cacConfirmedDown,
+            cacEndpointResolved = cacEndpointResolved,
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
             entitlementSettled = settledEntitlementState != null,

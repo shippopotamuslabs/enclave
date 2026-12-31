@@ -201,4 +201,110 @@ class CacEndpointResolverReachabilityTest {
                 resolver.probeEndpoint(),
             )
         }
+
+    // ENC-1356: one failed attempt inside a probe call retries and recovers.
+    @org.junit.jupiter.api.Test
+    fun `single failure then success recovers on retry`() =
+        kotlinx.coroutines.test.runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var attempts = 0
+            resolver = scriptedResolver { chain ->
+                attempts++
+                if (attempts == 1) throw java.io.IOException("cold start")
+                okResponse(chain)
+            }
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.REACHABLE_LIVE,
+                resolver.probeEndpoint(),
+            )
+            org.junit.jupiter.api.Assertions.assertEquals(2, attempts)
+        }
+
+    // ENC-1356: consecutive failures with no recent success confirm CAC down.
+    @org.junit.jupiter.api.Test
+    fun `consecutive failures return the confirmed-down verdict`() =
+        kotlinx.coroutines.test.runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var attempts = 0
+            resolver = scriptedResolver {
+                attempts++
+                throw java.io.IOException("down")
+            }
+
+            val verdict = resolver.probeEndpoint()
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
+                verdict,
+            )
+            org.junit.jupiter.api.Assertions.assertTrue(verdict.isConfirmedDown)
+            org.junit.jupiter.api.Assertions.assertEquals(3, attempts)
+        }
+
+    // ENC-1356: failures are never cached; the next probe probes again.
+    @org.junit.jupiter.api.Test
+    fun `failures are not cached between probe calls`() =
+        kotlinx.coroutines.test.runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var attempts = 0
+            resolver = scriptedResolver {
+                attempts++
+                throw java.io.IOException("down")
+            }
+
+            resolver.probeEndpoint()
+            val verdict = resolver.probeEndpoint()
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
+                verdict,
+            )
+            org.junit.jupiter.api.Assertions.assertEquals(6, attempts)
+        }
+
+    // ENC-1356: a recent live success overrides one fresh failed probe series.
+    @org.junit.jupiter.api.Test
+    fun `recent reachable success overrides a fresh failure inside the grace window`() =
+        kotlinx.coroutines.test.runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var down = false
+            resolver = scriptedResolver { chain ->
+                if (down) throw java.io.IOException("down")
+                okResponse(chain)
+            }
+            resolver.successCacheNanos = 0L
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.REACHABLE_LIVE,
+                resolver.probeEndpoint(),
+            )
+            down = true
+
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.REACHABLE_CACHED,
+                resolver.probeEndpoint(),
+            )
+        }
+
+    private fun okResponse(chain: okhttp3.Interceptor.Chain): okhttp3.Response =
+        okhttp3.Response.Builder()
+            .request(chain.request())
+            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .build()
+
+    private fun scriptedResolver(handler: (okhttp3.Interceptor.Chain) -> okhttp3.Response): CacEndpointResolver {
+        val client =
+            okhttp3.OkHttpClient.Builder()
+                .addInterceptor(okhttp3.Interceptor { chain -> handler(chain) })
+                .build()
+        return CacEndpointResolver(
+            FirebaseIdTokenProvider { null },
+            CacGatewayUrlProvider { gatewayUrl },
+            CacDaemonOverrideProvider { null },
+            client,
+        )
+    }
 }
