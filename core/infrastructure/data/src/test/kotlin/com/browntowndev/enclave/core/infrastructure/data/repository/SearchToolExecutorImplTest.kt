@@ -231,6 +231,34 @@ class SearchToolExecutorImplTest {
         }
 
     @Test
+    fun `execute emits one unauthenticated failure outcome when signed out`() =
+        runTest {
+            val telemetry = FakeTelemetry()
+            val provided = FakeProvidedSearchRepository().apply { available = false }
+            val (executor, _) =
+                executor(
+                    SettingsData(searchEnabled = true, searchProvider = SearchProvider.TAVILY),
+                    provided = provided,
+                    telemetry = telemetry,
+                )
+
+            val result = executor.execute(webSearchRequest())
+
+            assertEquals(
+                """{"success":false,"error":"unauthenticated","message":"Web search runs through Enclave functions and requires sign-in."}""",
+                result.resultJson,
+            )
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+            assertEquals(1, telemetry.emittedEvents.size)
+            assertEquals(false, outcome.success)
+            assertEquals(TelemetrySeverity.WARNING, outcome.severity)
+            assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
+            assertEquals("OPENAI", outcome.provider?.value)
+            assertEquals(ModelType.DEFAULT.name, outcome.modelId?.value)
+            assertEquals("search", outcome.toolName.value)
+        }
+
+    @Test
     fun `execute maps a Provided proxy allowance failure distinctly`() =
         runTest {
             val provided = FakeProvidedSearchRepository()

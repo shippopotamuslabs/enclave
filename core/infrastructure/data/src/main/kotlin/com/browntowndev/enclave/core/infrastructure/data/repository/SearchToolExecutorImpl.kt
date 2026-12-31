@@ -59,12 +59,24 @@ open class SearchToolExecutorImpl
                     "searchProvider=${settings.searchProvider} queryChars=${query.length}",
             )
 
-            val inputs =
-                resolveWebSearchInputs(settings, providedSearchRepository)
-                    ?: return unavailableProvidedResult(
-                        toolName = request.toolName,
-                        message = "Web search runs through Enclave functions and requires sign-in.",
-                    )
+            val inputs = resolveWebSearchInputs(settings, providedSearchRepository)
+            if (inputs == null) {
+                telemetry?.emitToolExecutionOutcome(
+                    startedAtMs = startedAtMs,
+                    toolName = request.toolName,
+                    success = false,
+                    provider = request.provider,
+                    modelId = request.modelId ?: request.modelType.name,
+                    errorType =
+                        providedSearchProxyErrorType(
+                            ProvidedSearchProxyException.CODE_UNAUTHENTICATED,
+                        ),
+                )
+                return unavailableProvidedResult(
+                    toolName = request.toolName,
+                    message = "Web search runs through Enclave functions and requires sign-in.",
+                )
+            }
             val byokCredentialId = inputs.byokCredentialId
 
             val outcome =
