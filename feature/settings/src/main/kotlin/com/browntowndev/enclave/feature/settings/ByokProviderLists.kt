@@ -23,7 +23,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
@@ -32,63 +31,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRow
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
-
-private fun confirmByokDelete(
-    target: ByokDeleteTarget,
-    hideSheet: () -> Unit,
-    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
-    onDeleteApiModelConfig: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
-) {
-    when (target) {
-        is ByokDeleteTarget.Asset ->
-            confirmAssetDelete(target, hideSheet, onDeleteApiModelAsset, onDeleteVaultCredential)
-        is ByokDeleteTarget.Config -> onDeleteApiModelConfig(target.id, hideSheet)
-    }
-}
-
-private fun confirmAssetDelete(
-    target: ByokDeleteTarget.Asset,
-    hideSheet: () -> Unit,
-    onDeleteApiModelAsset: (String, () -> Unit) -> Unit,
-    onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
-) {
-    if (target.vaultCredentialId != null) {
-        onDeleteVaultCredential(
-            VaultDeleteRequest(
-                credentialsId = ApiCredentialsId(target.id),
-                vaultCredentialId = target.vaultCredentialId,
-                provider = target.provider,
-            ),
-            hideSheet,
-        )
-    } else {
-        onDeleteApiModelAsset(target.id, hideSheet)
-    }
-}
-
-@Composable
-internal fun ByokDeleteConfirmationDialog(byokDeleteConfirmationDialogArgs: ByokDeleteConfirmationDialogArgs) {
-    DeleteConfirmationDialog(
-        title = byokDeleteTitle(byokDeleteConfirmationDialogArgs.target),
-        message = byokDeleteMessage(byokDeleteConfirmationDialogArgs.target),
-        confirmLabel = "Delete",
-        onConfirm = {
-            byokDeleteConfirmationDialogArgs.onDismiss()
-            confirmByokDelete(
-                target = byokDeleteConfirmationDialogArgs.target,
-                hideSheet = byokDeleteConfirmationDialogArgs.hideSheet,
-                onDeleteApiModelAsset = byokDeleteConfirmationDialogArgs.onDeleteApiModelAsset,
-                onDeleteApiModelConfig = byokDeleteConfirmationDialogArgs.onDeleteApiModelConfig,
-                onDeleteVaultCredential = byokDeleteConfirmationDialogArgs.onDeleteVaultCredential,
-            )
-        },
-        onDismiss = byokDeleteConfirmationDialogArgs.onDismiss,
-    )
-}
 
 // ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
@@ -276,24 +219,3 @@ private fun androidx.compose.foundation.lazy.LazyListScope.byokConfigListItems(
 }
 
 internal fun isPresetSwipeDeletionEnabled(configurationCount: Int): Boolean = configurationCount > 1
-
-// ==================== PREVIEWS ====================
-
-@Preview(showBackground = true, name = "BYOK Bottom Sheet - Assets List")
-@Composable
-fun PreviewByokBottomSheetAssets() {
-    EnclaveTheme {
-        ByokBottomSheet(
-            uiState = MockSettingsData.baseUiState,
-            onDismiss = {},
-            onNavigateToByokConfigure = {},
-            onStartCreateApiModelAsset = {},
-            onSelectApiModelAsset = {},
-            onSelectApiModelConfig = {},
-            onDeleteApiModelAsset = { _, _ -> },
-            onDeleteApiModelConfig = { _, _ -> },
-            onDismissDeletionSafety = {},
-            onConfirmDeletionWithReassignment = { _ -> },
-        )
-    }
-}

@@ -4,35 +4,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-
-internal data class ByokPresetSectionArgs(
-    val uiState: SettingsUiState,
-    val draftAsset: ApiModelAssetUi,
-    val selectedConfig: ApiModelConfigUi,
-    val apiKey: String,
-    val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
-    val onNavigateToCustomHeaders: () -> Unit,
-    val onFetchApiModels: () -> Unit,
-    val onUpdateModelSearchQuery: (String) -> Unit,
-    val onToggleModelProviderFilter: (String) -> Unit,
-    val onClearModelProviderFilters: () -> Unit,
-    val onUpdateModelSortOption: (ModelSortOption) -> Unit,
-    val onShowOpenRouterProvidersSheet: (modelId: String) -> Unit,
-)
-
-internal data class ByokCredentialsSectionArgs(
-    val uiState: SettingsUiState,
-    val draftAsset: ApiModelAssetUi,
-    val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
-    val onApiKeyChange: (String) -> Unit,
-    val onSelectReusableApiCredential: (String?) -> Unit,
-    val onTestApiProviderConnection: () -> Unit,
-    val onDeleteVaultCredential: (VaultDeleteRequest) -> Unit,
-)
 
 internal fun byokConfigureDerived(uiState: SettingsUiState): ByokConfigureDerived {
     val isSearchMode = uiState.searchSkillEditor.isEditing
@@ -173,45 +146,3 @@ private fun draftAssetFor(uiState: SettingsUiState): ApiModelAssetUi =
         credentialAlias = "",
         configurations = emptyList(),
     )
-
-internal fun isByokSaveEnabled(isByokSaveEnabledArgs: IsByokSaveEnabledArgs): Boolean =
-    when {
-        isByokSaveEnabledArgs.isSearchMode ->
-            isSearchSaveEnabled(
-                isByokSaveEnabledArgs.uiState.searchSkillEditor,
-                isByokSaveEnabledArgs
-                    .searchApiKey,
-            )
-        isByokSaveEnabledArgs.selectedConfig != null ->
-            isPresetSaveEnabled(
-                isByokSaveEnabledArgs.uiState
-                    .apiProviderEditor,
-                isByokSaveEnabledArgs.selectedConfig,
-            )
-        else ->
-            isCredentialsSaveEnabled(
-                isByokSaveEnabledArgs.uiState.apiProviderEditor,
-                isByokSaveEnabledArgs
-                    .draftAsset,
-                isByokSaveEnabledArgs.apiKey,
-            )
-    }
-
-private fun isSearchSaveEnabled(
-    editor: SearchSkillEditorUiState,
-    searchApiKey: String,
-): Boolean = !editor.enabled || editor.tavilyKeyPresent || searchApiKey.isNotBlank()
-
-private fun isPresetSaveEnabled(
-    editor: ApiProviderEditorUiState,
-    selectedConfig: ApiModelConfigUi,
-): Boolean {
-    val parameterSupport = editor.parameterSupport
-    val maxTokensValid = !parameterSupport.supportsMaxTokens || selectedConfig.maxTokens.isNotBlank()
-    val topKValid = !parameterSupport.supportsTopK || selectedConfig.topK.isNotBlank()
-    val basicsValid =
-        selectedConfig.displayName.isNotBlank() &&
-            selectedConfig.modelId.isNotBlank() &&
-            selectedConfig.contextWindow.isNotBlank()
-    return basicsValid && maxTokensValid && topKValid
-}

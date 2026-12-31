@@ -34,7 +34,7 @@ internal fun ByokCustomHeadersRoute(
         onNavigateBack = handleBack,
         onAddHeader = viewModel.onAddCustomHeader,
         onDeleteHeader = viewModel.onDeleteCustomHeader,
-        onHeaderChange = viewModel::onCustomHeaderChange,
+        onHeaderChange = viewModel.onCustomHeaderChange,
     )
 
     BackHandler(enabled = isDoneEnabled, onBack = handleBack)
