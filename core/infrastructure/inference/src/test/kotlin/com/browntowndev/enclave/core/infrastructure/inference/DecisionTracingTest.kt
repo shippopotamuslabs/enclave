@@ -45,9 +45,11 @@ class DecisionTracingTest {
             val telemetry = FakeTelemetry()
             prepare(
                 chatInferencePreparer(
-                    entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    telemetry = telemetry,
+                    ChatInferencePreparerCoreParams(
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    ),
+                    ChatInferencePreparerOptionalParams(telemetry = telemetry),
                 ),
             )
 
@@ -79,9 +81,11 @@ class DecisionTracingTest {
             val telemetry = FakeTelemetry()
             prepare(
                 chatInferencePreparer(
-                    entitlementPort = FakeEntitlementPort(EntitlementState.Error),
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    telemetry = telemetry,
+                    ChatInferencePreparerCoreParams(
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Error),
+                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    ),
+                    ChatInferencePreparerOptionalParams(telemetry = telemetry),
                 ),
             )
 
@@ -101,10 +105,14 @@ class DecisionTracingTest {
             val telemetry = FakeTelemetry()
             prepare(
                 chatInferencePreparer(
-                    entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
-                    monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                    telemetry = telemetry,
-                    probeResultOverride = EndpointProbeResult.UNREACHABLE_LIVE,
+                    ChatInferencePreparerCoreParams(
+                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                    ),
+                    ChatInferencePreparerOptionalParams(
+                        telemetry = telemetry,
+                        probeResultOverride = EndpointProbeResult.UNREACHABLE_LIVE,
+                    ),
                 ),
             )
 
@@ -128,10 +136,14 @@ class DecisionTracingTest {
             org.junit.jupiter.api.assertThrows<com.browntowndev.enclave.domain.model.cac.CacEnvironmentUnconfirmedException> {
                 prepare(
                     chatInferencePreparer(
-                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
-                        monotonicToolActivation = store,
-                        telemetry = telemetry,
-                        probeResultOverride = EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
+                        ChatInferencePreparerCoreParams(
+                            entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                            monotonicToolActivation = store,
+                        ),
+                        ChatInferencePreparerOptionalParams(
+                            telemetry = telemetry,
+                            probeResultOverride = EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
+                        ),
                     ),
                 )
             }
@@ -149,9 +161,11 @@ class DecisionTracingTest {
             val result =
                 prepare(
                     chatInferencePreparer(
-                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
-                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                        telemetry = telemetry,
+                        ChatInferencePreparerCoreParams(
+                            entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                            monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                        ),
+                        ChatInferencePreparerOptionalParams(telemetry = telemetry),
                     ),
                 )
 

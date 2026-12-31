@@ -72,20 +72,36 @@ internal fun localModelConfig(): ActiveModelConfiguration =
         localModelFormat = ModelFileFormat.GGUF,
     )
 
-// ENC-943 (LongParameterList): cohesive preparer fixture contract for tests.; grouping rejected: one factory serves every preparer test.
-@Suppress("LongParameterList")
+internal data class ChatInferencePreparerCoreParams(
+    val entitlementPort: EntitlementPort,
+    val monotonicToolActivation: MonotonicToolActivationPort,
+    val config: ActiveModelConfiguration = apiModelConfig(),
+    val settings: SettingsData = SettingsData(),
+)
+
+internal data class ChatInferencePreparerOptionalParams(
+    val activeModelProvider: ActiveModelProviderPort? = null,
+    val defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
+    val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
+    val cacEndpointUrl: String? = "https://daemon.example.com/mcp",
+    val telemetry: Telemetry = FakeTelemetry(),
+    val probeResultOverride: com.browntowndev.enclave.domain.model.cac.EndpointProbeResult? = null,
+)
+
 internal fun chatInferencePreparer(
-    entitlementPort: EntitlementPort,
-    monotonicToolActivation: MonotonicToolActivationPort,
-    config: ActiveModelConfiguration = apiModelConfig(),
-    settings: SettingsData = SettingsData(),
-    activeModelProvider: ActiveModelProviderPort? = null,
-    defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
-    searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
-    cacEndpointUrl: String? = "https://daemon.example.com/mcp",
-    telemetry: Telemetry = FakeTelemetry(),
-    probeResultOverride: com.browntowndev.enclave.domain.model.cac.EndpointProbeResult? = null,
+    core: ChatInferencePreparerCoreParams,
+    optional: ChatInferencePreparerOptionalParams = ChatInferencePreparerOptionalParams(),
 ): ChatInferenceRequestPreparer {
+    val entitlementPort = core.entitlementPort
+    val monotonicToolActivation = core.monotonicToolActivation
+    val config = core.config
+    val settings = core.settings
+    val activeModelProvider = optional.activeModelProvider
+    val defaultModelRepository = optional.defaultModelRepository
+    val searchIntentClassifier = optional.searchIntentClassifier
+    val cacEndpointUrl = optional.cacEndpointUrl
+    val telemetry = optional.telemetry
+    val probeResultOverride = optional.probeResultOverride
     val dependencies =
         TurnContextDependencies(
             memoriesRepository = FakeMemoriesPort(),

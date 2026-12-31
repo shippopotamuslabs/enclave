@@ -70,22 +70,26 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
     ): ChatInferenceRequestPreparer =
         chatInferencePreparer(
-            entitlementPort =
-                FakeEntitlementPort(
-                    if (settings.cacPasswordPresent) {
-                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled()
-                    } else {
-                        // ENC-1342: settled non-Live state (was Checking, which
-                        // turn preparation must no longer consume transiently).
-                        com.browntowndev.enclave.domain.model.entitlement.EntitlementState.SignedOut
-                    },
-                ),
-            monotonicToolActivation = monotonicToolActivation,
-            settings = settings,
-            activeModelProvider = activeModelProvider,
-            defaultModelRepository = defaultModelRepository,
-            searchIntentClassifier = searchIntentClassifier,
-            cacEndpointUrl = if (settings.cacPasswordPresent) "https://daemon.example.com/mcp" else null,
+            ChatInferencePreparerCoreParams(
+                entitlementPort =
+                    FakeEntitlementPort(
+                        if (settings.cacPasswordPresent) {
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled()
+                        } else {
+                            // ENC-1342: settled non-Live state (was Checking, which
+                            // turn preparation must no longer consume transiently).
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.SignedOut
+                        },
+                    ),
+                monotonicToolActivation = monotonicToolActivation,
+                settings = settings,
+            ),
+            ChatInferencePreparerOptionalParams(
+                activeModelProvider = activeModelProvider,
+                defaultModelRepository = defaultModelRepository,
+                searchIntentClassifier = searchIntentClassifier,
+                cacEndpointUrl = if (settings.cacPasswordPresent) "https://daemon.example.com/mcp" else null,
+            ),
         )
 
     private suspend fun invoke(
