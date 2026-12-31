@@ -5,11 +5,15 @@ import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
-import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
@@ -28,18 +32,12 @@ import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
-import kotlinx.coroutines.flow.first
-import com.browntowndev.enclave.application.telemetry.NoopTelemetry
-import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
-import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
-import java.util.UUID
+import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -86,9 +84,8 @@ class CacCodingToolExecutor
             val entitlementState = entitlementPort.entitlementState.value
             val cacAccess = entitlementState.toCacAccess()
             telemetry.emitDecisionTraceSafely(
-                DecisionTraceOutcome(
-                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                    timestampMs = clock.currentTimeMillis(),
+                decisionTrace(
+                    clock = clock,
                     point = DecisionTracePoint.SURFACE_OBSERVED,
                     surface = DecisionSurface.CODING_TOOL_GATE,
                     entitlementStateKind = entitlementState.toTraceKind(),

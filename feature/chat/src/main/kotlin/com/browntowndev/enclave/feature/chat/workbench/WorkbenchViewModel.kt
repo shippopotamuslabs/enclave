@@ -3,6 +3,10 @@ package com.browntowndev.enclave.feature.chat.workbench
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.usecase.cac.ApproveCacEnvironmentUseCase
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
@@ -20,24 +24,18 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
 import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
-import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.cac.toConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.application.telemetry.NoopTelemetry
-import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
-import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
-import java.util.UUID
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
@@ -190,9 +188,7 @@ class WorkbenchViewModel
             observeEntitlementState()
                 .onEach { entitlement ->
                     telemetry.emitDecisionTraceSafely(
-                        DecisionTraceOutcome(
-                            eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                            timestampMs = System.currentTimeMillis(),
+                        decisionTrace(
                             point = DecisionTracePoint.SURFACE_OBSERVED,
                             surface = DecisionSurface.WORKBENCH_SHEET,
                             entitlementStateKind = entitlement.toTraceKind(),

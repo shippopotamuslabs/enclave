@@ -183,4 +183,22 @@ class CacEndpointResolverReachabilityTest {
         kotlinx.coroutines.test.runTest {
             org.junit.jupiter.api.Assertions.assertFalse(resolver.isEndpointReachable())
         }
+
+    @org.junit.jupiter.api.Test
+    fun `probeEndpoint distinguishes unresolved live and cached`() =
+        kotlinx.coroutines.test.runTest {
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.NO_ENDPOINT,
+                resolver.probeEndpoint(),
+            )
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.REACHABLE_LIVE,
+                resolver.probeEndpoint(),
+            )
+            org.junit.jupiter.api.Assertions.assertEquals(
+                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.REACHABLE_CACHED,
+                resolver.probeEndpoint(),
+            )
+        }
 }

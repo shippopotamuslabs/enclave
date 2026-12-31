@@ -2,7 +2,6 @@ package com.browntowndev.enclave.domain.model.telemetry
 
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 
 /** Trace point carried by a [DecisionTraceOutcome] (ENC-1354). */
@@ -29,6 +28,7 @@ enum class DecisionSurface {
     SESSION_GATE,
     WORKING_DIFF_GATE,
     CODING_TOOL_GATE,
+    ENTITLEMENT_PORT,
 }
 
 /** Bounded entitlement state kind for decision traces (ENC-1354). */
@@ -66,7 +66,6 @@ enum class StateTransitionCause {
     GRACE_FALLBACK,
     CHECK_FAILED,
     DENIAL,
-    AUTH_CHANGED,
     AUTH_SIGNED_OUT,
 }
 
@@ -129,7 +128,6 @@ data class DecisionTraceOutcome(
     val failureReason: DecisionFailureReason? = null,
     val graceOutcome: GraceOutcome? = null,
     val denialKind: DecisionDenialKind? = null,
-    val gateDisposition: EntitlementGateDisposition? = null,
     val transitionCause: StateTransitionCause? = null,
 ) : TelemetryEvent {
     override val severity: TelemetrySeverity

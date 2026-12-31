@@ -4,6 +4,10 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -12,18 +16,12 @@ import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.application.telemetry.DecisionTraceLevel
-import com.browntowndev.enclave.application.telemetry.NoopTelemetry
-import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.emitDecisionTrace
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.telemetry.DecisionPinning
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
-import java.util.UUID
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 
@@ -121,25 +119,21 @@ internal class ChatInferenceToolPlanBuilder(
                 priorActivatedNames.any { it in ARTIFACT_TOOL_NAMES } -> DecisionPinning.PINNED_DOCGEN
                 else -> DecisionPinning.NONE
             }
-        telemetry.emitDecisionTrace(
-            event =
-                DecisionTraceOutcome(
-                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                    timestampMs = clock.currentTimeMillis(),
-                    point = DecisionTracePoint.TURN_VERDICT,
-                    surface = DecisionSurface.CHAT_TURN,
-                    correlationId = searchConfig.correlationId,
-                    pinning = pinning,
-                    verdict =
-                        if (cacDocumentPathActive) {
-                            DocumentPathVerdict.CAC_DOCUMENT_PATH
-                        } else {
-                            DocumentPathVerdict.DOCGEN_PATH
-                        },
-                    isLocal = searchConfig.config?.isLocal,
-                ),
-            level = DecisionTraceLevel.DECISION,
-            isVerboseEnabled = { false },
+        telemetry.emitDecisionTraceSafely(
+            decisionTrace(
+                clock = clock,
+                point = DecisionTracePoint.TURN_VERDICT,
+                surface = DecisionSurface.CHAT_TURN,
+                correlationId = searchConfig.correlationId,
+                pinning = pinning,
+                verdict =
+                    if (cacDocumentPathActive) {
+                        DocumentPathVerdict.CAC_DOCUMENT_PATH
+                    } else {
+                        DocumentPathVerdict.DOCGEN_PATH
+                    },
+                isLocal = searchConfig.config?.isLocal,
+            ),
         )
         return cacDocumentPathActive
     }

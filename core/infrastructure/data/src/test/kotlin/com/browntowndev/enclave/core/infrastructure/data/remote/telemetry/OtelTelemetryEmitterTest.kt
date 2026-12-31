@@ -5,15 +5,25 @@ import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEnt
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryTraceStamp
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.withTraceStamp
-import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
+import com.browntowndev.enclave.core.testing.withRecordingDebugLog
+import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
+import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
+import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
+import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionClass
@@ -520,6 +530,46 @@ class OtelTelemetryEmitterTest {
             assertFalse(counterValues.contains("session-test-1"))
             assertFalse(counterValues.contains("install-hash-test-1"))
             assertFalse(counterValues.contains("AB3D-EFGH"))
+        }
+
+    @Test
+    fun `decision trace becomes one log record with bounded attributes, scrubbed secret, and no counter`() =
+        runTest {
+            val outcome =
+                DecisionTraceOutcome(
+                    eventId = TelemetryEventId("evt-decision-1"),
+                    timestampMs = 1_717_000_000_400L,
+                    point = DecisionTracePoint.TURN_INPUTS,
+                    surface = DecisionSurface.CHAT_TURN,
+                    correlationId = CorrelationId("AB3D-EFGH"),
+                    entitlementStateKind = EntitlementStateKind.ENTITLED,
+                    cacAccess = CacAccess.Live,
+                    probeResult = EndpointProbeResult.REACHABLE_LIVE,
+                    configId = DecisionConfigId("cfg-1"),
+                    modelId = TelemetryModelId("test-model"),
+                    isLocal = false,
+                    settled = true,
+                    verdict = DocumentPathVerdict.CAC_DOCUMENT_PATH,
+                    failureReason = DecisionFailureReason("failed user@example.com glc_eyJvIjoiMTIzNDU2In0="),
+                    transitionCause = StateTransitionCause.VERDICT_ENTITLED,
+                )
+
+            val result = emitter().emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isSuccess)
+            val log = capturedLogs.single()
+            assertEquals("DECISION_TRACE_OUTCOME", log.body)
+            assertEquals("TURN_INPUTS", stringAttr(log.attributes, "decision.point"))
+            assertEquals("CHAT_TURN", stringAttr(log.attributes, "decision.surface"))
+            assertEquals("ENTITLED", stringAttr(log.attributes, "decision.state"))
+            assertEquals("Live", stringAttr(log.attributes, "decision.cac_access"))
+            assertEquals("REACHABLE_LIVE", stringAttr(log.attributes, "decision.probe"))
+            assertEquals("CAC_DOCUMENT_PATH", stringAttr(log.attributes, "decision.verdict"))
+            val allValues = log.attributes.asMap().values.joinToString(" ")
+            assertFalse(allValues.contains("user@example.com"))
+            assertFalse(allValues.contains("glc_eyJvIjoiMTIzNDU2In0="))
+            assertTrue(capturedCounters.isEmpty())
+            assertTrue(capturedMetrics.isEmpty())
         }
 
     @Test

@@ -1,18 +1,23 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.deriveEnvironmentName
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
-import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
-import com.browntowndev.enclave.feature.chat.toUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.toUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -21,13 +26,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
-import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
-import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
-import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
-import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
-import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
-import java.util.UUID
 import kotlinx.coroutines.launch
 
 internal fun CacSessionChooserUiState.withEnvironments(
@@ -61,18 +59,14 @@ internal fun CacSessionCoordinator.observeEntitlementAccess(scope: CoroutineScop
     observeEntitlementStateUseCase()
         .onEach { entitlement ->
             // ENC-1354: one SURFACE_OBSERVED trace per entitlement observation.
-            scope.launch {
-                telemetry.emitDecisionTraceSafely(
-                    DecisionTraceOutcome(
-                        eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                        timestampMs = System.currentTimeMillis(),
-                        point = DecisionTracePoint.SURFACE_OBSERVED,
-                        surface = DecisionSurface.SESSION_COORDINATOR,
-                        entitlementStateKind = entitlement.toTraceKind(),
-                        cacAccess = entitlement.toCacAccess(),
-                    ),
-                )
-            }
+            telemetry.emitDecisionTraceSafely(
+                decisionTrace(
+                    point = DecisionTracePoint.SURFACE_OBSERVED,
+                    surface = DecisionSurface.SESSION_COORDINATOR,
+                    entitlementStateKind = entitlement.toTraceKind(),
+                    cacAccess = entitlement.toCacAccess(),
+                ),
+            )
             applyEntitlementAccess(entitlement.toCacAccess().toUi())
         }
         .launchIn(scope)

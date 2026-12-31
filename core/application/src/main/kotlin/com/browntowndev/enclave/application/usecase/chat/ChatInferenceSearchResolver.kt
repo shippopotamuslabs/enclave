@@ -6,10 +6,10 @@ import com.browntowndev.enclave.application.port.inference.SearchIntentClassifie
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
-import com.browntowndev.enclave.application.telemetry.DecisionTraceLevel
 import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.emitDecisionTrace
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
@@ -20,6 +20,8 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
@@ -27,19 +29,16 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.domain.util.Clock
-import com.browntowndev.enclave.domain.model.inference.ModelSource
-import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.telemetry.CorrelationIdGenerator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.UUID
 
 // Mirrors FirebaseEntitlementPort CHECK_TIMEOUT_MS in :core:infrastructure:data
 // (internal there, so this module keeps its own bound with the same value).
@@ -69,7 +68,7 @@ internal class ChatInferenceSearchResolver(
         explicitConfiguration: ActiveModelConfiguration?,
         historyMessages: List<Message>?,
     ): SearchConfiguration {
-        val correlationId = CorrelationId(UUID.randomUUID().toString())
+        val correlationId = CorrelationId(CorrelationIdGenerator.generate())
         val settings = settingsRepository.settingsFlow.first()
         val config = explicitConfiguration ?: turnContextDependencies.activeModelProvider.getActiveConfiguration(modelType)
         allowedExtractUrlStore.registerUrlsFromText(chatId, prompt)
@@ -97,9 +96,11 @@ internal class ChatInferenceSearchResolver(
         // start. The local-model half of the switch is applied when tools
         // are assembled (eligibleTools), where the active config is known.
         // ENC-1354: probeEndpoint keeps the live/cached distinction for
-        // tracing; reachability semantics are unchanged.
-        val probeResult = cacEffectiveEndpointPort.probeEndpoint()
-        val cacReachable = cacAccess == CacAccess.Live && probeResult.isReachable
+        // tracing. Probe only for Live access (correction): restoring the
+        // pre-change short-circuit means non-Live turns pay no network probe.
+        val probeResult =
+            if (cacAccess == CacAccess.Live) cacEffectiveEndpointPort.probeEndpoint() else null
+        val cacReachable = probeResult?.isReachable == true
         emitTurnInputsTrace(
             correlationId = correlationId,
             settledState = settledState,
@@ -142,8 +143,6 @@ internal class ChatInferenceSearchResolver(
             reasoningBudget = reasoningBudget,
             entitlementSettled = settledEntitlementState != null,
             correlationId = correlationId,
-            settledStateKind = settledState.toTraceKind(),
-            probeResult = probeResult,
         )
     }
 
@@ -152,27 +151,23 @@ internal class ChatInferenceSearchResolver(
         settledState: EntitlementState,
         settled: Boolean,
         cacAccess: CacAccess,
-        probeResult: EndpointProbeResult,
+        probeResult: EndpointProbeResult?,
         config: ActiveModelConfiguration?,
     ) {
-        telemetry.emitDecisionTrace(
-            event =
-                DecisionTraceOutcome(
-                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                    timestampMs = clock.currentTimeMillis(),
-                    point = DecisionTracePoint.TURN_INPUTS,
-                    surface = DecisionSurface.CHAT_TURN,
-                    correlationId = correlationId,
-                    entitlementStateKind = settledState.toTraceKind(),
-                    cacAccess = cacAccess,
-                    probeResult = probeResult,
-                    configId = config?.id?.value?.let(::DecisionConfigId),
-                    modelId = config?.modelId?.let(::TelemetryModelId),
-                    isLocal = config?.isLocal,
-                    settled = settled,
-                ),
-            level = DecisionTraceLevel.DECISION,
-            isVerboseEnabled = { false },
+        telemetry.emitDecisionTraceSafely(
+            decisionTrace(
+                clock = clock,
+                point = DecisionTracePoint.TURN_INPUTS,
+                surface = DecisionSurface.CHAT_TURN,
+                correlationId = correlationId,
+                entitlementStateKind = settledState.toTraceKind(),
+                cacAccess = cacAccess,
+                probeResult = probeResult,
+                configId = config?.id?.value?.let(::DecisionConfigId),
+                modelId = config?.modelId?.let(::TelemetryModelId),
+                isLocal = config?.isLocal,
+                settled = settled,
+            ),
         )
     }
 
@@ -184,39 +179,31 @@ internal class ChatInferenceSearchResolver(
     internal suspend fun awaitSettledEntitlementState(correlationId: CorrelationId? = null): EntitlementState? {
         val startedMs = clock.currentTimeMillis()
         val entryKind = entitlementPort.entitlementState.value.toTraceKind()
-        telemetry.emitDecisionTrace(
-            event =
-                DecisionTraceOutcome(
-                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                    timestampMs = startedMs,
-                    point = DecisionTracePoint.GATE_ENTRY,
-                    surface = DecisionSurface.CHAT_TURN,
-                    correlationId = correlationId,
-                    entitlementStateKind = entryKind,
-                ),
-            level = DecisionTraceLevel.DECISION,
-            isVerboseEnabled = { false },
+        telemetry.emitDecisionTraceSafely(
+            decisionTrace(
+                clock = clock,
+                point = DecisionTracePoint.GATE_ENTRY,
+                surface = DecisionSurface.CHAT_TURN,
+                correlationId = correlationId,
+                entitlementStateKind = entryKind,
+            ),
         )
         val settled =
             withTimeoutOrNull(ENTITLEMENT_SETTLE_TIMEOUT_MS) {
                 entitlementPort.entitlementState.first { it != EntitlementState.Checking }
             }
         val latencyMs = (clock.currentTimeMillis() - startedMs).coerceAtLeast(0L)
-        telemetry.emitDecisionTrace(
-            event =
-                DecisionTraceOutcome(
-                    eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                    timestampMs = clock.currentTimeMillis(),
-                    point = DecisionTracePoint.GATE_EXIT,
-                    surface = DecisionSurface.CHAT_TURN,
-                    correlationId = correlationId,
-                    entitlementStateKind = settled?.toTraceKind() ?: EntitlementStateKind.CHECKING,
-                    settled = settled != null,
-                    latencyMs = latencyMs,
-                    failureReason = if (settled == null) DecisionFailureReason("settle_timeout") else null,
-                ),
-            level = DecisionTraceLevel.DECISION,
-            isVerboseEnabled = { false },
+        telemetry.emitDecisionTraceSafely(
+            decisionTrace(
+                clock = clock,
+                point = DecisionTracePoint.GATE_EXIT,
+                surface = DecisionSurface.CHAT_TURN,
+                correlationId = correlationId,
+                entitlementStateKind = settled?.toTraceKind() ?: EntitlementStateKind.CHECKING,
+                settled = settled != null,
+                latencyMs = latencyMs,
+                failureReason = if (settled == null) DecisionFailureReason("settle_timeout") else null,
+            ),
         )
         return settled
     }

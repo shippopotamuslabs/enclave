@@ -101,6 +101,9 @@ import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
@@ -114,13 +117,6 @@ import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import dagger.Binds
-import java.io.IOException
-import java.math.BigDecimal
-import java.nio.file.Files
-import java.nio.file.Path
-import java.util.concurrent.Executor
-import java.util.concurrent.TimeUnit
-import javax.inject.Provider
 import kotlin.io.path.readText
 import kotlin.reflect.KVisibility
 import kotlin.reflect.full.declaredFunctions
@@ -142,6 +138,13 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
+import java.io.IOException
+import java.math.BigDecimal
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import javax.inject.Provider
 
 /**
  * TELEMETRY-001 TDD Red — data layer scenarios TEL-009..TEL-012, TEL-013..TEL-036, TEL-045..TEL-048,
@@ -1304,6 +1307,14 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
             severity = TelemetrySeverity.INFO,
         )
 
+    private fun sampleDecisionTraceOutcome() =
+        DecisionTraceOutcome(
+            eventId = TelemetryEventId("evt-decision-1"),
+            timestampMs = 1_717_000_000_000L,
+            point = DecisionTracePoint.TURN_VERDICT,
+            surface = DecisionSurface.CHAT_TURN,
+        )
+
     @Test
     fun `TEL-062 TelemetryUploadScheduler triggerImmediateUpload enqueues one-time work with KEEP`() {
         val workManager = holdingWorkManager()
@@ -1433,6 +1444,31 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
 
             assertTrue(dao.insertedEvents.isEmpty())
             assertTrue(uniqueWorkInfos(workManager, TelemetryUploadScheduler.ONE_TIME_WORK_NAME).isEmpty())
+        }
+
+    @Test
+    fun `ENC-1354 TelemetryImpl drops decision traces when opted out`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val gate = FakeAutomaticErrorTrackingGate(enabled = false)
+            val telemetry = telemetryImpl(dao = dao, errorTrackingGate = gate)
+
+            telemetry.emit(sampleDecisionTraceOutcome())
+
+            assertTrue(dao.insertedEvents.isEmpty())
+        }
+
+    @Test
+    fun `ENC-1354 TelemetryImpl buffers decision traces when opted in`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val telemetry = telemetryImpl(dao = dao)
+
+            telemetry.emit(sampleDecisionTraceOutcome())
+
+            assertEquals(1, dao.insertedEvents.size)
+            assertEquals("DECISION_TRACE_OUTCOME", dao.insertedEvents.single().eventType)
+            assertEquals(sampleDecisionTraceOutcome(), dao.insertedEvents.single().decodedEvent())
         }
 
     @Test

@@ -49,19 +49,23 @@ class SharedPreferencesEntitlementGraceStore
             cachedAtMillis: Long,
             expiryTimeMillis: Long?,
         ) {
-            prefs
-                .edit()
-                .putLong(atKey(uid), cachedAtMillis)
-                .putLong(expiryKey(uid), expiryTimeMillis ?: NO_EXPIRY)
-                .commit()
+            val committed =
+                prefs
+                    .edit()
+                    .putLong(atKey(uid), cachedAtMillis)
+                    .putLong(expiryKey(uid), expiryTimeMillis ?: NO_EXPIRY)
+                    .commit()
+            if (!committed) throw IllegalStateException("Failed to persist entitlement grace cache")
         }
 
         override fun clear(uid: String) {
-            prefs
-                .edit()
-                .remove(atKey(uid))
-                .remove(expiryKey(uid))
-                .commit()
+            val committed =
+                prefs
+                    .edit()
+                    .remove(atKey(uid))
+                    .remove(expiryKey(uid))
+                    .commit()
+            if (!committed) throw IllegalStateException("Failed to clear entitlement grace cache")
         }
 
         private fun atKey(uid: String) = "entitled_at_$uid"

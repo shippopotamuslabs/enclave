@@ -18,7 +18,6 @@ import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
 import com.browntowndev.enclave.domain.model.cac.CacAccess
-import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -37,7 +36,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.memory.Memory
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
-import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.util.Clock
 
 // ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -243,11 +241,9 @@ internal class SearchConfiguration(
     // every construction states it explicitly. The tool plan builder may pin
     // a document route only when this holds.
     val entitlementSettled: Boolean,
-    // ENC-1354 decision-trace inputs for the turn verdict; defaults keep
-    // non-resolver constructions (tests) compiling.
+    // ENC-1354 decision-trace correlation for the turn verdict; default
+    // keeps non-resolver constructions (tests) compiling.
     val correlationId: CorrelationId? = null,
-    val settledStateKind: EntitlementStateKind? = null,
-    val probeResult: EndpointProbeResult? = null,
 )
 
 internal class ToolActivationPlan(

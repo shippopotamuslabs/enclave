@@ -20,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -60,6 +61,10 @@ class DecisionTracingTest {
             assertEquals(TelemetryModelId("test-model"), inputs.modelId)
             assertEquals(false, inputs.isLocal)
             assertNotNull(inputs.correlationId)
+            assertTrue(
+                Regex("^[A-Z0-9]{4}-[A-Z0-9]{4}$").matches(inputs.correlationId!!.value),
+                "correlation id must use XXXX-XXXX format, got ${inputs.correlationId}",
+            )
 
             val verdict =
                 telemetry.emittedDecisionTraceOutcomes.single { it.point == DecisionTracePoint.TURN_VERDICT }
@@ -79,6 +84,10 @@ class DecisionTracingTest {
                     telemetry = telemetry,
                 ),
             )
+
+            val inputs =
+                telemetry.emittedDecisionTraceOutcomes.single { it.point == DecisionTracePoint.TURN_INPUTS }
+            assertNull(inputs.probeResult, "non-Live turns must not probe the endpoint")
 
             val verdict =
                 telemetry.emittedDecisionTraceOutcomes.single { it.point == DecisionTracePoint.TURN_VERDICT }

@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.domain.model.telemetry.CheckTrigger
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
@@ -15,15 +14,15 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
-import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
-import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
+import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryAppVersion
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryBaseUrl
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
@@ -31,9 +30,6 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionClass
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryExceptionMessage
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryInstallIdHash
-import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
-import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertTrue
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryMetricName
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryProviderName
@@ -41,8 +37,11 @@ import com.browntowndev.enclave.domain.model.telemetry.TelemetrySessionId
 import com.browntowndev.enclave.domain.model.telemetry.TelemetrySeverity
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryToolName
 import com.browntowndev.enclave.domain.model.telemetry.ToolOutcome
+import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 
@@ -151,7 +150,6 @@ class TelemetryOutcomeCodecTest {
                 failureReason = DecisionFailureReason("timeout"),
                 graceOutcome = GraceOutcome.WRITE_FAILURE,
                 denialKind = DecisionDenialKind.SUBSCRIPTION_REQUIRED,
-                gateDisposition = EntitlementGateDisposition.Admit,
                 transitionCause = StateTransitionCause.VERDICT_ENTITLED,
             )
 

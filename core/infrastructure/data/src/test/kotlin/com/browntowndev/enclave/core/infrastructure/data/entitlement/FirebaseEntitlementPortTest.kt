@@ -5,18 +5,21 @@ package com.browntowndev.enclave.core.infrastructure.data.entitlement
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
+import com.browntowndev.enclave.application.port.telemetry.DecisionTracingVerbosePort
+import com.browntowndev.enclave.application.port.telemetry.NoopDecisionTracingVerbosePort
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
+import com.browntowndev.enclave.core.testing.FakeDecisionTracingVerbosePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.CheckTrigger
 import com.browntowndev.enclave.domain.model.telemetry.DecisionDenialKind
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
@@ -37,6 +40,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -53,6 +57,7 @@ class FirebaseEntitlementPortTest {
         val entries = mutableMapOf<String, CachedEntitlement>()
         val clearedUids = mutableListOf<String>()
         var writeFailure: Throwable? = null
+        var clearFailure: Throwable? = null
 
         override fun read(uid: String): CachedEntitlement? = entries[uid]
 
@@ -67,6 +72,7 @@ class FirebaseEntitlementPortTest {
 
         override fun clear(uid: String) {
             clearedUids += uid
+            clearFailure?.let { throw it }
             entries.remove(uid)
         }
     }
@@ -100,6 +106,7 @@ class FirebaseEntitlementPortTest {
         graceStore.entries.clear()
         graceStore.clearedUids.clear()
         graceStore.writeFailure = null
+        graceStore.clearFailure = null
         telemetry.emittedEvents.clear()
         clock.setTime(NOW)
         currentUid = null
@@ -120,11 +127,15 @@ class FirebaseEntitlementPortTest {
         every { callable.call(any()) } returns Tasks.forResult(callableResult(data))
     }
 
-    private fun createPort(scope: TestScope) =
+    private fun createPort(
+        scope: TestScope,
+        verbosePort: DecisionTracingVerbosePort = NoopDecisionTracingVerbosePort,
+    ) =
         FirebaseEntitlementPort(
             deps = EntitlementCheckDeps(firebaseAuth, functions, context, scope),
             clock = clock,
             graceStore = graceStore,
+            decisionTracingVerbosePort = verbosePort,
             telemetryProvider = javax.inject.Provider { telemetry },
         )
 
@@ -182,7 +193,7 @@ class FirebaseEntitlementPortTest {
             val port = createPort(scope)
             signIn("alice")
             scope.runCurrent()
-            assertEquals(EntitlementState.Error, port.entitlementState.value)
+            assertEquals(EntitlementState.Checking, port.entitlementState.value)
             assertEquals(1, invocations)
 
             scope.advanceTimeBy(FirebaseEntitlementPort.CHECK_RETRY_INITIAL_DELAY_MS + 1L)
@@ -253,6 +264,43 @@ class FirebaseEntitlementPortTest {
         }
 
     @Test
+    fun `verbose grace traces are skipped while decision traces still emit`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
+            val port = createPort(scope, FakeDecisionTracingVerbosePort(enabled = false))
+            signIn("alice")
+            scope.runCurrent()
+
+            assertEquals(EntitlementState.Entitled(FUTURE_EXPIRY), port.entitlementState.value)
+            val traces = telemetry.emittedDecisionTraceOutcomes
+            assertTrue(traces.any { it.point == DecisionTracePoint.CHECK_STARTED }, "$traces")
+            assertFalse(
+                traces.any { trace ->
+                    trace.point == DecisionTracePoint.GRACE_STORE && trace.graceOutcome == GraceOutcome.WRITE_SUCCESS
+                },
+                "$traces",
+            )
+        }
+
+    @Test
+    fun `verbose grace traces emit when the flag is enabled`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
+            val port = createPort(scope, FakeDecisionTracingVerbosePort(enabled = true))
+            signIn("alice")
+            scope.runCurrent()
+
+            assertTrue(
+                telemetry.emittedDecisionTraceOutcomes.any { trace ->
+                    trace.point == DecisionTracePoint.GRACE_STORE && trace.graceOutcome == GraceOutcome.WRITE_SUCCESS
+                },
+                "${telemetry.emittedDecisionTraceOutcomes}",
+            )
+        }
+
+    @Test
     fun `success not entitled paywalls and clears cached verdict`() =
         runTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
@@ -265,6 +313,52 @@ class FirebaseEntitlementPortTest {
             assertEquals(EntitlementState.NotEntitled, port.entitlementState.value)
             assertNull(graceStore.entries["alice"])
             assertEquals(listOf("alice"), graceStore.clearedUids)
+        }
+
+    @Test
+    fun `not entitled verdict with failing clear lands on error and traces clear failure`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            graceStore.clearFailure = IllegalStateException("store down")
+            stubCallableResult(mapOf("entitled" to false, "expiryTimeMillis" to null))
+            val port = createPort(scope)
+            signIn("alice")
+            scope.runCurrent()
+
+            assertEquals(EntitlementState.Error, port.entitlementState.value)
+            assertTrue(
+                telemetry.emittedDecisionTraceOutcomes.any { trace ->
+                    trace.point == DecisionTracePoint.GRACE_STORE && trace.graceOutcome == GraceOutcome.CLEAR_FAILURE
+                },
+                "expected GRACE_STORE CLEAR_FAILURE trace, got ${telemetry.emittedDecisionTraceOutcomes}",
+            )
+        }
+
+    @Test
+    fun `subscribe denial with failing clear lands on error`() =
+        runTest {
+            val scope = TestScope(StandardTestDispatcher(testScheduler))
+            stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to FUTURE_EXPIRY))
+            val port = createPort(scope)
+            port.routeEvents.test {
+                signIn("alice")
+                scope.runCurrent()
+                assertEquals(EntitlementState.Entitled(FUTURE_EXPIRY), port.entitlementState.value)
+
+                graceStore.clearFailure = IllegalStateException("store down")
+                port.reportEntitlementDenial(EntitlementDenial.SubscriptionRequired)
+                assertEquals(EntitlementRouteTarget.Subscribe, awaitItem())
+                scope.runCurrent()
+                assertEquals(EntitlementState.Error, port.entitlementState.value)
+                assertTrue(
+                    telemetry.emittedDecisionTraceOutcomes.any { trace ->
+                        trace.point == DecisionTracePoint.GRACE_STORE &&
+                            trace.graceOutcome == GraceOutcome.CLEAR_FAILURE
+                    },
+                    "expected GRACE_STORE CLEAR_FAILURE trace, got ${telemetry.emittedDecisionTraceOutcomes}",
+                )
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     @Test
@@ -289,24 +383,30 @@ class FirebaseEntitlementPortTest {
             val port = createPort(scope)
             signIn("alice")
             scope.runCurrent()
+            assertEquals(EntitlementState.Checking, port.entitlementState.value)
+            scope.advanceTimeBy(10L * 60L * 1000L)
+            scope.runCurrent()
             assertEquals(EntitlementState.Error, port.entitlementState.value)
 
             graceStore.entries["alice"] =
                 CachedEntitlement(NOW - FirebaseEntitlementPort.FALLBACK_WINDOW_MILLIS - 1L, null)
             port.retry()
             scope.runCurrent()
+            assertEquals(EntitlementState.Checking, port.entitlementState.value)
+            scope.advanceTimeBy(10L * 60L * 1000L)
+            scope.runCurrent()
             assertEquals(EntitlementState.Error, port.entitlementState.value)
         }
 
     @Test
-    fun `failure with no cache enters error state and retry recovers`() =
+    fun `failure with no cache stays checking and retry recovers`() =
         runTest {
             val scope = TestScope(StandardTestDispatcher(testScheduler))
             every { callable.call(any()) } returns Tasks.forException(RuntimeException("offline"))
             val port = createPort(scope)
             signIn("alice")
             scope.runCurrent()
-            assertEquals(EntitlementState.Error, port.entitlementState.value)
+            assertEquals(EntitlementState.Checking, port.entitlementState.value)
 
             stubCallableResult(mapOf("entitled" to true, "expiryTimeMillis" to null))
             port.retry()
@@ -325,6 +425,10 @@ class FirebaseEntitlementPortTest {
             assertEquals(EntitlementState.Checking, port.entitlementState.value)
 
             scope.advanceTimeBy(FirebaseEntitlementPort.CHECK_TIMEOUT_MS + 1L)
+            scope.runCurrent()
+            assertEquals(EntitlementState.Checking, port.entitlementState.value)
+
+            scope.advanceTimeBy(10L * 60L * 1000L)
             scope.runCurrent()
             assertEquals(EntitlementState.Error, port.entitlementState.value)
         }

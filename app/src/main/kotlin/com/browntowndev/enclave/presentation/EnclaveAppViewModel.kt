@@ -4,6 +4,10 @@ import android.content.Intent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.app.theme.toUi
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.theme.ObserveThemePreferencesUseCase
 import com.browntowndev.enclave.application.usecase.auth.ObserveAccountPresenceUseCase
 import com.browntowndev.enclave.application.usecase.auth.ObserveOnboardingCompletedUseCase
@@ -13,29 +17,25 @@ import com.browntowndev.enclave.application.usecase.security.RetryEntitlementChe
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
-import com.browntowndev.enclave.domain.theme.ThemePreferences
-import com.browntowndev.enclave.application.telemetry.NoopTelemetry
-import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.entitlement.entitlementGateDisposition
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
-import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
-import java.util.UUID
+import com.browntowndev.enclave.domain.theme.ThemePreferences
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
 /**
@@ -85,6 +85,10 @@ class EntitlementGateUseCases
         val observeState: ObserveEntitlementStateUseCase,
         val observeRouteEvents: ObserveEntitlementRouteEventsUseCase,
         val retryCheck: RetryEntitlementCheckUseCase,
+        // Decision tracing (ENC-1354) rides this holder so the ViewModel
+        // constructor stays within the parameter budget.
+        val telemetry: Telemetry = NoopTelemetry,
+        val clock: Clock = SystemClock(),
     )
 
 /**
@@ -100,45 +104,41 @@ class EnclaveAppViewModel
         private val entitlementGateUseCases: EntitlementGateUseCases,
         observeOnboardingCompletedUseCase: ObserveOnboardingCompletedUseCase,
         val errorHandler: ViewModelErrorHandler,
-        private val telemetry: Telemetry = NoopTelemetry,
     ) : ViewModel() {
         init {
             traceStartupGate()
         }
 
-        // ENC-1354: trace Checking entry/exit at the startup gate. Latency
-        // uses wall-clock millis here (no Clock injected in this shell);
-        // emission failures never affect the gate itself.
+        // ENC-1354: trace Checking entry/exit at the startup gate.
+        // Emission failures never affect the gate itself.
         private fun traceStartupGate() {
             var previous: EntitlementState? = null
             var checkingSinceMs: Long? = null
             entitlementGateUseCases.observeState().onEach { state ->
                     val prev = previous
-                    val now = System.currentTimeMillis()
+                    val now = entitlementGateUseCases.clock.currentTimeMillis()
                     if (state == EntitlementState.Checking && prev != EntitlementState.Checking) {
                         checkingSinceMs = now
                         val event =
-                            DecisionTraceOutcome(
-                                eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                                timestampMs = now,
+                            decisionTrace(
+                                clock = entitlementGateUseCases.clock,
                                 point = DecisionTracePoint.GATE_ENTRY,
                                 surface = DecisionSurface.STARTUP_GATE,
                                 entitlementStateKind = EntitlementStateKind.CHECKING,
                                 previousStateKind = prev?.toTraceKind(),
                             )
-                        telemetry.emitDecisionTraceSafely(event)
+                        entitlementGateUseCases.telemetry.emitDecisionTraceSafely(event)
                     } else if (prev == EntitlementState.Checking && state != EntitlementState.Checking) {
                         val event =
-                            DecisionTraceOutcome(
-                                eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                                timestampMs = now,
+                            decisionTrace(
+                                clock = entitlementGateUseCases.clock,
                                 point = DecisionTracePoint.GATE_EXIT,
                                 surface = DecisionSurface.STARTUP_GATE,
                                 entitlementStateKind = state.toTraceKind(),
                                 previousStateKind = EntitlementStateKind.CHECKING,
                                 latencyMs = checkingSinceMs?.let { (now - it).coerceAtLeast(0L) },
                             )
-                        telemetry.emitDecisionTraceSafely(event)
+                        entitlementGateUseCases.telemetry.emitDecisionTraceSafely(event)
                         checkingSinceMs = null
                     }
                     previous = state

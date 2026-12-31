@@ -147,7 +147,7 @@ sources outside the allowlist and the bootstrap file; test sources are skipped.
 | Facade | Legal emit |
 |---|---|
 | `DebugLog` | Operational local log only (`d`/`i`/`w`/`e` never leave Logcat; never a substitute for a recorded outcome) |
-| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) plus typed spans via `trace` (ENC-1294) — no exception write path |
+| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`, `DecisionTraceOutcome` (log-only, no counter)) plus typed spans via `trace` (ENC-1294) — no exception write path |
 | `CrashBoundary` | Approved outer boundaries only (`:core:crash-boundary` -> `CrashBoundaryImpl` in `:app`): unexpected failure recording in Crashlytics |
 | `CrashCollectionConsentPort` | Runtime Crashlytics collection consent toggle (deletes unsent queued reports when disabled) |
 

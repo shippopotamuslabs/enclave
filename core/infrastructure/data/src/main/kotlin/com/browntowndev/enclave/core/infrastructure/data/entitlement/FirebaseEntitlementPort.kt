@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.telemetry.DecisionTraceLevel
 import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTrace
 import com.browntowndev.enclave.core.infrastructure.data.FirebaseAvailability
 import com.browntowndev.enclave.core.infrastructure.data.remote.callablePayloadMap
@@ -25,7 +26,6 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
-import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
 import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.domain.util.Clock
 import com.google.firebase.auth.FirebaseAuth
@@ -46,7 +46,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -116,21 +115,31 @@ class FirebaseEntitlementPort
             val routedState =
                 when (target) {
                     EntitlementRouteTarget.Subscribe -> {
-                        uid?.let { signedInUid ->
-                            runGraceStoreSafely(
-                                successTrace = baseTrace(DecisionTracePoint.GRACE_STORE).copy(
-                                    graceOutcome = GraceOutcome.CLEAR_SUCCESS,
-                                ),
-                                block = { graceStore.clear(signedInUid) },
-                            )
-                        }
-                        EntitlementState.NotEntitled
+                        // Fail closed (ENC-1354 correction): a failed clear
+                        // keeps a stale entitled grace entry, so land on
+                        // Error rather than NotEntitled.
+                        val cleared =
+                            uid?.let { signedInUid ->
+                                runGraceStoreSafely(
+                                    successTrace = decisionTrace(
+                                        clock = clock,
+                                        point = DecisionTracePoint.GRACE_STORE,
+                                        surface = DecisionSurface.ENTITLEMENT_PORT,
+                                        graceOutcome = GraceOutcome.CLEAR_SUCCESS,
+                                    ),
+                                    block = { graceStore.clear(signedInUid) },
+                                )
+                            } ?: true
+                        if (cleared) EntitlementState.NotEntitled else EntitlementState.Error
                     }
                     EntitlementRouteTarget.SignIn -> EntitlementState.SignedOut
                 }
             transitionTo(routedState, StateTransitionCause.DENIAL)
             emitTraceDeferred(
-                baseTrace(DecisionTracePoint.DENIAL_REPORTED).copy(
+                decisionTrace(
+                    clock = clock,
+                    point = DecisionTracePoint.DENIAL_REPORTED,
+                    surface = DecisionSurface.ENTITLEMENT_PORT,
                     denialKind =
                         when (denial) {
                             EntitlementDenial.SubscriptionRequired -> DecisionDenialKind.SUBSCRIPTION_REQUIRED
@@ -147,19 +156,22 @@ class FirebaseEntitlementPort
             trigger: CheckTrigger,
         ) {
             val priorJob: Job?
+            var signOutTransition: StateTransition? = null
             synchronized(stateLock) {
                 currentUid = uid
                 if (uid == null) {
                     checkGeneration++
                     priorJob = checkJob
                     checkJob = null
+                    signOutTransition =
+                        setStateLocked(EntitlementState.SignedOut, StateTransitionCause.AUTH_SIGNED_OUT)
                 } else {
                     priorJob = null
                 }
             }
             if (uid == null) {
                 priorJob?.cancel()
-                transitionTo(EntitlementState.SignedOut, StateTransitionCause.AUTH_SIGNED_OUT)
+                signOutTransition?.let(::emitTransitionTrace)
                 return
             }
             startCheck(uid, trigger)
@@ -181,14 +193,16 @@ class FirebaseEntitlementPort
         ) {
             val priorJob: Job?
             val generation: Long
+            val transition: StateTransition
             synchronized(stateLock) {
                 checkGeneration++
                 generation = checkGeneration
                 priorJob = checkJob
                 checkJob = null
+                transition = setStateLocked(EntitlementState.Checking, StateTransitionCause.CHECK_STARTED)
             }
             priorJob?.cancel()
-            transitionTo(EntitlementState.Checking, StateTransitionCause.CHECK_STARTED)
+            emitTransitionTrace(transition)
             val newJob =
                 externalScope.launch {
                     runCheckLoop(uid = uid, generation = generation, initialTrigger = trigger)
@@ -208,11 +222,12 @@ class FirebaseEntitlementPort
         ): Boolean = synchronized(stateLock) { generation == checkGeneration && currentUid == uid }
 
         /**
-         * Bounded auto-retry loop (ENC-1354): each failure applies the
-         * grace fallback immediately, then waits with exponential
-         * backoff before the next attempt while the generation stays
-         * current. Cancellation (a newer check, denial, or sign-out)
-         * stops the loop.
+         * Bounded auto-retry loop (ENC-1354): a usable grace verdict
+         * admits immediately; otherwise the state stays in Checking
+         * between attempts and lands on Error only after the final
+         * attempt. Backoff waits are exponential while the generation
+         * stays current. Cancellation (a newer check, denial, or
+         * sign-out) stops the loop.
          */
         private suspend fun runCheckLoop(
             uid: String,
@@ -224,7 +239,10 @@ class FirebaseEntitlementPort
             while (true) {
                 val trigger = if (attempt == 0) initialTrigger else CheckTrigger.AUTO_RETRY
                 emitTrace(
-                    baseTrace(DecisionTracePoint.CHECK_STARTED).copy(
+                    decisionTrace(
+                        clock = clock,
+                        point = DecisionTracePoint.CHECK_STARTED,
+                        surface = DecisionSurface.ENTITLEMENT_PORT,
                         trigger = trigger,
                         generation = generation,
                         retryAttempt = attempt,
@@ -233,7 +251,10 @@ class FirebaseEntitlementPort
                 val outcome = runBoundedCheck()
                 if (!isCurrent(generation, uid)) {
                     emitTrace(
-                        baseTrace(DecisionTracePoint.CHECK_DISCARDED).copy(
+                        decisionTrace(
+                            clock = clock,
+                            point = DecisionTracePoint.CHECK_DISCARDED,
+                            surface = DecisionSurface.ENTITLEMENT_PORT,
                             trigger = trigger,
                             generation = generation,
                             retryAttempt = attempt,
@@ -248,7 +269,10 @@ class FirebaseEntitlementPort
                 backoffMs = (backoffMs * 2).coerceAtMost(CHECK_RETRY_MAX_DELAY_MS)
                 if (!isCurrent(generation, uid)) {
                     emitTrace(
-                        baseTrace(DecisionTracePoint.CHECK_DISCARDED).copy(
+                        decisionTrace(
+                            clock = clock,
+                            point = DecisionTracePoint.CHECK_DISCARDED,
+                            surface = DecisionSurface.ENTITLEMENT_PORT,
                             trigger = CheckTrigger.AUTO_RETRY,
                             generation = generation,
                             retryAttempt = attempt,
@@ -287,20 +311,24 @@ class FirebaseEntitlementPort
             return EntitlementVerdict(entitled = entitled, expiryTimeMillis = expiry)
         }
 
-        // A grace-store failure must not wedge the state in Checking. Land on
-        // Error for the current generation. Cancellation still propagates.
-        // Returns true only when a verdict was applied (ENC-1354 retry loop).
+        // Lands on Error only on the final attempt; earlier failures stay
+        // in Checking for the next retry (ENC-1354 correction). Cancellation
+        // propagates. Returns true only when a verdict was applied.
         private suspend fun applyOutcome(
             uid: String,
             outcome: CheckOutcome,
             generation: Long,
             attempt: Int,
-        ): Boolean =
-            try {
+        ): Boolean {
+            val isFinalAttempt = attempt + 1 >= CHECK_MAX_ATTEMPTS
+            return try {
                 when (outcome) {
                     is CheckOutcome.Success -> {
                         emitTrace(
-                            baseTrace(DecisionTracePoint.CHECK_OUTCOME).copy(
+                            decisionTrace(
+                                clock = clock,
+                                point = DecisionTracePoint.CHECK_OUTCOME,
+                                surface = DecisionSurface.ENTITLEMENT_PORT,
                                 entitlementStateKind =
                                     if (outcome.verdict.entitled) {
                                         EntitlementState.Entitled().toTraceKind()
@@ -316,13 +344,16 @@ class FirebaseEntitlementPort
                     }
                     is CheckOutcome.Failure -> {
                         emitTrace(
-                            baseTrace(DecisionTracePoint.CHECK_OUTCOME).copy(
+                            decisionTrace(
+                                clock = clock,
+                                point = DecisionTracePoint.CHECK_OUTCOME,
+                                surface = DecisionSurface.ENTITLEMENT_PORT,
                                 failureReason = DecisionFailureReason(outcome.reason),
                                 generation = generation,
                                 retryAttempt = attempt,
                             ),
                         )
-                        applyFallback(uid, outcome.reason, outcome.error)
+                        applyFallback(uid, outcome.reason, outcome.error, isFinalAttempt)
                         false
                     }
                 }
@@ -333,16 +364,18 @@ class FirebaseEntitlementPort
                     TAG,
                     "checkEntitlement outcome application failed (${error.javaClass.simpleName}); entering Error",
                 )
-                if (isCurrent(generation, uid)) {
+                if (isFinalAttempt && isCurrent(generation, uid)) {
                     transitionTo(EntitlementState.Error, StateTransitionCause.CHECK_FAILED)
                 }
                 false
             }
+        }
 
         /**
-         * The verdict lands FIRST (ENC-1354): a grace-store write/clear
-         * failure is traced and logged, never thrown, and never discards
-         * a good verdict into Error.
+         * Entitled path: the verdict lands FIRST (ENC-1354), so a grace
+         * write failure never discards it. Not-entitled path is fail-closed
+         * (correction): the clear runs first, and a clear failure lands on
+         * Error instead of NotEntitled.
          */
         private fun applyVerdict(
             uid: String,
@@ -354,7 +387,10 @@ class FirebaseEntitlementPort
                     StateTransitionCause.VERDICT_ENTITLED,
                 )
                 runGraceStoreSafely(
-                    successTrace = baseTrace(DecisionTracePoint.GRACE_STORE).copy(
+                    successTrace = decisionTrace(
+                        clock = clock,
+                        point = DecisionTracePoint.GRACE_STORE,
+                        surface = DecisionSurface.ENTITLEMENT_PORT,
                         graceOutcome = GraceOutcome.WRITE_SUCCESS,
                         entitlementStateKind = EntitlementStateKind.ENTITLED,
                     ),
@@ -368,15 +404,23 @@ class FirebaseEntitlementPort
                     },
                 )
             } else {
-                transitionTo(EntitlementState.NotEntitled, StateTransitionCause.VERDICT_NOT_ENTITLED)
-                runGraceStoreSafely(
-                    successTrace = baseTrace(DecisionTracePoint.GRACE_STORE).copy(
-                        graceOutcome = GraceOutcome.CLEAR_SUCCESS,
-                        entitlementStateKind = EntitlementStateKind.NOT_ENTITLED,
-                    ),
-                    successLevel = DecisionTraceLevel.VERBOSE,
-                    block = { graceStore.clear(uid) },
-                )
+                val cleared =
+                    runGraceStoreSafely(
+                        successTrace = decisionTrace(
+                            clock = clock,
+                            point = DecisionTracePoint.GRACE_STORE,
+                            surface = DecisionSurface.ENTITLEMENT_PORT,
+                            graceOutcome = GraceOutcome.CLEAR_SUCCESS,
+                            entitlementStateKind = EntitlementStateKind.NOT_ENTITLED,
+                        ),
+                        successLevel = DecisionTraceLevel.VERBOSE,
+                        block = { graceStore.clear(uid) },
+                    )
+                if (cleared) {
+                    transitionTo(EntitlementState.NotEntitled, StateTransitionCause.VERDICT_NOT_ENTITLED)
+                } else {
+                    transitionTo(EntitlementState.Error, StateTransitionCause.CHECK_FAILED)
+                }
             }
         }
 
@@ -384,20 +428,24 @@ class FirebaseEntitlementPort
             uid: String,
             reason: String,
             error: Exception,
+            isFinalAttempt: Boolean,
         ) {
             val now = clock.currentTimeMillis()
             val cached = graceStore.read(uid)
-            emitTraceDeferred(
-                baseTrace(DecisionTracePoint.GRACE_STORE).copy(
-                    graceOutcome = if (cached != null) GraceOutcome.READ_HIT else GraceOutcome.READ_MISS,
-                ),
-                level = DecisionTraceLevel.VERBOSE,
-            )
             val usableCached =
                 cached?.takeIf { entry ->
                     (entry.expiryTimeMillis == null || entry.expiryTimeMillis > now) &&
                         (now - entry.cachedAtMillis) in 0L..FALLBACK_WINDOW_MILLIS
                 }
+            emitTraceDeferred(
+                decisionTrace(
+                    clock = clock,
+                    point = DecisionTracePoint.GRACE_STORE,
+                    surface = DecisionSurface.ENTITLEMENT_PORT,
+                    graceOutcome = if (usableCached != null) GraceOutcome.READ_HIT else GraceOutcome.READ_MISS,
+                ),
+                level = DecisionTraceLevel.VERBOSE,
+            )
             if (usableCached != null) {
                 DebugLog.i(
                     TAG,
@@ -407,12 +455,20 @@ class FirebaseEntitlementPort
                     EntitlementState.Entitled(expiryTimeMillis = usableCached.expiryTimeMillis),
                     StateTransitionCause.GRACE_FALLBACK,
                 )
-            } else {
+            } else if (isFinalAttempt) {
                 DebugLog.w(
                     TAG,
                     "checkEntitlement failed ($reason: ${error.message.orEmpty()}) with no valid cached verdict",
                 )
                 transitionTo(EntitlementState.Error, StateTransitionCause.CHECK_FAILED)
+            } else {
+                // Stay in Checking between retry attempts (ENC-1354
+                // correction): the resolver settle wait and the startup
+                // gate keep holding instead of flashing Error each round.
+                DebugLog.w(
+                    TAG,
+                    "checkEntitlement failed ($reason: ${error.message.orEmpty()}); staying in Checking for retry",
+                )
             }
         }
 
@@ -420,19 +476,22 @@ class FirebaseEntitlementPort
          * Runs one grace-store mutation without ever throwing (ENC-1354):
          * success traces at [successLevel]; failure logs and traces at
          * DECISION level with the exception simple name as the reason.
+         * Returns whether the mutation succeeded, so clear callers can
+         * fail closed on false (correction).
          */
         private fun runGraceStoreSafely(
             successTrace: DecisionTraceOutcome,
             successLevel: DecisionTraceLevel = DecisionTraceLevel.VERBOSE,
             block: () -> Unit,
-        ) {
+        ): Boolean {
             try {
                 block()
                 emitTraceDeferred(successTrace, level = successLevel)
+                return true
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                DebugLog.w(TAG, "grace store mutation failed (${error.javaClass.simpleName}); keeping landed state")
+                DebugLog.w(TAG, "grace store mutation failed (${error.javaClass.simpleName})")
                 val failureOutcome =
                     if (successTrace.graceOutcome == GraceOutcome.CLEAR_SUCCESS) {
                         GraceOutcome.CLEAR_FAILURE
@@ -445,57 +504,75 @@ class FirebaseEntitlementPort
                         failureReason = DecisionFailureReason(error.javaClass.simpleName),
                     ),
                 )
+                return false
             }
         }
 
         /**
          * The single state-assignment path (ENC-1354): every caller routes
          * through here so each actual change emits a STATE_TRANSITION
-         * trace, with latency measured while leaving Checking.
+         * trace, with latency measured while leaving Checking. Callers
+         * that also bump the generation use [setStateLocked] inside their
+         * own synchronized block for one atomic step, then emit outside.
          */
         private fun transitionTo(
             newState: EntitlementState,
             cause: StateTransitionCause,
         ) {
-            val previous: EntitlementState
-            val latencyMs: Long?
-            val changed: Boolean
-            synchronized(stateLock) {
-                previous = _entitlementState.value
-                val now = clock.currentTimeMillis()
-                latencyMs =
-                    if (previous == EntitlementState.Checking && newState != EntitlementState.Checking) {
-                        checkingSinceMs?.let { now - it }
-                    } else {
-                        null
-                    }
-                if (newState == EntitlementState.Checking) {
-                    checkingSinceMs = now
-                } else if (previous == EntitlementState.Checking) {
-                    checkingSinceMs = null
-                }
-                _entitlementState.value = newState
-                changed = previous != newState
-            }
-            if (changed) {
-                emitTraceDeferred(
-                    baseTrace(DecisionTracePoint.STATE_TRANSITION).copy(
-                        previousStateKind = previous.toTraceKind(),
-                        entitlementStateKind = newState.toTraceKind(),
-                        transitionCause = cause,
-                        latencyMs = latencyMs,
-                    ),
-                )
-            }
+            val transition = synchronized(stateLock) { setStateLocked(newState, cause) }
+            emitTransitionTrace(transition)
         }
 
-        private fun baseTrace(point: DecisionTracePoint): DecisionTraceOutcome =
-            DecisionTraceOutcome(
-                eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                timestampMs = clock.currentTimeMillis(),
-                point = point,
-                surface = DecisionSurface.STARTUP_GATE,
+        /** Assigns state; the caller must hold [stateLock]. */
+        private fun setStateLocked(
+            newState: EntitlementState,
+            cause: StateTransitionCause,
+        ): StateTransition {
+            val previous = _entitlementState.value
+            val now = clock.currentTimeMillis()
+            val latencyMs =
+                if (previous == EntitlementState.Checking && newState != EntitlementState.Checking) {
+                    checkingSinceMs?.let { now - it }
+                } else {
+                    null
+                }
+            if (newState == EntitlementState.Checking && previous != EntitlementState.Checking) {
+                checkingSinceMs = now
+            } else if (previous == EntitlementState.Checking && newState != EntitlementState.Checking) {
+                checkingSinceMs = null
+            }
+            _entitlementState.value = newState
+            return StateTransition(
+                previous = previous,
+                newState = newState,
+                cause = cause,
+                latencyMs = latencyMs,
+                changed = previous != newState,
             )
+        }
+
+        private fun emitTransitionTrace(transition: StateTransition) {
+            if (!transition.changed) return
+            emitTraceDeferred(
+                decisionTrace(
+                    clock = clock,
+                    point = DecisionTracePoint.STATE_TRANSITION,
+                    surface = DecisionSurface.ENTITLEMENT_PORT,
+                    previousStateKind = transition.previous.toTraceKind(),
+                    entitlementStateKind = transition.newState.toTraceKind(),
+                    transitionCause = transition.cause,
+                    latencyMs = transition.latencyMs,
+                ),
+            )
+        }
+
+        private data class StateTransition(
+            val previous: EntitlementState,
+            val newState: EntitlementState,
+            val cause: StateTransitionCause,
+            val latencyMs: Long?,
+            val changed: Boolean,
+        )
 
         private suspend fun emitTrace(
             event: DecisionTraceOutcome,

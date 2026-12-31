@@ -23,6 +23,9 @@ class FirebaseDecisionTracingVerbosePort
     ) : DecisionTracingVerbosePort {
         init {
             runCatching { remoteConfig.setDefaultsAsync(R.xml.remote_config_defaults) }
+            // Fire-and-forget (ENC-1354 correction): a remote value lands
+            // on a later read; unawaited Task failures stay silent here.
+            runCatching { remoteConfig.fetchAndActivate() }
         }
 
         override fun isVerboseEnabled(): Boolean =

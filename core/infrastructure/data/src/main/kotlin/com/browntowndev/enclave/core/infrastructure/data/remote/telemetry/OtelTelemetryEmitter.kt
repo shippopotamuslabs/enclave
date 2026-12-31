@@ -509,11 +509,6 @@ internal class OtelTelemetryEmitterEmitDelegate(
         counter.add(1L, counterAttributes)
     }
 
-    /**
-     * Log-only decision trace emission (ENC-1354): one structured log
-     * record with bounded decision attributes and no counter, so trace
-     * volume can never move alerting metrics.
-     */
     fun recordProviderMetric(
         metric: ProviderMetric,
         histogram: DoubleHistogram,
@@ -695,9 +690,13 @@ private fun AttributesBuilder.putDecisionOutcome(outcome: DecisionTraceOutcome) 
     }
     outcome.graceOutcome?.let { put(AttributeKey.stringKey("decision.grace"), it.name) }
     outcome.denialKind?.let { put(AttributeKey.stringKey("decision.denial"), it.name) }
-    outcome.gateDisposition?.let { put(AttributeKey.stringKey("decision.gate_disposition"), it.name) }
 }
 
+/**
+ * Log-only decision trace emission (ENC-1354): one structured log
+ * record with bounded decision attributes and no counter, so trace
+ * volume can never move alerting metrics.
+ */
 private fun emitDecisionTraceOutcomeLog(
     entity: TelemetryEventEntity,
     outcome: DecisionTraceOutcome,

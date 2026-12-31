@@ -33,11 +33,10 @@ class FakeCacEffectiveEndpointPort(
 
     override suspend fun probeEndpoint(): EndpointProbeResult {
         probeResultOverride?.let { return it }
-        reachableOverride?.let { return if (it) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE }
-        return if (endpointUrl != null && endpointError == null) {
-            EndpointProbeResult.REACHABLE_LIVE
-        } else {
-            EndpointProbeResult.NO_ENDPOINT
+        if (endpointUrl == null || endpointError != null) return EndpointProbeResult.NO_ENDPOINT
+        reachableOverride?.let {
+            return if (it) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
         }
+        return EndpointProbeResult.REACHABLE_LIVE
     }
 }

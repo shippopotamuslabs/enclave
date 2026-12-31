@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.domain.model.telemetry.CheckTrigger
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
@@ -57,7 +56,6 @@ internal fun encodeDecisionTraceOutcome(outcome: DecisionTraceOutcome): String =
         putStringIfPresent("failureReason", outcome.failureReason?.value)
         putEnumIfPresent("graceOutcome", outcome.graceOutcome)
         putEnumIfPresent("denialKind", outcome.denialKind)
-        putEnumIfPresent("gateDisposition", outcome.gateDisposition)
     }.toString()
 
 private fun kotlinx.serialization.json.JsonObjectBuilder.putStringIfPresent(key: String, value: String?) {
@@ -105,7 +103,6 @@ internal fun decodeDecisionTraceOutcome(payloadJson: String): DecisionTraceOutco
         failureReason = json.stringOrNull("failureReason")?.let(::DecisionFailureReason),
         graceOutcome = json.enumOrNull<GraceOutcome>("graceOutcome"),
         denialKind = json.enumOrNull<DecisionDenialKind>("denialKind"),
-        gateDisposition = json.enumOrNull<EntitlementGateDisposition>("gateDisposition"),
         transitionCause = json.enumOrNull<StateTransitionCause>("transitionCause"),
     )
 }
