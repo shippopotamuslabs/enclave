@@ -25,7 +25,7 @@ internal data class RolledBackSteer(
     val consumedOrdinal: Int?,
 )
 
-// ENC-1232 (TooManyFunctions): Cohesive single-slot steer surface; rollbackConsumed is the fold-failure counterpart of consumeAtBoundary.; grouping rejected: splitting would scatter the slot phase transitions.
+// ENC-1232/ENC-1355 (TooManyFunctions): Cohesive single-slot steer surface; rollbackConsumed and consumeById are the by-id counterparts of consumeAtBoundary.; grouping rejected: splitting would scatter the slot phase transitions.
 @Suppress("TooManyFunctions")
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
@@ -137,6 +137,14 @@ internal class TurnSteering(
             return null
         }
         publish(placed)
+        return recordConsumed(placed, transcriptOrdinal)
+    }
+
+    /** Records one CAS-claimed consume: clears the retry hold, builds the envelope, and stores the outcome. */
+    private fun recordConsumed(
+        placed: SteerRow,
+        transcriptOrdinal: Int,
+    ): ConsumedSteer {
         foldedAwaitingRetry.remove(placed.id)
         val consumedSteer =
             ConsumedSteer(
@@ -147,6 +155,42 @@ internal class TurnSteering(
             )
         consumed += consumedSteer
         return consumedSteer
+    }
+
+    /**
+     * Consumes one stored steer by id (ENC-1355). Mirrors [rollbackConsumed]:
+     * the stored row is loaded and CASed PENDING -> CONSUMED directly, so a
+     * consume still lands when this session's slot does not hold [id] (a newer
+     * submit overwrote it, it was never adopted, or the slot claim lost). Only
+     * a PENDING row for [assistantMessageId] may claim; no plain save ever runs
+     * on this path. The slot is published only when it is empty or already
+     * holds [id], so a newer pending slot is never overwritten. Returns the
+     * claimed steer on CAS success and null otherwise (already consumed, or
+     * not claimable: row missing, wrong assistant message, a phase other
+     * than PENDING/CONSUMED, or a CAS lost to a non-consumed reload). An
+     * already CONSUMED row records nothing, and the caller appends no
+     * segment because it sees null.
+     */
+    suspend fun consumeById(
+        id: SteerId,
+        assistantMessageId: MessageId,
+        transcriptOrdinal: Int,
+    ): ConsumedSteer? {
+        val stored = steerPort.load(id) ?: return null
+        val unclaimablePhase = stored.phase != SteerPhase.PENDING && stored.phase != SteerPhase.CONSUMED
+        if (stored.assistantMessageId != assistantMessageId || unclaimablePhase) return null
+        if (stored.phase == SteerPhase.CONSUMED) {
+            if (slot?.id == id) publish(stored)
+            return null
+        }
+        val placed = stored.copy(phase = SteerPhase.CONSUMED, ordinal = transcriptOrdinal)
+        if (!steerPort.transition(placed, SteerPhase.PENDING)) {
+            val reloaded = steerPort.load(id)
+            if (slot?.id == id) publish(reloaded)
+            return null
+        }
+        if (slot == null || slot?.id == id) publish(placed)
+        return recordConsumed(placed, transcriptOrdinal)
     }
 
     /**

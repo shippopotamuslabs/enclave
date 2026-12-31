@@ -593,9 +593,11 @@ class CloudSteerActionTest {
             }
         }
 
-    // ENC-1259 / ENC-1282: more than one envelope copy is the same mismatch surface.
+    // ENC-1259 / ENC-1282 + ENC-1355: more than one envelope copy still logs the
+    // mismatch, but the steer folds and consumes host-side once instead of
+    // staying pending (a pending copy would degrade plain at settle and replay).
     @Test
-    fun `call model with two envelope copies logs the copy count mismatch`() =
+    fun `call model with two envelope copies logs the mismatch and consumes once`() =
         runTest {
             withRecordingDebugLog { logging ->
                 val telemetry = FakeTelemetry()
@@ -621,7 +623,7 @@ class CloudSteerActionTest {
                     with(loop) { runActionLoop(engine = engine, session = session, host = host, config = config()) }
                 }.toList()
 
-                assertEquals(0, folded)
+                assertEquals(1, folded)
                 val mismatches =
                     logging.warningCalls.map { it.second }.filter {
                         it.startsWith("cloud_steer_fold_copy_count_mismatch")
@@ -630,9 +632,17 @@ class CloudSteerActionTest {
                     listOf("cloud_steer_fold_copy_count_mismatch steerId=s1 copies=2 expected=1"),
                     mismatches,
                 )
+                // The mismatch failure stays recorded beside the fold success:
+                // delivery happened once, the double-fold anomaly stays visible.
+                val emitted = telemetry.emittedEvents.filterIsInstance<OperationOutcome>()
+                assertEquals(2, emitted.size)
                 assertCloudSteerOutcome(
-                    outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
+                    outcome = emitted.single { it.outcome == OperationOutcomeKind.FAILURE },
                     expectedErrorType = OperationErrorType.CLOUD_STEER_FOLD_COPY_COUNT_MISMATCH,
+                )
+                assertEquals(
+                    OperationOutcomeKind.SUCCESS,
+                    emitted.single { it.outcome == OperationOutcomeKind.SUCCESS }.outcome,
                 )
             }
         }

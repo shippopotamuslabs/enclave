@@ -81,7 +81,6 @@ internal class TurnSessionSteerView(
     ): ConsumedSteer? =
         mutex.withLock {
             if (isFenced) return null
-            if (expectedId != null && steering.pendingRow?.id != expectedId) return null
             val prefix =
                 projector
                     .projectAll()
@@ -89,7 +88,21 @@ internal class TurnSessionSteerView(
                     ?.transcriptSegments
                     .orEmpty()
             val ordinal = (prefix.maxOfOrNull { segment -> segment.ordinal } ?: SteerRowText.UNPLACED_ORDINAL) + 1
-            val consumed = steering.consumeAtBoundary(ordinal) ?: return null
+            // ENC-1355: the slot may not hold the folded id (overwritten by a
+            // newer submit, never adopted, or the slot CAS lost), so consume
+            // the stored row by id instead of missing; settle then cannot
+            // degrade a plain copy of a steer the engine already folded.
+            val consumed =
+                if (expectedId != null && steering.pendingRow?.id != expectedId) {
+                    steering.consumeById(
+                        id = expectedId,
+                        assistantMessageId = assistantMessageId,
+                        transcriptOrdinal = ordinal,
+                    )
+                } else {
+                    steering.consumeAtBoundary(ordinal)
+                }
+            consumed ?: return null
             // ENC-1210: commit the consumed steer into the transcript in the same
             // mutex hold, at the next ordinal. The append is what makes a second
             // consume compute a higher ordinal (ENC-1254 duplicate-ordinal fix).
