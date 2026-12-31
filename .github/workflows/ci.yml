@@ -408,26 +408,28 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # cpd (ENC-783): PMD CPD cross-file clone detection over the Kotlin
-  # sources of every module. ADVISORY ONLY: the job is
-  # continue-on-error, the Gradle task itself is ignoreFailures, and
-  # nothing needs this job (in particular not static-analysis), so it
-  # can never gate a PR. It stays advisory until the existing clones
-  # it surfaces are drained; gating on new duplication is a later
-  # step. PR-only: the report is for the author of the change.
+  # cpd (ENC-783, ENC-1057): PMD CPD cross-file clone detection over
+  # the Kotlin sources of every module. GATING at the 70-token floor:
+  # cpdBaselineCheck fails the job on any clone not listed in
+  # config/cpd-baseline.txt (existing clones are frozen there, not
+  # drained). The 30-token cpdLowFloorReport companion stays advisory
+  # (its Gradle task is ignoreFailures). Regenerate the baseline with
+  # ./gradlew cpdUpdateBaseline. PR-only: the report is for the
+  # author of the change.
   cpd:
     name: cpd
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    continue-on-error: true
     if: github.event_name == 'pull_request' && (github.event.action != 'edited' || github.event.changes.base != null)
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/fetch-submodules
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
-      - name: cpd (advisory, ENC-783)
-        run: ./gradlew --continue cpdCheck cpdLowFloorReport
+      - name: cpd baseline script tests (ENC-1057)
+        run: python3 .github/scripts/test_cpd_baseline.py
+      - name: cpd gate (ENC-1057)
+        run: ./gradlew --continue cpdCheck cpdLowFloorReport cpdBaselineCheck
       - name: Upload CPD reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -26,7 +26,9 @@ PR titles follow the house format enforced by
 
 - **On the PR:** unit-test legs for the touched areas, functions
   tests, detekt, lint aggregation (`static-analysis`), CPD clone
-  detection (`cpd`, advisory only and never gating, ENC-783), the
+  detection (`cpd`, gating at the 70-token floor against the
+  checked-in baseline `config/cpd-baseline.txt`, ENC-1057; the
+  30-token low-floor report stays advisory), the
   native-lib freshness gate (a submodule pin change must ship its
   rebuilt `.so` in the same PR), the Rust/agent build legs when
   those paths change, and the Chomp PR review.
