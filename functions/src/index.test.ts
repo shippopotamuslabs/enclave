@@ -17,6 +17,9 @@ import {
     rotateInferenceKey,
     share,
     usageLedgerApi,
+    userContentDecrypt,
+    userContentEncrypt,
+    userContentEnroll,
 } from './index';
 
 describe('inference key provisioning exports', () => {
@@ -47,6 +50,12 @@ describe('inference key provisioning exports', () => {
 
     it('exports the share function', () => {
         expect(share).to.be.a('function');
+    });
+
+    it('exports the ENC-1382 user-content functions', () => {
+        expect(userContentEnroll).to.be.a('function');
+        expect(userContentEncrypt).to.be.a('function');
+        expect(userContentDecrypt).to.be.a('function');
     });
 
     it('exports the ENC-1164 provided media functions', () => {

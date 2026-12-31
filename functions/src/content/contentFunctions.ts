@@ -1,7 +1,7 @@
 import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
-import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
+import { USER_CONTENT_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
 import { KmsEnvelopeClient } from '../inference/byokKms';
 import { parseRequestJson, runByokGate } from '../inference/byokShared';
 import { CallableRateLimiter, enforceCallableRateLimit } from '../security/callableGuard';
@@ -218,12 +218,13 @@ function defaultContentFunctionsDeps(): ContentFunctionsDeps {
     };
 }
 
-// Core SA holds roles/datastore.user + KMS cryptoKeyEncrypterDecrypter on user-content-key.
-const CONTENT_FUNCTION_OPTIONS = {
+// ENC-1382: dedicated SA holds roles/datastore.user + roles/firebaseauth.viewer
+// plus KMS cryptoKeyEncrypterDecrypter on user-content-key only.
+export const contentFunctionOptions = {
     region: 'us-central1',
     invoker: 'public' as const,
     timeoutSeconds: 60,
-    serviceAccount: CORE_FUNCTIONS_SERVICE_ACCOUNT,
+    serviceAccount: USER_CONTENT_SERVICE_ACCOUNT,
 };
 
 /** Fixed options, fresh default deps per request. */
@@ -232,7 +233,7 @@ type ContentHandler = (
 ) => Promise<void>;
 
 function contentFunction(handler: ContentHandler) {
-    return onRequest(CONTENT_FUNCTION_OPTIONS, async (req, res) => {
+    return onRequest(contentFunctionOptions, async (req, res) => {
         await handler(
             req as unknown as HttpProxyRequestLike,
             res as unknown as HttpProxyResponseLike,
