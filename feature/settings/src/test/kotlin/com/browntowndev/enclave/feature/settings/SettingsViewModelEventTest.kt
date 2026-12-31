@@ -196,6 +196,7 @@ class SettingsViewModelEventTest {
                 mediaHolder = MediaConfigureStateHolder(),
                 localModelHolder = LocalModelConfigureStateHolder(),
                 assignmentHolder = assignmentHolder,
+                transientState = SettingsTransientStateHolder(),
             )
     }
 

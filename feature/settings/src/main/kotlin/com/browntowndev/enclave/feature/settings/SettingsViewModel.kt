@@ -27,7 +27,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -71,18 +70,8 @@ internal class SettingsViewModel
         private val mediaHolder: MediaConfigureStateHolder,
         private val localModelHolder: LocalModelConfigureStateHolder,
         private val assignmentHolder: AssignmentStateHolder,
+        private val transientState: SettingsTransientStateHolder,
     ) : ViewModel() {
-        private val _sheetVisibility = MutableStateFlow(SheetVisibilityState())
-        private val _memoriesState = MutableStateFlow(MemoriesTransientState())
-        private val _feedbackText = MutableStateFlow("")
-        private val _dataControlsState = MutableStateFlow(DataControlsTransientState())
-        private val _xSearchState = MutableStateFlow(XSearchTransientState())
-        private val _vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
-        private val _usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
-        private val _providedUsageOpenRequests = MutableStateFlow(0)
-
-        private val _currentXApiKey = MutableStateFlow("")
-
         val snackbarMessages: Flow<String> = byokState.snackbarMessages
 
         private val localModelUseCases = settingsUseCases.localModels
@@ -107,12 +96,12 @@ internal class SettingsViewModel
         private val mediaProviderAssetsFlow = settingsUseCases.media.getMediaProviders()
 
         private val usageSpendSummaryFlow =
-            _usageSpendPeriod
+            transientState.usageSpendPeriod
                 .flatMapLatest { period ->
                     observeUsageSpendSummaryUseCase(period.toDomain())
                 }.distinctUntilChanged()
 
-        private val providedMonthlyUsageFlow = usageSpendDelegate.providedMonthlyUsageFlow(_providedUsageOpenRequests)
+        private val providedMonthlyUsageFlow = usageSpendDelegate.providedMonthlyUsageFlow(transientState.providedUsageOpenRequests)
 
         val uiState: StateFlow<SettingsUiState> =
             combine(
@@ -127,9 +116,9 @@ internal class SettingsViewModel
                         defaultModels = assignmentUseCases.getDefaultModels(),
                         authState = settingsUseCases.auth.getAuthState(),
                         entitlementState = observeEntitlementStateUseCase(),
-                        sheetVisibility = _sheetVisibility,
+                        sheetVisibility = transientState.sheetVisibility,
                         memories = memoriesFlow,
-                        feedbackText = _feedbackText,
+                        feedbackText = transientState.feedbackText,
                         localModelsState = localModelHolder.localModelsState,
                         apiState = byokState.apiState,
                         ttsState = ttsHolder.ttsState,
@@ -138,14 +127,14 @@ internal class SettingsViewModel
                         searchSkillState = byokState.searchSkillState,
                         assignmentsState = assignmentHolder.assignmentsState,
                         deletionState = byokState.deletionState,
-                        memoriesState = _memoriesState,
-                        dataControlsState = _dataControlsState,
+                        memoriesState = transientState.memoriesState,
+                        dataControlsState = transientState.dataControlsState,
                         currentTavilyApiKey = byokState.currentTavilyApiKey,
                         currentExaApiKey = byokState.currentExaApiKey,
-                        currentXApiKey = _currentXApiKey,
-                        xSearchState = _xSearchState,
+                        currentXApiKey = transientState.currentXApiKey,
+                        xSearchState = transientState.xSearchState,
                         syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
-                        vaultReauthSheet = _vaultReauthSheet,
+                        vaultReauthSheet = transientState.vaultReauthSheet,
                         usageSpendSummary = usageSpendSummaryFlow,
                         providedMonthlyUsageResult = providedMonthlyUsageFlow,
                         modelPackRows = modelPackRowsFlow,
@@ -188,7 +177,7 @@ internal class SettingsViewModel
 
         fun onDictationStyleChange(style: DictationStyleUi) = generalDelegate.onDictationStyleChange(viewModelScope, style.toDomain())
 
-        fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope, _vaultReauthSheet)
+        fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope, transientState.vaultReauthSheet)
 
         fun onLogout() = generalDelegate.onLogout(viewModelScope)
 
@@ -197,15 +186,15 @@ internal class SettingsViewModel
          * cold-start vault unlock + reconciliation in `MainViewModel`.
          */
         fun onSubmitVaultReauthPassword(password: String) =
-            generalDelegate.onSubmitVaultReauthPassword(viewModelScope, _vaultReauthSheet, password)
+            generalDelegate.onSubmitVaultReauthPassword(viewModelScope, transientState.vaultReauthSheet, password)
 
-        fun onConfirmAdoptCloudFromSettings() = generalDelegate.onConfirmAdoptCloud(viewModelScope, _vaultReauthSheet)
+        fun onConfirmAdoptCloudFromSettings() = generalDelegate.onConfirmAdoptCloud(viewModelScope, transientState.vaultReauthSheet)
 
-        fun onCancelVaultReauth() = generalDelegate.onCancelVaultReauth(_vaultReauthSheet)
+        fun onCancelVaultReauth() = generalDelegate.onCancelVaultReauth(transientState.vaultReauthSheet)
 
         fun onRetrySyncAndIndexing() = generalDelegate.onRetrySyncAndIndexing(viewModelScope)
 
-        fun onShowCustomizationSheet(show: Boolean) = generalDelegate.onShowCustomizationSheet(_sheetVisibility, show)
+        fun onShowCustomizationSheet(show: Boolean) = generalDelegate.onShowCustomizationSheet(transientState.sheetVisibility, show)
 
         fun onCustomizationEnabledChange(enabled: Boolean) = generalDelegate.onCustomizationEnabledChange(viewModelScope, enabled)
 
@@ -213,73 +202,71 @@ internal class SettingsViewModel
 
         fun onCustomPromptTextChange(text: String) = generalDelegate.onCustomPromptTextChange(viewModelScope, text)
 
-        fun onSaveCustomization() = generalDelegate.onSaveCustomization(_sheetVisibility)
+        fun onSaveCustomization() = generalDelegate.onSaveCustomization(transientState.sheetVisibility)
 
-        fun onShowTosSheet(show: Boolean) = generalDelegate.onShowTosSheet(_sheetVisibility, show)
+        fun onShowTosSheet(show: Boolean) = generalDelegate.onShowTosSheet(transientState.sheetVisibility, show)
 
-        fun onShowFeedbackSheet(show: Boolean) = generalDelegate.onShowFeedbackSheet(_sheetVisibility, show)
+        fun onShowFeedbackSheet(show: Boolean) = generalDelegate.onShowFeedbackSheet(transientState.sheetVisibility, show)
 
         fun onShowUsageSpendSheet(show: Boolean) =
-            usageSpendDelegate.onShowUsageSpendSheet(_sheetVisibility, _providedUsageOpenRequests, show)
+            usageSpendDelegate.onShowUsageSpendSheet(transientState.sheetVisibility, transientState.providedUsageOpenRequests, show)
 
-        fun onUsageSpendPeriodChange(period: UsagePeriodUi) {
-            _usageSpendPeriod.value = period
-        }
+        fun onUsageSpendPeriodChange(period: UsagePeriodUi) = transientState.onUsageSpendPeriodChange(period)
 
-        fun onShowOssLicensesSheet(show: Boolean) = generalDelegate.onShowOssLicensesSheet(_sheetVisibility, show)
+        fun onShowOssLicensesSheet(show: Boolean) = generalDelegate.onShowOssLicensesSheet(transientState.sheetVisibility, show)
 
-        fun onShowVisionSettingsSheet(show: Boolean) = generalDelegate.onShowVisionSettingsSheet(_sheetVisibility, show)
+        fun onShowVisionSettingsSheet(show: Boolean) = generalDelegate.onShowVisionSettingsSheet(transientState.sheetVisibility, show)
 
-        fun onFeedbackTextChange(text: String) = generalDelegate.onFeedbackTextChange(_feedbackText, text)
+        fun onFeedbackTextChange(text: String) = generalDelegate.onFeedbackTextChange(transientState.feedbackText, text)
 
-        fun onSubmitFeedback() = generalDelegate.onSubmitFeedback(_feedbackText, _sheetVisibility)
+        fun onSubmitFeedback() = generalDelegate.onSubmitFeedback(transientState.feedbackText, transientState.sheetVisibility)
 
         // --- Memories ---
         fun onShowDataControlsSheet(show: Boolean) =
-            dataControlsDelegate.onShowDataControlsSheet(_sheetVisibility, _dataControlsState, show)
+            dataControlsDelegate.onShowDataControlsSheet(transientState.sheetVisibility, transientState.dataControlsState, show)
 
-        fun onRequestDeleteAllChats() = dataControlsDelegate.onRequestDeleteAllChats(_dataControlsState)
+        fun onRequestDeleteAllChats() = dataControlsDelegate.onRequestDeleteAllChats(transientState.dataControlsState)
 
-        fun onRequestDeleteAllMedia() = dataControlsDelegate.onRequestDeleteAllMedia(_dataControlsState)
+        fun onRequestDeleteAllMedia() = dataControlsDelegate.onRequestDeleteAllMedia(transientState.dataControlsState)
 
-        fun onRequestDeleteAllMemories() = dataControlsDelegate.onRequestDeleteAllMemories(_dataControlsState)
+        fun onRequestDeleteAllMemories() = dataControlsDelegate.onRequestDeleteAllMemories(transientState.dataControlsState)
 
-        fun onRequestDeleteAllArtifacts() = dataControlsDelegate.onRequestDeleteAllArtifacts(_dataControlsState)
+        fun onRequestDeleteAllArtifacts() = dataControlsDelegate.onRequestDeleteAllArtifacts(transientState.dataControlsState)
 
-        fun onRequestDeleteAccount() = dataControlsDelegate.onRequestDeleteAccount(_dataControlsState)
+        fun onRequestDeleteAccount() = dataControlsDelegate.onRequestDeleteAccount(transientState.dataControlsState)
 
-        fun onDismissDataControlsConfirmation() = dataControlsDelegate.onDismissDataControlsConfirmation(_dataControlsState)
+        fun onDismissDataControlsConfirmation() = dataControlsDelegate.onDismissDataControlsConfirmation(transientState.dataControlsState)
 
         fun onAutomaticErrorTrackingChange(enabled: Boolean) = dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, enabled)
 
         fun onConfirmDeleteAllChats() =
-            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
         fun onConfirmDeleteAllMedia() =
-            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
         fun onConfirmDeleteAllMemories() =
-            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
         fun onConfirmDeleteAllArtifacts() =
-            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, _dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
 
-        fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, _dataControlsState)
+        fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, transientState.dataControlsState)
 
-        fun onShowMemoriesSheet(show: Boolean) = memoriesDelegate.onShowMemoriesSheet(_sheetVisibility, _memoriesState, show)
+        fun onShowMemoriesSheet(show: Boolean) = memoriesDelegate.onShowMemoriesSheet(transientState.sheetVisibility, transientState.memoriesState, show)
 
-        fun onAddMemory() = memoriesDelegate.onAddMemory(_memoriesState)
+        fun onAddMemory() = memoriesDelegate.onAddMemory(transientState.memoriesState)
 
-        fun onEditMemory(memory: StoredMemory) = memoriesDelegate.onEditMemory(_memoriesState, memory)
+        fun onEditMemory(memory: StoredMemory) = memoriesDelegate.onEditMemory(transientState.memoriesState, memory)
 
         fun onUpdateMemoryDraft(
             text: String,
             category: MemoryCategoryUi,
-        ) = memoriesDelegate.onUpdateMemoryDraft(_memoriesState, text, category)
+        ) = memoriesDelegate.onUpdateMemoryDraft(transientState.memoriesState, text, category)
 
-        fun onSaveMemory() = memoriesDelegate.onSaveMemory(viewModelScope, _memoriesState)
+        fun onSaveMemory() = memoriesDelegate.onSaveMemory(viewModelScope, transientState.memoriesState)
 
-        fun onCancelMemoryEdit() = memoriesDelegate.onCancelMemoryEdit(_memoriesState)
+        fun onCancelMemoryEdit() = memoriesDelegate.onCancelMemoryEdit(transientState.memoriesState)
 
         fun onDeleteMemory(memoryId: String) = memoriesDelegate.onDeleteMemory(viewModelScope, memoryId)
 
@@ -393,9 +380,9 @@ internal class SettingsViewModel
         }
 
         // --- Search ---
-        fun onShowSearchSkillSheet(show: Boolean) = generalDelegate.onShowSearchSkillSheet(_sheetVisibility, show)
+        fun onShowSearchSkillSheet(show: Boolean) = generalDelegate.onShowSearchSkillSheet(transientState.sheetVisibility, show)
 
-        fun onSearchSkillTabChange(index: Int) = generalDelegate.onSearchSkillTabChange(_sheetVisibility, index)
+        fun onSearchSkillTabChange(index: Int) = generalDelegate.onSearchSkillTabChange(transientState.sheetVisibility, index)
 
         fun onSearchEnabledChange(enabled: Boolean) = searchDelegate.onSearchEnabledChange(byokState.searchSkillState, enabled)
 
@@ -452,11 +439,11 @@ internal class SettingsViewModel
                 onSuccess,
             )
 
-        fun onXSearchEnabledChange(enabled: Boolean) = searchDelegate.onXSearchEnabledChange(_xSearchState, enabled)
+        fun onXSearchEnabledChange(enabled: Boolean) = searchDelegate.onXSearchEnabledChange(transientState.xSearchState, enabled)
 
-        fun onXApiKeyChange(key: String) = searchDelegate.onXApiKeyChange(_currentXApiKey, key)
+        fun onXApiKeyChange(key: String) = searchDelegate.onXApiKeyChange(transientState.currentXApiKey, key)
 
-        fun onClearXApiKey() = searchDelegate.onClearXApiKey(viewModelScope, _currentXApiKey)
+        fun onClearXApiKey() = searchDelegate.onClearXApiKey(viewModelScope, transientState.currentXApiKey)
 
         fun onSaveXSearchSettings(onSuccess: () -> Unit) {
             viewModelScope.launch(
@@ -470,8 +457,8 @@ internal class SettingsViewModel
                 searchDelegate.onSaveXSearchSettings(
                     viewModelScope,
                     buildXSearchEditorState(persisted),
-                    _xSearchState,
-                    _currentXApiKey,
+                    transientState.xSearchState,
+                    transientState.currentXApiKey,
                     getAuthStateUseCase().value is AuthState.Authenticated,
                     onSuccess,
                 )
@@ -480,9 +467,9 @@ internal class SettingsViewModel
 
         private fun buildXSearchEditorState(persisted: SettingsData): XSearchEditorUiState =
             XSearchEditorUiState(
-                enabled = _xSearchState.value.enabled ?: persisted.xSearchEnabled,
+                enabled = transientState.xSearchState.value.enabled ?: persisted.xSearchEnabled,
                 apiKeyPresent = persisted.xApiKeyPresent,
-                currentApiKey = _currentXApiKey.value,
+                currentApiKey = transientState.currentXApiKey.value,
             )
 
         // --- Assignments ---
@@ -535,16 +522,17 @@ internal class SettingsViewModel
 
         override fun onCleared() {
             // ENC-521: the shared BYOK, TTS, Live Voice, Media,
-            // Local Model, and Assignment holders outlive this
-            // graph-scoped ViewModel only until the settings graph is
-            // popped; reset them so the next settings entry starts
-            // clean, as the old graph-scoped flows did.
+            // Local Model, Assignment, and settings-transient holders
+            // outlive this graph-scoped ViewModel only until the
+            // settings graph is popped; reset them so the next settings
+            // entry starts clean, as the old graph-scoped flows did.
             byokState.reset()
             ttsHolder.reset()
             liveVoiceHolder.reset()
             mediaHolder.reset()
             localModelHolder.reset()
             assignmentHolder.reset()
+            transientState.reset()
             super.onCleared()
         }
     }

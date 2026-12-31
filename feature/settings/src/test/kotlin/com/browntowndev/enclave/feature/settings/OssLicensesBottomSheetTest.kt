@@ -630,5 +630,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         mediaHolder = MediaConfigureStateHolder(),
         localModelHolder = LocalModelConfigureStateHolder(),
         assignmentHolder = assignmentHolder,
+        transientState = SettingsTransientStateHolder(),
     )
 }

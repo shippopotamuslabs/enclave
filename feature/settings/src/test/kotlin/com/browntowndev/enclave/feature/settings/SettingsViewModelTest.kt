@@ -423,6 +423,7 @@ class SettingsViewModelTest {
                 mediaHolder = MediaConfigureStateHolder(),
                 localModelHolder = LocalModelConfigureStateHolder(),
                 assignmentHolder = assignmentHolder,
+                transientState = SettingsTransientStateHolder(),
             )
         }
         viewModel = createUnsubscribedViewModel()
