@@ -64,9 +64,9 @@ class CloudTurnSteerFeedTest {
             assertEquals(1, harness.session.sessionSteerMessages().size)
         }
 
-    // ENC-1355: the folded id is not the slot's pending steer (a newer submit
-    // holds the slot, the first steer pending again in the store), so the
-    // host consume resolves by id to consumed, exactly once.
+    // ENC-1355: the folded id rolled back to pending at the queue head,
+    // ahead of the newer submit, so the host consume resolves it exactly
+    // once and the newer steer stays pending behind it.
     @Test
     fun `consumeFolded with a non-slot id resolves to consumed`() =
         runTest {
@@ -76,7 +76,7 @@ class CloudTurnSteerFeedTest {
             harness.session.consumePendingAtBoundary()
             val second = harness.session.submitSteer(verbatim) as SteerSubmitResult.Accepted
             assertTrue(feed.rollbackFolded(key, first.row.id.value))
-            assertEquals(second.row.id.value, feed.peek(key)?.id)
+            assertEquals(first.row.id.value, feed.peek(key)?.id)
 
             assertTrue(feed.consumeFolded(key, first.row.id.value))
 

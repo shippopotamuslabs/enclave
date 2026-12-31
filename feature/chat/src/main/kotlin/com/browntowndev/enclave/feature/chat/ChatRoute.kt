@@ -172,8 +172,10 @@ private fun ChatScreenRouteContent(
                 nav.onNewChat()
             },
             onSendMessage = { viewModel.onSendMessage() },
-            onStopGenerating = viewModel::stopGeneration, onEditPendingSteer = viewModel::editPendingSteer,
-            onRemovePendingSteer = viewModel::removePendingSteer, onModeChange = viewModel::onModeChange,
+            onStopGenerating = viewModel::stopGeneration, onQueuedSteerClick = viewModel::beginSteerEdit,
+            onSteerEditTextChange = viewModel::onSteerEditTextChange, onSaveSteerEdit = viewModel::saveSteerEdit,
+            onCancelSteerEdit = viewModel::cancelSteerEdit, onRemoveSteerFromQueue = viewModel::removeSteerFromQueue,
+            onModeChange = viewModel::onModeChange,
             onOtherClick = viewModel::onOtherClick, onDismissModelOverrideSheet = viewModel::onDismissModelOverrideSheet,
             onModelOverrideSelected = viewModel::onModelOverrideSelected, onInputChange = viewModel::onInputChange,
             onCouncilSeatClick = viewModel::onCouncilSeatClick, onDismissCouncilSeatPicker = viewModel::onDismissCouncilSeatPicker,
@@ -185,11 +187,7 @@ private fun ChatScreenRouteContent(
             onPlayAudio = viewModel::onPlayTts, onPauseAudio = viewModel::onPauseTts,
             onImagesSelected = viewModel::onImagesSelected, onRemoveImage = viewModel::removeImage,
             onFileSelected = viewModel::onFileSelected, onClearFile = viewModel::clearSelectedFile,
-            onShieldTap = {
-                showShieldMessageIfBlocked(uiState.isGlobalInferenceBlocked) { message ->
-                    nav.onShowSnackbar(message, null, null)
-                }
-            },
+            onShieldTap = shieldTapHandler(uiState.isGlobalInferenceBlocked, nav.onShowSnackbar),
             onMicClick = viewModel::onMicClick, onStartLiveVoice = viewModel::onStartLiveVoice,
             onEndLiveVoice = viewModel::onEndLiveVoice, onToggleLiveVoiceMute = viewModel::onToggleMute,
             onArtifactCardClick = artifactCardClickHandler(nav = nav, viewModel = viewModel),
@@ -219,6 +217,15 @@ private fun ChatScreenRouteContent(
                     ),
                 ),
         )
+    }
+}
+
+private fun shieldTapHandler(
+    isGlobalInferenceBlocked: Boolean,
+    onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
+): () -> Unit = {
+    showShieldMessageIfBlocked(isGlobalInferenceBlocked) { message ->
+        onShowSnackbar(message, null, null)
     }
 }
 

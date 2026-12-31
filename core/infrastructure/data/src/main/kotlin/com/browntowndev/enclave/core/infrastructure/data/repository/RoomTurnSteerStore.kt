@@ -18,7 +18,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Persists one steer row per assistant message in the transcript table. */
+/** Persists steer rows in the transcript table (ENC-1355: a FIFO queue per assistant message). */
 @Singleton
 class RoomTurnSteerStore
     @Inject
@@ -32,12 +32,25 @@ class RoomTurnSteerStore
 
         override suspend fun insertPending(row: SteerRow): Boolean =
             mutex.withLock {
-                val occupied =
-                    steers.activeSteers().any { entity ->
-                        entity.messageId == row.assistantMessageId && entity.toSteerRow(healer)?.phase == SteerPhase.PENDING
-                    }
-                if (occupied) return false
+                // ENC-1355: any number of pending steers may queue; only a
+                // duplicate steer id refuses the insert.
+                if (segments.getById(row.id.value) != null) return false
                 segments.upsert(row.toEntity(now = clock.currentTimeMillis(), healer = healer))
+                true
+            }
+
+        override suspend fun updatePendingVerbatim(
+            id: SteerId,
+            verbatim: String,
+        ): Boolean =
+            mutex.withLock {
+                // The @Upsert on the same primary key updates in place, so
+                // the row keeps its rowid and its queue position (ENC-1355).
+                val current = segments.getById(id.value)?.toSteerRow(healer) ?: return false
+                if (current.phase != SteerPhase.PENDING) return false
+                segments.upsert(
+                    current.copy(verbatim = verbatim).toEntity(now = clock.currentTimeMillis(), healer = healer),
+                )
                 true
             }
 

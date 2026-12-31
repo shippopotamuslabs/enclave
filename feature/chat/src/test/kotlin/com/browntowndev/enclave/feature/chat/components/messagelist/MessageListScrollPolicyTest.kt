@@ -230,4 +230,74 @@ class MessageListScrollPolicyTest {
 
         assertEquals(MessageListFabVisibilityUpdate.ScheduleAutoHide, update)
     }
+
+    // ENC-1355: queued steers render after the messages, so a new queued
+    // steer scrolls to the last lazy index (messages + queued - 1).
+    @Test
+    fun `new queued steer scrolls to the last queued bubble with animation`() {
+        val action =
+            resolveMessageListProgrammaticScrollAction(
+                initialScrollDone = true,
+                messagesNotEmpty = true,
+                latestUserMessageId = userId,
+                lastScrolledUserMessageId = userId,
+                latestUserMessageIndex = 3,
+                messageCount = 5,
+                queuedSteerCount = 2,
+                lastQueuedSteerId = "queued-2",
+                lastScrolledQueuedSteerId = "queued-1",
+            )
+
+        assertEquals(
+            MessageListProgrammaticScrollAction.ScrollToUserTurn(lazyIndex = 6, animated = true),
+            action,
+        )
+    }
+
+    @Test
+    fun `already scrolled queued steer does not trigger programmatic scroll`() {
+        val action =
+            resolveMessageListProgrammaticScrollAction(
+                initialScrollDone = true,
+                messagesNotEmpty = true,
+                latestUserMessageId = userId,
+                lastScrolledUserMessageId = userId,
+                latestUserMessageIndex = 3,
+                messageCount = 5,
+                queuedSteerCount = 1,
+                lastQueuedSteerId = "queued-1",
+                lastScrolledQueuedSteerId = "queued-1",
+            )
+
+        assertEquals(MessageListProgrammaticScrollAction.None, action)
+    }
+
+    @Test
+    fun `last lazy index counts queued items after messages`() {
+        assertEquals(6, messageListLastLazyIndex(messageCount = 5, queuedSteerCount = 2))
+        assertEquals(1, messageListLastLazyIndex(messageCount = 0, queuedSteerCount = 2))
+        assertEquals(4, messageListLastLazyIndex(messageCount = 5, queuedSteerCount = 0))
+        assertEquals(0, messageListLastLazyIndex(messageCount = 0, queuedSteerCount = 0))
+    }
+
+    @Test
+    fun `initial open with queued steers scrolls to the last queued bubble without animation`() {
+        val action =
+            resolveMessageListProgrammaticScrollAction(
+                initialScrollDone = false,
+                messagesNotEmpty = true,
+                latestUserMessageId = userId,
+                lastScrolledUserMessageId = null,
+                latestUserMessageIndex = 3,
+                messageCount = 5,
+                queuedSteerCount = 2,
+                lastQueuedSteerId = "queued-2",
+                lastScrolledQueuedSteerId = null,
+            )
+
+        assertEquals(
+            MessageListProgrammaticScrollAction.ScrollToUserTurn(lazyIndex = 6, animated = false),
+            action,
+        )
+    }
 }

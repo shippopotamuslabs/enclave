@@ -20,12 +20,18 @@ class FakeTurnSteerPort : TurnSteerPort {
     var failNextWrite: Throwable? = null
 
     override suspend fun insertPending(row: SteerRow): Boolean {
-        if (failNextWrite != null &&
-            delegate.pending().none { existing -> existing.assistantMessageId == row.assistantMessageId }
-        ) {
+        if (failNextWrite != null) failIfArmed()
+        return delegate.insertPending(row)
+    }
+
+    override suspend fun updatePendingVerbatim(
+        id: SteerId,
+        verbatim: String,
+    ): Boolean {
+        if (failNextWrite != null && delegate.load(id)?.phase == SteerPhase.PENDING) {
             failIfArmed()
         }
-        return delegate.insertPending(row)
+        return delegate.updatePendingVerbatim(id, verbatim)
     }
 
     override suspend fun transition(

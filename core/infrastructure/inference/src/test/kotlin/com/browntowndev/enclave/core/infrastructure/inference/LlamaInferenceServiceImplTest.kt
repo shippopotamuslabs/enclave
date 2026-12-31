@@ -8,7 +8,8 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.chat.degradedHandoffs
 import com.browntowndev.enclave.application.usecase.chat.pendingSteer
-import com.browntowndev.enclave.application.usecase.chat.retractPendingSteer
+import com.browntowndev.enclave.application.usecase.chat.pendingSteers
+import com.browntowndev.enclave.application.usecase.chat.retractQueuedSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.application.util.FakeToolEnvelopeParserPort
@@ -623,7 +624,7 @@ class LlamaInferenceServiceImplTest {
                         emit(GenerationEvent.Token("Hi"))
                         while (engineFake.stopGenerationCount == 0) yield()
                         // ENC-1258: retract lands after the peek stop, before consume.
-                        steer.session.retractPendingSteer()
+                        steer.session.retractHeadSteerForTest()
                         emit(GenerationEvent.Completed(fullText = "Hi", prefixReusedTokens = 8))
                     },
                 ),
@@ -995,6 +996,11 @@ class LlamaInferenceServiceImplTest {
             turnSteerFeed = turnSteerFeed,
             telemetry = telemetry,
         )
+
+    // ENC-1355: retracts the queue head by id (legacy head retract deleted).
+    private suspend fun TurnSession.retractHeadSteerForTest() {
+        pendingSteers().firstOrNull()?.let { retractQueuedSteer(it.id) }
+    }
 
     private suspend fun steerHarness(withTelemetry: Boolean = false): SteerBox {
         val chatId = ChatId("chat")

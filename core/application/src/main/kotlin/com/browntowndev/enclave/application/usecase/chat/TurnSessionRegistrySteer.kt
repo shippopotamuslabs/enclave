@@ -1,3 +1,6 @@
+// ENC-1355 (TooManyFunctions): Cohesive registry steer surface; observeQueue is the queue observation for the chat.; grouping rejected: splitting would scatter the registry steer extensions.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
@@ -22,17 +25,26 @@ internal fun TurnSessionRegistry.steerSessionFor(chatId: ChatId): TurnSession? =
 internal fun TurnSessionRegistry.liveSession(chatId: ChatId): TurnSession? =
     steerCandidates(membership.value.values, chatId).firstOrNull { session -> session.isSteerable(chatId) }
 
-/** Pending verbatim for [chatId]: the lowest-id session holding a pending steer. Re-picks when any candidate changes. */
+/**
+ * Pending queue for [chatId] (ENC-1355), held rows included so an editing
+ * bubble stays visible. Preference: the first steerable candidate (still
+ * active) with a non-empty queue, else the first non-empty queue in
+ * [steerCandidates] order, else an empty list. Multiple live sessions per
+ * chat occur only in replacement overlap; the queued steers belong to the
+ * live session. Re-picks when membership changes.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
-fun TurnSessionRegistry.observePendingText(chatId: ChatId): Flow<String?> =
+fun TurnSessionRegistry.observeQueue(chatId: ChatId): Flow<List<QueuedSteer>> =
     membership.flatMapLatest { snapshot ->
-        val candidates =
-            unfencedSessions(snapshot.values, chatId).sortedBy { session -> session.key.assistantMessageId.value }
+        val candidates = steerCandidates(snapshot.values, chatId)
         if (candidates.isEmpty()) {
-            flowOf(null)
+            flowOf(emptyList())
         } else {
-            combine(candidates.map { session -> session.observePendingSteer() }) { texts ->
-                texts.firstOrNull { text -> text != null }
+            combine(candidates.map { session -> session.observeQueue() }) { queues ->
+                val paired = candidates.zip(queues)
+                paired.firstOrNull { (session, queue) -> queue.isNotEmpty() && session.isSteerable(chatId) }?.second
+                    ?: queues.firstOrNull { queue -> queue.isNotEmpty() }
+                    ?: emptyList()
             }
         }
     }
@@ -97,7 +109,9 @@ private fun steerCandidates(
 ): List<TurnSession> =
     unfencedSessions(sessions, chatId)
         .sortedWith(
-            compareBy<TurnSession> { session -> session.observePendingSteer().value == null }
+            // ENC-1355: a session holding any pending steer (held included)
+            // owns the chat's queue, ahead of sessions with an empty queue.
+            compareBy<TurnSession> { session -> session.observeQueue().value.isEmpty() }
                 .thenBy { session -> session.key.assistantMessageId.value },
         )
 

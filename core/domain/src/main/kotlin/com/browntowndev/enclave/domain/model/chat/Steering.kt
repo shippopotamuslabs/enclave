@@ -46,10 +46,6 @@ sealed interface SteerSubmitResult {
         val row: SteerRow,
     ) : SteerSubmitResult
 
-    data class RejectedOccupied(
-        val current: SteerRow,
-    ) : SteerSubmitResult
-
     data object RejectedNotActive : SteerSubmitResult
 
     data object RejectedBlank : SteerSubmitResult

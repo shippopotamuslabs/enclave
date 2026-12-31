@@ -43,6 +43,17 @@ internal fun messageListScrollTargetLazyIndex(
     }
 }
 
+/**
+ * Last lazy index when [queuedSteerCount] queued-steer items render after
+ * [messageCount] message items (ENC-1355). Shared by the programmatic
+ * scroll resolver and the scroll-to-bottom FAB target so both name the
+ * same bottom item.
+ */
+internal fun messageListLastLazyIndex(
+    messageCount: Int,
+    queuedSteerCount: Int,
+): Int = (messageCount + queuedSteerCount - 1).coerceAtLeast(0)
+
 internal fun messageListActiveTurnContentHeightPx(
     itemHeightsPx: List<Int>,
     itemSpacingPx: Float,
@@ -78,7 +89,7 @@ internal fun messageListBottomSpacerElementHeightPx(
     return spacerHeightPx + spacingPx.roundToInt()
 }
 
-// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal fun resolveMessageListProgrammaticScrollAction(
     initialScrollDone: Boolean,
@@ -87,19 +98,36 @@ internal fun resolveMessageListProgrammaticScrollAction(
     lastScrolledUserMessageId: String?,
     latestUserMessageIndex: Int,
     messageCount: Int,
+    queuedSteerCount: Int = 0,
+    lastQueuedSteerId: String? = null,
+    lastScrolledQueuedSteerId: String? = null,
 ): MessageListProgrammaticScrollAction {
-    if (!messagesNotEmpty) return MessageListProgrammaticScrollAction.None
+    if (!messagesNotEmpty && queuedSteerCount == 0) return MessageListProgrammaticScrollAction.None
 
-    val targetLazyIndex =
-        messageListScrollTargetLazyIndex(
-            messageCount = messageCount,
-            latestUserMessageIndex = latestUserMessageIndex,
-        )
+    // Queued steers render after the messages (ENC-1355), so the last lazy
+    // index is the last queued bubble while any are queued.
+    val lastLazyIndex = messageListLastLazyIndex(messageCount, queuedSteerCount)
 
     if (!initialScrollDone) {
+        val targetLazyIndex =
+            if (queuedSteerCount > 0) {
+                lastLazyIndex
+            } else {
+                messageListScrollTargetLazyIndex(
+                    messageCount = messageCount,
+                    latestUserMessageIndex = latestUserMessageIndex,
+                )
+            }
         return MessageListProgrammaticScrollAction.ScrollToUserTurn(
             lazyIndex = targetLazyIndex,
             animated = false,
+        )
+    }
+
+    if (lastQueuedSteerId != null && lastQueuedSteerId != lastScrolledQueuedSteerId) {
+        return MessageListProgrammaticScrollAction.ScrollToUserTurn(
+            lazyIndex = lastLazyIndex,
+            animated = true,
         )
     }
 

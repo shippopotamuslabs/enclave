@@ -75,6 +75,51 @@ class SteerHandoffFailureTest {
             assertEquals(listOf(failure), session.steerHandoffFailures())
         }
 
+    // ENC-1355: the drain records the failure against the attempting row
+    // exactly once and stops there. Rows drained before it stay degraded
+    // and handoff-ready; the failing row and rows behind it stay queued.
+    // A retry resumes the claimed row and drains the rest behind it.
+    @Test
+    fun `drain failure names the failing row, stops, and keeps rows drained before it`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val inner = FakeMessagePort()
+            val failing = FailForSteerPort(inner)
+            val session = started(port, FakeChatPort(), failing)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val alpha = session.submitSteer("alpha") as SteerSubmitResult.Accepted
+            val bravo = session.submitSteer("bravo") as SteerSubmitResult.Accepted
+            val charlie = session.submitSteer("charlie") as SteerSubmitResult.Accepted
+            val diskError = IllegalStateException("disk")
+            failing.failOnId = bravo.row.id.toMessageId()
+            failing.failure = diskError
+
+            session.cancel()
+
+            assertEquals(listOf(alpha.row.id), session.degradedHandoffs().map { it.id })
+            assertEquals(listOf("alpha"), inner.messages().map { it.content.text })
+            val failure = session.steerHandoffFailures().single()
+            assertEquals(bravo.row.id, failure.steerId)
+            assertSame(diskError, failure.cause)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(alpha.row.id)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(bravo.row.id)?.phase)
+            assertEquals(SteerPhase.PENDING, port.load(charlie.row.id)?.phase)
+            assertEquals(listOf(bravo.row.id, charlie.row.id), session.pendingSteers().map { it.id })
+
+            failing.failOnId = null
+            session.cancel()
+
+            assertEquals(
+                listOf(alpha.row.id, bravo.row.id, charlie.row.id),
+                session.degradedHandoffs().map { it.id },
+            )
+            assertEquals(listOf("alpha", "bravo", "charlie"), inner.messages().map { it.content.text })
+            assertEquals(listOf(failure), session.steerHandoffFailures())
+            assertTrue(port.pending().isEmpty())
+            assertTrue(session.pendingSteers().isEmpty())
+        }
+
     @Test
     fun `the handoff result is Degraded on success and NoPending with nothing pending`() =
         runTest {
@@ -89,7 +134,7 @@ class SteerHandoffFailureTest {
             val result = session.handoffPendingSteerOnTurnEnd()
 
             assertTrue(result is SteerHandoffResult.Degraded)
-            assertEquals("send next", (result as SteerHandoffResult.Degraded).handoff.plainUserText)
+            assertEquals(listOf("send next"), (result as SteerHandoffResult.Degraded).handoffs.map { it.plainUserText })
             assertEquals(SteerHandoffResult.NoPending, session.handoffPendingSteerOnTurnEnd())
             assertEquals("send next", inner.messages().single().content.text)
         }
@@ -138,6 +183,18 @@ class SteerHandoffFailureTest {
             userMessageId = MessageId("user"),
             primaryModelType = ModelType.DEFAULT,
         )
+    }
+
+    private class FailForSteerPort(
+        private val delegate: FakeMessagePort,
+    ) : MessagePort by delegate {
+        var failOnId: MessageId? = null
+        var failure: Throwable? = null
+
+        override suspend fun saveMessage(message: Message): MessageId {
+            if (message.id == failOnId) throw failure ?: IllegalStateException("disk")
+            return delegate.saveMessage(message)
+        }
     }
 
     private class FailOnceSavePort(

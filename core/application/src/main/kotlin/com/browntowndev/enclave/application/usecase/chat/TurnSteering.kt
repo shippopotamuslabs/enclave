@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,16 +26,35 @@ internal data class RolledBackSteer(
     val consumedOrdinal: Int?,
 )
 
-// ENC-1232/ENC-1355 (TooManyFunctions): Cohesive single-slot steer surface; rollbackConsumed and consumeById are the by-id counterparts of consumeAtBoundary.; grouping rejected: splitting would scatter the slot phase transitions.
+/** Outcome of one turn-end degrade drain (ENC-1355): handoffs landed before any stop, plus the failure that stopped it. */
+internal data class DegradedDrainResult(
+    val drained: List<DegradedSteerHandoff>,
+    val failure: SteerHandoffFailure?,
+)
+
+/**
+ * One pending steer in the composer queue (ENC-1355): its stored row plus
+ * the hold-from-delivery flag. A held steer stays visible and editable but
+ * boundary delivery skips it until release.
+ */
+data class QueuedSteer(
+    val row: SteerRow,
+    val held: Boolean,
+)
+
+// ENC-1232/ENC-1355 (TooManyFunctions): Cohesive queue steer surface; rollbackConsumed and consumeById are the by-id counterparts of consumeAtBoundary.; grouping rejected: splitting would scatter the queue phase transitions.
 @Suppress("TooManyFunctions")
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,
     private val handoff: SteerHandoffPort,
     private val newSteerId: () -> SteerId = { SteerId(UUID.randomUUID().toString()) },
 ) {
-    private var slot: SteerRow? = null
-    private val pendingTextState = MutableStateFlow<String?>(null)
-    internal val pendingText: StateFlow<String?> = pendingTextState.asStateFlow()
+    // Pending steers in FIFO order, held flag on the entry itself (ENC-1355).
+    // Only PENDING rows live here: consumed, degraded, and retracted rows
+    // leave the queue and are read back through the port.
+    private val queue = mutableListOf<QueuedSteer>()
+    private val queueState = MutableStateFlow<List<QueuedSteer>>(emptyList())
+    internal val pendingQueue: StateFlow<List<QueuedSteer>> = queueState.asStateFlow()
     private val consumed = mutableListOf<ConsumedSteer>()
     private val handoffs = mutableListOf<DegradedSteerHandoff>()
     private val failures = mutableListOf<SteerHandoffFailure>()
@@ -45,9 +65,33 @@ internal class TurnSteering(
     // state cannot diverge from the engine-side delivery on retry.
     private val foldedAwaitingRetry = mutableSetOf<SteerId>()
 
-    private fun publish(next: SteerRow?) {
-        slot = next
-        pendingTextState.value = next?.takeIf { it.phase == SteerPhase.PENDING }?.verbatim
+    private fun publish() {
+        queueState.value = queue.toList()
+    }
+
+    private fun indexOfQueued(id: SteerId): Int = queue.indexOfFirst { entry -> entry.row.id == id }
+
+    private fun removeQueued(id: SteerId) {
+        queue.removeAll { entry -> entry.row.id == id }
+    }
+
+    /**
+     * Re-reads one queued row after a lost CAS and syncs the queue entry:
+     * a still-pending store row replaces the entry row in place (hold kept),
+     * any other phase (or a missing row) drops the entry. Returns the stored row.
+     */
+    private suspend fun syncQueuedFromStore(id: SteerId): SteerRow? {
+        val loaded = steerPort.load(id)
+        val index = indexOfQueued(id)
+        if (index >= 0) {
+            if (loaded?.phase == SteerPhase.PENDING) {
+                queue[index] = queue[index].copy(row = loaded)
+            } else {
+                removeQueued(id)
+            }
+            publish()
+        }
+        return loaded
     }
 
     fun consumedSteers(): List<ConsumedSteer> = consumed.toList()
@@ -68,14 +112,48 @@ internal class TurnSteering(
     val handoffFailures: List<SteerHandoffFailure>
         get() = synchronized(handoffsLock) { failures.toList() }
 
+    /** First pending steer delivery may take: the oldest queued row that is not held. */
     val pendingRow: SteerRow?
-        get() = slot?.takeIf { it.phase == SteerPhase.PENDING }
+        get() = queue.firstOrNull { entry -> !entry.held }?.row
 
-    suspend fun adoptPending(assistantMessageId: MessageId) {
-        if (slot != null) return
-        publish(steerPort.pending().firstOrNull { it.assistantMessageId == assistantMessageId })
+    /** Every pending steer in FIFO order, held rows included. */
+    fun pendingRows(): List<SteerRow> = queue.map { entry -> entry.row }
+
+    fun isHeld(id: SteerId): Boolean = queue.firstOrNull { entry -> entry.row.id == id }?.held == true
+
+    /** Holds one queued steer from delivery (ENC-1355 edit flow). False when the id is not queued. */
+    fun hold(id: SteerId): Boolean {
+        val index = indexOfQueued(id)
+        if (index < 0) return false
+        queue[index] = queue[index].copy(held = true)
+        publish()
+        return true
     }
 
+    /** Releases one held steer back to delivery. True only when it was held. */
+    fun release(id: SteerId): Boolean {
+        val index = indexOfQueued(id)
+        if (index < 0 || !queue[index].held) return false
+        queue[index] = queue[index].copy(held = false)
+        publish()
+        return true
+    }
+
+    /** Adopts every stored pending steer for [assistantMessageId] in FIFO order, skipping ids already queued. */
+    suspend fun adoptPending(assistantMessageId: MessageId) {
+        val stored =
+            steerPort.pending().filter { row -> row.assistantMessageId == assistantMessageId }
+        var changed = false
+        stored.forEach { row ->
+            if (indexOfQueued(row.id) < 0) {
+                queue += QueuedSteer(row = row, held = false)
+                changed = true
+            }
+        }
+        if (changed) publish()
+    }
+
+    /** Appends one steer to the queue tail. Blank and inactive submits reject as before (ENC-1355). */
     suspend fun submit(
         turnActive: Boolean,
         assistantMessageId: MessageId,
@@ -84,8 +162,6 @@ internal class TurnSteering(
     ): SteerSubmitResult {
         if (!turnActive) return SteerSubmitResult.RejectedNotActive
         if (text.isBlank()) return SteerSubmitResult.RejectedBlank
-        val occupied = steerPort.pending().firstOrNull { it.assistantMessageId == assistantMessageId }
-        if (occupied != null) return SteerSubmitResult.RejectedOccupied(occupied)
         val row =
             SteerRow(
                 id = newSteerId(),
@@ -95,48 +171,59 @@ internal class TurnSteering(
                 verbatim = text,
                 ordinal = SteerRowText.UNPLACED_ORDINAL,
             )
-        if (!steerPort.insertPending(row)) {
-            val current = steerPort.pending().firstOrNull { it.assistantMessageId == assistantMessageId }
-            return if (current == null) {
-                SteerSubmitResult.RejectedNotActive
-            } else {
-                SteerSubmitResult.RejectedOccupied(current)
-            }
-        }
-        publish(row)
+        // insertPending refuses only a duplicate id; that race reads as not-active.
+        if (!steerPort.insertPending(row)) return SteerSubmitResult.RejectedNotActive
+        queue += QueuedSteer(row = row, held = false)
+        publish()
         return SteerSubmitResult.Accepted(row)
     }
 
+    /** Retracts the queued steer [id] wherever it sits (held included). The entry and its hold leave with it. */
     suspend fun retract(id: SteerId): SteerPhase? {
-        val current = slot ?: steerPort.load(id)
-        return when {
-            id in foldedAwaitingRetry -> steerPort.load(id)?.phase ?: current?.phase
-            current == null -> null
-            current.id != id -> current.phase
-            current.phase != SteerPhase.PENDING -> current.phase
-            else -> {
-                val retracted = current.copy(phase = SteerPhase.RETRACTED)
-                if (steerPort.transition(retracted, SteerPhase.PENDING)) {
-                    publish(retracted)
-                    SteerPhase.RETRACTED
-                } else {
-                    val loaded = steerPort.load(id)
-                    publish(loaded)
-                    loaded?.phase
-                }
-            }
+        if (id in foldedAwaitingRetry) {
+            return steerPort.load(id)?.phase ?: queue.firstOrNull { entry -> entry.row.id == id }?.row?.phase
         }
+        val current =
+            queue.firstOrNull { entry -> entry.row.id == id }?.row ?: steerPort.load(id) ?: return null
+        if (current.phase != SteerPhase.PENDING) return current.phase
+        val retracted = current.copy(phase = SteerPhase.RETRACTED)
+        if (!steerPort.transition(retracted, SteerPhase.PENDING)) {
+            return syncQueuedFromStore(id)?.phase ?: current.phase
+        }
+        removeQueued(id)
+        publish()
+        return SteerPhase.RETRACTED
     }
 
+    /**
+     * Rewrites the verbatim of one PENDING steer (ENC-1355). Held steers are
+     * editable while delivery stays suspended; a consumed steer keeps the
+     * verbatim the engine folded. False for blank text or a non-pending row.
+     */
+    suspend fun updateVerbatim(
+        id: SteerId,
+        text: String,
+    ): Boolean {
+        if (text.isBlank()) return false
+        if (!steerPort.updatePendingVerbatim(id, text)) return false
+        val index = indexOfQueued(id)
+        if (index >= 0) {
+            queue[index] = queue[index].copy(row = queue[index].row.copy(verbatim = text))
+            publish()
+        }
+        return true
+    }
+
+    /** Consumes the first non-held pending steer at a boundary. Held steers stay queued. */
     suspend fun consumeAtBoundary(transcriptOrdinal: Int): ConsumedSteer? {
-        val current = slot ?: return null
-        if (current.phase != SteerPhase.PENDING) return null
+        val current = queue.firstOrNull { entry -> !entry.held }?.row ?: return null
         val placed = current.copy(phase = SteerPhase.CONSUMED, ordinal = transcriptOrdinal)
         if (!steerPort.transition(placed, SteerPhase.PENDING)) {
-            publish(steerPort.load(current.id))
+            syncQueuedFromStore(current.id)
             return null
         }
-        publish(placed)
+        removeQueued(current.id)
+        publish()
         return recordConsumed(placed, transcriptOrdinal)
     }
 
@@ -160,16 +247,17 @@ internal class TurnSteering(
     /**
      * Consumes one stored steer by id (ENC-1355). Mirrors [rollbackConsumed]:
      * the stored row is loaded and CASed PENDING -> CONSUMED directly, so a
-     * consume still lands when this session's slot does not hold [id] (a newer
-     * submit overwrote it, it was never adopted, or the slot claim lost). Only
-     * a PENDING row for [assistantMessageId] may claim; no plain save ever runs
-     * on this path. The slot is published only when it is empty or already
-     * holds [id], so a newer pending slot is never overwritten. Returns the
-     * claimed steer on CAS success and null otherwise (already consumed, or
-     * not claimable: row missing, wrong assistant message, a phase other
-     * than PENDING/CONSUMED, or a CAS lost to a non-consumed reload). An
-     * already CONSUMED row records nothing, and the caller appends no
-     * segment because it sees null.
+     * consume still lands when this session's queue does not hold [id] (it
+     * was never adopted, or the queue claim lost). Only a PENDING row for
+     * [assistantMessageId] may claim; no plain save ever runs on this path.
+     * A by-id consume claims a held entry too: peek and boundary delivery
+     * skip held rows, so a held id arriving here means the cloud fold raced
+     * the hold and provider delivery already happened; the entry (and its
+     * hold) leaves the queue. Returns the claimed steer on CAS success and
+     * null otherwise (already consumed, or not claimable: row missing,
+     * wrong assistant message, a phase other than PENDING/CONSUMED, or a
+     * CAS lost to a non-consumed reload). An already CONSUMED row records
+     * nothing, and the caller appends no segment because it sees null.
      */
     suspend fun consumeById(
         id: SteerId,
@@ -180,50 +268,45 @@ internal class TurnSteering(
         val unclaimablePhase = stored.phase != SteerPhase.PENDING && stored.phase != SteerPhase.CONSUMED
         if (stored.assistantMessageId != assistantMessageId || unclaimablePhase) return null
         if (stored.phase == SteerPhase.CONSUMED) {
-            if (slot?.id == id) publish(stored)
+            if (indexOfQueued(id) >= 0) {
+                removeQueued(id)
+                publish()
+            }
             return null
         }
         val placed = stored.copy(phase = SteerPhase.CONSUMED, ordinal = transcriptOrdinal)
         if (!steerPort.transition(placed, SteerPhase.PENDING)) {
-            val reloaded = steerPort.load(id)
-            if (slot?.id == id) publish(reloaded)
+            syncQueuedFromStore(id)
             return null
         }
-        if (slot == null || slot?.id == id) publish(placed)
+        removeQueued(id)
+        publish()
         return recordConsumed(placed, transcriptOrdinal)
     }
 
     /**
-     * Rolls one fold-consumed steer back to PENDING by id (ENC-1232). Unlike the
+     * Rolls one fold-consumed steer back to pending (ENC-1232). Unlike the
      * ENC-1223 DEGRADED rollback rejected there, no plain save can be in
      * flight for a CONSUMED row: degrade claims only from PENDING and
      * adoption takes only PENDING rows, so the CONSUMED -> PENDING CAS is
      * the only exit and cannot resurrect a saved plain message.
      *
-     * Works when this session's slot does not own the id — a newer submit may
-     * have overwritten the slot, or a fenced session's rollback may resolve to
-     * its replacement: the stored row is loaded and CASed directly, any local
-     * consumed entry is dropped, and the slot is disturbed only when it is
-     * empty (adopting the restored row) or already holds this id.
+     * Works when this session's queue does not own the id — a fenced
+     * session's rollback may resolve to its replacement: the stored row is
+     * loaded and CASed directly, any local consumed entry is dropped, and
+     * the restored row re-enters at the queue head (ENC-1355) because it
+     * was delivered ahead of every steer submitted since.
      */
     suspend fun rollbackConsumed(id: SteerId): RolledBackSteer? {
         val pending = claimRollbackPending(id) ?: return null
-        if (slot == null || slot?.id == id) publish(pending)
+        removeQueued(id)
+        queue.add(0, QueuedSteer(row = pending, held = false))
+        publish()
         return rolledBack(pending, id)
     }
 
     /** CASes the stored row for [id] CONSUMED -> PENDING. Null when no rollback claims it. */
     private suspend fun claimRollbackPending(id: SteerId): SteerRow? {
-        val slotRow = slot
-        if (slotRow?.id == id && slotRow.phase == SteerPhase.CONSUMED) {
-            val pending = slotRow.copy(phase = SteerPhase.PENDING, ordinal = SteerRowText.UNPLACED_ORDINAL)
-            return if (steerPort.transition(pending, SteerPhase.CONSUMED)) {
-                pending
-            } else {
-                publish(steerPort.load(id))
-                null
-            }
-        }
         val stored = steerPort.load(id) ?: return null
         if (stored.phase != SteerPhase.CONSUMED) return null
         val pending = stored.copy(phase = SteerPhase.PENDING, ordinal = SteerRowText.UNPLACED_ORDINAL)
@@ -240,14 +323,44 @@ internal class TurnSteering(
         return RolledBackSteer(row = pending, consumedOrdinal = consumedOrdinal)
     }
 
-    suspend fun degradeIfPending(): DegradedSteerHandoff? {
-        val current = slot ?: return null
-        if (current.phase != SteerPhase.PENDING) return null
-        val ready = degradeStoredSteer(steerPort, handoff, current) ?: return null
-        foldedAwaitingRetry.remove(current.id)
-        publish(current.copy(phase = SteerPhase.DEGRADED_TO_NEXT_TURN))
-        synchronized(handoffsLock) { handoffs += ready }
-        return ready
+    /**
+     * Degrades pending steers FIFO from the head (ENC-1355): each row claims
+     * through [degradeStoredSteer] in queue order and leaves the queue, so
+     * the plain messages save in submission order. A row the degrade
+     * declines (already consumed, or its plain message already saved)
+     * simply leaves the queue. The drain stops at a held head entry: the
+     * held steer and everything behind it stay PENDING for release, a
+     * replacement session, or the reconcile sweep. The first failure also
+     * stops the drain: it records the failure against the attempting row
+     * exactly once and returns it in the result, rows drained before it
+     * stay degraded, and the failing row stays at the queue head with its
+     * store row DEGRADED and resumable. Cancellation propagates unchanged.
+     */
+    suspend fun degradeIfPending(): DegradedDrainResult {
+        val drained = mutableListOf<DegradedSteerHandoff>()
+        var entry = queue.firstOrNull()
+        while (entry != null && !entry.held) {
+            val current = entry.row
+            val ready =
+                try {
+                    degradeStoredSteer(steerPort, handoff, current)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    val failure = SteerHandoffFailure(steerId = current.id, cause = error)
+                    recordHandoffFailure(failure)
+                    return DegradedDrainResult(drained = drained, failure = failure)
+                }
+            removeQueued(current.id)
+            publish()
+            if (ready != null) {
+                foldedAwaitingRetry.remove(current.id)
+                synchronized(handoffsLock) { handoffs += ready }
+                drained += ready
+            }
+            entry = queue.firstOrNull()
+        }
+        return DegradedDrainResult(drained = drained, failure = null)
     }
 }
 
@@ -271,7 +384,7 @@ fun TurnSession.sessionSteerMessages(): List<ChatMessage> =
  * resurrect a row whose plain message a concurrent resume already saved,
  * and its catches could mask the original error. Instead the DEGRADED row
  * carries the verbatim durably, and presenting it again resumes the save:
- * the turn-end retry (slot still PENDING), a concurrent caller that lost
+ * the turn-end retry (queue head still PENDING), a concurrent caller that lost
  * the claim, or the reconcile sweep over degraded rows. A resume whose
  * plain message already exists saves nothing and hands off nothing, so
  * presenters stay idempotent.

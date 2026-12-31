@@ -23,10 +23,13 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.MessageRole
+import com.browntowndev.enclave.feature.chat.QueuedSteerUi
+import com.browntowndev.enclave.feature.chat.components.QueuedSteerBubble
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import kotlinx.coroutines.launch
@@ -72,6 +75,9 @@ fun MessageList(
     turnErrorsByMessageId: Map<String, ChatTurnErrorRowUi> = emptyMap(),
     onTurnErrorAction: (Long, ChatTurnErrorAction) -> Unit = { _, _ -> },
     onTurnErrorDismiss: (Long) -> Unit = {},
+    queuedSteers: List<QueuedSteerUi> = emptyList(),
+    steerEditId: String? = null,
+    onQueuedSteerClick: (String) -> Unit = {},
 ) {
     val onCouncilSeatClickRef = rememberUpdatedState(onCouncilSeatClick)
     val onEditMessageRef = rememberUpdatedState(onEditMessage)
@@ -114,15 +120,17 @@ fun MessageList(
     MessageListScrollToLatestEffect(
         messageListScrollToLatestEffectArgs = MessageListScrollToLatestEffectArgs(
             chatId = chatId,
-            messagesNotEmpty = messages.isNotEmpty(),
+            messagesNotEmpty = messages.isNotEmpty() || queuedSteers.isNotEmpty(),
             latestUserMessageId = latestUserMessageId,
             latestUserMessageIndex = latestUserMessageIndex,
             messageCount = messages.size,
             listState = listState,
+            queuedSteerCount = queuedSteers.size,
+            lastQueuedSteerId = queuedSteers.lastOrNull()?.id,
         ),
     )
 
-    if (messages.isEmpty() && !hasActiveIndicator) {
+    if (messages.isEmpty() && queuedSteers.isEmpty() && !hasActiveIndicator) {
         MessageListEmptyContent(
             modifier = modifier,
             topContentPadding = topContentPadding,
@@ -145,6 +153,9 @@ fun MessageList(
             callbacks = callbacks,
             turnErrorsByMessageId = turnErrorsByMessageId,
             isPreview = isPreview,
+            queuedSteers = queuedSteers,
+            steerEditId = steerEditId,
+            onQueuedSteerClick = onQueuedSteerClick,
         )
     }
 }
@@ -200,6 +211,9 @@ private fun MessageListContent(
     callbacks: MessageListCallbacks,
     turnErrorsByMessageId: Map<String, ChatTurnErrorRowUi>,
     isPreview: Boolean,
+    queuedSteers: List<QueuedSteerUi> = emptyList(),
+    steerEditId: String? = null,
+    onQueuedSteerClick: (String) -> Unit = {},
 ) {
     val heightTracker = remember(chatId) { MessageListHeightTracker() }
     Box(
@@ -211,7 +225,7 @@ private fun MessageListContent(
         val bottomContentPadding = 16.dp
         val itemSpacing = 12.dp
         val activeTurnMessageHeightKeys = messageListActiveTurnHeightKeys(messages, latestUserMessageIndex)
-        val fabScrollTargetIndex = messageListFabScrollTargetIndex(messages, latestUserMessageIndex)
+        val fabScrollTargetIndex = messageListFabScrollTargetIndex(messages, latestUserMessageIndex, queuedSteers.size)
         val fabVisible = rememberScrollToBottomFabVisible(listState)
         val coroutineScope = rememberCoroutineScope()
         val focusManager = LocalFocusManager.current
@@ -243,15 +257,50 @@ private fun MessageListContent(
                     isLoadingTts = isLoadingTts, isPausedTts = isPausedTts,
                     chatMode = chatMode, callbacks = callbacks, isPreview = isPreview,
                     heightTracker = heightTracker,
-                    showBottomSpacer = index == messages.lastIndex && latestUserMessageIndex != -1,
+                    // The bottom spacer fills the viewport below the active
+                    // turn; queued bubbles render there instead (ENC-1355),
+                    // so the spacer steps aside while any are queued.
+                    showBottomSpacer =
+                        index == messages.lastIndex && latestUserMessageIndex != -1 && queuedSteers.isEmpty(),
                     activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
                     verticalContentPadding = topContentPadding + bottomContentPadding, itemSpacing = itemSpacing,
                     turnError = turnErrorsByMessageId[message.id],
                 )
             }
+            queuedSteerItems(
+                queuedSteers = queuedSteers,
+                steerEditId = steerEditId,
+                onQueuedSteerClick = onQueuedSteerClick,
+            )
         }
 
         MessageListScrollFab(fabVisible, fabScrollTargetIndex, coroutineScope, listState)
+    }
+}
+
+/**
+ * Queued steers at the bottom of the chat in FIFO order (ENC-1355);
+ * delivery transitions them into the transcript in place.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private fun androidx.compose.foundation.lazy.LazyListScope.queuedSteerItems(
+    queuedSteers: List<QueuedSteerUi>,
+    steerEditId: String?,
+    onQueuedSteerClick: (String) -> Unit,
+) {
+    items(
+        count = queuedSteers.size,
+        key = { index -> "queued-${queuedSteers[index].id}" },
+        contentType = { "queuedSteer" },
+    ) { index ->
+        val queued = queuedSteers[index]
+        QueuedSteerBubble(
+            text = queued.text,
+            position = index + 1,
+            isEditing = queued.id == steerEditId,
+            onClick = { onQueuedSteerClick(queued.id) },
+            modifier = Modifier.padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
+        )
     }
 }
 
@@ -280,8 +329,11 @@ private fun messageListActiveTurnHeightKeys(
 private fun messageListFabScrollTargetIndex(
     messages: List<ChatMessage>,
     latestUserMessageIndex: Int,
+    queuedSteerCount: Int = 0,
 ): Int =
-    if (messages.isNotEmpty()) {
+    if (queuedSteerCount > 0) {
+        messageListLastLazyIndex(messages.size, queuedSteerCount)
+    } else if (messages.isNotEmpty()) {
         messageListScrollTargetLazyIndex(
             messageCount = messages.size,
             latestUserMessageIndex = latestUserMessageIndex,

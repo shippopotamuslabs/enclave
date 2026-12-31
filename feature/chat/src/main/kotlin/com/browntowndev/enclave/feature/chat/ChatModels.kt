@@ -91,6 +91,24 @@ data class OutboundToolConfirmationUi(
     val toolName: String,
 )
 
+/** One queued (not yet delivered) steer shown at the bottom of the chat (ENC-1355). */
+@Immutable
+data class QueuedSteerUi(
+    val id: String,
+    val text: String,
+    val held: Boolean,
+)
+
+/**
+ * The queued steer currently held for editing (ENC-1355): its queue id and
+ * the edit draft, kept apart from the normal composer input.
+ */
+@Immutable
+data class SteerEditUi(
+    val steerId: String,
+    val draft: String,
+)
+
 @Immutable
 data class ToolCallBannerUi(
     val kind: ToolCallBannerKind,
@@ -286,8 +304,10 @@ data class ChatUiState(
     val pendingSwapDefaultPrompt: ChatSwapDefaultPromptUi? = null,
     /** ENC-1073: queued chat-level failure notices for the snackbar host, in arrival order. */
     val pendingNotices: List<ChatNotice> = emptyList(),
-    /** Verbatim of the steer waiting on the active turn. Null once it is consumed, retracted, or degraded. */
-    val pendingSteerText: String? = null,
+    /** Queued steers waiting on the active turn, in FIFO order (ENC-1355). Empty once delivered, retracted, or degraded. */
+    val queuedSteers: List<QueuedSteerUi> = emptyList(),
+    /** The queued steer held for editing, with its draft; null in the normal composer state. */
+    val steerEdit: SteerEditUi? = null,
 ) {
     val codingEnvironmentMenu: CodingEnvironmentMenuUi?
         get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu

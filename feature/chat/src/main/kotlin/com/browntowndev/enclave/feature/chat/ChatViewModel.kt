@@ -199,6 +199,15 @@ class ChatViewModel
 
         private val _isModelOverrideSheetVisible = MutableStateFlow(false)
 
+        // ENC-1355: the queued steer held for editing, with its draft. The
+        // normal composer input stays untouched underneath while this is set.
+        private val _steerEdit = MutableStateFlow<SteerEditUi?>(null)
+
+        // ENC-1355 correction: true while a steer edit save is in flight.
+        // Typing and repeat edit actions wait for the save to land, so a
+        // late keystroke cannot lose to the save clearing the edit.
+        private val _steerEditSaveInFlight = MutableStateFlow(false)
+
         // ENC-1073: FIFO queue of chat-level failure notices drained by the
         // snackbar host one at a time, in arrival order.
         private val _noticeQueue = MutableStateFlow<List<ChatNotice>>(emptyList())
@@ -349,6 +358,10 @@ class ChatViewModel
 
         internal fun mutableModelOverrideSheetVisibleFlow(): MutableStateFlow<Boolean> =
             _isModelOverrideSheetVisible
+
+        internal fun steerEditFlow(): MutableStateFlow<SteerEditUi?> = _steerEdit
+
+        internal fun steerEditSaveInFlightFlow(): MutableStateFlow<Boolean> = _steerEditSaveInFlight
 
         internal fun mutableNoticeQueueFlow(): MutableStateFlow<List<ChatNotice>> = _noticeQueue
 

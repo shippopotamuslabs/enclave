@@ -61,8 +61,10 @@ class SteerComposerDispatchTest {
             assertTrue(harness.port.pending().isEmpty())
         }
 
+    // ENC-1355: the occupied-slot draft keep is gone. A second press during
+    // the same live turn submits and queues behind the first steer.
     @Test
-    fun `occupied steer slot keeps the draft`() =
+    fun `second steer during a live turn submits and queues`() =
         runTest {
             val harness = dispatchHarness(activate = true)
             assertEquals(
@@ -70,8 +72,32 @@ class SteerComposerDispatchTest {
                 harness.composer.dispatchDuringLiveTurn(defaultChatId, "first", hasAttachments = false),
             )
             val outcome = harness.composer.dispatchDuringLiveTurn(defaultChatId, "second", hasAttachments = false)
-            assertEquals(SteerDuringTurn.KeptDraft, outcome)
-            assertEquals("first", harness.port.pending().single().verbatim)
+            assertEquals(SteerDuringTurn.Submitted, outcome)
+            assertEquals(listOf("first", "second"), harness.port.pending().map { it.verbatim })
+        }
+
+    // ENC-1355: three presses during one live turn all submit, in order.
+    @Test
+    fun `three steers during a live turn all submit in order`() =
+        runTest {
+            val harness = dispatchHarness(activate = true)
+            listOf("one", "two", "three").forEach { text ->
+                assertEquals(
+                    SteerDuringTurn.Submitted,
+                    harness.composer.dispatchDuringLiveTurn(defaultChatId, text, hasAttachments = false),
+                )
+            }
+            assertEquals(listOf("one", "two", "three"), harness.port.pending().map { it.verbatim })
+            // Blank and attachment presses still keep the draft behind the queue.
+            assertEquals(
+                SteerDuringTurn.KeptDraft,
+                harness.composer.dispatchDuringLiveTurn(defaultChatId, "  ", hasAttachments = false),
+            )
+            assertEquals(
+                SteerDuringTurn.KeptDraft,
+                harness.composer.dispatchDuringLiveTurn(defaultChatId, "with a photo", hasAttachments = true),
+            )
+            assertEquals(listOf("one", "two", "three"), harness.port.pending().map { it.verbatim })
         }
 
     @Test
@@ -89,10 +115,14 @@ class InactiveSteerComposerTest {
         runTest {
             val composer = SteerComposerUseCase.inactive()
             assertNull(composer.dispatchDuringLiveTurn(defaultChatId, "steer this", hasAttachments = false))
-            assertNull(composer.observePending(defaultChatId).first())
+            assertTrue(composer.observeQueue(defaultChatId).first().isEmpty())
+            assertNull(composer.retractSteer(defaultChatId, SteerId("x")))
+            assertFalse(composer.updateSteerText(defaultChatId, SteerId("x"), "edited"))
+            assertFalse(composer.updateSteerTextAndRelease(defaultChatId, SteerId("x"), "edited"))
+            assertFalse(composer.setSteerHeld(defaultChatId, SteerId("x"), held = true))
+            assertFalse(composer.setSteerHeld(defaultChatId, SteerId("x"), held = false))
             assertTrue(composer.pendingDegradedHandoffs(defaultChatId).isEmpty())
             assertFalse(composer.acknowledgeDegradedHandoff(defaultChatId, SteerId("x")))
-            assertNull(composer.retractPending(defaultChatId))
             assertTrue(composer.prepareDegradedFollowUp(defaultChatId) is DegradedFollowUpPrep.None)
             composer.awaitSessionRemoved(defaultTurnKey)
         }
@@ -117,6 +147,11 @@ private suspend fun dispatchHarness(
 /** Every insert loses without leaving a row behind, so submits read RejectedNotActive. */
 private class RejectingInsertSteerPort : TurnSteerPort {
     override suspend fun insertPending(row: SteerRow): Boolean = false
+
+    override suspend fun updatePendingVerbatim(
+        id: SteerId,
+        verbatim: String,
+    ): Boolean = false
 
     override suspend fun transition(
         row: SteerRow,
