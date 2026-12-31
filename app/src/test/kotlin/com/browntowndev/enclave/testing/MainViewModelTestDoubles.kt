@@ -89,8 +89,8 @@ class FakeInitializeModelsUseCase(
         callCount++
         events?.add("initModels")
         gate?.await()
-        events?.add("initModelsDone")
         if (delayMs > 0) delay(delayMs)
+        events?.add("initModelsDone")
         return result
     }
 }
