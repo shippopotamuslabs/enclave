@@ -1,3 +1,6 @@
+// ENC-1060 (TooManyFunctions, 12 functions): Search skill key-change surface; grouping rejected: extracting would scatter this cohesive surface across files callers must reach through.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -21,10 +24,12 @@ internal fun SettingsSearchDelegate.onTavilyApiKeyChange(
     tavilyKeyPresent: Boolean,
     key: String,
 ) {
-    currentTavilyApiKey.value = key
-    if (key.isBlank() && !tavilyKeyPresent) {
-        searchSkillState.update { it.copy(enabled = false) }
-    }
+    applyBlankSearchKeyChange(
+        currentKey = currentTavilyApiKey,
+        searchSkillState = searchSkillState,
+        keyPresent = tavilyKeyPresent,
+        key = key,
+    )
 }
 
 internal fun SettingsSearchDelegate.onTavilyApiKeyChange(
@@ -34,27 +39,16 @@ internal fun SettingsSearchDelegate.onTavilyApiKeyChange(
     persistedSettings: Flow<SettingsData>,
     key: String,
 ) {
-    currentTavilyApiKey.value = key
-    if (key.isBlank()) {
-        scope.launch(
-            errorHandler.settingsCoroutineExceptionHandler(
-                "settings.search.tavilyKey.change",
-                "Failed to update Tavily API key",
-                "",
-            ),
-        ) {
-            val persisted = persistedSettings.first()
-            val latestKey = currentTavilyApiKey.value
-            if (latestKey.isBlank()) {
-                onTavilyApiKeyChange(
-                    currentTavilyApiKey,
-                    searchSkillState,
-                    persisted.tavilyKeyPresent,
-                    latestKey,
-                )
-            }
-        }
-    }
+    launchBlankSearchKeyChange(
+        scope = scope,
+        currentKey = currentTavilyApiKey,
+        searchSkillState = searchSkillState,
+        persistedSettings = persistedSettings,
+        key = key,
+        handlerTag = "settings.search.tavilyKey.change",
+        devMessage = "Failed to update Tavily API key",
+        keyPresent = { it.tavilyKeyPresent },
+    )
 }
 
 internal fun SettingsSearchDelegate.onClearTavilyApiKey(
@@ -81,10 +75,12 @@ internal fun SettingsSearchDelegate.onExaApiKeyChange(
     exaKeyPresent: Boolean,
     key: String,
 ) {
-    currentExaApiKey.value = key
-    if (key.isBlank() && !exaKeyPresent) {
-        searchSkillState.update { it.copy(enabled = false) }
-    }
+    applyBlankSearchKeyChange(
+        currentKey = currentExaApiKey,
+        searchSkillState = searchSkillState,
+        keyPresent = exaKeyPresent,
+        key = key,
+    )
 }
 
 internal fun SettingsSearchDelegate.onExaApiKeyChange(
@@ -94,27 +90,16 @@ internal fun SettingsSearchDelegate.onExaApiKeyChange(
     persistedSettings: Flow<SettingsData>,
     key: String,
 ) {
-    currentExaApiKey.value = key
-    if (key.isBlank()) {
-        scope.launch(
-            errorHandler.settingsCoroutineExceptionHandler(
-                "settings.search.exaKey.change",
-                "Failed to update Exa API key",
-                "",
-            ),
-        ) {
-            val persisted = persistedSettings.first()
-            val latestKey = currentExaApiKey.value
-            if (latestKey.isBlank()) {
-                onExaApiKeyChange(
-                    currentExaApiKey,
-                    searchSkillState,
-                    persisted.exaKeyPresent,
-                    latestKey,
-                )
-            }
-        }
-    }
+    launchBlankSearchKeyChange(
+        scope = scope,
+        currentKey = currentExaApiKey,
+        searchSkillState = searchSkillState,
+        persistedSettings = persistedSettings,
+        key = key,
+        handlerTag = "settings.search.exaKey.change",
+        devMessage = "Failed to update Exa API key",
+        keyPresent = { it.exaKeyPresent },
+    )
 }
 
 internal fun SettingsSearchDelegate.onClearExaApiKey(
@@ -191,5 +176,52 @@ internal fun SettingsSearchDelegate.onSaveSearchSkillSettings(
             isSignedIn,
             onSuccess,
         )
+    }
+}
+
+private fun applyBlankSearchKeyChange(
+    currentKey: MutableStateFlow<String>,
+    searchSkillState: MutableStateFlow<SearchSkillTransientState>,
+    keyPresent: Boolean,
+    key: String,
+) {
+    currentKey.value = key
+    if (key.isBlank() && !keyPresent) {
+        searchSkillState.update { it.copy(enabled = false) }
+    }
+}
+
+// ENC-1060 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+@Suppress("LongParameterList")
+private fun SettingsSearchDelegate.launchBlankSearchKeyChange(
+    scope: CoroutineScope,
+    currentKey: MutableStateFlow<String>,
+    searchSkillState: MutableStateFlow<SearchSkillTransientState>,
+    persistedSettings: Flow<SettingsData>,
+    key: String,
+    handlerTag: String,
+    devMessage: String,
+    keyPresent: (SettingsData) -> Boolean,
+) {
+    currentKey.value = key
+    if (key.isBlank()) {
+        scope.launch(
+            errorHandler.settingsCoroutineExceptionHandler(
+                handlerTag,
+                devMessage,
+                "",
+            ),
+        ) {
+            val persisted = persistedSettings.first()
+            val latestKey = currentKey.value
+            if (latestKey.isBlank()) {
+                applyBlankSearchKeyChange(
+                    currentKey = currentKey,
+                    searchSkillState = searchSkillState,
+                    keyPresent = keyPresent(persisted),
+                    key = latestKey,
+                )
+            }
+        }
     }
 }

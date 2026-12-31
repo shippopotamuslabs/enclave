@@ -348,7 +348,7 @@ class SettingsSearchDelegateTest {
                 persistedSettings = MutableStateFlow(SettingsData(xSearchEnabled = true)),
                 transientXSearchState = transient,
                 currentXApiKey = MutableStateFlow(""),
-                isSignedIn = true,
+                isSignedInProvider = { true },
                 onSuccess = { saved = true },
             )
             advanceUntilIdle()
@@ -359,6 +359,31 @@ class SettingsSearchDelegateTest {
         }
 
     @Test
+    fun `onSaveXSearchSettings evaluates the signed-in provider after the persisted read`() =
+        runTest {
+            var signedIn = false
+            val transient = MutableStateFlow(XSearchTransientState())
+            var saved = false
+
+            delegate.onSaveXSearchSettings(
+                scope = this,
+                persistedSettings =
+                    flow {
+                        signedIn = true
+                        emit(SettingsData(xSearchEnabled = true))
+                    },
+                transientXSearchState = transient,
+                currentXApiKey = MutableStateFlow(""),
+                isSignedInProvider = { signedIn },
+                onSuccess = { saved = true },
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf(true), preferencesUseCases.updateXSearchEnabled.calls)
+            assertEquals(true, saved)
+        }
+
+    @Test
     fun `onSaveXSearchSettings persisted read throw records the save tag`() =
         runTest {
             delegate.onSaveXSearchSettings(
@@ -366,7 +391,7 @@ class SettingsSearchDelegateTest {
                 persistedSettings = flow { throw IllegalStateException("prefs boom") },
                 transientXSearchState = MutableStateFlow(XSearchTransientState(enabled = true)),
                 currentXApiKey = MutableStateFlow(""),
-                isSignedIn = true,
+                isSignedInProvider = { true },
                 onSuccess = {},
             )
             advanceUntilIdle()

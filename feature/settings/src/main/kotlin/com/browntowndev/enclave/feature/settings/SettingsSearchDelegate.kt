@@ -202,7 +202,7 @@ internal class SettingsSearchDelegate
             persistedSettings: Flow<SettingsData>,
             transientXSearchState: MutableStateFlow<XSearchTransientState>,
             currentXApiKey: MutableStateFlow<String>,
-            isSignedIn: Boolean,
+            isSignedInProvider: () -> Boolean,
             onSuccess: () -> Unit,
         ) {
             scope.launch(
@@ -213,6 +213,7 @@ internal class SettingsSearchDelegate
                 ),
             ) {
                 val persisted = persistedSettings.first()
+                val isSignedIn = isSignedInProvider()
                 onSaveXSearchSettings(
                     scope,
                     buildXSearchEditorState(persisted, transientXSearchState, currentXApiKey),

@@ -335,7 +335,7 @@ internal class SettingsViewModel
                 uiStateProvider.persistedSettings,
                 transientState.xSearchState,
                 transientState.currentXApiKey,
-                uiStateProvider.isAuthenticated(),
+                { uiStateProvider.isAuthenticated() },
                 onSuccess,
             )
 
