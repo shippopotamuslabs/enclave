@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,39 +87,11 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 Box(modifier = Modifier.Companion.fillMaxSize())
             }
             is AppStartupState.Ready -> {
-                if (currentState.isBiometricEnrollmentPending) {
-                    BiometricEnrollmentEffect(isPending = currentState.isBiometricEnrollmentPending)
-                }
-
                 if (currentState.isVaultLocked) {
                     VaultLockedContent(currentState)
                 } else {
                     VaultUnlockedContent(currentState)
                 }
-            }
-        }
-    }
-
-    @Composable
-    private fun BiometricEnrollmentEffect(isPending: Boolean) {
-        LaunchedEffect(isPending) {
-            val cipherHandle = viewModel.getBiometricEncryptCipher()
-            if (cipherHandle != null) {
-                val result =
-                    biometricHelper.showPrompt(
-                        title = "Enroll Biometric Unlock",
-                        subtitle = "Scan to secure your vault password",
-                        cipherHandle = cipherHandle,
-                    )
-                result
-                    .onSuccess { authenticatedHandle ->
-                        authenticatedHandle?.let { viewModel.finalizeBiometricEnrollment(it) }
-                    }.onFailure {
-                        DebugLog.e(TAG, "Biometric enrollment failed", it)
-                        viewModel.cancelBiometricEnrollment()
-                    }
-            } else {
-                viewModel.cancelBiometricEnrollment()
             }
         }
     }

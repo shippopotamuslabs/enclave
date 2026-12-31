@@ -7,8 +7,6 @@ import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
@@ -72,7 +70,6 @@ class MainViewModelTestFixture {
             VaultSessionInteractor(
                 cryptoManager = cryptoManager,
                 cloudSyncPort = cloudSyncPort,
-                vaultMetadataPort = vaultMetadataPort,
                 biometricPort = biometricPort,
                 settingsRepository = settingsPort,
                 syncOrchestrator = syncOrchestrator,
@@ -129,9 +126,7 @@ class MainViewModelTestFixture {
                 ),
             biometricDeps =
                 MainBiometricDeps(
-                    getBiometricEncryptCipherUseCase = GetBiometricEncryptCipherUseCase(cipherPort),
                     getBiometricDecryptCipherUseCase = GetBiometricDecryptCipherUseCase(cipherPort),
-                    storeBiometricDekUseCase = StoreBiometricDekUseCase(cipherPort),
                     decryptBiometricDekUseCase = DecryptBiometricDekUseCase(cipherPort),
                 ),
             errorHandler = errorHandler,
