@@ -2,10 +2,15 @@ import * as admin from 'firebase-admin';
 import { KmsEnvelopeClient } from '../inference/byokKms';
 import { generateWrappedUserDek } from './contentEnvelope';
 
-/** User DEK store (ENC-1366): per-user wrapped DEK on users/{uid}. */
+/** User DEK store (ENC-1366, ENC-1383): the wrapped DEK lives in the
+ *  server-only users/{uid}/contentDek/current doc. The legacy
+ *  users/{uid}.contentWrappedDekB64 field stays readable as a fallback
+ *  until every live uid has moved (ENC-1383 live proof). */
 
 export const USER_DEK_FIELD = 'contentWrappedDekB64';
 export const USER_DEK_CREATED_FIELD = 'contentDekCreatedAtMs';
+export const CONTENT_DEK_COLLECTION = 'contentDek';
+export const CONTENT_DEK_DOC_ID = 'current';
 
 export interface UserDekStore {
     getWrappedDek(uid: string): Promise<string | undefined>;
@@ -38,31 +43,34 @@ export function createFirestoreUserDekStore(
     firestore: admin.firestore.Firestore,
 ): UserDekStore {
     const userDoc = (uid: string) => firestore.collection('users').doc(uid);
+    const dekDoc = (uid: string) =>
+        firestore.doc(`users/${uid}/${CONTENT_DEK_COLLECTION}/${CONTENT_DEK_DOC_ID}`);
     return {
         async getWrappedDek(uid) {
-            const snap = await userDoc(uid).get();
-            return readWrappedDekField(snap);
+            const current = readWrappedDekField(await dekDoc(uid).get());
+            if (current !== undefined) {
+                return current;
+            }
+            return readWrappedDekField(await userDoc(uid).get());
         },
         async putWrappedDekIfAbsent(uid, wrappedDekB64, createdAtMs) {
-            const ref = userDoc(uid);
+            const ref = dekDoc(uid);
             return firestore.runTransaction(async (tx) => {
-                const snap = await tx.get(ref);
-                const existing = readWrappedDekField(snap);
+                const existing =
+                    readWrappedDekField(await tx.get(ref)) ??
+                    readWrappedDekField(await tx.get(userDoc(uid)));
                 if (existing !== undefined) {
                     return existing;
                 }
-                tx.set(
-                    ref,
-                    {
-                        [USER_DEK_FIELD]: wrappedDekB64,
-                        [USER_DEK_CREATED_FIELD]: createdAtMs,
-                    },
-                    { merge: true },
-                );
+                tx.create(ref, {
+                    [USER_DEK_FIELD]: wrappedDekB64,
+                    [USER_DEK_CREATED_FIELD]: createdAtMs,
+                });
                 return wrappedDekB64;
             });
         },
         async deleteWrappedDek(uid) {
+            await dekDoc(uid).delete();
             try {
                 await userDoc(uid).update({
                     [USER_DEK_FIELD]: admin.firestore.FieldValue.delete(),

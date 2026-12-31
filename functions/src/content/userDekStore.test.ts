@@ -9,6 +9,8 @@ import {
     withUserDek,
 } from './contentEnvelope';
 import {
+    CONTENT_DEK_COLLECTION,
+    CONTENT_DEK_DOC_ID,
     createFirestoreUserDekStore,
     enrollUserDek,
     USER_DEK_CREATED_FIELD,
@@ -131,14 +133,18 @@ interface FakeSnapshot {
     data(): FakeDocData | undefined;
 }
 
+const userPath = (uid: string) => `users/${uid}`;
+const dekPath = (uid: string) =>
+    `users/${uid}/${CONTENT_DEK_COLLECTION}/${CONTENT_DEK_DOC_ID}`;
+
 class FakeDocumentReference {
     constructor(
         private readonly harness: FakeFirestoreHarness,
-        readonly uid: string,
+        readonly path: string,
     ) {}
 
     async get(): Promise<FakeSnapshot> {
-        const data = this.harness.docs.get(this.uid);
+        const data = this.harness.docs.get(this.path);
         return {
             exists: data !== undefined,
             data: () => (data ? { ...data } : undefined),
@@ -146,11 +152,16 @@ class FakeDocumentReference {
     }
 
     async set(data: FakeDocData, options?: { merge?: boolean }): Promise<void> {
-        this.harness.applySet(this.uid, data, options);
+        this.harness.applySet(this.path, data, options);
     }
 
     async update(payload: FakeDocData): Promise<void> {
-        this.harness.applyUpdate(this.uid, payload);
+        this.harness.applyUpdate(this.path, payload);
+    }
+
+    async delete(): Promise<void> {
+        this.harness.deletes.push(this.path);
+        this.harness.docs.delete(this.path);
     }
 }
 
@@ -166,22 +177,40 @@ class FakeTransaction {
         data: FakeDocData,
         options?: { merge?: boolean },
     ): void {
-        this.harness.applySet(ref.uid, data, options);
+        this.harness.applySet(ref.path, data, options);
+    }
+
+    create(ref: FakeDocumentReference, data: FakeDocData): void {
+        if (this.harness.docs.has(ref.path)) {
+            throw Object.assign(new Error('already exists'), {
+                code: 'already-exists',
+            });
+        }
+        this.harness.creates.push({ path: ref.path, data: { ...data } });
+        this.harness.docs.set(ref.path, { ...data });
     }
 }
 
 class FakeFirestoreHarness {
     readonly docs = new Map<string, FakeDocData>();
     readonly sets: Array<{
-        uid: string;
+        path: string;
         data: FakeDocData;
         options?: { merge?: boolean };
     }> = [];
-    readonly updates: Array<{ uid: string; payload: FakeDocData }> = [];
+    readonly creates: Array<{ path: string; data: FakeDocData }> = [];
+    readonly updates: Array<{ path: string; payload: FakeDocData }> = [];
+    readonly deletes: string[] = [];
     updateError: unknown = null;
 
-    collection(_name: string): { doc(uid: string): FakeDocumentReference } {
-        return { doc: (uid: string) => new FakeDocumentReference(this, uid) };
+    doc(path: string): FakeDocumentReference {
+        return new FakeDocumentReference(this, path);
+    }
+
+    collection(name: string): { doc(id: string): FakeDocumentReference } {
+        return {
+            doc: (id: string) => new FakeDocumentReference(this, `${name}/${id}`),
+        };
     }
 
     async runTransaction<T>(
@@ -191,24 +220,24 @@ class FakeFirestoreHarness {
     }
 
     applySet(
-        uid: string,
+        path: string,
         data: FakeDocData,
         options?: { merge?: boolean },
     ): void {
-        this.sets.push({ uid, data: { ...data }, options });
-        const existing = this.docs.get(uid);
+        this.sets.push({ path, data: { ...data }, options });
+        const existing = this.docs.get(path);
         this.docs.set(
-            uid,
+            path,
             options?.merge && existing ? { ...existing, ...data } : { ...data },
         );
     }
 
-    applyUpdate(uid: string, payload: FakeDocData): void {
-        this.updates.push({ uid, payload: { ...payload } });
+    applyUpdate(path: string, payload: FakeDocData): void {
+        this.updates.push({ path, payload: { ...payload } });
         if (this.updateError !== null) {
             throw this.updateError;
         }
-        const doc = this.docs.get(uid);
+        const doc = this.docs.get(path);
         if (!doc) {
             throw Object.assign(new Error('missing doc'), { code: 'not-found' });
         }
@@ -229,82 +258,120 @@ function makeStore(): { harness: FakeFirestoreHarness; store: UserDekStore } {
 }
 
 describe('createFirestoreUserDekStore getWrappedDek', () => {
-    it('missing doc -> undefined', async () => {
+    it('missing docs -> undefined', async () => {
         const { store } = makeStore();
         expect(await store.getWrappedDek('user-a')).to.equal(undefined);
     });
 
-    it('empty-string field -> undefined', async () => {
+    it('legacy empty-string field -> undefined', async () => {
         const { harness, store } = makeStore();
-        harness.docs.set('user-a', { [USER_DEK_FIELD]: '' });
+        harness.docs.set(userPath('user-a'), { [USER_DEK_FIELD]: '' });
         expect(await store.getWrappedDek('user-a')).to.equal(undefined);
     });
 
-    it('numeric field -> undefined', async () => {
+    it('legacy numeric field -> undefined', async () => {
         const { harness, store } = makeStore();
-        harness.docs.set('user-a', { [USER_DEK_FIELD]: 123 });
+        harness.docs.set(userPath('user-a'), { [USER_DEK_FIELD]: 123 });
         expect(await store.getWrappedDek('user-a')).to.equal(undefined);
     });
 
-    it('valid field -> that string', async () => {
+    it('legacy valid field -> that string (fallback read)', async () => {
         const { harness, store } = makeStore();
-        harness.docs.set('user-a', { [USER_DEK_FIELD]: 'wrapped-value' });
-        expect(await store.getWrappedDek('user-a')).to.equal('wrapped-value');
+        harness.docs.set(userPath('user-a'), { [USER_DEK_FIELD]: 'legacy-value' });
+        expect(await store.getWrappedDek('user-a')).to.equal('legacy-value');
+    });
+
+    it('server-only doc valid field -> that string', async () => {
+        const { harness, store } = makeStore();
+        harness.docs.set(dekPath('user-a'), { [USER_DEK_FIELD]: 'current-value' });
+        expect(await store.getWrappedDek('user-a')).to.equal('current-value');
+    });
+
+    it('server-only doc wins over legacy field', async () => {
+        const { harness, store } = makeStore();
+        harness.docs.set(userPath('user-a'), { [USER_DEK_FIELD]: 'legacy-value' });
+        harness.docs.set(dekPath('user-a'), { [USER_DEK_FIELD]: 'current-value' });
+        expect(await store.getWrappedDek('user-a')).to.equal('current-value');
+    });
+
+    it('server-only doc empty field falls back to legacy', async () => {
+        const { harness, store } = makeStore();
+        harness.docs.set(dekPath('user-a'), { [USER_DEK_FIELD]: '' });
+        harness.docs.set(userPath('user-a'), { [USER_DEK_FIELD]: 'legacy-value' });
+        expect(await store.getWrappedDek('user-a')).to.equal('legacy-value');
     });
 });
 
 describe('createFirestoreUserDekStore putWrappedDekIfAbsent', () => {
-    it('absent -> writes both fields with merge and returns candidate', async () => {
+    it('absent everywhere -> creates server-only doc only and returns candidate', async () => {
         const { harness, store } = makeStore();
         const winner = await store.putWrappedDekIfAbsent('user-a', 'candidate', 42);
         expect(winner).to.equal('candidate');
-        expect(harness.docs.get('user-a')).to.deep.equal({
+        expect(harness.docs.get(dekPath('user-a'))).to.deep.equal({
             [USER_DEK_FIELD]: 'candidate',
             [USER_DEK_CREATED_FIELD]: 42,
         });
-        expect(harness.sets).to.have.lengthOf(1);
-        expect(harness.sets[0].options).to.deep.equal({ merge: true });
-        expect(harness.sets[0].data).to.deep.equal({
-            [USER_DEK_FIELD]: 'candidate',
-            [USER_DEK_CREATED_FIELD]: 42,
-        });
+        expect(harness.docs.has(userPath('user-a'))).to.equal(false);
+        expect(harness.creates).to.have.lengthOf(1);
+        expect(harness.creates[0].path).to.equal(dekPath('user-a'));
+        expect(harness.sets).to.have.lengthOf(0);
     });
 
-    it('present -> returns existing and leaves doc unchanged', async () => {
+    it('present in server-only doc -> returns existing and writes nothing', async () => {
         const { harness, store } = makeStore();
         const seeded = {
             [USER_DEK_FIELD]: 'existing',
             [USER_DEK_CREATED_FIELD]: 111,
-            other: 'keep',
         };
-        harness.docs.set('user-a', { ...seeded });
+        harness.docs.set(dekPath('user-a'), { ...seeded });
         const winner = await store.putWrappedDekIfAbsent('user-a', 'candidate', 42);
         expect(winner).to.equal('existing');
-        expect(harness.docs.get('user-a')).to.deep.equal(seeded);
-        expect(harness.sets).to.have.lengthOf(0);
+        expect(harness.docs.get(dekPath('user-a'))).to.deep.equal(seeded);
+        expect(harness.creates).to.have.lengthOf(0);
+    });
+
+    it('present only as legacy field -> returns legacy and writes nothing', async () => {
+        const { harness, store } = makeStore();
+        const seeded = {
+            [USER_DEK_FIELD]: 'legacy',
+            [USER_DEK_CREATED_FIELD]: 111,
+            other: 'keep',
+        };
+        harness.docs.set(userPath('user-a'), { ...seeded });
+        const winner = await store.putWrappedDekIfAbsent('user-a', 'candidate', 42);
+        expect(winner).to.equal('legacy');
+        expect(harness.docs.get(userPath('user-a'))).to.deep.equal(seeded);
+        expect(harness.docs.has(dekPath('user-a'))).to.equal(false);
+        expect(harness.creates).to.have.lengthOf(0);
     });
 });
 
 describe('createFirestoreUserDekStore deleteWrappedDek', () => {
-    it('present doc -> update removes both fields', async () => {
+    it('deletes server-only doc and removes both legacy fields', async () => {
         const { harness, store } = makeStore();
-        harness.docs.set('user-a', {
-            [USER_DEK_FIELD]: 'wrapped',
+        harness.docs.set(dekPath('user-a'), {
+            [USER_DEK_FIELD]: 'current',
+            [USER_DEK_CREATED_FIELD]: 42,
+        });
+        harness.docs.set(userPath('user-a'), {
+            [USER_DEK_FIELD]: 'legacy',
             [USER_DEK_CREATED_FIELD]: 42,
             other: 'keep',
         });
         await store.deleteWrappedDek('user-a');
+        expect(harness.deletes).to.deep.equal([dekPath('user-a')]);
+        expect(harness.docs.has(dekPath('user-a'))).to.equal(false);
         expect(harness.updates).to.have.lengthOf(1);
-        expect(harness.updates[0].uid).to.equal('user-a');
+        expect(harness.updates[0].path).to.equal(userPath('user-a'));
         expect(Object.keys(harness.updates[0].payload)).to.have.members([
             USER_DEK_FIELD,
             USER_DEK_CREATED_FIELD,
         ]);
-        expect(harness.docs.get('user-a')).to.deep.equal({ other: 'keep' });
+        expect(harness.docs.get(userPath('user-a'))).to.deep.equal({ other: 'keep' });
         expect(await store.getWrappedDek('user-a')).to.equal(undefined);
     });
 
-    it('missing doc with update throwing not-found -> resolves', async () => {
+    it('missing user doc with update throwing not-found -> resolves', async () => {
         const { harness, store } = makeStore();
         harness.updateError = { code: 'not-found' };
         await store.deleteWrappedDek('user-a');
