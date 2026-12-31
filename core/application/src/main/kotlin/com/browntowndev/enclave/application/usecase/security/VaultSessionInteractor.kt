@@ -46,5 +46,5 @@ class VaultSessionInteractor
         val syncProgress: Flow<SyncProgress?>
             get() = syncOrchestrator.syncProgress
 
-        suspend fun startInitialSync(initialUpload: Boolean): Result<Unit> = syncOrchestrator.startInitialSync(initialUpload)
+        suspend fun startInitialSync(initialUpload: Boolean): Result<Unit> = syncOrchestrator.awaitInitialSync(initialUpload)
     }

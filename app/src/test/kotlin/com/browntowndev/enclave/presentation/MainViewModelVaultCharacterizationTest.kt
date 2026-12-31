@@ -53,7 +53,7 @@ class MainViewModelVaultCharacterizationTest {
                         allValid = true,
                     ),
             )
-        fixture.syncOrchestrator.startHandler = { uploadLocalFirst ->
+        fixture.syncOrchestrator.awaitHandler = { uploadLocalFirst ->
             val result =
                 runBlocking {
                     fixture.startCloudSyncListeningUseCase(uploadLocalFirst, null)

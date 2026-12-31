@@ -61,7 +61,7 @@ open class VaultReconciler
 
         /** Starts initial cloud sync through the entitlement-gated use case. */
         open suspend fun startSync(uploadLocalFirst: Boolean): VaultReconcileResult =
-            when (val result = startInitialSyncUseCase(uploadLocalFirst)) {
+            when (val result = startInitialSyncUseCase.awaitInitialSync(uploadLocalFirst)) {
                 is StartCloudSyncResult.Started -> VaultReconcileResult.SyncStarted
                 is StartCloudSyncResult.SubscriptionRequired -> VaultReconcileResult.SyncSubscriptionRequired
                 is StartCloudSyncResult.Failed -> VaultReconcileResult.SyncFailed(result.cause)

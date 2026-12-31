@@ -89,7 +89,7 @@ class MainViewModelTest {
 
         initializeModelsUseCase.result = initializedModelsResult
 
-        syncOrchestrator.startHandler = { uploadLocalFirst ->
+        syncOrchestrator.awaitHandler = { uploadLocalFirst ->
             val result =
                 runBlocking {
                     workerStartCloudSyncUseCase(uploadLocalFirst, null)
@@ -368,7 +368,7 @@ class MainViewModelTest {
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
             cryptoManager.isDeviceKeyAvailableValue = false
-            syncOrchestrator.startHandler = { Result.success(Unit) }
+            syncOrchestrator.awaitHandler = { Result.success(Unit) }
             initializeModelsUseCase.delayMs = 5_000
 
             viewModel = createViewModel()
@@ -402,7 +402,7 @@ class MainViewModelTest {
 
             var syncStarted = false
             var errorDuringSync: String? = null
-            syncOrchestrator.startHandler = {
+            syncOrchestrator.awaitHandler = {
                 syncStarted = true
                 errorDuringSync =
                     (viewModel.startupState.value as AppStartupState.Ready).vaultErrorMessage
