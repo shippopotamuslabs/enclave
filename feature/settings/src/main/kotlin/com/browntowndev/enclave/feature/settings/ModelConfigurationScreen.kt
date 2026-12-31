@@ -274,17 +274,3 @@ private fun AssignmentDialogSection(
         onSelect = { selection -> onSelectDefaultModel(assignmentSlot, selection) },
     )
 }
-
-/**
- * Local candidates for an assignment slot, filtered by slot capability family
- * (ENC-867). Diffusion identity is the mapper-resolved `imageGenerationPackId`:
- * non-null for any asset whose registry descriptor or catalog config id
- * identifies a diffusion pack, so an image model never leaks into a chat
- * picker because its persisted SHA drifted from the registry pin. Chat slots
- * (Default, Crew Mode drafts/Main/Final) list only non-diffusion
- * assets; image slots list only diffusion assets serving that slot — declared
- * assignments win where present (Juggernaut catalogs as Image Edit only),
- * otherwise the registry's assignable slots for the pack decide; every other
- * slot family (Vision, TTS, Live Voice, video, music, Unassigned) lists no
- * local models.
- */

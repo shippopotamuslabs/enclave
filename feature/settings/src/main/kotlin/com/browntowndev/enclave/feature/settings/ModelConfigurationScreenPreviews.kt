@@ -1,8 +1,12 @@
 package com.browntowndev.enclave.feature.settings
 
 import android.content.res.Configuration
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelectionContent
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 
 @Composable
@@ -57,6 +61,37 @@ private fun PreviewModelConfigurationAvailableOnly() {
 @Composable
 private fun PreviewModelConfigurationSortDescending() {
     PreviewModelConfigurationHost(previewSortNameDescendingState)
+}
+
+@Preview(showBackground = true, name = "Model Role Assignments Screen")
+@Composable
+fun PreviewModelConfigurationScreen() {
+    EnclaveTheme {
+        ModelConfigurationScreen(
+            uiState = MockSettingsData.baseUiState,
+            onNavigateBack = {},
+            onSetDefaultModel = { _, _ -> },
+            onShowAssignmentDialog = { _, _ -> },
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Assignment Selection Content")
+@Composable
+fun PreviewAssignmentSelectionContent() {
+    EnclaveTheme {
+        AssignmentSelectionContent(
+            modifier = Modifier.padding(bottom = 32.dp),
+            slotLabel = "Main",
+            localAssets = MockSettingsData.localModels,
+            apiAssets = MockSettingsData.apiModels,
+            ttsAssets = emptyList(),
+            liveVoiceAssets = emptyList(),
+            mediaAssets = emptyList(),
+            onDismiss = {},
+            onSelect = {},
+        )
+    }
 }
 
 @Preview(showBackground = true, name = "Model Role Assignments - Signed Out (Light)")
