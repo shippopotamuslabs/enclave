@@ -41,6 +41,12 @@ internal class MainStartupCoordinator(
             DebugLog.d(MainViewModel.TAG, "initializeApp: isLocked=$isLocked")
 
             try {
+                // ENC-1349: model init must finish before sync starts. Both lanes write
+                // local_models, local_model_configurations, and default_models (sync
+                // claim/upsert/soft-delete vs registry upsert/prune/clearDefault), so
+                // overlap races sha-based id reuse, pending_sync claims, and the
+                // planner's soft-deleted snapshot. Sync still overlaps the Ready
+                // commit via startColdStartSyncIfUnlocked below (ENC-1348).
                 val modelsResult = initialModelsResult(isLocked)
 
                 collectStartupState(
