@@ -96,13 +96,21 @@ internal suspend fun LiveVoiceCoordinator.handleSpeechStarted() {
     interruptAssistantOutput(persistPartialTurn = false)
 }
 
-internal fun LiveVoiceCoordinator.handleError(event: LiveVoiceEvent.Error) {
+internal suspend fun LiveVoiceCoordinator.handleError(event: LiveVoiceEvent.Error) {
     if (isBenignLiveVoiceError(event.message)) {
         DebugLog.d(LiveVoiceCoordinator.TAG, "Ignoring benign live voice error: ${event.message}")
         return
     }
-    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Failed(event.message))
-    teardown(resetToIdle = false)
+    val generation = sessionGeneration
+    emitLiveVoiceFailureOutcomeIfCurrentGeneration(
+        generation,
+        LiveVoiceCoordinator.SESSION_OPERATION_NAME,
+        LiveVoiceCoordinator.SESSION_FAILURE_MESSAGE,
+        IllegalStateException(LiveVoiceCoordinator.SESSION_FAILURE_MESSAGE),
+    ) {
+        dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Failed(event.message))
+        teardown(resetToIdle = false)
+    }
 }
 
 internal fun LiveVoiceCoordinator.handleClosed() {

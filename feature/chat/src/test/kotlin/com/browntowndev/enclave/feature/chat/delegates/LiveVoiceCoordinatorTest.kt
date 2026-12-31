@@ -229,6 +229,18 @@ class LiveVoiceCoordinatorTest {
         assertTrue(persistVoiceTurnUseCase.calls.isEmpty())
     }
 
+    private fun assertSingleExpectedOutcome(
+        operationName: String,
+        errorType: OperationErrorType,
+    ) {
+        val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+        assertEquals(operationName, outcome.operationName.value)
+        assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+        assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+        assertEquals(errorType, outcome.errorType)
+        assertTrue(errorHandler.handledRequests.isEmpty())
+    }
+
     @Test
     @DisplayName("LV-COORD-001: start transitions Idle → Connecting → Listening")
     fun lvCoord001_connectThenListen() =
@@ -403,17 +415,12 @@ class LiveVoiceCoordinatorTest {
 
                 assertEquals(0, fakeCapture.captureEventsCallCount)
 
-                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-                assertEquals("chat.livevoice.start", outcome.operationName.value)
-                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-                assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-                assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+                assertSingleExpectedOutcome("chat.livevoice.start", OperationErrorType.HTTP_5XX)
                 // DebugLog sanitizes throwables (message gains a class prefix),
                 // so assert on the scrubbed message containing the original.
                 assertTrue(
                     logging.warningWithThrowableCalls.any { it.throwable.message?.contains("No Live Voice provider assigned.") == true },
                 )
-                assertTrue(errorHandler.handledRequests.isEmpty())
             }
         }
 
@@ -429,12 +436,7 @@ class LiveVoiceCoordinatorTest {
             advanceUntilIdle()
 
             assertEquals(LiveVoiceUiState.Error("bad provider config"), coordinator.state.value)
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals("chat.livevoice.start", outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
-            assertTrue(errorHandler.handledRequests.isEmpty())
+            assertSingleExpectedOutcome("chat.livevoice.start", OperationErrorType.VALIDATION_FAILED)
         }
 
     @Test
@@ -474,14 +476,9 @@ class LiveVoiceCoordinatorTest {
                 advanceUntilIdle()
 
                 assertEquals(LiveVoiceUiState.Error("mic gone"), coordinator.state.value)
-                val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-                assertEquals("chat.livevoice.capture", outcome.operationName.value)
-                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-                assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-                assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+                assertSingleExpectedOutcome("chat.livevoice.capture", OperationErrorType.HTTP_5XX)
                 assertTrue(logging.warningWithThrowableCalls.any { it.throwable.message?.contains("mic gone") == true })
                 assertTrue(logging.errorCalls.isEmpty())
-                assertTrue(errorHandler.handledRequests.isEmpty())
             }
         }
 
@@ -531,11 +528,7 @@ class LiveVoiceCoordinatorTest {
             // The old attempt's outcome is recorded, but its Failed
             // dispatch is skipped, so Connecting survives.
             assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals("chat.livevoice.start", outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
-            assertTrue(errorHandler.handledRequests.isEmpty())
+            assertSingleExpectedOutcome("chat.livevoice.start", OperationErrorType.HTTP_5XX)
         }
 
     @Test
@@ -565,14 +558,62 @@ class LiveVoiceCoordinatorTest {
             // recording. The outcome is recorded, but no Failed is
             // dispatched and the new session is not torn down.
             assertEquals(LiveVoiceUiState.Connecting, coordinator.state.value)
-            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
-            assertEquals("chat.livevoice.capture", outcome.operationName.value)
-            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertSingleExpectedOutcome("chat.livevoice.capture", OperationErrorType.HTTP_5XX)
             assertFalse(fakeSession.closed)
             assertFalse(coordinator.isTearingDown)
             assertEquals(liveVoiceAsset, coordinator.currentAsset)
-            assertTrue(errorHandler.handledRequests.isEmpty())
+        }
+
+    @Test
+    @DisplayName("LV-COORD-034: router session error emits one EXPECTED outcome and Error state")
+    fun lvCoord034_routerErrorEmitsSessionOutcome() =
+        runTest {
+            startActiveCoordinator()
+
+            fakeSession.emit(LiveVoiceEvent.Error("provider exploded"))
+            advanceUntilIdle()
+
+            assertEquals(LiveVoiceUiState.Error("provider exploded"), coordinator.state.value)
+            assertTrue(fakeSession.closed)
+            assertSingleExpectedOutcome("chat.livevoice.session", OperationErrorType.HTTP_5XX)
+
+            // A second error for the torn-down session emits nothing more.
+            fakeSession.emit(LiveVoiceEvent.Error("provider exploded again"))
+            advanceUntilIdle()
+            assertEquals(1, telemetry.emittedEvents.filterIsInstance<OperationOutcome>().size)
+        }
+
+    @Test
+    @DisplayName("LV-COORD-035: router error after capture failure adds no second outcome")
+    fun lvCoord035_routerErrorAfterCaptureFailureStaysSingle() =
+        runTest {
+            stubOpenSession()
+            fakeCapture.failure = IllegalStateException("mic gone")
+            val scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler))
+
+            coordinator.start(scope, chatId = null)
+            fakeSession.emit(LiveVoiceEvent.Connected)
+            advanceUntilIdle()
+
+            fakeSession.emit(LiveVoiceEvent.Error("provider exploded"))
+            advanceUntilIdle()
+
+            assertSingleExpectedOutcome("chat.livevoice.capture", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    @DisplayName("LV-COORD-036: teardown close failure emits one EXPECTED teardown outcome")
+    fun lvCoord036_teardownCloseFailureEmitsOutcome() =
+        runTest {
+            startActiveCoordinator()
+            fakeSession.closeFailure = IllegalStateException("close boom")
+
+            coordinator.cancel()
+            advanceUntilIdle()
+
+            assertTrue(fakeSession.closed)
+            assertEquals(LiveVoiceUiState.Idle, coordinator.state.value)
+            assertSingleExpectedOutcome("chat.livevoice.teardown", OperationErrorType.HTTP_5XX)
         }
 
     @Test
@@ -1306,6 +1347,37 @@ class LiveVoiceCoordinatorTest {
                 coordinator.state.value is LiveVoiceUiState.Listening ||
                     coordinator.state.value is LiveVoiceUiState.AssistantSpeaking,
             )
+            assertSingleExpectedOutcome("chat.livevoice.tool", OperationErrorType.HTTP_5XX)
+        }
+
+    @Test
+    @DisplayName("LV-TOOL-075: stale tool failure during emit records outcome but sends no tool result")
+    fun lvTool075_staleToolFailureRecordsOutcomeNoSend() =
+        runTest {
+            lateinit var staleCoordinator: LiveVoiceCoordinator
+            coordinator =
+                buildCoordinator(
+                    emitter =
+                        generationBumpingEmitter {
+                            staleCoordinator.sessionGeneration += 1
+                            staleCoordinator.dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.SessionStartRequested)
+                        },
+                )
+            staleCoordinator = coordinator
+            toolExecutorPort.failure = RuntimeException("network down")
+            startActiveCoordinator()
+
+            fakeSession.emit(
+                LiveVoiceEvent.ToolCallRequested(
+                    callId = "call_stale",
+                    name = "web_search",
+                    argumentsJson = "{}",
+                ),
+            )
+            advanceUntilIdle()
+
+            assertTrue(fakeSession.sendToolResultInvocations.isEmpty())
+            assertSingleExpectedOutcome("chat.livevoice.tool", OperationErrorType.HTTP_5XX)
         }
 
     @Test
@@ -1552,6 +1624,7 @@ class LiveVoiceCoordinatorTest {
         val sentAudio = mutableListOf<ByteArray>()
         val sendToolResultInvocations = mutableListOf<Triple<String, String, String>>()
         var closed = false
+        var closeFailure: Throwable? = null
         var cancelAssistantResponseCount = 0
 
         suspend fun emit(event: LiveVoiceEvent) {
@@ -1572,6 +1645,7 @@ class LiveVoiceCoordinatorTest {
 
         override suspend fun close() {
             closed = true
+            closeFailure?.let { throw it }
         }
 
         override suspend fun sendToolResult(
