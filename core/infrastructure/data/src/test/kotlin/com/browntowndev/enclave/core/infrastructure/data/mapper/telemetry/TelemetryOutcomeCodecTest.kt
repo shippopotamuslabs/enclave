@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.GateBlockReason
 import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -151,10 +152,31 @@ class TelemetryOutcomeCodecTest {
                 graceOutcome = GraceOutcome.WRITE_FAILURE,
                 denialKind = DecisionDenialKind.SUBSCRIPTION_REQUIRED,
                 transitionCause = StateTransitionCause.VERDICT_ENTITLED,
+                gateAllowed = false,
+                gateBlockReason = GateBlockReason.ENVIRONMENT_NOT_PUBLISHED,
             )
 
         assertEquals(outcome, outcome.toEntity().decodedEvent())
         assertEquals(TelemetrySeverity.INFO, outcome.severity)
+    }
+
+    @Test
+    fun `legacy decision trace payload without gate fields decodes to null gate fields`() {
+        val entity =
+            TelemetryEventEntity(
+                id = "evt-decision-legacy",
+                eventType = "DECISION_TRACE_OUTCOME",
+                timestampMs = 9L,
+                severity = "INFO",
+                payloadJson =
+                    """{"eventId":"evt-decision-legacy","timestampMs":9,"point":"GATE_EXIT","surface":"SESSION_GATE"}""",
+            )
+
+        val domain = entity.decodedEvent() as DecisionTraceOutcome
+
+        assertEquals(TelemetryEventId("evt-decision-legacy"), domain.eventId)
+        assertNull(domain.gateAllowed)
+        assertNull(domain.gateBlockReason)
     }
 
     @Test

@@ -98,6 +98,15 @@ enum class DecisionDenialKind {
     UNAUTHENTICATED,
 }
 
+/** Single input that blocked a gate when the gate did not allow the action. */
+enum class GateBlockReason {
+    LOADING,
+    ENVIRONMENT_NOT_PUBLISHED,
+    NO_ENVIRONMENT_SELECTED,
+    REPO_PICKER_STEP,
+    ACCESS_NOT_LIVE,
+}
+
 /**
  * One bounded decision trace record (ENC-1354): why a gate or routing
  * decision landed where it did. Severity is always [TelemetrySeverity.INFO]
@@ -129,6 +138,8 @@ data class DecisionTraceOutcome(
     val graceOutcome: GraceOutcome? = null,
     val denialKind: DecisionDenialKind? = null,
     val transitionCause: StateTransitionCause? = null,
+    val gateAllowed: Boolean? = null,
+    val gateBlockReason: GateBlockReason? = null,
 ) : TelemetryEvent {
     override val severity: TelemetrySeverity
         get() = TelemetrySeverity.INFO

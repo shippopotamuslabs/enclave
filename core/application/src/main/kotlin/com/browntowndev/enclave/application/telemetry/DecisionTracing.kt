@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
+import com.browntowndev.enclave.domain.model.telemetry.GateBlockReason
 import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.StateTransitionCause
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEvent
@@ -71,6 +72,8 @@ fun decisionTrace(
     graceOutcome: GraceOutcome? = null,
     denialKind: DecisionDenialKind? = null,
     transitionCause: StateTransitionCause? = null,
+    gateAllowed: Boolean? = null,
+    gateBlockReason: GateBlockReason? = null,
 ): DecisionTraceOutcome =
     DecisionTraceOutcome(
         eventId = TelemetryEventId(UUID.randomUUID().toString()),
@@ -96,6 +99,8 @@ fun decisionTrace(
         graceOutcome = graceOutcome,
         denialKind = denialKind,
         transitionCause = transitionCause,
+        gateAllowed = gateAllowed,
+        gateBlockReason = gateBlockReason,
     )
 
 /**

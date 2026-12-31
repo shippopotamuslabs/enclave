@@ -21,12 +21,12 @@ import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
 import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
-import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.feature.chat.CacAccessUi
@@ -53,7 +53,7 @@ private data class LaunchCacActionArgs(
     val operationName: String,
     val message: String,
     val userMessage: (Throwable) -> String,
-    val onError: () -> Unit = {},
+    val onError: suspend () -> Unit = {},
 )
 
 
@@ -171,6 +171,7 @@ class CacSessionCoordinator
                         ),
                 )
             }
+            scope.launch { emitSessionGateTrace(DecisionTracePoint.GATE_ENTRY) }
             loadEnvironments(scope)
             loadRepositories(scope, savedProject)
         }
@@ -232,6 +233,7 @@ class CacSessionCoordinator
                                 )
                             } ?: state
                         }
+                        emitSessionGateTrace(DecisionTracePoint.GATE_EXIT)
                     },
                     ),
                 ) {
@@ -241,6 +243,7 @@ class CacSessionCoordinator
                             state.copy(chooser = current.withEnvironments(result, savedEnvironment))
                         } ?: state
                     }
+                    emitSessionGateTrace(DecisionTracePoint.GATE_EXIT)
                 }
         }
 
@@ -362,9 +365,7 @@ class CacSessionCoordinator
 
         fun requestStart() {
             val chooser = _uiState.value.chooser ?: return
-            if (chooser.isStartBlocked) return
-            if (chooser.selectedEnvironment.isBlank()) return
-            if (!repoPickerAllowsSubmit(chooser.repoPicker, chooser.project)) return
+            if (!chooser.canStart) return
             if (_uiState.value.access != CacAccessUi.Live) return
             _uiState.update { state ->
                 state.copy(

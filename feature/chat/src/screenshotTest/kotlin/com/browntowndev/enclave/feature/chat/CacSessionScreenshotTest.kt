@@ -75,6 +75,24 @@ fun CacChooserBrowseTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "CacChooserBrowsePickerUnavailable Tonal Light", showBackground = true)
+@Composable
+fun CacChooserBrowsePickerUnavailableTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChooserBrowseSample(repoPicker = GitHubRepoPickerUiState.Disconnected()) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserBrowsePickerUnavailable Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserBrowsePickerUnavailableTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChooserBrowseSample(repoPicker = GitHubRepoPickerUiState.Disconnected()) }
+    }
+}
+
+@PreviewTest
 @Preview(name = "CacChooserPicker Tonal Light", showBackground = true)
 @Composable
 fun CacChooserPickerTonalLightPreview() {
@@ -233,7 +251,12 @@ private fun CacBannerCompleteSample() {
 }
 
 @Composable
-private fun CacChooserBrowseSample() {
+private fun CacChooserBrowseSample(
+    repoPicker: GitHubRepoPickerUiState =
+        GitHubRepoPickerUiState.Ready(
+            listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
+        ),
+) {
     EnclaveStagedSheet {
         CacSessionChooserContent(
             chooser =
@@ -257,10 +280,7 @@ private fun CacChooserBrowseSample() {
                         ),
                     selectedEnvironment = "enclave",
                     project = "shippopotamuslabs/enclave",
-                    repoPicker =
-                        GitHubRepoPickerUiState.Ready(
-                            listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
-                        ),
+                    repoPicker = repoPicker,
                 ),
             onEnvironmentSelected = {},
             onStartClick = {},
