@@ -143,16 +143,38 @@ describe('storage entitlement gate (security rules)', function () {
         );
     });
 
-    it('entitled owner write to shared_chat_media succeeds for own pending share (ENC-348)', async () => {
+    it('entitled owner write to shared_chat_media denied for own pending share (ENC-1390: server-side writes only)', async () => {
         await rulesEnv.withSecurityRulesDisabled(async (ctx) => {
             const db = ctx.firestore();
             await setDoc(doc(db, 'shared_chats/pending-ent'), { ownerId: 'ent', status: 'pending' });
         });
         const storage = rulesEnv.authenticatedContext('ent').storage();
-        await assertSucceeds(
+        await assertFails(
             storage
                 .ref('shared_chat_media/pending-ent/blob')
                 .put(new Uint8Array([1, 2, 3]), { contentType: 'application/octet-stream' })
+                .then(() => 'ok'),
+        );
+    });
+
+    it('unauthenticated create under shared_chat_media denied (ENC-1390)', async () => {
+        const storage = rulesEnv.unauthenticatedContext().storage();
+        await assertFails(
+            storage
+                .ref('shared_chat_media/share-1/blob2')
+                .put(new Uint8Array([1, 2, 3]), { contentType: 'application/octet-stream' })
+                .then(() => 'ok'),
+        );
+    });
+
+    it('authenticated update under shared_chat_media denied (ENC-1390)', async () => {
+        // share-1/blob is seeded server-side in beforeEach; an entitled
+        // owner's put to the existing path is an update and must fail.
+        const storage = rulesEnv.authenticatedContext('ent').storage();
+        await assertFails(
+            storage
+                .ref('shared_chat_media/share-1/blob')
+                .put(new Uint8Array([9, 9]), { contentType: 'application/octet-stream' })
                 .then(() => 'ok'),
         );
     });

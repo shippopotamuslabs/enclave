@@ -186,7 +186,7 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
         );
     });
 
-    it('adversarial (ENC-348): denies unauthenticated, pre-doc, non-owner, wrong-MIME, 0-byte, and post-ready Storage writes; allows owner upload for pending share', async () => {
+    it('adversarial (ENC-348, ENC-1390): denies all client writes under shared_chat_media/ (unauthenticated, pre-doc, non-owner, entitled owner, wrong-MIME, 0-byte, and post-ready); public get on seeded media still succeeds', async () => {
         const unauthStorage = rulesEnv.unauthenticatedContext().storage();
         const attackerStorage = rulesEnv.authenticatedContext('attacker').storage();
         const ownerStorage = rulesEnv.authenticatedContext('victim').storage();
@@ -250,18 +250,36 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
             ),
         );
 
-        // 4. Legitimate owner upload with application/octet-stream to pending share -> SUCCEEDS
-        await assertSucceeds(
+        // 4. ENC-1390: even the entitled owner cannot create under
+        // shared_chat_media/ now, although a pending share doc exists and
+        // matches owner/status. Media is written server-side only.
+        await assertFails(
+            putBlob(ownerStorage, `shared_chat_media/${SHARE_ID_1}/m1`, payload, octetMeta),
+        );
+        await assertFails(
+            putBlob(unauthStorage, `shared_chat_media/${SHARE_ID_1}/m1`, payload, octetMeta),
+        );
+
+        // 5. Authenticated update is also denied: seed the blob server-side
+        // (rules disabled), then an entitled-owner put to the same path fails.
+        await rulesEnv.withSecurityRulesDisabled(async (ctx) => {
+            await ctx
+                .storage()
+                .ref(`shared_chat_media/${SHARE_ID_1}/m1`)
+                .put(payload, octetMeta);
+        });
+        await assertFails(
             putBlob(ownerStorage, `shared_chat_media/${SHARE_ID_1}/m1`, payload, octetMeta),
         );
 
-        // 5. Public single-object read succeeds, but listing prefix fails
+        // 6. Public single-object read of the server-seeded blob succeeds,
+        // but listing the prefix still fails.
         await assertSucceeds(
             unauthStorage.ref(`shared_chat_media/${SHARE_ID_1}/m1`).getDownloadURL(),
         );
         await assertFails(unauthStorage.ref(`shared_chat_media/${SHARE_ID_1}`).listAll());
 
-        // 6. Once share transitions to 'ready', even owner cannot overwrite/append media
+        // 7. Once share transitions to 'ready', owner still cannot write media.
         await rulesEnv.withSecurityRulesDisabled(async (ctx) => {
             await ctx.firestore().collection('shared_chats').doc(SHARE_ID_1).update({
                 status: 'ready',
@@ -269,6 +287,9 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
         });
         await assertFails(
             putBlob(ownerStorage, `shared_chat_media/${SHARE_ID_1}/m2`, payload, octetMeta),
+        );
+        await assertFails(
+            putBlob(ownerStorage, `shared_chat_media/${SHARE_ID_1}/m1`, payload, octetMeta),
         );
     });
 

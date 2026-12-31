@@ -43,12 +43,12 @@ service firebase.storage {
     // unexpired. Without this cross-check, media stayed public after expiry
     // until the hourly cleanup deleted it (ENC-1042, mirroring the
     // firestore.rules get). Fail closed on a missing doc: no legitimate flow
-    // reads media without a doc (uploads create the pending doc first, and
-    // the share page fetches media only after an unexpired doc lookup), so a
-    // missing doc means the share was deleted or expired and swept.
+    // reads media without a doc (the share page fetches media only after an
+    // unexpired doc lookup), so a missing doc means the share was deleted
+    // or expired and swept.
     // expiresAt is epoch millis; an existing legacy doc without the field
-    // keeps the previous behaviour via the far-future default, and pending
-    // shares stay readable (the client reads media back during upload).
+    // keeps the previous behaviour via the far-future default. Pending
+    // shares no longer exist: v2 snapshots are ready at creation.
     // Keep the expiry semantics in sync with firestore.rules isUnexpiredShare.
     function isUnexpiredShare(shareId) {
       return firestore.exists(/databases/(default)/documents/shared_chats/$(shareId))
@@ -58,23 +58,12 @@ service firebase.storage {
     }
 
     // 2. Shared chat media (encrypted blobs; public get for share web page, no listing)
-    // Upload order: initSharedChatUpload creates the pending Firestore doc first,
-    // then the entitled owner uploads application/octet-stream blobs while the doc
-    // is pending, then uploadSharedChat finalizes the share doc (ENC-348).
+    // Media is written server-side by the Admin SDK only; clients never write
+    // under shared_chat_media/ (v2 snapshots are ready at creation, ENC-1390).
+    // There is no client create/update allow: server writes bypass rules.
     match /shared_chat_media/{shareId}/{mediaId} {
       allow get: if isUnexpiredShare(shareId);
       allow list: if false;
-      allow create, update: if request.auth != null
-        && isEntitled(request.auth.uid)
-        && request.resource != null
-        && request.resource.contentType == 'application/octet-stream'
-        && request.resource.size > 0
-        && request.resource.size < 50 * 1024 * 1024 // 50 MB
-        && firestore.exists(/databases/(default)/documents/shared_chats/$(shareId))
-        && firestore.get(/databases/(default)/documents/shared_chats/$(shareId)).data.ownerId
-          == request.auth.uid
-        && firestore.get(/databases/(default)/documents/shared_chats/$(shareId)).data.status
-          == 'pending';
       allow delete: if false; // cleanupExpiredShares uses Admin SDK
     }
 
