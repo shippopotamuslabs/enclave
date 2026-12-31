@@ -123,25 +123,33 @@ class SettingsFailureErrorTypeTest {
 
     @Test
     fun `branch precedence holds across depth`() {
-        // Direct local signals anywhere in the chain beat typed network signals
-        // anywhere in the chain, even when the typed signal sits shallower (ENC-1219).
         val timeoutOverValidation =
             SocketTimeoutException("slow").apply { initCause(IllegalArgumentException("bad")) }
         assertEquals(
             OperationErrorType.VALIDATION_FAILED,
             settingsFailureErrorType(RuntimeException("wrap", timeoutOverValidation)),
         )
-        // Within the direct-signal group the shallowest matching node wins.
         assertEquals(
             OperationErrorType.VALIDATION_FAILED,
             settingsFailureErrorType(
                 RuntimeException("wrap", IllegalArgumentException("bad", SecurityException("denied"))),
             ),
         )
-        // A provider node keeps its mapping over its own typed cause, as unwrapped.
         assertEquals(
             OperationErrorType.AUTH_UNAUTHENTICATED,
             settingsFailureErrorType(ProvidedInferenceException.Unauthenticated(SocketTimeoutException("slow"))),
+        )
+    }
+
+    @Test
+    fun `shallower local cause beats deeper illegal argument`() {
+        assertEquals(
+            OperationErrorType.AUTH_UNAUTHENTICATED,
+            settingsFailureErrorType(SecurityException("denied", IllegalArgumentException("bad"))),
+        )
+        assertEquals(
+            OperationErrorType.RESOURCE_NOT_FOUND,
+            settingsFailureErrorType(FileNotFoundException("missing").apply { initCause(IllegalArgumentException("bad")) }),
         )
     }
 

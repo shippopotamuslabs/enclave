@@ -13,13 +13,7 @@ import java.io.FileNotFoundException
  * no generic bucket, so unmappable causes fall back to a concrete type
  * (blank-credential validation, stream EOF as offline, everything else as upstream 5xx).
  * Shared by Settings and Chat so the provider/catalog table has one home.
- *
- * Cause depth (ENC-1219): every branch considers the whole cause chain, the same
- * depth rule the typed network/storage signals already used. The first (shallowest)
- * matching node wins within a branch group, and the existing branch precedence is
- * preserved across depth: provider/catalog and direct local signals anywhere in the
- * chain beat typed network/storage signals anywhere in the chain. Unwrapped
- * (top-level) causes map exactly as before.
+ * Causes are matched across the whole cause chain.
  */
 fun discoveryFailureErrorType(cause: Throwable): OperationErrorType =
     firstInChain(cause, ::discoveryNodeErrorType) ?: OperationErrorType.HTTP_5XX
@@ -28,12 +22,10 @@ fun discoveryFailureErrorType(cause: Throwable): OperationErrorType =
  * Combined discovery/local error type (ENC-1184): provider/catalog causes keep
  * the discovery mapping; everything else delegates to the local-signal table.
  * Shared dispatch for the Settings and Studio mappers, which both have this
- * exact two-way shape; Chat keeps its extended dispatch. Same whole-chain depth
- * rule as [discoveryFailureErrorType] (ENC-1219).
+ * exact two-way shape; Chat keeps its extended dispatch.
  */
 fun discoveryOrLocalFailureErrorType(cause: Throwable): OperationErrorType =
-    firstInChain(cause, ::discoveryNodeErrorType)
-        ?: firstInChain(cause, ::localNodeErrorType)
+    firstInChain(cause) { node -> discoveryNodeErrorType(node) ?: localNodeErrorType(node) }
         ?: typedSignalOperationErrorType(cause)
         ?: OperationErrorType.HTTP_5XX
 
@@ -41,16 +33,14 @@ fun discoveryOrLocalFailureErrorType(cause: Throwable): OperationErrorType =
  * Local-signal error type (ENC-1184): the shared tail of the Settings and Chat
  * mappers. Typed local causes map directly; typed network/storage signals
  * delegate to the shared domain table; everything else falls back to the
- * concrete HTTP_5XX bucket so no caller emits UNKNOWN. Same whole-chain depth
- * rule as [discoveryFailureErrorType] (ENC-1219): direct local signals anywhere
- * in the chain beat typed network/storage signals anywhere in the chain.
+ * concrete HTTP_5XX bucket so no caller emits UNKNOWN.
+ * Causes are matched across the whole cause chain.
  */
 fun localSignalFailureErrorType(cause: Throwable): OperationErrorType =
     firstInChain(cause, ::localNodeErrorType)
         ?: typedSignalOperationErrorType(cause)
         ?: OperationErrorType.HTTP_5XX
 
-/** Per-node discovery mapping, or null when this node carries no discovery signal. */
 private fun discoveryNodeErrorType(cause: Throwable): OperationErrorType? =
     when (cause) {
         is ApiModelCatalogException -> catalogFailureErrorType(cause.errorCode)
@@ -62,7 +52,6 @@ private fun discoveryNodeErrorType(cause: Throwable): OperationErrorType? =
         else -> null
     }
 
-/** Per-node direct local mapping, or null when this node carries no direct local signal. */
 private fun localNodeErrorType(cause: Throwable): OperationErrorType? =
     when (cause) {
         is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
@@ -71,16 +60,12 @@ private fun localNodeErrorType(cause: Throwable): OperationErrorType? =
         else -> null
     }
 
-/**
- * First non-null per-node mapping walking the cause chain from the head,
- * cycle-safe (same guard as `typedSignalOperationErrorType`). Returns null when
- * no node in the chain carries the group's signal.
- */
 private fun firstInChain(
     cause: Throwable,
     nodeErrorType: (Throwable) -> OperationErrorType?,
 ): OperationErrorType? {
     var current: Throwable? = cause
+    // The seen set terminates cyclic cause chains.
     val seen = mutableSetOf<Throwable>()
     while (current != null && seen.add(current)) {
         nodeErrorType(current)?.let { return it }
