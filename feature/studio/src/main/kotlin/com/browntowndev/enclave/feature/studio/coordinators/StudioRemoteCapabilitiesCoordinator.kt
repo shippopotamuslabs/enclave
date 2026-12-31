@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
+import com.browntowndev.enclave.application.telemetry.catalogFailureErrorType
 import com.browntowndev.enclave.application.usecase.media.CapabilitiesDiagnostic
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -138,20 +139,15 @@ class StudioRemoteCapabilitiesCoordinator
                 -> false
             }
 
+        // Studio maps a bad credential to a validation failure and malformed or
+        // upstream catalog failures to unknown; other codes use the shared mapping.
         private fun ApiModelCatalogErrorCode.toOperationErrorType(): OperationErrorType =
             when (this) {
-                ApiModelCatalogErrorCode.UNAUTHENTICATED -> OperationErrorType.AUTH_UNAUTHENTICATED
-                ApiModelCatalogErrorCode.NOT_ENTITLED -> OperationErrorType.AUTH_NOT_ENTITLED
-                ApiModelCatalogErrorCode.RATE_LIMITED -> OperationErrorType.RATE_LIMITED
-                ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED -> OperationErrorType.RESOURCE_NOT_FOUND
-                ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER -> OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED
                 ApiModelCatalogErrorCode.INVALID_CREDENTIAL -> OperationErrorType.VALIDATION_FAILED
-                ApiModelCatalogErrorCode.NETWORK_ERROR -> OperationErrorType.NETWORK_OFFLINE
-                ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR -> OperationErrorType.HTTP_4XX
-                ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR -> OperationErrorType.HTTP_5XX
                 ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
                 ApiModelCatalogErrorCode.UPSTREAM_ERROR,
                 -> OperationErrorType.UNKNOWN
+                else -> catalogFailureErrorType(this)
             }
 
         private fun ApiModelCatalogErrorCode.toUserMessage(): String =

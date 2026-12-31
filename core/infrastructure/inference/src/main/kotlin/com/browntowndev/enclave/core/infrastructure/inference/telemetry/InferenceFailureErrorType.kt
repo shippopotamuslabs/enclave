@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.telemetry
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+import com.browntowndev.enclave.application.telemetry.catalogFailureErrorType
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.AgentFailureException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -17,9 +17,7 @@ import java.io.FileNotFoundException
  * HTTP_5XX. A kind is informative unless it is null, UNKNOWN, GENERIC, or
  * AGENT_INTERNAL; those defer to the next step. Unmappable failures fall
  * back to the concrete HTTP_5XX bucket so a failed turn never emits a
- * null/UNKNOWN type. This module cannot depend on
- * `:core:presentation:ui`, so the tables mirror `DiscoveryFailureErrorType`
- * there against the same domain helpers.
+ * null/UNKNOWN type.
  */
 internal fun inferenceFailureErrorType(
     failureKind: ChatInferenceFailureKind?,
@@ -138,20 +136,3 @@ private fun localSignalFailureErrorType(cause: Throwable): OperationErrorType? {
     }
     return typedSignalOperationErrorType(cause)
 }
-
-private fun catalogFailureErrorType(errorCode: ApiModelCatalogErrorCode): OperationErrorType =
-    when (errorCode) {
-        ApiModelCatalogErrorCode.UNAUTHENTICATED,
-        ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
-        -> OperationErrorType.AUTH_UNAUTHENTICATED
-        ApiModelCatalogErrorCode.NOT_ENTITLED -> OperationErrorType.AUTH_NOT_ENTITLED
-        ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR -> OperationErrorType.HTTP_4XX
-        ApiModelCatalogErrorCode.RATE_LIMITED -> OperationErrorType.RATE_LIMITED
-        ApiModelCatalogErrorCode.NETWORK_ERROR -> OperationErrorType.NETWORK_OFFLINE
-        ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
-        ApiModelCatalogErrorCode.UPSTREAM_ERROR,
-        ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
-        -> OperationErrorType.HTTP_5XX
-        ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED -> OperationErrorType.RESOURCE_NOT_FOUND
-        ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER -> OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED
-    }

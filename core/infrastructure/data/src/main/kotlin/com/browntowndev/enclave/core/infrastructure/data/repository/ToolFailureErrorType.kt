@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogErrorCode
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+import com.browntowndev.enclave.application.telemetry.catalogFailureErrorType
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -16,9 +16,7 @@ import java.io.FileNotFoundException
  * upstream wraps keep their typed network signal, CAC causes keep the chat
  * mapping, and typed local signals map directly. Unmappable exceptions fall
  * back to the concrete HTTP_5XX bucket (same no-generic-bucket rule as the
- * presentation discovery/local mappers). This module cannot depend on
- * `:core:presentation:ui`, so the tables mirror `DiscoveryFailureErrorType`
- * and the chat CAC table there against the same domain helpers.
+ * presentation discovery/local mappers).
  */
 internal fun toolExceptionErrorType(error: Throwable): OperationErrorType =
     when (error) {
@@ -106,21 +104,4 @@ private fun providedInferenceErrorType(cause: ProvidedInferenceException): Opera
         else ->
             OperationErrorType.fromHttpStatus(cause.httpStatus).takeIf { it != OperationErrorType.UNKNOWN }
                 ?: OperationErrorType.HTTP_5XX
-    }
-
-private fun catalogFailureErrorType(errorCode: ApiModelCatalogErrorCode): OperationErrorType =
-    when (errorCode) {
-        ApiModelCatalogErrorCode.UNAUTHENTICATED,
-        ApiModelCatalogErrorCode.INVALID_CREDENTIAL,
-        -> OperationErrorType.AUTH_UNAUTHENTICATED
-        ApiModelCatalogErrorCode.NOT_ENTITLED -> OperationErrorType.AUTH_NOT_ENTITLED
-        ApiModelCatalogErrorCode.UPSTREAM_CLIENT_ERROR -> OperationErrorType.HTTP_4XX
-        ApiModelCatalogErrorCode.RATE_LIMITED -> OperationErrorType.RATE_LIMITED
-        ApiModelCatalogErrorCode.NETWORK_ERROR -> OperationErrorType.NETWORK_OFFLINE
-        ApiModelCatalogErrorCode.UPSTREAM_SERVER_ERROR,
-        ApiModelCatalogErrorCode.UPSTREAM_ERROR,
-        ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
-        -> OperationErrorType.HTTP_5XX
-        ApiModelCatalogErrorCode.CATALOG_NOT_CONFIGURED -> OperationErrorType.RESOURCE_NOT_FOUND
-        ApiModelCatalogErrorCode.UNSUPPORTED_PROVIDER -> OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED
     }
