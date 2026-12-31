@@ -87,6 +87,25 @@ private fun DiscoveredApiModel.resolveIsImageGen(
         else -> false
     }
 
+internal fun DiscoveredApiModel.resolveIsMusicGen(provider: ApiProvider): Boolean =
+    when (provider) {
+        ApiProvider.GOOGLE -> id.contains("lyria", ignoreCase = true)
+        // ENC-950: declared audio flag or AUDIO output-schema kind only.
+        ApiProvider.FAL -> isAudioGenerationCapable || outputHasKind(OutputMediaKind.AUDIO)
+        else -> false
+    }
+
+internal fun DiscoveredApiModel.resolveIsMediaOnly(
+    isImageGen: Boolean,
+    isVideoGen: Boolean,
+    isMusicGen: Boolean,
+): Boolean {
+    val anyMedia = isImageGen || isVideoGen || isMusicGen
+    return anyMedia &&
+        !id.contains("gemini", ignoreCase = true) &&
+        !id.contains("gpt-4", ignoreCase = true)
+}
+
 private fun DiscoveredApiModel.resolveIsVideoGen(
     provider: ApiProvider,
     isVideoGenOverride: Boolean?,

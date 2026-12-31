@@ -6,27 +6,12 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.media.ImageInputRequirement
-import com.browntowndev.enclave.domain.model.media.OutputMediaKind
 
-internal fun DiscoveredApiModel.resolveIsMusicGen(provider: ApiProvider): Boolean =
-    when (provider) {
-        ApiProvider.GOOGLE -> id.contains("lyria", ignoreCase = true)
-        // ENC-950: declared audio flag or AUDIO output-schema kind only.
-        ApiProvider.FAL -> isAudioGenerationCapable || outputHasKind(OutputMediaKind.AUDIO)
-        else -> false
-    }
-
-internal fun DiscoveredApiModel.resolveIsMediaOnly(
-    isImageGen: Boolean,
-    isVideoGen: Boolean,
-    isMusicGen: Boolean,
-): Boolean {
-    val anyMedia = isImageGen || isVideoGen || isMusicGen
-    return anyMedia &&
-        !id.contains("gemini", ignoreCase = true) &&
-        !id.contains("gpt-4", ignoreCase = true)
-}
-
+/**
+ * Post-flag derivation for [DiscoveredApiModel]: chat eligibility once the
+ * media flags are known, and the media tasks derived from those flags.
+ * The flag resolvers themselves live in DiscoveredApiModelCapabilitySupport.
+ */
 internal fun DiscoveredApiModel.resolveIsChat(
     isChatOverride: Boolean?,
     provider: ApiProvider,
@@ -62,7 +47,7 @@ internal fun DiscoveredApiModel.resolveDerivedTasks(
 
 /**
  * ENC-950 fal task derivation: declared tasks stay authoritative; derived
- * signals only add tasks. [isImageGen]/[isVideoGen] are already
+ * signals only add tasks. [isImageGen] and [isVideoGen] are already
  * flag-inclusive (declared flag OR output-schema kind), so text-to-media
  * and reference-image tasks gate symmetrically on them: capability with
  * no declared task of that kind gains the text task — unless the schema

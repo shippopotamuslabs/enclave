@@ -16,7 +16,9 @@ import dagger.hilt.components.SingletonComponent
 
 /**
  * Chat and message DAO providers. Moved unchanged from DataModule (ENC-797).
- * ENC-938: split to stay under the TooManyFunctions threshold; bindings unchanged.
+ * Per-message inference metadata DAOs live in [DataMessageInferenceDaoModule];
+ * chat-sync DAOs live in [DataChatSyncDaoModule]; the CAC chat-binding DAO
+ * provider lives in [DataCacRepositoryModule].
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -46,6 +48,7 @@ object DataMessageDaoModule {
 
     @Provides
     fun provideChatSummaryDao(database: EnclaveDatabase): ChatSummaryDao = database.chatSummaryDao()
+
 
     @Provides
     fun provideTelemetryEventDao(database: EnclaveDatabase): TelemetryEventDao = database.telemetryEventDao()
