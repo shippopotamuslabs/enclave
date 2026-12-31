@@ -16,16 +16,21 @@ import java.util.Base64
 import javax.inject.Singleton
 
 /**
- * Cached Firebase ID token for export-time auth headers (ENC-313).
+ * Cached Firebase ID token for export-time auth headers (ENC-313, ENC-1334).
  *
  * The OpenTelemetry header supplier runs on exporter threads, so the
  * fast path reads this cache without blocking. When a signed-in user
- * has no cached token yet (ENC-1334) or the cached token is expired,
- * [authorizationHeaderForExport] instead joins the cache's single
- * in-flight forced refresh on this cache's own IO scope, bounded by
- * [exportRefreshTimeoutMs]; concurrent exports share that one attempt
- * (the cac one-shot force-refresh shape, ENC-1312). Refresh failures
- * keep the previous token and its expiry; sign-out clears the cache.
+ * has no cached token yet or the cached token expires within the
+ * skew window, [authorizationHeaderForExport] instead joins the
+ * cache's single in-flight forced refresh on this cache's own IO
+ * scope, bounded by [exportRefreshTimeoutMs]; concurrent exports share
+ * that one attempt (the cac one-shot force-refresh shape, ENC-1312).
+ * Skew refresh makes expiry races rare, not impossible: on
+ * forced-refresh failure or timeout this returns the previous
+ * (possibly expired) cached header, or null when the cache is empty.
+ * A completed forced refresh also starts a cooldown that bounds how
+ * often exports may force another one. Refresh failures keep the
+ * previous token and its expiry; sign-out clears the cache.
  */
 @Singleton
 class FirebaseIdTokenCache(
@@ -44,6 +49,16 @@ class FirebaseIdTokenCache(
 
     @Volatile
     private var authGeneration = 0
+
+    // Guarded by refreshLock; tracks the uid the generation belongs to
+    // so a same-user hourly rotation does not bump the generation.
+    @Volatile
+    private var currentUserId: String? = null
+
+    // Guarded by refreshLock where mutated; stamps forced-refresh
+    // completions so exports observe a cooldown between attempts.
+    @Volatile
+    private var lastForcedRefreshCompletedAtMs: Long? = null
 
     private val refreshLock = Any()
 
@@ -65,10 +80,16 @@ class FirebaseIdTokenCache(
      * header at once when the token is fresh, and also when nobody is
      * signed in (signed-out behavior is unchanged). Only a signed-in
      * user with a missing or expired/imminent token waits, once,
-     * for a force-refresh to land before the headers are read.
+     * for a force-refresh to land before the headers are read. Within
+     * the cooldown after a completed forced refresh, exports return
+     * the cached header at once instead of forcing another refresh.
      */
     fun authorizationHeaderForExport(): String? {
         if (!needsForcedRefresh()) {
+            return authorizationHeader()
+        }
+        val completedAt = lastForcedRefreshCompletedAtMs
+        if (completedAt != null && nowMillis() - completedAt < FORCED_REFRESH_COOLDOWN_MS) {
             return authorizationHeader()
         }
         val pending = forcedRefreshInFlight()
@@ -77,7 +98,9 @@ class FirebaseIdTokenCache(
                 withTimeoutOrNull(exportRefreshTimeoutMs) { pending.await() }
             }
         } catch (error: CancellationException) {
-            Thread.currentThread().interrupt()
+            // The exporter thread is SDK-owned and pooled; never mutate
+            // its interrupt state. Cancellation degrades to the cached
+            // header, like a timeout.
             DebugLog.w(
                 TAG,
                 "Export token refresh join cancelled: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
@@ -115,7 +138,7 @@ class FirebaseIdTokenCache(
     }
 
     /** One forced refresh; on failure the previous token and expiry stay. */
-    suspend fun forceRefresh() {
+    private suspend fun forceRefresh() {
         refreshInternal(force = true)
     }
 
@@ -136,11 +159,22 @@ class FirebaseIdTokenCache(
                 "Failed to refresh Firebase ID token: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
             )
         }
+        if (force) {
+            val completedAt = nowMillis()
+            synchronized(refreshLock) {
+                if (generation == authGeneration) {
+                    lastForcedRefreshCompletedAtMs = completedAt
+                }
+            }
+        }
     }
 
     private fun storeToken(token: String, generation: Int) {
         val now = nowMillis()
-        val expiresAt = jwtExpiryMillis(token) ?: (now + FALLBACK_TOKEN_LIFETIME_MS)
+        // Unreadable expiry (non-JWT, malformed, or overflowing exp) is
+        // treated as immediately stale; the forced-refresh cooldown
+        // bounds any retry loop that this causes.
+        val expiresAt = jwtExpiryMillis(token) ?: now
         synchronized(refreshLock) {
             if (generation != authGeneration) {
                 return
@@ -156,25 +190,38 @@ class FirebaseIdTokenCache(
             return
         }
         listenerRegistered = true
+        synchronized(refreshLock) {
+            currentUserId = firebaseAuth.currentUser?.uid
+            hasSignedInUser = currentUserId != null
+        }
         // IdTokenListener fires on sign-in, sign-out, and silent hourly ID token
         // rotations; AuthStateListener alone misses rotations, leaving stale JWTs.
         firebaseAuth.addIdTokenListener(
             FirebaseAuth.IdTokenListener { auth ->
-                if (auth.currentUser == null) {
+                val newUid = auth.currentUser?.uid
+                if (newUid == null) {
                     synchronized(refreshLock) {
                         cached = null
                         cachedExpiresAtMs = null
                         hasSignedInUser = false
+                        currentUserId = null
+                        lastForcedRefreshCompletedAtMs = null
                         authGeneration += 1
                     }
                     DebugLog.w(TAG, "Firebase auth cleared cached ID token (signed out)")
                 } else {
-                    hasSignedInUser = true
+                    synchronized(refreshLock) {
+                        if (newUid != currentUserId) {
+                            currentUserId = newUid
+                            lastForcedRefreshCompletedAtMs = null
+                            authGeneration += 1
+                        }
+                        hasSignedInUser = true
+                    }
                     scope.launch { refresh() }
                 }
             },
         )
-        hasSignedInUser = firebaseAuth.currentUser != null
         if (hasSignedInUser) {
             scope.launch { refresh() }
         }
@@ -185,14 +232,16 @@ class FirebaseIdTokenCache(
 
         // Bounded join on the exporter thread; the refresh itself runs
         // on this cache's IO scope, never on the exporter thread.
-        const val DEFAULT_EXPORT_REFRESH_TIMEOUT_MS = 10_000L
+        private const val DEFAULT_EXPORT_REFRESH_TIMEOUT_MS = 10_000L
 
-        // Refresh a token this early so an export never races its expiry.
-        const val EXPIRY_SKEW_MS = 5 * 60_000L
+        // Refresh a token this early so expiry races are rare. A
+        // forced-refresh failure can still return the previous token
+        // past its expiry.
+        private const val EXPIRY_SKEW_MS = 5 * 60_000L
 
-        // Firebase ID tokens live one hour; used only when a token has
-        // no readable JWT expiry claim.
-        const val FALLBACK_TOKEN_LIFETIME_MS = 3_600_000L
+        // After a forced refresh completes, exports return the cached
+        // header at once for this long instead of forcing a new one.
+        private const val FORCED_REFRESH_COOLDOWN_MS = 60_000L
     }
 }
 
@@ -208,5 +257,9 @@ private fun jwtExpiryMillis(token: String): Long? {
             return null
         }
     val seconds = EXPIRY_CLAIM.find(decoded)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: return null
-    return seconds * 1000
+    return try {
+        Math.multiplyExact(seconds, 1000L)
+    } catch (_: ArithmeticException) {
+        null
+    }
 }

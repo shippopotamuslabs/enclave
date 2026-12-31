@@ -55,6 +55,16 @@ class OtelSdkInitializerHeaderDecisionTest {
     }
 
     @Test
+    fun `willAttachExportHeader matches the withhold table`() {
+        assertFalse(willAttachExportHeader(gateEnabled = false, entitlement = EntitlementState.Entitled()))
+        assertFalse(willAttachExportHeader(gateEnabled = true, entitlement = EntitlementState.NotEntitled))
+        assertTrue(willAttachExportHeader(gateEnabled = true, entitlement = EntitlementState.Entitled()))
+        assertTrue(willAttachExportHeader(gateEnabled = true, entitlement = EntitlementState.Checking))
+        assertTrue(willAttachExportHeader(gateEnabled = true, entitlement = EntitlementState.Error))
+        assertTrue(willAttachExportHeader(gateEnabled = true, entitlement = EntitlementState.SignedOut))
+    }
+
+    @Test
     fun `opted in entitled cached token attaches Authorization without leaking token in log`() {
         val decision =
             resolveExportHeaders(
