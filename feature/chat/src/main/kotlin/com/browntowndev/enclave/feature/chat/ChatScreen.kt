@@ -262,6 +262,18 @@ private fun rememberChatLaunchers(
     )
 }
 
+internal fun launchImagePicker(
+    maxItems: Int,
+    launchSingle: () -> Unit,
+    launchMultiple: () -> Unit,
+) {
+    if (maxItems > 1) {
+        launchMultiple()
+    } else {
+        launchSingle()
+    }
+}
+
 internal fun chatImageAttachAction(
     launchers: ChatLaunchers,
     maxItems: Int,

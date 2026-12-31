@@ -164,18 +164,6 @@ internal fun ChatShieldOverlayIfPresent(
     }
 }
 
-internal fun launchImagePicker(
-    maxItems: Int,
-    launchSingle: () -> Unit,
-    launchMultiple: () -> Unit,
-) {
-    if (maxItems > 1) {
-        launchMultiple()
-    } else {
-        launchSingle()
-    }
-}
-
 internal data class ChatInputDockArgs(
     val uiState: ChatUiState,
     val cacSessionActions: CacSessionActions,
