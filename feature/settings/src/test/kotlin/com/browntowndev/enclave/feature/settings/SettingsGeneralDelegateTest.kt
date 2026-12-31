@@ -219,7 +219,7 @@ class SettingsGeneralDelegateTest {
             signInAndStartSync(realDelegate)
 
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
-            // Real use case invoke() delegates to the port await path (ENC-1347).
+            // VaultReconciler drives the real use case await path (ENC-1347).
             assertEquals(listOf(false), syncOrchestrator.awaitCalls)
 
         }

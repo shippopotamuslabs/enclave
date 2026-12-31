@@ -28,7 +28,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -119,11 +121,11 @@ class SyncOrchestratorImplTest {
         }
 
     @Test
-    fun `startInitialSync signed-out emits one expected outcome and fails`() =
+    fun `awaitInitialSync signed-out emits one expected outcome and fails`() =
         runTest {
             currentUid = null
 
-            val result = orchestrator.startInitialSync(uploadLocalFirst = true)
+            val result = orchestrator.awaitInitialSync(uploadLocalFirst = true)
 
             assertTrue(result.isFailure)
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
@@ -132,11 +134,11 @@ class SyncOrchestratorImplTest {
         }
 
     @Test
-    fun `startInitialSync work failure emits initial-result outcome distinct from worker operation`() =
+    fun `awaitInitialSync work failure emits initial-result outcome distinct from worker operation`() =
         runTest {
             workerFactory.failWorker = true
 
-            val result = orchestrator.startInitialSync(uploadLocalFirst = false)
+            val result = orchestrator.awaitInitialSync(uploadLocalFirst = false)
 
             assertTrue(result.isFailure)
             assertEquals("boom", result.exceptionOrNull()?.message)
@@ -198,6 +200,35 @@ class SyncOrchestratorImplTest {
             workerFactory.gatedFutures.single().set(ListenableWorker.Result.success())
             assertTrue(first.await().isSuccess)
             assertTrue(second.await().isSuccess)
+            assertEquals(1, workerFactory.executionCount)
+        }
+
+    // ENC-1347 race regression: both callers run on real Default-pool threads, so the
+    // find-or-enqueue sequence genuinely races (the WorkManager SynchronousExecutor only
+    // serializes the worker start, not the two callers). The Impl mutex must serialize
+    // find-or-enqueue so the second caller reuses the first caller's work.
+    @Test
+    fun `two concurrent awaits on real threads execute worker once and both succeed`() =
+        runBlocking {
+            workerFactory.gatedWorker = true
+
+            val first = async(Dispatchers.Default) { orchestrator.awaitInitialSync(uploadLocalFirst = true) }
+            val second = async(Dispatchers.Default) { orchestrator.awaitInitialSync(uploadLocalFirst = true) }
+
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (workerFactory.gatedFutures.isEmpty() && System.nanoTime() < deadline) {
+                Thread.sleep(10)
+            }
+            // Give the second caller time to finish its find-or-enqueue under the mutex.
+            Thread.sleep(200)
+
+            assertEquals(1, workerFactory.executionCount)
+            assertEquals(1, workManager.getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_INITIAL_SYNC).get().size)
+            assertEquals(1, workerFactory.gatedFutures.size)
+
+            workerFactory.gatedFutures.single().set(ListenableWorker.Result.success())
+            assertTrue(withTimeout(10_000) { first.await() }.isSuccess)
+            assertTrue(withTimeout(10_000) { second.await() }.isSuccess)
             assertEquals(1, workerFactory.executionCount)
         }
 

@@ -20,10 +20,8 @@ class StartInitialSyncUseCaseTest {
             val result = useCase(uploadLocalFirst = true)
 
             assertEquals(StartCloudSyncResult.Started, result)
-            // invoke() delegates to awaitInitialSync(), so the port await path records the call
-            // and the legacy start alias is not taken through the use case.
+            // invoke() delegates to awaitInitialSync(), so the port await path records the call.
             assertEquals(listOf(true), orchestrator.awaitCalls)
-            assertTrue(orchestrator.startCalls.isEmpty())
         }
 
     @Test
@@ -38,7 +36,6 @@ class StartInitialSyncUseCaseTest {
             val signedOut = StartInitialSyncUseCase(orchestrator, FakeEntitlementPort(EntitlementState.SignedOut), enqueuePort)
             val signedOutResult = signedOut()
             assertTrue(signedOutResult is StartCloudSyncResult.Failed)
-            assertTrue(orchestrator.startCalls.isEmpty())
             assertTrue(orchestrator.awaitCalls.isEmpty())
         }
 
@@ -58,7 +55,6 @@ class StartInitialSyncUseCaseTest {
             assertEquals(StartCloudSyncResult.Started, result)
             assertEquals(listOf(true), orchestrator.enqueueCalls)
             assertTrue(orchestrator.awaitCalls.isEmpty())
-            assertTrue(orchestrator.startCalls.isEmpty())
         }
 
     @Test
@@ -77,7 +73,6 @@ class StartInitialSyncUseCaseTest {
             assertTrue(signedOutResult is StartCloudSyncResult.Failed)
             assertTrue(orchestrator.enqueueCalls.isEmpty())
             assertTrue(orchestrator.awaitCalls.isEmpty())
-            assertTrue(orchestrator.startCalls.isEmpty())
         }
 
     @Test
@@ -95,7 +90,6 @@ class StartInitialSyncUseCaseTest {
 
             assertEquals(StartCloudSyncResult.Started, result)
             assertEquals(listOf(true), orchestrator.awaitCalls)
-            assertTrue(orchestrator.startCalls.isEmpty())
             assertTrue(orchestrator.enqueueCalls.isEmpty())
         }
 
@@ -114,7 +108,6 @@ class StartInitialSyncUseCaseTest {
             val signedOutResult = signedOut.awaitInitialSync()
             assertTrue(signedOutResult is StartCloudSyncResult.Failed)
             assertTrue(orchestrator.awaitCalls.isEmpty())
-            assertTrue(orchestrator.startCalls.isEmpty())
         }
 
     @Test
@@ -122,7 +115,7 @@ class StartInitialSyncUseCaseTest {
         runTest {
             val orchestrator = FakeSyncOrchestrator()
             val boom = IllegalStateException("sync boom")
-            orchestrator.startHandler = { Result.failure(boom) }
+            orchestrator.awaitHandler = { Result.failure(boom) }
             val useCase =
                 StartInitialSyncUseCase(
                     orchestrator,

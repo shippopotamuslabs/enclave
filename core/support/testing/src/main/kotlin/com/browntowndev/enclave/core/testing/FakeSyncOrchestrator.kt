@@ -5,14 +5,13 @@ import com.browntowndev.enclave.application.port.repository.SyncProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
-/** In-memory [SyncOrchestratorPort] fake (ENC-28); start behavior is a test-supplied handler. */
+/** In-memory [SyncOrchestratorPort] fake (ENC-28); await behavior is a test-supplied handler. */
 class FakeSyncOrchestrator : SyncOrchestratorPort {
     var syncProgressFlow: Flow<SyncProgress?> = MutableStateFlow(null)
     override val syncProgress: Flow<SyncProgress?>
         get() = syncProgressFlow
 
-    var startHandler: (suspend (Boolean) -> Result<Unit>)? = null
-    val startCalls = mutableListOf<Boolean>()
+    var awaitHandler: (suspend (Boolean) -> Result<Unit>)? = null
     val awaitCalls = mutableListOf<Boolean>()
     val enqueueCalls = mutableListOf<Boolean>()
     var cancelSyncWorkCallCount = 0
@@ -27,11 +26,6 @@ class FakeSyncOrchestrator : SyncOrchestratorPort {
 
     override suspend fun awaitInitialSync(uploadLocalFirst: Boolean): Result<Unit> {
         awaitCalls += uploadLocalFirst
-        return startHandler?.invoke(uploadLocalFirst) ?: Result.success(Unit)
-    }
-
-    override suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit> {
-        startCalls += uploadLocalFirst
-        return awaitInitialSync(uploadLocalFirst)
+        return awaitHandler?.invoke(uploadLocalFirst) ?: Result.success(Unit)
     }
 }

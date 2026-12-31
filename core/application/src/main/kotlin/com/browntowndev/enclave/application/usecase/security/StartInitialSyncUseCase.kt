@@ -21,14 +21,14 @@ open class StartInitialSyncUseCase
 
         /** Enqueues initial sync without awaiting completion, after the entitlement gate. */
         open suspend fun enqueue(uploadLocalFirst: Boolean = true): StartCloudSyncResult {
-            entitlementPort.entitlementState.value.cloudSyncGateFailureOrNull()?.let { return it }
+            cloudSyncGateFailure()?.let { return it }
             syncOrchestrator.enqueueInitialSync(uploadLocalFirst)
             return StartCloudSyncResult.Started
         }
 
         /** Finds or enqueues initial sync and suspends until that work finishes, after the gate. */
         open suspend fun awaitInitialSync(uploadLocalFirst: Boolean = true): StartCloudSyncResult {
-            entitlementPort.entitlementState.value.cloudSyncGateFailureOrNull()?.let { return it }
+            cloudSyncGateFailure()?.let { return it }
             val result = syncOrchestrator.awaitInitialSync(uploadLocalFirst)
             return if (result.isSuccess) {
                 StartCloudSyncResult.Started
@@ -43,9 +43,12 @@ open class StartInitialSyncUseCase
         open fun cancelSyncWork() = syncOrchestrator.cancelSyncWork()
 
         open suspend fun retrySyncAndIndexing() {
-            if (entitlementPort.entitlementState.value.cloudSyncGateFailureOrNull() == null) {
-                syncOrchestrator.enqueueInitialSync(uploadLocalFirst = false)
+            if (cloudSyncGateFailure() == null) {
+                enqueue(uploadLocalFirst = false)
             }
             embeddingRegenerationEnqueuePort.enqueueFullRegeneration()
         }
+
+        private fun cloudSyncGateFailure(): StartCloudSyncResult? =
+            entitlementPort.entitlementState.value.cloudSyncGateFailureOrNull()
     }

@@ -55,7 +55,7 @@ class MainViewModelUpdateCheckTest {
     fun setUp() {
         initializeModelsUseCase.result = emptyModelsResult()
 
-        syncOrchestrator.startHandler = { uploadLocalFirst ->
+        syncOrchestrator.awaitHandler = { uploadLocalFirst ->
             val result =
                 runBlocking {
                     startCloudSyncListeningUseCase(uploadLocalFirst, null)

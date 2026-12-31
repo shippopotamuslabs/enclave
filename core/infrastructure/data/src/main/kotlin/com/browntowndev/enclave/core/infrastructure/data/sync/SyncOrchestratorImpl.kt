@@ -15,6 +15,8 @@ import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,6 +40,10 @@ class SyncOrchestratorImpl
             private const val TAG_ORIGIN_UID_PREFIX = "initial_sync_uid:"
             private const val TAG_UPLOAD_LOCAL_FIRST_PREFIX = "initial_sync_upload:"
         }
+
+        // Serializes find-or-enqueue so two concurrent callers cannot both miss the
+        // matching active work and REPLACE-enqueue over each other (ENC-1347).
+        private val findOrEnqueueMutex = Mutex()
 
         override val syncProgress: Flow<SyncProgress?> =
             workManager
@@ -127,22 +133,23 @@ class SyncOrchestratorImpl
         private suspend fun findOrEnqueueInitialSyncWorkId(
             originUid: String,
             uploadLocalFirst: Boolean,
-        ): UUID {
+        ): UUID = findOrEnqueueMutex.withLock {
             val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
             if (matchingActive != null) {
                 DebugLog.d(
                     TAG,
                     "Skipping enqueueInitialSync: matching active work id=${matchingActive.id} state=${matchingActive.state}",
                 )
-                return matchingActive.id
+                matchingActive.id
+            } else {
+                val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
+                DebugLog.i(
+                    TAG,
+                    "Enqueuing initial sync work id=${workRequest.id} uploadLocalFirst=$uploadLocalFirst policy=REPLACE",
+                )
+                workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
+                workRequest.id
             }
-            val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
-            DebugLog.i(
-                TAG,
-                "Enqueuing initial sync work id=${workRequest.id} uploadLocalFirst=$uploadLocalFirst policy=REPLACE",
-            )
-            workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
-            return workRequest.id
         }
 
         private suspend fun findMatchingActiveWork(
