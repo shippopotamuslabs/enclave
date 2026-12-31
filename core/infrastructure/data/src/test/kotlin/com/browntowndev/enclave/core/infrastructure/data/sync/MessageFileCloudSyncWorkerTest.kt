@@ -90,7 +90,7 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             )
         database =
             currentInMemoryEnclaveDatabase()
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         worker =
             TestListenableWorkerBuilder<MessageFileCloudSyncWorker>(context)
                 .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
@@ -204,7 +204,7 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `doWork retries without deleting cloud files when vault is locked`() =
         runTest {
-            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.isDeviceKeyAvailableValue = false
             database.chatDao().insertIfAbsent(
                 ChatEntity(id = ChatId("chat-del"), name = "Chat", created = Date(0), lastModified = Date(0), pinned = false),
             )

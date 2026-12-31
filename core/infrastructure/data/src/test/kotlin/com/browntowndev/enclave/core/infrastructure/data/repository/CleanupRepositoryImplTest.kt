@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.content.Context
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
@@ -259,6 +261,11 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             val syncStateStore = FirestoreSyncStateStore(preferencesDataStore)
             syncStateStore.setActiveOwnerUid("user-1")
             syncStateStore.setLastAppliedSequence("user-1", 42L)
+            preferencesDataStore.edit { prefs ->
+                prefs[stringPreferencesKey("vault_local_salt")] = "salt"
+                prefs[stringPreferencesKey("vault_local_verification")] = "verification"
+                prefs[stringPreferencesKey("vault_local_wrapped_dek")] = "wrapped-dek"
+            }
             assertTrue(apiKeyManager.getClaimedSyncAliases().isEmpty())
 
             cleanupRepository.clearAllData()
@@ -294,6 +301,10 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(1, studioRepository.clearInMemoryCachesCallCount)
             mediaFiles.forEach { assertFalse(it.exists(), "Expected ${it.absolutePath} to be deleted") }
             assertNull(syncStateStore.activeOwnerUid())
+            val remainingPrefs = preferencesDataStore.data.first()
+            assertNull(remainingPrefs[stringPreferencesKey("vault_local_salt")])
+            assertNull(remainingPrefs[stringPreferencesKey("vault_local_verification")])
+            assertNull(remainingPrefs[stringPreferencesKey("vault_local_wrapped_dek")])
             assertEquals(0L, syncStateStore.lastAppliedSequence("user-1"))
         }
 

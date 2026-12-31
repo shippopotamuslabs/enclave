@@ -87,7 +87,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             )
         database =
             currentInMemoryEnclaveDatabase()
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         worker =
             TestListenableWorkerBuilder<MediaCloudSyncWorker>(context)
                 .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
@@ -257,7 +257,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `doWork retries without deleting cloud media when vault is locked`() =
         runBlocking {
-            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.isDeviceKeyAvailableValue = false
             val mediaId = "media-locked-del"
             database.libraryItemDao().insertItem(
                 LibraryItemEntity(

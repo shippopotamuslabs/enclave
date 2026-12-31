@@ -12,7 +12,9 @@ import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDa
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyCryptoManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SoftwareDeviceKeyProvider
+import com.browntowndev.enclave.core.infrastructure.data.security.UnavailableDeviceKeyProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLockedException
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -63,13 +65,11 @@ class StudioRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     private lateinit var activeGenerationPersistence: ActiveStudioGenerationPersistence
     private lateinit var repository: StudioRepositoryImpl
 
-    private fun unlockedStore(): EncryptedMediaFileStore {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
-        return EncryptedMediaFileStore(cryptoManager)
-    }
+    private fun unlockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(SoftwareDeviceKeyProvider()))
 
-    private fun lockedStore(): EncryptedMediaFileStore = EncryptedMediaFileStore(CryptoManagerImpl().apply { clearKey() })
+    private fun lockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(UnavailableDeviceKeyProvider()))
 
     @BeforeEach
     fun setup() {

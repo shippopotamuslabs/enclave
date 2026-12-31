@@ -41,7 +41,7 @@ class StudioMediaSyncEventFeedTest {
             libraryItemDao.entities[mediaId] = existingLocal
             val captured = captureStudioMediaUpserts(libraryItemDao)
             val cryptoManager = FakeCryptoManagerPort()
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             val (applier, sourceDocuments) =
                 buildStudioMediaHydrationApplier(
                     libraryItemDao = libraryItemDao,

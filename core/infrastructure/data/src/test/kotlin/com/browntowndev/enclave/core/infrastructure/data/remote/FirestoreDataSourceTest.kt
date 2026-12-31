@@ -75,7 +75,7 @@ class FirestoreDataSourceTest {
 
     @BeforeEach
     fun setup() {
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         cryptoManager.encryptResult = Result.success("encrypted".toByteArray())
 
         every { firestore.collection(any()) } returns mockk(relaxed = true)
@@ -231,7 +231,7 @@ class FirestoreDataSourceTest {
         @DisplayName("returns failure when vault is locked")
         fun returnsFailureWhenVaultLocked() =
             testScope.runTest {
-                cryptoManager.hasCachedKeyValue = false
+                cryptoManager.isDeviceKeyAvailableValue = false
 
                 val result = dataSource.syncPendingChanges()
 
@@ -511,226 +511,6 @@ class FirestoreDataSourceTest {
             verify(exactly = 2) { firestore.runBatch(any()) }
         }
 
-    inner class VaultSaltTests {
-        private val userDocRef = mockk<DocumentReference>(relaxed = true)
-
-        @BeforeEach
-        fun setup() {
-            every { firestore.document("users/test-user-id") } returns userDocRef
-        }
-
-        @Test
-        @DisplayName("updateVaultSalt updates the user document with the salt")
-        fun updateVaultSaltSucceeds() =
-            testScope.runTest {
-                every { userDocRef.set(any(), any<SetOptions>()) } returns Tasks.forResult(null)
-
-                val result = dataSource.updateVaultSalt("test-salt")
-
-                assertTrue(result.isSuccess)
-                verify { userDocRef.set(mapOf("vaultSalt" to "test-salt"), SetOptions.merge()) }
-            }
-
-        @Test
-        @DisplayName("getVaultSalt retrieves the salt from the user document")
-        fun getVaultSaltSucceeds() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns true
-                every { snapshot.getString("vaultSalt") } returns "test-salt"
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.getVaultSalt()
-
-                assertTrue(result.isSuccess)
-                assertEquals("test-salt", result.getOrNull())
-            }
-
-        @Test
-        @DisplayName("getVaultSalt returns null if document doesn't exist")
-        fun getVaultSaltReturnsNullIfNoDoc() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns false
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.getVaultSalt()
-
-                assertTrue(result.isSuccess)
-                assertEquals(null, result.getOrNull())
-            }
-
-        @Test
-        @DisplayName("updateWrappedDek writes the wrappedDek field to the user document")
-        fun updateWrappedDekWritesField() =
-            testScope.runTest {
-                every { userDocRef.set(any(), any<SetOptions>()) } returns Tasks.forResult(null)
-
-                val result = dataSource.updateWrappedDek("wrapped-blob")
-
-                assertTrue(result.isSuccess)
-                verify { userDocRef.set(mapOf("wrappedDek" to "wrapped-blob"), SetOptions.merge()) }
-            }
-
-        @Test
-        @DisplayName("updateWrappedDek with null deletes the wrappedDek field")
-        fun updateWrappedDekWithNullDeletes() =
-            testScope.runTest {
-                every { userDocRef.set(any(), any<SetOptions>()) } returns Tasks.forResult(null)
-                val payloadSlot = slot<Map<String, Any>>()
-
-                val result = dataSource.updateWrappedDek(null)
-
-                assertTrue(result.isSuccess)
-                verify { userDocRef.set(capture(payloadSlot), SetOptions.merge()) }
-                assertTrue(payloadSlot.captured["wrappedDek"] is com.google.firebase.firestore.FieldValue)
-            }
-
-        @Test
-        @DisplayName("getWrappedDek returns the wrappedDek string when present")
-        fun getWrappedDekSucceeds() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns true
-                every { snapshot.getString("wrappedDek") } returns "wrapped-blob"
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.getWrappedDek()
-
-                assertTrue(result.isSuccess)
-                assertEquals("wrapped-blob", result.getOrNull())
-            }
-
-        @Test
-        @DisplayName("getWrappedDek returns null when field absent")
-        fun getWrappedDekReturnsNullWhenAbsent() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns true
-                every { snapshot.getString("wrappedDek") } returns null
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.getWrappedDek()
-
-                assertTrue(result.isSuccess)
-                assertEquals(null, result.getOrNull())
-            }
-
-        @Test
-        @DisplayName("uploadVaultMetadata writes salt, verification, and wrappedDek atomically")
-        fun uploadVaultMetadataWritesAllFields() =
-            testScope.runTest {
-                every { userDocRef.set(any(), any<SetOptions>()) } returns Tasks.forResult(null)
-                val payloadSlot = slot<Map<String, Any>>()
-
-                val result =
-                    dataSource.uploadVaultMetadata(
-                        com.browntowndev.enclave.domain.model.security.VaultMetadata(
-                            salt = "the-salt",
-                            verification = "the-verification",
-                            wrappedDek = "the-wrapped-dek",
-                        ),
-                    )
-
-                assertTrue(result.isSuccess)
-                verify { userDocRef.set(capture(payloadSlot), SetOptions.merge()) }
-                assertEquals("the-salt", payloadSlot.captured["vaultSalt"])
-                assertEquals("the-verification", payloadSlot.captured["vaultVerification"])
-                assertEquals("the-wrapped-dek", payloadSlot.captured["wrappedDek"])
-            }
-
-        @Test
-        @DisplayName("uploadVaultMetadata writes FieldValue.delete() for null verification or wrappedDek")
-        fun uploadVaultMetadataDeletesNullFields() =
-            testScope.runTest {
-                every { userDocRef.set(any(), any<SetOptions>()) } returns Tasks.forResult(null)
-                val payloadSlot = slot<Map<String, Any>>()
-
-                val result =
-                    dataSource.uploadVaultMetadata(
-                        com.browntowndev.enclave.domain.model.security.VaultMetadata(
-                            salt = "the-salt",
-                            verification = null,
-                            wrappedDek = null,
-                        ),
-                    )
-
-                assertTrue(result.isSuccess)
-                verify { userDocRef.set(capture(payloadSlot), SetOptions.merge()) }
-                assertEquals("the-salt", payloadSlot.captured["vaultSalt"])
-                assertTrue(payloadSlot.captured["vaultVerification"] is com.google.firebase.firestore.FieldValue)
-                assertTrue(payloadSlot.captured["wrappedDek"] is com.google.firebase.firestore.FieldValue)
-            }
-
-        @Test
-        @DisplayName("fetchVaultMetadata returns null when user doc has no salt")
-        fun fetchVaultMetadataReturnsNullWhenNoSalt() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns true
-                every { snapshot.getString("vaultSalt") } returns null
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.fetchVaultMetadata()
-
-                assertTrue(result.isSuccess)
-                assertEquals(null, result.getOrNull())
-            }
-
-        @Test
-        @DisplayName("fetchVaultMetadata returns null when document doesn't exist")
-        fun fetchVaultMetadataReturnsNullWhenNoDoc() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns false
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.fetchVaultMetadata()
-
-                assertTrue(result.isSuccess)
-                assertEquals(null, result.getOrNull())
-            }
-
-        @Test
-        @DisplayName("fetchVaultMetadata returns full metadata when all fields present")
-        fun fetchVaultMetadataReturnsAllFields() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns true
-                every { snapshot.getString("vaultSalt") } returns "the-salt"
-                every { snapshot.getString("vaultVerification") } returns "the-ver"
-                every { snapshot.getString("wrappedDek") } returns "the-wrapped"
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.fetchVaultMetadata()
-
-                assertTrue(result.isSuccess)
-                val metadata = result.getOrNull()!!
-                assertEquals("the-salt", metadata.salt)
-                assertEquals("the-ver", metadata.verification)
-                assertEquals("the-wrapped", metadata.wrappedDek)
-            }
-
-        @Test
-        @DisplayName("fetchVaultMetadata returns metadata with null wrappedDek when field absent")
-        fun fetchVaultMetadataReturnsNullWrappedDekWhenAbsent() =
-            testScope.runTest {
-                val snapshot = mockk<DocumentSnapshot>()
-                every { snapshot.exists() } returns true
-                every { snapshot.getString("vaultSalt") } returns "the-salt"
-                every { snapshot.getString("vaultVerification") } returns "the-ver"
-                every { snapshot.getString("wrappedDek") } returns null
-                every { userDocRef.get() } returns Tasks.forResult(snapshot)
-
-                val result = dataSource.fetchVaultMetadata()
-
-                assertTrue(result.isSuccess)
-                val metadata = result.getOrNull()!!
-                assertEquals(null, metadata.wrappedDek)
-                assertEquals("the-ver", metadata.verification)
-            }
-    }
-
     @Nested
     @DisplayName("sync event feed")
     inner class SyncEventFeedTests {
@@ -743,7 +523,7 @@ class FirestoreDataSourceTest {
                 val chatDao = FakeChatDao()
                 val captured = chatDao.upsertCalls
                 val cryptoManager = FakeCryptoManagerPort()
-                cryptoManager.hasCachedKeyValue = true
+                cryptoManager.isDeviceKeyAvailableValue = true
                 val stateStore = FakeFirestoreSyncStateStore(sequence = 0)
                 val hydration =
                     com.browntowndev.enclave.core.infrastructure.data.remote.firestore.buildChatHydrationApplier(
@@ -834,7 +614,7 @@ class FirestoreDataSourceTest {
                 val chatDao = FakeChatDao()
                 val captured = chatDao.upsertCalls
                 val cryptoManager = FakeCryptoManagerPort()
-                cryptoManager.hasCachedKeyValue = true
+                cryptoManager.isDeviceKeyAvailableValue = true
                 val stateStore = FakeFirestoreSyncStateStore(sequence = 20)
                 val hydration =
                     com.browntowndev.enclave.core.infrastructure.data.remote.firestore.buildChatHydrationApplier(
@@ -1124,7 +904,7 @@ class FirestoreDataSourceTest {
             vaultUnlocked: Boolean,
         ): FirestoreDataSource {
             val cm = FakeCryptoManagerPort()
-            cm.hasCachedKeyValue = vaultUnlocked
+            cm.isDeviceKeyAvailableValue = vaultUnlocked
             return createTestFirestoreDataSource(
                 firestore = mockk(relaxed = true),
                 cryptoManager = cm,
@@ -1182,7 +962,7 @@ class FirestoreDataSourceTest {
 
             init {
                 val cm = FakeCryptoManagerPort()
-                cm.hasCachedKeyValue = vaultUnlocked
+                cm.isDeviceKeyAvailableValue = vaultUnlocked
                 dataSource =
                     createTestFirestoreDataSource(
                         firestore = firestore,
@@ -1387,7 +1167,7 @@ class FirestoreDataSourceTest {
             val chatDaoLocal = FakeChatDao()
             val firestoreLocal = capture.firestore
             val cm = FakeCryptoManagerPort()
-            cm.hasCachedKeyValue = true
+            cm.isDeviceKeyAvailableValue = true
             chatDaoLocal.claimedForSyncResult =
                 listOf(
                     ChatEntity(

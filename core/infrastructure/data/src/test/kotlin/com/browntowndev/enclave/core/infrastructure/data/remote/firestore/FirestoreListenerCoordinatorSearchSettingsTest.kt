@@ -50,8 +50,8 @@ class FirestoreListenerCoordinatorSearchSettingsTest {
             assertEquals(0, fixture.gateway.listenCalls.size)
 
             // Unlock the vault and try again. The second startListening() call
-            // observes hasCachedKey() == true and must attach the listener.
-            fixture.cryptoManager.hasCachedKeyValue = true
+            // observes isDeviceKeyAvailable() == true and must attach the listener.
+            fixture.cryptoManager.isDeviceKeyAvailableValue = true
             fixture.coordinator.startListening()
             fixture.externalScope.advanceUntilIdle()
             advanceUntilIdle()

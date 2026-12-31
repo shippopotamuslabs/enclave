@@ -14,23 +14,17 @@ import java.io.File
 
 /**
  * ENC-356 slice C: at-rest encryption for media files. Uses the real
- * [CryptoManagerImpl] (AES-GCM) so ciphertext/magic assertions are meaningful.
+ * [DeviceKeyCryptoManager] over a software key (AES-GCM) so ciphertext/magic assertions are meaningful.
  */
 class EncryptedMediaFileStoreTest {
     @TempDir
     lateinit var tempDir: File
 
-    private fun unlockedStore(): EncryptedMediaFileStore {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
-        return EncryptedMediaFileStore(cryptoManager)
-    }
+    private fun unlockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(SoftwareDeviceKeyProvider()))
 
-    private fun lockedStore(): EncryptedMediaFileStore {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.clearKey()
-        return EncryptedMediaFileStore(cryptoManager)
-    }
+    private fun lockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(UnavailableDeviceKeyProvider()))
 
     private val pngBytes =
         byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) +

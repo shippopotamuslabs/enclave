@@ -2,7 +2,6 @@ package com.browntowndev.enclave.application.port.repository
 
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.sync.CloudSyncEventReplayResult
 
 @Suppress("TooManyFunctions")
@@ -48,7 +47,7 @@ interface CloudSyncPort {
 
     /**
      * Fetches all locally pending-sync entities and pushes them to the cloud.
-     * Called by SyncWorker on every triggered sync. Handles vault-lock check internally.
+     * Called by SyncWorker on every triggered sync.
      */
     suspend fun syncPendingChanges(): Result<Unit>
 
@@ -56,50 +55,6 @@ interface CloudSyncPort {
      * Replays server-sequenced remote sync events into the local source of truth.
      */
     suspend fun syncRemoteChangesFromCloud(): Result<CloudSyncEventReplayResult>
-
-    /**
-     * Updates the user's vault salt in the cloud.
-     */
-    suspend fun updateVaultSalt(salt: String): Result<Unit>
-
-    /**
-     * Retrieves the user's vault salt from the cloud.
-     */
-    suspend fun getVaultSalt(): Result<String?>
-
-    /**
-     * Updates the user's vault verification ciphertext in the cloud.
-     */
-    suspend fun updateVaultVerificationData(ciphertext: String): Result<Unit>
-
-    /**
-     * Retrieves the user's vault verification ciphertext from the cloud.
-     */
-    suspend fun getVaultVerificationData(): Result<String?>
-
-    /**
-     * Persists the wrapped Data Encryption Key (`Base64(iv || aesGcm(KEK, dek))`) on the cloud
-     * user document. Pass `null` to clear the field.
-     */
-    suspend fun updateWrappedDek(wrappedDek: String?): Result<Unit>
-
-    /**
-     * Retrieves the wrapped Data Encryption Key from the cloud user document.
-     */
-    suspend fun getWrappedDek(): Result<String?>
-
-    /**
-     * Atomically writes [VaultMetadata.salt], [VaultMetadata.verification] and
-     * [VaultMetadata.wrappedDek] on the cloud user document. Null verification/wrappedDek
-     * fields are written as Firestore deletes.
-     */
-    suspend fun uploadVaultMetadata(metadata: VaultMetadata): Result<Unit>
-
-    /**
-     * Fetches the cloud-side vault material in a single read. Returns `Result.success(null)`
-     * when the user document does not exist or has no `vaultSalt` field yet.
-     */
-    suspend fun fetchVaultMetadata(): Result<VaultMetadata?>
 
     /**
      * Enqueues a background task to regenerate all embeddings for the local corpus.

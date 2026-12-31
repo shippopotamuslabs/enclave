@@ -32,7 +32,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
     @Test
     fun `returns Locked without touching storage when vault has no cached key`() =
         runTest {
-            crypto.hasCachedKeyValue = false
+            crypto.isDeviceKeyAvailableValue = false
             syncPort.pendingUploadsList =
                 listOf(
                     PendingLibraryBlobUpload(
@@ -300,10 +300,10 @@ class SyncLibraryBlobsToCloudUseCaseTest {
         }
 
     private class RecordingXorCryptoManager : CryptoManagerPort by FakeCryptoManagerPort() {
-        var hasCachedKeyValue: Boolean = true
+        var isDeviceKeyAvailableValue: Boolean = true
         val aadByCall = mutableListOf<ByteArray?>()
 
-        override fun hasCachedKey(): Boolean = hasCachedKeyValue
+        override fun isDeviceKeyAvailable(): Boolean = isDeviceKeyAvailableValue
 
         override fun encryptBytes(
             data: ByteArray,

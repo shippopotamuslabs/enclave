@@ -118,7 +118,7 @@ class FirestoreSyncDocumentCacheTest {
         chatDao: ChatDao = FakeChatDao(),
     ): FirestoreDataSource {
         val cryptoManager = FakeCryptoManagerPort()
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         val localEncryption = FakeLocalDataEncryptionService()
 
         val libraryItemDao = recordingDao<LibraryItemDao>().dao
@@ -549,7 +549,7 @@ class FirestoreSyncDocumentCacheTest {
             val syncEventApplier = RecordingSyncEventDispatcher()
 
             val cryptoManager = FakeCryptoManagerPort()
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             val ctx =
                 testSyncContext(
                     cryptoManager = cryptoManager,

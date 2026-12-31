@@ -115,8 +115,5 @@ class FakeStartCloudSyncListeningUseCase(
     }
 }
 
-/** Recording biometric cipher double: the canonical :core:support:testing fake. */
-typealias FakeBiometricCipherPort = com.browntowndev.enclave.core.testing.FakeBiometricCipherPort
-
 /** Recording [ViewModelErrorHandler] double: the canonical :core:support:testing fake. */
 typealias FakeViewModelErrorHandler = com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler

@@ -14,8 +14,6 @@ import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.application.port.security.BiometricPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
@@ -32,10 +30,6 @@ open class LoginWithGoogleUseCase
         private val authManager: AuthManagerPort,
         private val recordAccountPresenceChoiceUseCase: RecordAccountPresenceChoiceUseCase,
     ) {
-        companion object {
-            const val VAULT_VERIFICATION_MAGIC_STRING = "VERIFY_ZK_VAULT_v1"
-        }
-
         open suspend operator fun invoke(): Result<UserProfile> {
             val authResult = authManager.signInWithGoogle()
             if (authResult.isSuccess) {
@@ -55,9 +49,7 @@ open class LogoutUseCase
         private val cleanupRepository: CleanupPort,
         private val cloudSyncPort: CloudSyncPort,
         private val autoAssignLocalModelsUseCase: AutoAssignLocalModelsUseCase,
-        private val cryptoManager: CryptoManagerPort,
         private val biometricPort: BiometricPort,
-        private val vaultMetadataPort: VaultMetadataPort,
         private val enabledModelsGuard: EnabledModelsGuard,
         private val liveCatalogPort: LiveProvidedCatalogPort,
         private val byokEnabledModelsGuard: ByokEnabledModelsGuard,
@@ -71,9 +63,7 @@ open class LogoutUseCase
                     cleanupRepository = cleanupRepository,
                     cloudSyncPort = cloudSyncPort,
                     autoAssignLocalModelsUseCase = autoAssignLocalModelsUseCase,
-                    cryptoManager = cryptoManager,
                     biometricPort = biometricPort,
-                    vaultMetadataPort = vaultMetadataPort,
                     enabledModelsGuard = enabledModelsGuard,
                     liveCatalogPort = liveCatalogPort,
                     byokEnabledModelsGuard = byokEnabledModelsGuard,
@@ -88,7 +78,7 @@ open class LogoutUseCase
 
 /**
  * Signs out without local teardown (ENC-1372). Local data stays on this device.
- * Unlike [LogoutUseCase], this never clears Room, the device key, or vault metadata.
+ * Unlike [LogoutUseCase], this never clears Room or the device key.
  * The account-switch cancel path uses this so the previous account keeps its data.
  */
 open class SignOutWithoutLocalTeardownUseCase

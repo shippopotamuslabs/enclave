@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyCryptoManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SoftwareDeviceKeyProvider
+import com.browntowndev.enclave.core.infrastructure.data.security.UnavailableDeviceKeyProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.readEncryptedLocalUriBytes
 import kotlinx.coroutines.test.runTest
@@ -17,7 +19,7 @@ import java.io.File
 class LibraryFileStoreImplTest {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
     private val crypto =
-        CryptoManagerImpl().apply { cacheDek(generateDek()).getOrThrow() }
+        DeviceKeyCryptoManager(SoftwareDeviceKeyProvider())
     private val mediaStore = EncryptedMediaFileStore(crypto)
 
     @Test
@@ -37,7 +39,7 @@ class LibraryFileStoreImplTest {
     @Test
     fun storeEncryptedLocked_throwsAndWritesNothing() =
         runTest {
-            val lockedCrypto = CryptoManagerImpl().apply { clearKey() }
+            val lockedCrypto = DeviceKeyCryptoManager(UnavailableDeviceKeyProvider())
             val store = LibraryFileStoreImpl(context, EncryptedMediaFileStore(lockedCrypto))
 
             assertThrows(IllegalStateException::class.java) {

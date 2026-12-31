@@ -23,7 +23,7 @@ class LoginWithGoogleUseCaseTest {
 
     @BeforeEach
     fun setup() {
-        cryptoManager.hasCachedKeyValue = false
+        cryptoManager.isDeviceKeyAvailableValue = false
 
         loginWithGoogleUseCase =
             LoginWithGoogleUseCase(authManager, RecordAccountPresenceChoiceUseCase(settingsPort))
@@ -42,10 +42,7 @@ class LoginWithGoogleUseCaseTest {
                 AccountPresenceChoice.SignedIn,
                 settingsPort.settingsFlow.first().accountPresenceChoice,
             )
-            assertEquals(0, cryptoManager.generateSaltCallCount)
             assertEquals(0, cryptoManager.encodeBase64CallCount)
-            assertEquals(0, cloudSyncPort.count("getVaultSalt"))
-            assertEquals(0, cloudSyncPort.count("updateVaultSalt"))
             assertEquals(0, cloudSyncPort.count("syncAll"))
             assertEquals(0, cloudSyncPort.count("startListening"))
         }
@@ -55,7 +52,7 @@ class LoginWithGoogleUseCaseTest {
         runTest {
             val user = UserProfile("uid1", "Name", "email@test.com", null)
             authManager.signInResult = Result.success(user)
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
 
             val result = loginWithGoogleUseCase()
 

@@ -32,7 +32,7 @@ class MainViewModelOnboardingTest {
             // The default FakeSettingsPort already emits onboardingCompleted = false
             val fixture = MainViewModelTestFixture()
             fixture.fakeInitializeModelsUseCase.result = emptyModelsResult()
-            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.cryptoManager.isDeviceKeyAvailableValue = true
 
             // When: MainViewModel is constructed with onboardingCompleted = false
             val viewModel = fixture.createViewModel()

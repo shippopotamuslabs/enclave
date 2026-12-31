@@ -1,11 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
+import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
+import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -83,31 +84,10 @@ class DeviceKeyCryptoManagerTest {
     }
 
     @Test
-    fun `password path methods fail closed`() {
-        val kek = manager.deriveKek("password", ByteArray(16))
-        val wrapped = manager.wrapDek(ByteArray(32), ByteArray(32))
-        val unwrapped = manager.unwrapDek(ByteArray(28), ByteArray(32))
-        for (result in listOf(kek, wrapped, unwrapped)) {
-            assertTrue(result.isFailure)
-            assertTrue(result.exceptionOrNull() is IllegalStateException)
-            assertTrue(result.exceptionOrNull()!!.message!!.contains("ENC-1363"))
-        }
-    }
-
-    @Test
-    fun `getCachedDek is null while vault reports unlocked`() {
-        assertNull(manager.getCachedDek())
-        assertTrue(manager.hasCachedKey())
-        assertTrue(manager.isVaultUnlocked.value)
-    }
-
-    @Test
-    fun `cacheDek garbage is ignored and clearKey is a no-op`() {
-        assertTrue(manager.cacheDek(ByteArray(32) { 0x7F }).isSuccess)
+    fun `isDeviceKeyAvailable reports the available device key`() {
+        assertTrue(manager.isDeviceKeyAvailable())
         val ciphertext = manager.encrypt("still-device-key", aad).getOrThrow()
-        manager.clearKey()
         assertEquals("still-device-key", manager.decrypt(ciphertext, aad).getOrThrow())
-        assertTrue(manager.hasCachedKey())
     }
 
     @Test
@@ -138,7 +118,7 @@ class DeviceKeyCryptoManagerTest {
         val failing = DeviceKeyCryptoManager(ThrowingDeviceKeyProvider())
         val result = failing.encrypt("secret-value", aad)
         assertTrue(result.isFailure)
-        assertFalse(failing.hasCachedKey())
+        assertFalse(failing.isDeviceKeyAvailable())
     }
 
     @Test
@@ -160,16 +140,39 @@ class DeviceKeyCryptoManagerTest {
         )
     }
 
+
     @Test
-    fun `software helpers keep CryptoManagerImpl behavior`() {
-        assertEquals(16, manager.generateSalt().size)
-        assertEquals(32, manager.generateDek().size)
-        val key = manager.generateRandomKey(32)
-        val iv = manager.generateRandomIv(12)
-        val data = "test-data".toByteArray(Charsets.UTF_8)
-        val encrypted = manager.encryptWithKey(data, key, iv).getOrThrow()
-        assertArrayEquals(data, manager.decryptWithKey(encrypted, key, iv).getOrThrow())
-        assertTrue(manager.hmacSha256(key, data).getOrThrow().isNotEmpty())
-        assertArrayEquals(data, manager.decodeBase64(manager.encodeBase64(data)))
+    fun `legacy null-AAD ciphertext decrypts through legacy fallback helpers`() {
+        val softwareManager = DeviceKeyCryptoManager(SoftwareDeviceKeyProvider())
+        val legacyCiphertext = softwareManager.encrypt("legacy-secret", null).getOrThrow()
+        assertEquals(
+            "legacy-secret",
+            softwareManager.decryptLegacyFallback(legacyCiphertext, aad).getOrThrow(),
+        )
+
+        val legacyBytes = byteArrayOf(9, 8, 7, 6)
+        val legacyBytesCiphertext = softwareManager.encryptBytes(legacyBytes, null).getOrThrow()
+        assertArrayEquals(
+            legacyBytes,
+            softwareManager.decryptBytesLegacyFallback(legacyBytesCiphertext, aad).getOrThrow(),
+        )
+    }
+
+    @Test
+    fun `AAD-bound ciphertext fails under null and wrong AAD including fallbacks`() {
+        val softwareManager = DeviceKeyCryptoManager(SoftwareDeviceKeyProvider())
+        val wrongAad = "other-aad".toByteArray(Charsets.UTF_8)
+        val ciphertext = softwareManager.encrypt("secret-value", aad).getOrThrow()
+        assertTrue(softwareManager.decrypt(ciphertext, null).isFailure)
+        assertTrue(softwareManager.decrypt(ciphertext, wrongAad).isFailure)
+        // Fallbacks return a failed Result (they do not throw) when neither
+        // the bound AAD nor legacy null AAD decrypts the ciphertext.
+        assertTrue(softwareManager.decryptLegacyFallback(ciphertext, wrongAad).isFailure)
+        assertEquals("secret-value", softwareManager.decryptLegacyFallback(ciphertext, aad).getOrThrow())
+
+        val bytesCiphertext = softwareManager.encryptBytes(byteArrayOf(1, 2, 3), aad).getOrThrow()
+        assertTrue(softwareManager.decryptBytes(bytesCiphertext, null).isFailure)
+        assertTrue(softwareManager.decryptBytes(bytesCiphertext, wrongAad).isFailure)
+        assertTrue(softwareManager.decryptBytesLegacyFallback(bytesCiphertext, wrongAad).isFailure)
     }
 }

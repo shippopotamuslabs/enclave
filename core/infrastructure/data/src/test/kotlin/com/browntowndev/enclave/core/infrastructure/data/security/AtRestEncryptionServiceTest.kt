@@ -3,7 +3,6 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.core.infrastructure.data.security.EnvelopeParse
 import com.browntowndev.enclave.core.infrastructure.data.security.MalformedEnvelopeReason
-import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertThrows
@@ -139,43 +138,13 @@ class AtRestEncryptionServiceTest {
     }
 
     private class FakeCryptoManager : CryptoManagerPort {
-        private val unlocked = MutableStateFlow(false)
-        override val isVaultUnlocked = unlocked
+        private var unlockedFlag = false
 
         fun unlock() {
-            unlocked.value = true
+            unlockedFlag = true
         }
 
-        override fun deriveKek(
-            password: String,
-            salt: ByteArray,
-            iterations: Int,
-        ): Result<ByteArray> = Result.success(ByteArray(32) { 9 })
-
-        override fun generateDek(size: Int): ByteArray = ByteArray(size) { 7 }
-
-        override fun wrapDek(
-            dek: ByteArray,
-            kek: ByteArray,
-        ): Result<ByteArray> = Result.success(dek)
-
-        override fun unwrapDek(
-            wrapped: ByteArray,
-            kek: ByteArray,
-        ): Result<ByteArray> = Result.success(wrapped)
-
-        override fun cacheDek(dek: ByteArray): Result<Unit> {
-            unlock()
-            return Result.success(Unit)
-        }
-
-        override fun getCachedDek(): ByteArray? = if (hasCachedKey()) ByteArray(32) { 7 } else null
-
-        override fun clearKey() {
-            unlocked.value = false
-        }
-
-        override fun hasCachedKey(): Boolean = unlocked.value
+        override fun isDeviceKeyAvailable(): Boolean = unlockedFlag
 
         override fun encrypt(
             plaintext: String,
@@ -186,7 +155,7 @@ class AtRestEncryptionServiceTest {
             data: ByteArray,
             aad: ByteArray?,
         ): Result<ByteArray> =
-            if (hasCachedKey()) {
+            if (isDeviceKeyAvailable()) {
                 // Envelope parsing requires a decoded payload of at least 28 bytes (12 IV + 16 GCM tag block).
                 val out = ByteArray(28)
                 val ct = ByteArray(16)
@@ -209,7 +178,7 @@ class AtRestEncryptionServiceTest {
             ciphertext: ByteArray,
             aad: ByteArray?,
         ): Result<ByteArray> {
-            if (!hasCachedKey()) return Result.failure(IllegalStateException("locked"))
+            if (!isDeviceKeyAvailable()) return Result.failure(IllegalStateException("locked"))
             if (ciphertext.size < 28) return Result.failure(IllegalStateException("short ciphertext"))
             val ct = ciphertext.copyOfRange(12, 28)
             var end = ct.size
@@ -219,31 +188,7 @@ class AtRestEncryptionServiceTest {
             return Result.success(if (end == 0) ByteArray(0) else ct.copyOf(end))
         }
 
-        override fun generateSalt(): ByteArray = byteArrayOf(1, 2, 3)
-
         override fun encodeBase64(data: ByteArray): String = Base64.getEncoder().encodeToString(data)
 
-        override fun decodeBase64(base64: String): ByteArray = Base64.getDecoder().decode(base64)
-
-        override fun generateRandomKey(size: Int): ByteArray = ByteArray(size) { 1 }
-
-        override fun generateRandomIv(size: Int): ByteArray = ByteArray(size) { 2 }
-
-        override fun encryptWithKey(
-            data: ByteArray,
-            key: ByteArray,
-            iv: ByteArray,
-        ): Result<ByteArray> = Result.success(data)
-
-        override fun decryptWithKey(
-            ciphertext: ByteArray,
-            key: ByteArray,
-            iv: ByteArray,
-        ): Result<ByteArray> = Result.success(ciphertext)
-
-        override fun hmacSha256(
-            key: ByteArray,
-            data: ByteArray,
-        ): Result<ByteArray> = Result.success(ByteArray(0))
     }
 }

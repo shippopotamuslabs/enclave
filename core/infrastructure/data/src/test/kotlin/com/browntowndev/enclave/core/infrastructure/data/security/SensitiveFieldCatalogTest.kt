@@ -35,10 +35,8 @@ class SensitiveFieldCatalogTest {
         assertTrue(owners.contains("DefaultModelEntity"))
         assertTrue(owners.contains("LocalModelEntity"))
         assertTrue(owners.contains("EmbeddingEntity"))
-        assertTrue(owners.contains("LocalVaultMetadataStore"))
         assertTrue(owners.contains("AndroidBiometricManager"))
         assertTrue(owners.contains("DownloadSessionManager"))
-        assertTrue(owners.contains("Firestore.vault_metadata"))
     }
 
     @Test

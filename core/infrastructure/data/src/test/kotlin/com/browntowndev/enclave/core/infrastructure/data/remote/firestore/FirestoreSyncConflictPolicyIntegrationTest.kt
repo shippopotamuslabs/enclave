@@ -34,7 +34,7 @@ class FirestoreSyncConflictPolicyIntegrationTest {
             chatDao.seed(dirtyLocal)
             val captured = chatDao.upsertedChats
             val cryptoManager = FakeCryptoManagerPort()
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             val stateStore = DeterministicConflictTestStateStore(localDeviceId = "device-a")
             val localEncryption = FakeLocalDataEncryptionService()
             val sourceDocuments = SharedFakeSyncSourceDocumentStore()
@@ -106,7 +106,7 @@ class FirestoreSyncConflictPolicyIntegrationTest {
             chatDao.seed(dirtyLocal)
             val captured = chatDao.upsertedChats
             val cryptoManager = FakeCryptoManagerPort()
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             val stateStore = DeterministicConflictTestStateStore(localDeviceId = "device-a")
             val localEncryption = FakeLocalDataEncryptionService()
             val sourceDocuments = SharedFakeSyncSourceDocumentStore()
@@ -173,7 +173,7 @@ class FirestoreSyncConflictPolicyIntegrationTest {
             chatDao.seed(dirtyLocal)
             val captured = chatDao.upsertedChats
             val cryptoManager = FakeCryptoManagerPort()
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             val stateStore = DeterministicConflictTestStateStore(localDeviceId = "device-a")
             val localEncryption = FakeLocalDataEncryptionService()
             val sourceDocuments = SharedFakeSyncSourceDocumentStore()

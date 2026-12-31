@@ -24,7 +24,6 @@ import com.browntowndev.enclave.core.testing.FakeInstalledAppVersionPort
 import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
 import com.browntowndev.enclave.core.testing.FakeUpdateCheckPreferencesPort
 import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.presentation.MainStartupDeps
 import com.browntowndev.enclave.presentation.MainVaultDeps
@@ -42,7 +41,6 @@ class MainViewModelTestFixture {
     var initializeModelsUseCase: InitializeModelsUseCase = fakeInitializeModelsUseCase
     val cryptoManager = FakeCryptoManagerPort()
     val cloudSyncPort = FakeCloudSyncPort()
-    val vaultMetadataPort = FakeVaultMetadataPort()
     val cleanupRepository = com.browntowndev.enclave.core.testing.FakeCleanupRepository()
     val biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort()
     val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(events)
@@ -67,7 +65,6 @@ class MainViewModelTestFixture {
             )
         val vaultReconciler =
             VaultReconciler(
-                cryptoManager = cryptoManager,
                 cloudSyncPort = cloudSyncPort,
                 cleanupPort = cleanupRepository,
                 biometricPort = biometricPort,

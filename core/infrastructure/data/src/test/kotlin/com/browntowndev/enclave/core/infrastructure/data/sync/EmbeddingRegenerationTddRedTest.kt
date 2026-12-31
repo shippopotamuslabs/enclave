@@ -111,7 +111,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
         libraryItemDao: FakeLibraryItemDao = FakeLibraryItemDao(),
         artifactBlockEmbeddingDao: FakeArtifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao(),
         cryptoManager: com.browntowndev.enclave.application.port.security.CryptoManagerPort =
-            FakeCryptoManagerPort().apply { hasCachedKeyValue = true },
+            FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true },
         params: WorkerParameters = realWorkerParameters(),
     ): EmbeddingRegenerationWorker =
         EmbeddingRegenerationWorker(

@@ -102,7 +102,6 @@ import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
@@ -127,7 +126,6 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
@@ -1119,10 +1117,8 @@ class FakeLogoutUseCase :
             com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
             ),
         ),
-        FakeCryptoManagerPort(),
         com.browntowndev.enclave.core.testing
             .FakeBiometricPort(),
-        FakeVaultMetadataPort(),
         EnabledModelsGuard(FakeEnabledModelsPort()),
         com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort(),
         ByokEnabledModelsGuard(FakeByokEnabledModelsPort()),
@@ -1235,10 +1231,8 @@ class FakeDeleteAccountUseCase :
         FakeCloudSyncPort(),
         FakeAuthManager(),
         FakeCleanupRepository(),
-        FakeCryptoManagerPort(),
         com.browntowndev.enclave.core.testing
             .FakeBiometricPort(),
-        FakeVaultMetadataPort(),
         com.browntowndev.enclave.application.usecase.settings.AutoAssignLocalModelsUseCase(
             com.browntowndev.enclave.application.usecase.modelconfig
                 .GetLocalModelAssetsUseCaseImpl(FakeLocalModelPort()),

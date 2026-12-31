@@ -3,7 +3,6 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingRegenerationEnqueuePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeSyncOrchestrator
@@ -24,7 +23,6 @@ import org.junit.jupiter.api.Test
  */
 class VaultReconcilerTest {
     private val events = mutableListOf<String>()
-    private val cryptoManager = FakeCryptoManagerPort()
     private val cloudSyncPort = FakeCloudSyncPort()
     private val cleanup = FakeCleanupRepository()
     private val biometric = FakeBiometricPort()
@@ -36,7 +34,6 @@ class VaultReconcilerTest {
     fun setUp() {
         reconciler =
             VaultReconciler(
-                cryptoManager = cryptoManager,
                 cloudSyncPort = cloudSyncPort,
                 cleanupPort = cleanup,
                 biometricPort = biometric,
@@ -45,13 +42,12 @@ class VaultReconcilerTest {
     }
 
     @Test
-    fun `prepareForReauth clears key before stopping listening`() {
-        cryptoManager.events = events
+    fun `prepareForReauth stops listening`() {
         cloudSyncPort.events = events
 
         reconciler.prepareForReauth()
 
-        assertEquals(listOf("clearKey", "stopListening"), events)
+        assertEquals(listOf("stopListening"), events)
     }
 
     @Test

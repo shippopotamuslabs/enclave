@@ -88,7 +88,7 @@ internal class FirestoreListenerCoordinatorDelegate(
             )
             return
         }
-        if (!ctx.cryptoManager.hasCachedKey()) {
+        if (!ctx.cryptoManager.isDeviceKeyAvailable()) {
             DebugLog.d(
                 FirestoreSyncContext.TAG,
                 "startListening: Vault is locked, skipping",

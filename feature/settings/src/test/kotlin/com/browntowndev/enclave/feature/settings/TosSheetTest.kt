@@ -11,12 +11,6 @@ class TosSheetTest {
     private val preferencesUseCases = FakeSettingsPreferencesUseCases()
     private val authUseCases = FakeSettingsAuthUseCases()
     private val errorHandler = FakeViewModelErrorHandler()
-    private val cryptoManager =
-        com.browntowndev.enclave.core.testing
-            .FakeCryptoManagerPort()
-    private val vaultMetadataPort =
-        com.browntowndev.enclave.core.testing
-            .FakeVaultMetadataPort()
     private val cloudSyncPort =
         com.browntowndev.enclave.core.testing
             .FakeCloudSyncPort()
@@ -33,7 +27,6 @@ class TosSheetTest {
                 errorHandler = errorHandler,
                 vaultReconciler =
                     com.browntowndev.enclave.application.usecase.security.VaultReconciler(
-                        cryptoManager = cryptoManager,
                         cloudSyncPort = cloudSyncPort,
                         cleanupPort = com.browntowndev.enclave.core.testing.FakeCleanupRepository(),
                         biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort(),

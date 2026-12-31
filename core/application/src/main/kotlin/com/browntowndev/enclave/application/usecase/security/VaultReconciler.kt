@@ -3,13 +3,12 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import javax.inject.Inject
 
 /**
- * Single owner of vault sync sequencing after ENC-1372: clear the cached DEK, stop
+ * Single owner of vault sync sequencing after ENC-1372: stop
  * cloud listening, start cloud sync and its listener, or — after explicit user
  * confirmation of an account switch — wipe local data, then start sync without
  * uploading local data. The detector-based reconciliation family was deleted;
@@ -21,20 +20,19 @@ import javax.inject.Inject
 open class VaultReconciler
     @Inject
     constructor(
-        internal val cryptoManager: CryptoManagerPort,
         internal val cloudSyncPort: CloudSyncPort,
         private val cleanupPort: CleanupPort,
         private val biometricPort: BiometricPort,
         private val startInitialSyncUseCase: StartInitialSyncUseCase,
     ) {
         /**
-         * Drops the cached DEK, stops cloud listening, and cancels enqueued and
+         * Stops cloud listening and cancels enqueued and
          * running sync work so a queued worker cannot upload the previous
          * account's local data into the new account (ENC-1372). Safe to call
-         * before any re-auth prompt.
+         * before any re-auth prompt. The device key stays in AndroidKeyStore;
+         * there is no cached session key to drop (ENC-1373).
          */
         open fun prepareForReauth() {
-            cryptoManager.clearKey()
             cloudSyncPort.stopListening()
             startInitialSyncUseCase.cancelSyncWork()
         }

@@ -109,7 +109,7 @@ internal class ApiKeySyncHandler(
         // Fail closed while locked (before and after decrypt to close TOCTOU
         // races) so transient vault-lock windows stay buffered for retry
         // instead of advancing the feed cursor past a valid key.
-        if (!ctx.cryptoManager.hasCachedKey()) {
+        if (!ctx.cryptoManager.isDeviceKeyAvailable()) {
             throw SensitivePersistenceLockedException("Vault locked while decoding api_keys/$alias")
         }
         val decryptResult =
@@ -119,7 +119,7 @@ internal class ApiKeySyncHandler(
             )
         val decrypted =
             decryptResult.getOrElse { failure ->
-                if (failure is IllegalStateException || !ctx.cryptoManager.hasCachedKey()) {
+                if (failure is IllegalStateException || !ctx.cryptoManager.isDeviceKeyAvailable()) {
                     throw SensitivePersistenceLockedException("Vault locked while decoding api_keys/$alias")
                         .also { it.initCause(failure) }
                 }

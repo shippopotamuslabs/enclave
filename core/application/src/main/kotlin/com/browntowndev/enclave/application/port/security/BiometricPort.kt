@@ -1,47 +1,13 @@
 package com.browntowndev.enclave.application.port.security
 
 /**
- * Port for interacting with biometric authentication and hardware-backed storage.
+ * Port for clearing hardware-backed biometric storage.
+ *
+ * Authentication and secure-value storage stay in the UI layer; the only
+ * operation application code needs is clearing a stored value on account
+ * teardown.
  */
 interface BiometricPort {
-    /**
-     * Checks if biometric authentication is available and enrolled on the device.
-     */
-    fun isBiometricAvailable(): Boolean
-
-    /**
-     * Prompts the user for biometric authentication.
-     * @param title The title for the biometric prompt.
-     * @param subtitle The subtitle for the biometric prompt.
-     * @return Result.success(Unit) if authentication succeeded.
-     */
-    suspend fun authenticate(
-        title: String,
-        subtitle: String,
-    ): Result<Unit>
-
-    /**
-     * Securely stores a value in hardware-backed storage, protected by biometrics.
-     */
-    suspend fun storeSecureValue(
-        key: String,
-        value: String,
-    ): Result<Unit>
-
-    /**
-     * Retrieves a value from hardware-backed storage, prompting for biometrics if needed.
-     */
-    suspend fun getSecureValue(
-        key: String,
-        promptTitle: String,
-        promptSubtitle: String,
-    ): Result<String?>
-
-    /**
-     * Checks if a secure value exists for the given key.
-     */
-    fun hasSecureValue(key: String): Boolean
-
     /**
      * Clears a secure value.
      */

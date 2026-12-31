@@ -85,7 +85,7 @@ class ApiKeySyncHandlerTest {
         runTest {
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("cac-secret")
                 }
             val apiKeyManager = testApiKeyManager(scope = this)
@@ -138,7 +138,7 @@ class ApiKeySyncHandlerTest {
         runTest {
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("vaulted:cred-tavily-1")
                 }
             val apiKeyManager = testApiKeyManager(scope = this)
@@ -164,7 +164,7 @@ class ApiKeySyncHandlerTest {
     fun `fromFirestore returns device key for non-enrolled alias`() {
         val cryptoManager =
             FakeCryptoManagerPort().apply {
-                hasCachedKeyValue = true
+                isDeviceKeyAvailableValue = true
                 decryptResult = Result.success("media-secret")
             }
         val handler =
@@ -184,7 +184,7 @@ class ApiKeySyncHandlerTest {
     fun `fromFirestore throws SensitivePersistenceLockedException when vault is locked`() {
         val cryptoManager =
             FakeCryptoManagerPort().apply {
-                hasCachedKeyValue = false
+                isDeviceKeyAvailableValue = false
                 decryptResult = Result.failure(IllegalStateException("No DEK cached"))
             }
         val handler =
@@ -204,7 +204,7 @@ class ApiKeySyncHandlerTest {
     fun `fromFirestore throws SensitivePersistenceLockedException when vault locks during decrypt`() {
         val delegate =
             com.browntowndev.enclave.core.testing.FakeCryptoManagerPort().apply {
-                hasCachedKeyValue = true
+                isDeviceKeyAvailableValue = true
             }
         val cryptoManager =
             object : com.browntowndev.enclave.application.port.security.CryptoManagerPort by delegate {
@@ -212,7 +212,7 @@ class ApiKeySyncHandlerTest {
                     ciphertext: ByteArray,
                     aad: ByteArray?,
                 ): Result<String> {
-                    delegate.hasCachedKeyValue = false
+                    delegate.isDeviceKeyAvailableValue = false
                     return Result.failure(IllegalStateException("No DEK cached"))
                 }
             }

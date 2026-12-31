@@ -33,7 +33,7 @@ internal class ApiModelRepositoryImplDelegate(
         existingEntity: ApiCredentialsEntity?,
     ): ByteArray? =
         if (sourceApiKey != null) {
-            check(cryptoManager.hasCachedKey()) { "Encryption session locked" }
+            check(cryptoManager.isDeviceKeyAvailable()) { "Encryption session locked" }
             // AAD-bound per credential; readers dual-read legacy null-AAD blobs.
             cryptoManager
                 .encrypt(

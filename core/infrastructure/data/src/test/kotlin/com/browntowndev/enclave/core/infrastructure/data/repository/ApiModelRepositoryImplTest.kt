@@ -54,8 +54,7 @@ class ApiModelRepositoryImplTest {
         credentialsDao = database.apiCredentialsDao()
         configurationsDao = database.apiModelConfigurationsDao()
         syncTrigger = RecordingCloudSyncTrigger()
-        cryptoManager.hasCachedKeyValue = true
-        cryptoManager.cachedDekValue = testDek.copyOf()
+        cryptoManager.isDeviceKeyAvailableValue = true
         cryptoManager.encryptResult = Result.success(ByteArray(0))
 
         repo =
@@ -343,8 +342,7 @@ class ApiModelRepositoryImplTest {
     @Test
     fun `ENC-356 locked save with a fresh key fails closed and writes no row`() =
         runTest {
-            cryptoManager.hasCachedKeyValue = false
-            cryptoManager.cachedDekValue = null
+            cryptoManager.isDeviceKeyAvailableValue = false
 
             assertThrows<IllegalStateException> {
                 repo.saveCredentials(

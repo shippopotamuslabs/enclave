@@ -41,7 +41,6 @@ class MainViewModelVaultCharacterizationTest {
     @BeforeEach
     fun setUp() {
         fixture.cryptoManager.events = events
-        fixture.vaultMetadataPort.events = events
         fixture.cloudSyncPort.events = events
         fixture.fakeInitializeModelsUseCase.result =
             DownloadModelsResult(
@@ -54,7 +53,6 @@ class MainViewModelVaultCharacterizationTest {
                         allValid = true,
                     ),
             )
-        fixture.vaultMetadataPort.salt = "c2FsdA=="
         fixture.syncOrchestrator.startHandler = { uploadLocalFirst ->
             val result =
                 runBlocking {
@@ -72,7 +70,7 @@ class MainViewModelVaultCharacterizationTest {
 
     private fun stubAuthenticatedExistingVaultUnlock() {
         fixture.authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-        fixture.cryptoManager.hasCachedKeyValue = true
+        fixture.cryptoManager.isDeviceKeyAvailableValue = true
     }
 
     private fun readyState(viewModel: MainViewModel): AppStartupState.Ready =
@@ -151,7 +149,7 @@ class MainViewModelVaultCharacterizationTest {
     @Test
     fun `uid change raises wipe confirmation without wiping or starting sync`() =
         runTest(testDispatcher) {
-            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.cryptoManager.isDeviceKeyAvailableValue = true
             fixture.authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -175,7 +173,7 @@ class MainViewModelVaultCharacterizationTest {
     @Test
     fun `confirm wipe deletes local data before starting sync without upload`() =
         runTest(testDispatcher) {
-            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.cryptoManager.isDeviceKeyAvailableValue = true
             fixture.authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -206,7 +204,7 @@ class MainViewModelVaultCharacterizationTest {
         runTest(testDispatcher) {
             fixture.startCloudSyncListeningUseCase.result =
                 StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
-            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.cryptoManager.isDeviceKeyAvailableValue = true
             fixture.authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -230,9 +228,9 @@ class MainViewModelVaultCharacterizationTest {
         }
 
     @Test
-    fun `google sign in with changed uid clears key before stopping listener`() =
+    fun `google sign in with changed uid stops listener without starting sync`() =
         runTest(testDispatcher) {
-            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.cryptoManager.isDeviceKeyAvailableValue = true
             fixture.authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -245,8 +243,7 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertTrue(events.indexOf("clearKey") >= 0)
-            assertTrue(events.indexOf("clearKey") < events.indexOf("stopListening"))
+            assertTrue(events.indexOf("stopListening") >= 0)
             assertEquals(0, fixture.cloudSyncPort.count("startListening"))
             val state = readyState(viewModel)
             assertTrue(state.isVaultLocked)

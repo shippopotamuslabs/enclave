@@ -58,7 +58,6 @@ class MainViewModelTest {
     private val initializeModelsUseCase get() = fixture.fakeInitializeModelsUseCase
     private val cryptoManager get() = fixture.cryptoManager
     private val cloudSyncPort get() = fixture.cloudSyncPort
-    private val vaultMetadataPort get() = fixture.vaultMetadataPort
     private val cleanupRepository get() = fixture.cleanupRepository
     private val startCloudSyncListeningUseCase get() = fixture.startCloudSyncListeningUseCase
     private val errorHandler get() = fixture.errorHandler
@@ -86,11 +85,9 @@ class MainViewModelTest {
         workerStartCloudSyncUseCase = startCloudSyncListeningUseCase
 
         cryptoManager.events = events
-        vaultMetadataPort.events = events
         cloudSyncPort.events = events
 
         initializeModelsUseCase.result = initializedModelsResult
-        vaultMetadataPort.salt = "c2FsdA=="
 
         syncOrchestrator.startHandler = { uploadLocalFirst ->
             val result =
@@ -117,11 +114,6 @@ class MainViewModelTest {
     @Test
     fun `unlockVault sets isUnlocking to true then false`() =
         runTest(testDispatcher) {
-            vaultMetadataPort.salt = null
-            cloudSyncPort.vaultSaltResult = Result.success("c2FsdA==")
-            cloudSyncPort.vaultSaltDelayMs = 1000
-            cloudSyncPort.wrappedDekResult = Result.success(null)
-
             advanceUntilIdle()
             viewModel.unlockVault()
 
@@ -150,7 +142,7 @@ class MainViewModelTest {
     @Test
     fun `locked startup sets device key unavailable message`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.isDeviceKeyAvailableValue = false
 
             viewModel =
                 createViewModel()
@@ -196,14 +188,11 @@ class MainViewModelTest {
     fun `unlockVault after transient lock unlocks and starts cloud sync`() =
         runTest(testDispatcher) {
             authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-            cryptoManager.hasCachedKeyValue = false
-            vaultMetadataPort.salt = "c2FsdA=="
-            vaultMetadataPort.wrappedDek = "d3JhcA=="
-
+            cryptoManager.isDeviceKeyAvailableValue = false
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             viewModel.unlockVault()
             advanceUntilIdle()
 
@@ -232,15 +221,6 @@ class MainViewModelTest {
     @Test
     fun `unlockVault stays locked when vault session reports locked`() =
         runTest(testDispatcher) {
-            val generatedSalt = ByteArray(16) { 0x11.toByte() }
-            vaultMetadataPort.salt = ""
-            cloudSyncPort.vaultSaltResult = Result.success("")
-            vaultMetadataPort.wrappedDek = ""
-            cloudSyncPort.wrappedDekResult = Result.success("")
-            vaultMetadataPort.verificationData = ""
-            cloudSyncPort.verificationResult = Result.success("")
-            cryptoManager.generatedSalt = generatedSalt
-
             advanceUntilIdle()
             viewModel.unlockVault()
             advanceUntilIdle()
@@ -255,7 +235,7 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `loginWithGoogle clears cached dek defers cloud sync and keeps vault locked`() =
+    fun `loginWithGoogle stops listening defers cloud sync and keeps vault locked`() =
         runTest(testDispatcher) {
             advanceUntilIdle()
             authManager.signInResult =
@@ -264,7 +244,6 @@ class MainViewModelTest {
             viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertTrue(cryptoManager.clearKeyCallCount >= 1)
             assertTrue(cloudSyncPort.count("stopListening") >= 1)
             assertEquals(0, cloudSyncPort.count("startListening"))
             val state = viewModel.startupState.value as AppStartupState.Ready
@@ -275,7 +254,7 @@ class MainViewModelTest {
     @Test
     fun `loginWithGoogle preserves unlocked vault when sign-in completes after local unlock`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.signInResult =
                 Result.success(UserProfile("uid", "Name", "email@test.com", null))
             syncOrchestrator.syncProgressFlow = flowOf(null)
@@ -288,7 +267,6 @@ class MainViewModelTest {
             viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertEquals(0, cryptoManager.clearKeyCallCount)
             assertEquals(0, cloudSyncPort.count("stopListening"))
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertFalse(state.isVaultLocked)
@@ -296,9 +274,9 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `loginWithGoogle drops cached dek and requires wipe confirmation when uid changes from Account A to Account B`() =
+    fun `loginWithGoogle stops listening and requires wipe confirmation when uid changes from Account A to Account B`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -311,7 +289,6 @@ class MainViewModelTest {
             viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertTrue(cryptoManager.clearKeyCallCount >= 1)
             assertTrue(cloudSyncPort.count("stopListening") >= 1)
             assertEquals(0, cloudSyncPort.count("startListening"))
             val state = viewModel.startupState.value as AppStartupState.Ready
@@ -330,7 +307,7 @@ class MainViewModelTest {
     @Test
     fun `uid change locks with pending wipe then confirm wipes and unlocks`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -367,7 +344,7 @@ class MainViewModelTest {
     @Test
     fun `loginWithGoogle from unlocked guest session preserves session and claims ownership`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(AuthState.Unauthenticated)
             authManager.signInResult =
                 Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
@@ -378,7 +355,6 @@ class MainViewModelTest {
             viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertEquals(0, cryptoManager.clearKeyCallCount)
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertFalse(state.isVaultLocked)
@@ -391,13 +367,13 @@ class MainViewModelTest {
     fun `unlockVault opens app only after model initialization completes`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.isDeviceKeyAvailableValue = false
             syncOrchestrator.startHandler = { Result.success(Unit) }
             initializeModelsUseCase.delayMs = 5_000
 
             viewModel = createViewModel()
             advanceUntilIdle()
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             viewModel.unlockVault()
             advanceTimeBy(100)
 
@@ -451,7 +427,7 @@ class MainViewModelTest {
      */
     private fun stubAuthenticatedExistingVaultUnlock() {
         authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
     }
 
     @Test
@@ -514,7 +490,7 @@ class MainViewModelTest {
     @Test
     fun `SCN-ENTRY-002 account switch confirm wipes then starts replay without upload`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -543,7 +519,7 @@ class MainViewModelTest {
     @Test
     fun `cancelAccountSwitchWipe signs out of new account, stays locked, and previous account recovers`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -579,7 +555,7 @@ class MainViewModelTest {
             authManager.setAuthState(AuthState.Unauthenticated)
             authManager.signInResult =
                 Result.success(UserProfile("uid-a", "User A", "a@test.com", null))
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             advanceUntilIdle()
 
             viewModel.loginWithGoogle()
@@ -598,7 +574,7 @@ class MainViewModelTest {
     @Test
     fun `pending wipe wins over cached dek, cancel stays locked, owner sign-in unlocks`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -616,7 +592,7 @@ class MainViewModelTest {
             assertTrue(pending.isVaultLocked)
 
             // Collector race: DEK cached again and auth re-emits for the new account.
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-b", "User B Again", "b@test.com", null)),
             )
@@ -636,7 +612,7 @@ class MainViewModelTest {
             // Signing back in as the previous owner unlocks (device key available).
             authManager.signInResult =
                 Result.success(UserProfile("uid-a", "User A", "a@test.com", null))
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             viewModel.loginWithGoogle()
             advanceUntilIdle()
             val recovered = viewModel.startupState.value as AppStartupState.Ready
@@ -650,7 +626,7 @@ class MainViewModelTest {
     @Test
     fun `cancel sign-out failure keeps pending wipe with error and one outcome`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -682,7 +658,7 @@ class MainViewModelTest {
     @Test
     fun `confirm wipe failure keeps pending with may-be-deleted copy and one outcome`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(
                 AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
             )
@@ -728,7 +704,7 @@ class MainViewModelTest {
     @Test
     fun `unlocked launch automatically resumes pending indexing`() =
         runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
 
             viewModel = createViewModel()

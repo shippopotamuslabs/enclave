@@ -3,9 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.sync.CloudSyncEventReplayResult
-import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
-import kotlinx.coroutines.delay
 
 /**
  * In-memory [CloudSyncPort] fake (ENC-28). Records every call in order in [calls];
@@ -26,19 +24,6 @@ class FakeCloudSyncPort : CloudSyncPort {
 
     /** Result returned by [bootstrapFeatureSettings]. */
     var bootstrapResult: Result<Unit> = Result.success(Unit)
-
-    /** Result returned by [fetchVaultMetadata]. */
-    var fetchVaultMetadataResult: Result<VaultMetadata?> = Result.success(null)
-    var vaultSaltResult: Result<String?> = Result.success(null)
-    var wrappedDekResult: Result<String?> = Result.success(null)
-    var verificationResult: Result<String?> = Result.success(null)
-
-    /** Artificial latency for getVaultSalt (virtual-time friendly). */
-    var vaultSaltDelayMs: Long = 0
-
-    var getVerificationDataCallCount = 0
-
-    val uploadedVaultMetadata = mutableListOf<VaultMetadata>()
 
     /** Optional shared event log for cross-collaborator ordering assertions. */
     var events: MutableList<String>? = null
@@ -104,49 +89,6 @@ class FakeCloudSyncPort : CloudSyncPort {
     override suspend fun syncRemoteChangesFromCloud(): Result<CloudSyncEventReplayResult> {
         record("syncRemote")
         return if (syncRemoteResults.isNotEmpty()) syncRemoteResults.removeFirst() else syncRemoteResult
-    }
-
-    override suspend fun updateVaultSalt(salt: String): Result<Unit> {
-        record("updateVaultSalt")
-        return Result.success(Unit)
-    }
-
-    override suspend fun getVaultSalt(): Result<String?> {
-        record("getVaultSalt")
-        if (vaultSaltDelayMs > 0) delay(vaultSaltDelayMs)
-        return vaultSaltResult
-    }
-
-    override suspend fun updateVaultVerificationData(ciphertext: String): Result<Unit> {
-        record("updateVaultVerificationData")
-        return Result.success(Unit)
-    }
-
-    override suspend fun getVaultVerificationData(): Result<String?> {
-        getVerificationDataCallCount++
-        record("getVaultVerificationData")
-        return verificationResult
-    }
-
-    override suspend fun updateWrappedDek(wrappedDek: String?): Result<Unit> {
-        record("updateWrappedDek")
-        return Result.success(Unit)
-    }
-
-    override suspend fun getWrappedDek(): Result<String?> {
-        record("getWrappedDek")
-        return wrappedDekResult
-    }
-
-    override suspend fun uploadVaultMetadata(metadata: VaultMetadata): Result<Unit> {
-        record("uploadVaultMetadata")
-        uploadedVaultMetadata += metadata
-        return Result.success(Unit)
-    }
-
-    override suspend fun fetchVaultMetadata(): Result<VaultMetadata?> {
-        record("fetchVaultMetadata")
-        return fetchVaultMetadataResult
     }
 
     override fun enqueueEmbeddingRegeneration() {

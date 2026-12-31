@@ -27,7 +27,7 @@ class EncryptedLocalMediaFetcherTest {
         byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + "coil-payload".toByteArray()
 
     private fun unlockedCipher(): EncryptedMediaFileCipher =
-        EncryptedMediaFileCipher(FakeCryptoManagerPort().apply { hasCachedKeyValue = true })
+        EncryptedMediaFileCipher(FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true })
 
     @Test
     fun `encrypted file fetches decrypted plaintext bytes`() =
@@ -51,7 +51,7 @@ class EncryptedLocalMediaFetcherTest {
                 writeBytes(unlockedCipher().encrypt(pngBytes).getOrThrow())
             }
             val lockedCipher =
-                EncryptedMediaFileCipher(FakeCryptoManagerPort().apply { hasCachedKeyValue = false })
+                EncryptedMediaFileCipher(FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = false })
 
             assertNull(EncryptedLocalMediaFetcher(file, lockedCipher).fetch())
         }

@@ -39,7 +39,7 @@ class ApiKeyManagerSyncAdapterTest {
 
     @BeforeEach
     fun setup() {
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         cryptoManager.encryptResult = Result.success("encrypted".toByteArray())
 
         dataSource =
@@ -132,7 +132,7 @@ class ApiKeyManagerSyncAdapterTest {
     @Test
     fun `sync aborts when vault is locked`() =
         runTest {
-            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.isDeviceKeyAvailableValue = false
 
             val result = dataSource.syncPendingChanges()
 

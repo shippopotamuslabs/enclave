@@ -104,10 +104,8 @@ class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
                     "UtilityModelEntity",
                     "EmbeddingEntity",
                     "ApiKeyManager.pending_alias_sets",
-                    "LocalVaultMetadataStore",
                     "AndroidBiometricManager",
                     "DownloadSessionManager",
-                    "Firestore.vault_metadata",
                 )
 
         private val firestoreFields =

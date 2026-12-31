@@ -38,7 +38,6 @@ class MainViewModelUpdateCheckTest {
 
     private val initializeModelsUseCase get() = fixture.fakeInitializeModelsUseCase
     private val cryptoManager get() = fixture.cryptoManager
-    private val vaultMetadataPort get() = fixture.vaultMetadataPort
     private val syncOrchestrator get() = fixture.syncOrchestrator
     private val startCloudSyncListeningUseCase get() = fixture.startCloudSyncListeningUseCase
 
@@ -55,7 +54,6 @@ class MainViewModelUpdateCheckTest {
     @BeforeEach
     fun setUp() {
         initializeModelsUseCase.result = emptyModelsResult()
-        vaultMetadataPort.salt = "c2FsdA=="
 
         syncOrchestrator.startHandler = { uploadLocalFirst ->
             val result =
@@ -133,7 +131,7 @@ class MainViewModelUpdateCheckTest {
             // (immediate fake) resolves while startup is still Loading.
             // Unlocked vault is required: a locked vault skips the models
             // fetch and reaches Ready without hitting the delay.
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             initializeModelsUseCase.delayMs = 5_000
 
             viewModel = createViewModel()

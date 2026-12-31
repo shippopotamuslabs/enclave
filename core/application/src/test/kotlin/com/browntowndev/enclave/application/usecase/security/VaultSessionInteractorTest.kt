@@ -33,9 +33,9 @@ class VaultSessionInteractorTest {
 
     @Test
     fun `isVaultLocked reflects cached key`() {
-        cryptoManager.hasCachedKeyValue = false
+        cryptoManager.isDeviceKeyAvailableValue = false
         assertTrue(interactor.isVaultLocked())
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         assertFalse(interactor.isVaultLocked())
     }
 

@@ -101,10 +101,10 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
     @Test
     fun `returns Locked when vault has no cached key and Aborted on session mismatch`() =
         runTest {
-            crypto.hasCachedKeyValue = false
+            crypto.isDeviceKeyAvailableValue = false
             assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Locked, useCase("uid-1"))
 
-            crypto.hasCachedKeyValue = true
+            crypto.isDeviceKeyAvailableValue = true
             syncPort.pendingDownloadsList =
                 listOf(
                     PendingLibraryBlobDownload(
@@ -119,9 +119,9 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
         }
 
     private class AadValidatingCryptoManager : CryptoManagerPort by FakeCryptoManagerPort() {
-        var hasCachedKeyValue: Boolean = true
+        var isDeviceKeyAvailableValue: Boolean = true
 
-        override fun hasCachedKey(): Boolean = hasCachedKeyValue
+        override fun isDeviceKeyAvailable(): Boolean = isDeviceKeyAvailableValue
 
         fun encryptForTest(
             plaintext: ByteArray,

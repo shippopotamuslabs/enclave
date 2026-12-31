@@ -9,7 +9,6 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusConv
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEntity
 import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -193,9 +192,7 @@ class SensitiveEntityFieldEncryptorsTest {
     // T4: entity-id AAD swap causes decrypt failure
     @Test
     fun decrypt_messageEntityWithMismatchedEntityId_aadFailsResult() {
-        val cryptoManager = CryptoManagerImpl()
-        val dek = cryptoManager.generateDek()
-        cryptoManager.cacheDek(dek).getOrThrow()
+        val cryptoManager = DeviceKeyCryptoManager(SoftwareDeviceKeyProvider())
 
         val aadA = AadContext("MessageEntity", "content", "entity-a").toBytes()
         val aadB = AadContext("MessageEntity", "content", "entity-b").toBytes()

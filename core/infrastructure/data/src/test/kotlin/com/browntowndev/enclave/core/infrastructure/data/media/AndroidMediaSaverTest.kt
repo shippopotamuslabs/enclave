@@ -1,7 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.media
 
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyCryptoManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SoftwareDeviceKeyProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import kotlinx.coroutines.test.runTest
@@ -20,8 +21,7 @@ class AndroidMediaSaverTest {
 
     @BeforeEach
     fun setUp() {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
+        val cryptoManager = DeviceKeyCryptoManager(SoftwareDeviceKeyProvider())
         saver = AndroidMediaSaver(ApplicationProvider.getApplicationContext(), EncryptedMediaFileStore(cryptoManager))
     }
 

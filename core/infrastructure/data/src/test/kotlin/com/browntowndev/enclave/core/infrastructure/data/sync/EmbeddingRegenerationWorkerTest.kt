@@ -56,7 +56,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
 
     private val coordinatorScope = TestScope()
     private lateinit var coordinator: EmbeddingRegenerationCoordinator
-    private val cryptoManager = FakeCryptoManagerPort().apply { hasCachedKeyValue = true }
+    private val cryptoManager = FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true }
 
     private val embeddingEngine = FakeEmbeddingEngine()
     private val messageRepository = FakeMessagePort()
@@ -83,7 +83,7 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
         database =
             currentInMemoryEnclaveDatabase()
         coordinator = EmbeddingRegenerationCoordinator(workManager, coordinatorScope, InMemoryPreferencesDataStore())
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         embeddingEngine.uniformEmbedding = floatArrayOf(1.0f, 2.0f)
 
         messageRepository.seed(
@@ -202,11 +202,11 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
             durableCoordinator.enqueueMessage("msg1")
             testScheduler.advanceTimeBy(501)
 
-            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.isDeviceKeyAvailableValue = false
             val lockedWorker = createWorker(coordinatorOverride = durableCoordinator, params = realWorkerParameters())
             assertEquals(ListenableWorker.Result.success(), lockedWorker.doWork())
 
-            cryptoManager.hasCachedKeyValue = true
+            cryptoManager.isDeviceKeyAvailableValue = true
             embeddingEngine.failure = EmbeddingModelNotReadyException("ONNX model not installed")
             val unreadyWorker = createWorker(coordinatorOverride = durableCoordinator, params = realWorkerParameters())
             assertEquals(ListenableWorker.Result.success(), unreadyWorker.doWork())

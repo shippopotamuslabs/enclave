@@ -6,16 +6,9 @@ package com.browntowndev.enclave.domain.model.security
  * `AadContext(owner, field, entityId)` in `:core:infrastructure:data` (`owner|field|entityId` UTF-8) so
  * domain and data layers bind the same contexts.
  *
- * - [wrappedDek]: bound inside the DEK wrap itself; the tagged blob layout lives in
- *   `CryptoManagerImpl`. No entity id exists for the vault anchor.
- * - [vaultVerification]: bound on the verification-magic ciphertext wherever it is created.
  * - [cloudBlob]: per-entity context for Firebase Storage blobs (`users/{uid}/.../{id}`).
  */
 object VaultAadContexts {
-    val wrappedDek: ByteArray = "EnclaveVault|wrappedDek|v1".toByteArray(Charsets.UTF_8)
-
-    val vaultVerification: ByteArray = "EnclaveVault|vaultVerification|v1".toByteArray(Charsets.UTF_8)
-
     fun cloudBlob(
         owner: String,
         entityId: String,

@@ -56,7 +56,7 @@ class MainViewModelFlowCharacterizationTest {
         fixture.fakeInitializeModelsUseCase.result = initializedModelsResult
         // Unlocked vault (cached DEK): startup initializes models and the
         // auth collector must never re-lock on re-emission.
-        fixture.cryptoManager.hasCachedKeyValue = true
+        fixture.cryptoManager.isDeviceKeyAvailableValue = true
         runBlocking {
             fixture.settingsPort.updateOnboardingCompleted(true)
         }
