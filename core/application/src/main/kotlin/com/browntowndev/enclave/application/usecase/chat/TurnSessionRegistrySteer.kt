@@ -1,4 +1,4 @@
-// ENC-1355 (TooManyFunctions): Cohesive registry steer surface; observeQueue is the queue counterpart of observePendingText.; grouping rejected: splitting would scatter the registry steer extensions.
+// ENC-1355 (TooManyFunctions): Cohesive registry steer surface; observeQueue is the queue observation for the chat.; grouping rejected: splitting would scatter the registry steer extensions.
 @file:Suppress("TooManyFunctions")
 
 package com.browntowndev.enclave.application.usecase.chat
@@ -26,29 +26,12 @@ internal fun TurnSessionRegistry.liveSession(chatId: ChatId): TurnSession? =
     steerCandidates(membership.value.values, chatId).firstOrNull { session -> session.isSteerable(chatId) }
 
 /**
- * Pending verbatim for [chatId]: the lowest-id session holding a pending steer. Re-picks when any candidate changes.
- * Legacy single-steer observation (ENC-1355); the queue UI uses [observeQueue].
- */
-@OptIn(ExperimentalCoroutinesApi::class)
-fun TurnSessionRegistry.observePendingText(chatId: ChatId): Flow<String?> =
-    membership.flatMapLatest { snapshot ->
-        val candidates =
-            unfencedSessions(snapshot.values, chatId).sortedBy { session -> session.key.assistantMessageId.value }
-        if (candidates.isEmpty()) {
-            flowOf(null)
-        } else {
-            combine(candidates.map { session -> session.observePendingSteer() }) { texts ->
-                texts.firstOrNull { text -> text != null }
-            }
-        }
-    }
-
-/**
- * Pending queue for [chatId] (ENC-1355): the queue of the first candidate
- * session in [steerCandidates] order that holds pending steers (held rows
- * included, so an editing bubble stays visible), else an empty list.
- * Multiple live sessions per chat occur only in replacement overlap; the
- * queued steers belong to the live session. Re-picks when membership changes.
+ * Pending queue for [chatId] (ENC-1355), held rows included so an editing
+ * bubble stays visible. Preference: the first steerable candidate (still
+ * active) with a non-empty queue, else the first non-empty queue in
+ * [steerCandidates] order, else an empty list. Multiple live sessions per
+ * chat occur only in replacement overlap; the queued steers belong to the
+ * live session. Re-picks when membership changes.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 fun TurnSessionRegistry.observeQueue(chatId: ChatId): Flow<List<QueuedSteer>> =
@@ -58,7 +41,10 @@ fun TurnSessionRegistry.observeQueue(chatId: ChatId): Flow<List<QueuedSteer>> =
             flowOf(emptyList())
         } else {
             combine(candidates.map { session -> session.observeQueue() }) { queues ->
-                queues.firstOrNull { queue -> queue.isNotEmpty() } ?: emptyList()
+                val paired = candidates.zip(queues)
+                paired.firstOrNull { (session, queue) -> queue.isNotEmpty() && session.isSteerable(chatId) }?.second
+                    ?: queues.firstOrNull { queue -> queue.isNotEmpty() }
+                    ?: emptyList()
             }
         }
     }

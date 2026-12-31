@@ -34,10 +34,6 @@ internal class TurnSessionSteerView(
     val isFenced: Boolean
         get() = fencedProvider()
 
-    /** Legacy single-steer text (first non-held verbatim); see [TurnSteering.pendingText]. */
-    val pendingText: StateFlow<String?>
-        get() = steering.pendingText
-
     /** Pending queue in FIFO order with held flags (ENC-1355). */
     val pendingQueue: StateFlow<List<QueuedSteer>>
         get() = steering.pendingQueue
@@ -70,19 +66,6 @@ internal class TurnSessionSteerView(
             if (isFenced) null else steering.retract(id)
         }
 
-    /**
-     * Retracts the first pending steer in FIFO order, held or not, in one
-     * mutex hold. Verbatim only when this call retracts it. Legacy head
-     * retract for the composer edit/remove path; the queue UI retracts by id.
-     */
-    suspend fun retractPendingSteer(): String? =
-        mutex.withLock {
-            if (isFenced) return null
-            val pending = steering.pendingRows().firstOrNull() ?: return null
-            val phase = steering.retract(pending.id)
-            pending.verbatim.takeIf { phase == SteerPhase.RETRACTED }
-        }
-
     /** Retracts one queued steer by id in one mutex hold. Verbatim only when this call retracts it. */
     suspend fun retractQueuedSteer(id: SteerId): String? =
         mutex.withLock {
@@ -111,6 +94,22 @@ internal class TurnSessionSteerView(
     ): Boolean =
         mutex.withLock {
             if (isFenced) false else steering.updateVerbatim(id, text)
+        }
+
+    /**
+     * Edit-save in one mutex hold (ENC-1355): rewrites the verbatim and, only
+     * on success, releases the hold, so delivery resumes with the edited text
+     * and no boundary can slip between the two steps.
+     */
+    suspend fun saveSteerVerbatim(
+        id: SteerId,
+        text: String,
+    ): Boolean =
+        mutex.withLock {
+            if (isFenced) return false
+            val updated = steering.updateVerbatim(id, text)
+            if (updated) steering.release(id)
+            updated
         }
 
     /** First pending steer delivery may take (oldest non-held). */
@@ -172,18 +171,20 @@ internal class TurnSessionSteerView(
             true
         }
 
-    /** Degrades every pending steer FIFO. Caller holds the session mutex (the turn-end settle path). */
-    suspend fun degradeIfPending(): List<DegradedSteerHandoff> = steering.degradeIfPending()
+    /** Degrades pending steers FIFO from the head. Caller holds the session mutex (the turn-end settle path). */
+    suspend fun degradeIfPending(): DegradedDrainResult = steering.degradeIfPending()
 
     /** Drops one handoff (a fence landed during degrade). The persisted plain message stays. */
     fun dropHandoff(id: SteerId) = steering.dropHandoff(id)
 
     /** Records one failed turn-end degrade and returns it as the typed partial outcome. */
-    fun recordDegradeFailure(error: Exception): SteerHandoffResult.Failed {
-        val failure = SteerHandoffFailure(steerId = steering.degradeAttemptId ?: steering.pendingRow?.id, cause = error)
+    fun recordHandoffFailure(failure: SteerHandoffFailure): SteerHandoffResult.Failed {
         steering.recordHandoffFailure(failure)
         return SteerHandoffResult.Failed(failure)
     }
+
+    /** Id of the first queued steer, for naming a failure the drain itself did not record. */
+    fun firstQueuedSteerId(): SteerId? = steering.pendingRows().firstOrNull()?.id
 }
 
 /** Every failed turn-end degrade, in order. The settle committed each time; the row stays resumable. */

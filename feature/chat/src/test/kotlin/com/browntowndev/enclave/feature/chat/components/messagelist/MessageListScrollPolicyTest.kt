@@ -273,6 +273,14 @@ class MessageListScrollPolicyTest {
     }
 
     @Test
+    fun `last lazy index counts queued items after messages`() {
+        assertEquals(6, messageListLastLazyIndex(messageCount = 5, queuedSteerCount = 2))
+        assertEquals(1, messageListLastLazyIndex(messageCount = 0, queuedSteerCount = 2))
+        assertEquals(4, messageListLastLazyIndex(messageCount = 5, queuedSteerCount = 0))
+        assertEquals(0, messageListLastLazyIndex(messageCount = 0, queuedSteerCount = 0))
+    }
+
+    @Test
     fun `initial open with queued steers scrolls to the last queued bubble without animation`() {
         val action =
             resolveMessageListProgrammaticScrollAction(

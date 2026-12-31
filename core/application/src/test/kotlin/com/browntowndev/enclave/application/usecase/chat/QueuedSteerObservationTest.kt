@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.core.testing.FakeTurnSteerPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
@@ -10,6 +11,8 @@ import com.browntowndev.enclave.domain.model.chat.SteerRow
 import com.browntowndev.enclave.domain.model.chat.SteerRowText
 import com.browntowndev.enclave.domain.model.chat.SteerSubmitResult
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -19,50 +22,53 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-class PendingSteerObservationTest {
+class QueuedSteerObservationTest {
     private val chatId = defaultChatId
     private val assistantMessageId = defaultAssistantMessageId
 
     @Test
-    fun `adopting a stored pending steer publishes its verbatim`() =
+    fun `adopting a stored pending steer publishes it in the queue`() =
         runTest {
             val port = FakeTurnSteerPort()
             port.insertPending(pendingRow("restored"))
             val session = started(port)
             session.start()
-            assertEquals("restored", session.observePendingSteer().value)
+            assertEquals(
+                listOf("restored" to false),
+                session.observeQueue().value.map { queued -> queued.row.verbatim to queued.held },
+            )
         }
 
     @Test
-    fun `consume clears the pending verbatim`() =
+    fun `consume clears the queue`() =
         runTest {
             val session = started(FakeTurnSteerPort())
             session.start()
             val accepted = session.submitSteer("once") as SteerSubmitResult.Accepted
-            assertEquals("once", session.observePendingSteer().value)
+            assertEquals(listOf("once"), session.observeQueue().value.map { queued -> queued.row.verbatim })
             session.consumePendingAtBoundary()
-            assertNull(session.observePendingSteer().value)
+            assertTrue(session.observeQueue().value.isEmpty())
             assertEquals(accepted.row.id, session.consumedSteers().single().id)
         }
 
     @Test
-    fun `retract clears the pending verbatim`() =
+    fun `retract clears the queue`() =
         runTest {
             val session = started(FakeTurnSteerPort())
             session.start()
             val accepted = session.submitSteer("edit me") as SteerSubmitResult.Accepted
             assertEquals(SteerPhase.RETRACTED, session.retractSteer(accepted.row.id))
-            assertNull(session.observePendingSteer().value)
+            assertTrue(session.observeQueue().value.isEmpty())
         }
 
     @Test
-    fun `stop clears the pending verbatim and the handoff is a plain user message`() =
+    fun `stop clears the queue and the handoff is a plain user message`() =
         runTest {
             val session = started(FakeTurnSteerPort())
             session.start()
             session.submitSteer("next turn")
             session.cancel()
-            assertNull(session.observePendingSteer().value)
+            assertTrue(session.observeQueue().value.isEmpty())
             val handoff = session.degradedHandoffs().single()
             assertEquals("next turn", handoff.plainUserText)
             assertTrue(handoff.sendImmediately)
@@ -70,55 +76,66 @@ class PendingSteerObservationTest {
         }
 
     @Test
-    fun `the composer sees pending text for the registered chat and retracts it once`() =
+    fun `the composer sees the queue for the registered chat and retracts by id once`() =
         runTest {
             val registry = TurnSessionRegistry()
             val composer = SteerComposerUseCase(registry)
             val session = started(FakeTurnSteerPort())
-            val seen = mutableListOf<String?>()
-            val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
+            val seen = mutableListOf<List<Pair<String, Boolean>>>()
+            val job =
+                backgroundScope.launch {
+                    composer.observeQueue(chatId).collect { queue ->
+                        seen += queue.map { queued -> queued.row.verbatim to queued.held }
+                    }
+                }
             runCurrent()
             registry.register(session)
             session.start()
             runCurrent()
-            session.submitSteer("keep the prefix")
+            val accepted = session.submitSteer("keep the prefix") as SteerSubmitResult.Accepted
             runCurrent()
-            assertEquals("keep the prefix", seen.last())
-            val other = mutableListOf<String?>()
-            val otherJob = backgroundScope.launch { composer.observePending(ChatId("other")).collect { other += it } }
+            assertEquals(listOf("keep the prefix" to false), seen.last())
+            val other = mutableListOf<List<QueuedSteer>>()
+            val otherJob =
+                backgroundScope.launch { composer.observeQueue(ChatId("other")).collect { other += it } }
             runCurrent()
-            assertTrue(other.all { it == null })
-            assertEquals("keep the prefix", composer.retractPending(chatId))
+            assertTrue(other.all { queue -> queue.isEmpty() })
+            assertEquals("keep the prefix", composer.retractSteer(chatId, accepted.row.id))
             runCurrent()
-            assertNull(seen.last())
-            assertNull(composer.retractPending(chatId))
+            assertTrue(seen.last().isEmpty())
+            assertNull(composer.retractSteer(chatId, accepted.row.id))
             otherJob.cancel()
             job.cancel()
         }
 
     @Test
-    fun `same key eviction switches pending observation to the new session`() =
+    fun `same key eviction switches queue observation to the new session`() =
         runTest {
             val registry = TurnSessionRegistry()
             val composer = SteerComposerUseCase(registry)
             // Distinct ports: a shared port would make the second session adopt the first row.
             val first = started(FakeTurnSteerPort())
             val second = started(FakeTurnSteerPort())
-            val seen = mutableListOf<String?>()
-            val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
+            val seen = mutableListOf<List<String>>()
+            val job =
+                backgroundScope.launch {
+                    composer.observeQueue(chatId).collect { queue ->
+                        seen += queue.map { queued -> queued.row.verbatim }
+                    }
+                }
             runCurrent()
             registry.register(first)
             first.start()
             runCurrent()
             first.submitSteer("first steer")
             runCurrent()
-            assertEquals("first steer", seen.last())
+            assertEquals(listOf("first steer"), seen.last())
             registry.register(second)
             second.start()
             runCurrent()
             second.submitSteer("second steer")
             runCurrent()
-            assertEquals("second steer", seen.last())
+            assertEquals(listOf("second steer"), seen.last())
             job.cancel()
         }
 
@@ -134,10 +151,10 @@ class PendingSteerObservationTest {
             first.submitSteer("first steer")
             registry.register(second)
             second.start()
-            second.submitSteer("second steer")
-            assertEquals("second steer", composer.retractPending(chatId))
+            val accepted = second.submitSteer("second steer") as SteerSubmitResult.Accepted
+            assertEquals("second steer", composer.retractSteer(chatId, accepted.row.id))
             assertEquals(SteerPhase.PENDING, first.pendingSteer()?.phase)
-            assertNull(second.observePendingSteer().value)
+            assertTrue(second.observeQueue().value.isEmpty())
         }
 
     @Test
@@ -152,6 +169,10 @@ class PendingSteerObservationTest {
             registry.register(second)
             assertNull(first.retractSteer(accepted.row.id))
             assertEquals(SteerPhase.PENDING, first.pendingSteer()?.phase)
+            assertEquals(
+                listOf(accepted.row.id),
+                first.observeQueue().value.map { queued -> queued.row.id },
+            )
         }
 
     @Test
@@ -165,20 +186,25 @@ class PendingSteerObservationTest {
             registry.register(second)
             first.start()
             second.start()
-            val seen = mutableListOf<String?>()
-            val job = backgroundScope.launch { composer.observePending(chatId).collect { seen += it } }
+            val seen = mutableListOf<List<String>>()
+            val job =
+                backgroundScope.launch {
+                    composer.observeQueue(chatId).collect { queue ->
+                        seen += queue.map { queued -> queued.row.verbatim }
+                    }
+                }
             runCurrent()
             second.submitSteer("later session steer")
             runCurrent()
-            assertEquals("later session steer", seen.last())
+            assertEquals(listOf("later session steer"), seen.last())
             second.consumePendingAtBoundary()
             runCurrent()
-            assertNull(seen.last())
+            assertTrue(seen.last().isEmpty())
             job.cancel()
         }
 
     // ENC-1355: the composer queue flow emits every pending steer FIFO with
-    // held flags; hold, release, edit, and by-id retract re-emit in order.
+    // held flags; hold, atomic edit-save, edit, and by-id retract re-emit.
     @Test
     fun `the composer queue flow emits FIFO items with held transitions`() =
         runTest {
@@ -191,11 +217,12 @@ class PendingSteerObservationTest {
             val bravo = (session.submitSteer("bravo") as SteerSubmitResult.Accepted).row
 
             val seen = mutableListOf<List<Pair<String, Boolean>>>()
-            val job = backgroundScope.launch {
-                composer.observeQueue(chatId).collect { queue ->
-                    seen += queue.map { queued -> queued.row.verbatim to queued.held }
+            val job =
+                backgroundScope.launch {
+                    composer.observeQueue(chatId).collect { queue ->
+                        seen += queue.map { queued -> queued.row.verbatim to queued.held }
+                    }
                 }
-            }
             runCurrent()
             assertEquals(listOf("alpha" to false, "bravo" to false), seen.last())
 
@@ -203,19 +230,46 @@ class PendingSteerObservationTest {
             runCurrent()
             assertEquals(listOf("alpha" to true, "bravo" to false), seen.last())
 
-            assertTrue(composer.setSteerHeld(chatId, alpha.id, held = false))
-            runCurrent()
-            assertEquals(listOf("alpha" to false, "bravo" to false), seen.last())
-
-            assertTrue(composer.updateSteerText(chatId, alpha.id, "alpha edited"))
+            // Atomic edit-save: text changes and the hold releases together.
+            assertTrue(composer.updateSteerTextAndRelease(chatId, alpha.id, "alpha edited"))
             runCurrent()
             assertEquals(listOf("alpha edited" to false, "bravo" to false), seen.last())
 
-            assertEquals("bravo", composer.retractSteer(chatId, bravo.id))
+            assertTrue(composer.updateSteerText(chatId, bravo.id, "bravo edited"))
+            runCurrent()
+            assertEquals(listOf("alpha edited" to false, "bravo edited" to false), seen.last())
+
+            assertEquals("bravo edited", composer.retractSteer(chatId, bravo.id))
             runCurrent()
             assertEquals(listOf("alpha edited" to false), seen.last())
             assertNull(composer.retractSteer(chatId, bravo.id))
             job.cancel()
+        }
+
+    // ENC-1355: a settled session can still hold a queued steer (drain stops
+    // at the held head), but the live steerable session's queue wins.
+    @Test
+    fun `queue observation prefers the steerable session over a settled session holding a held steer`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val composer = SteerComposerUseCase(registry)
+            val settled = started(FakeTurnSteerPort(), turnKey = ActiveChatTurnKey(chatId, MessageId("assistant-a")))
+            val live = started(FakeTurnSteerPort(), turnKey = ActiveChatTurnKey(chatId, MessageId("assistant-b")))
+            registry.register(settled)
+            registry.register(live)
+            settled.start()
+            val heldRow = (settled.submitSteer("held in settled") as SteerSubmitResult.Accepted).row
+            assertTrue(settled.holdSteer(heldRow.id))
+            settled.applyGenerationState(MessageGenerationState.GeneratingText("partial", ModelType.DEFAULT))
+            settled.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            live.start()
+            live.submitSteer("live steer")
+
+            val queue = composer.observeQueue(chatId).first()
+            assertEquals(listOf("live steer"), queue.map { queued -> queued.row.verbatim })
+            assertEquals(listOf(heldRow.id), settled.pendingSteers().map { it.id })
         }
 
     private fun pendingRow(verbatim: String): SteerRow =
@@ -227,5 +281,4 @@ class PendingSteerObservationTest {
             verbatim = verbatim,
             ordinal = SteerRowText.UNPLACED_ORDINAL,
         )
-
 }

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.chat.observeQueue
+import com.browntowndev.enclave.application.usecase.chat.releaseSteer
 import com.browntowndev.enclave.application.usecase.chat.retractQueuedSteer
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
@@ -74,6 +75,7 @@ class ChatViewModelSteerTest {
     private suspend fun steerSetup(
         verbatims: List<String>,
         adoptChat: Boolean,
+        composerFactory: (TurnSessionRegistry) -> SteerComposerUseCase = { registry -> SteerComposerUseCase(registry) },
     ): SteerSetup {
         val registry = TurnSessionRegistry()
         val factory =
@@ -114,7 +116,7 @@ class ChatViewModelSteerTest {
                 chatRepository = FakeChatPort(),
                 exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
-                steerComposer = SteerComposerUseCase(registry),
+                steerComposer = composerFactory(registry),
             )
         if (adoptChat) {
             harness.inferenceOrchestrator.adoptChatId(chatId)
@@ -318,6 +320,214 @@ class ChatViewModelSteerTest {
             assertEquals(listOf(ONE), setup.queuedTexts())
         }
 
+    // ENC-1355 correction: switching the edit target releases the previous
+    // steer hold, or that steer would stay held from delivery forever.
+    @Test
+    fun `beginSteerEdit on a different steer releases the previous hold`() =
+        runTest {
+            val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
+            collectChatUiState(setup.viewModel)
+            setup.viewModel.onInputChange("draft")
+            advanceUntilIdle()
+            val queued = setup.viewModel.uiState.value.queuedSteers
+            setup.viewModel.beginSteerEdit(queued[0].id)
+            setup.viewModel.onSteerEditTextChange("edited one")
+            advanceUntilIdle()
+            assertEquals(listOf(true, false), setup.queuedHeld())
+
+            setup.viewModel.beginSteerEdit(queued[1].id)
+            advanceUntilIdle()
+
+            assertEquals(SteerEditUi(steerId = queued[1].id, draft = TWO), setup.viewModel.uiState.value.steerEdit)
+            assertEquals(listOf(false, true), setup.queuedHeld())
+            assertEquals(listOf(ONE, TWO), setup.queuedTexts())
+            assertEquals("draft", setup.viewModel.uiState.value.inputText)
+        }
+
+    @Test
+    fun `beginSteerEdit on the editing steer keeps the in-progress draft`() =
+        runTest {
+            val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
+            collectChatUiState(setup.viewModel)
+            advanceUntilIdle()
+            val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
+            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.onSteerEditTextChange("edited one")
+            advanceUntilIdle()
+
+            setup.viewModel.beginSteerEdit(firstId)
+            advanceUntilIdle()
+
+            assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
+            assertEquals(listOf(true, false), setup.queuedHeld())
+        }
+
+    // ENC-1355 correction: while a save is in flight, typing and a second
+    // save are ignored, so late keystrokes cannot lose to the save clearing
+    // the edit and one save lands exactly one atomic call.
+    @Test
+    fun `save in flight ignores typing and a second save`() =
+        runTest {
+            var fakeComposer: ControllableSteerComposer? = null
+            val setup =
+                steerSetup(verbatims = listOf(ONE), adoptChat = true) { registry ->
+                    ControllableSteerComposer(registry).also { fakeComposer = it }
+                }
+            collectChatUiState(setup.viewModel)
+            advanceUntilIdle()
+            val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
+            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.onSteerEditTextChange("edited one")
+            advanceUntilIdle()
+            fakeComposer?.saveGate = kotlinx.coroutines.CompletableDeferred()
+
+            setup.viewModel.saveSteerEdit()
+            assertTrue(setup.viewModel.steerEditSaveInFlightFlow().value)
+            setup.viewModel.onSteerEditTextChange("late typing")
+            assertEquals("edited one", setup.viewModel.steerEditFlow().value?.draft)
+            setup.viewModel.saveSteerEdit()
+            fakeComposer?.saveGate?.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf("edited one"), setup.queuedTexts())
+            assertEquals(listOf(false), setup.queuedHeld())
+            assertNull(setup.viewModel.uiState.value.steerEdit)
+            assertTrue(!setup.viewModel.steerEditSaveInFlightFlow().value)
+            assertEquals(listOf(firstId to "edited one"), fakeComposer?.saveCalls)
+        }
+
+    @Test
+    fun `failed save keeps the edit and draft, and a retry lands`() =
+        runTest {
+            var fakeComposer: ControllableSteerComposer? = null
+            val setup =
+                steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true) { registry ->
+                    ControllableSteerComposer(registry).also { fakeComposer = it }
+                }
+            collectChatUiState(setup.viewModel)
+            advanceUntilIdle()
+            val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
+            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.onSteerEditTextChange("edited one")
+            advanceUntilIdle()
+            fakeComposer?.saveResult = false
+
+            setup.viewModel.saveSteerEdit()
+            advanceUntilIdle()
+
+            assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
+            assertEquals(listOf(ONE, TWO), setup.queuedTexts())
+            assertEquals(listOf(true, false), setup.queuedHeld())
+            assertTrue(!setup.viewModel.steerEditSaveInFlightFlow().value)
+
+            fakeComposer?.saveResult = null
+            setup.viewModel.saveSteerEdit()
+            advanceUntilIdle()
+
+            assertEquals(listOf("edited one", TWO), setup.queuedTexts())
+            assertEquals(listOf(false, false), setup.queuedHeld())
+            assertNull(setup.viewModel.uiState.value.steerEdit)
+        }
+
+    @Test
+    fun `save exception keeps the edit and clears the in-flight guard`() =
+        runTest {
+            var fakeComposer: ControllableSteerComposer? = null
+            val setup =
+                steerSetup(verbatims = listOf(ONE), adoptChat = true) { registry ->
+                    ControllableSteerComposer(registry).also { fakeComposer = it }
+                }
+            collectChatUiState(setup.viewModel)
+            advanceUntilIdle()
+            val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
+            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.onSteerEditTextChange("edited one")
+            advanceUntilIdle()
+            fakeComposer?.saveFailure = RuntimeException("db gone")
+
+            setup.viewModel.saveSteerEdit()
+            advanceUntilIdle()
+
+            assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
+            assertEquals(listOf(ONE), setup.queuedTexts())
+            assertEquals(listOf(true), setup.queuedHeld())
+            assertTrue(!setup.viewModel.steerEditSaveInFlightFlow().value)
+        }
+
+    // ENC-1355 completion: cancel captures the chat synchronously, so the
+    // release lands on the original chat session even when the current
+    // chat moves on before the launched release runs.
+    @Test
+    fun `cancelSteerEdit releases the hold on the captured chat`() =
+        runTest {
+            val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
+            collectChatUiState(setup.viewModel)
+            advanceUntilIdle()
+            val secondId = setup.viewModel.uiState.value.queuedSteers[1].id
+            setup.viewModel.beginSteerEdit(secondId)
+            advanceUntilIdle()
+            assertEquals(listOf(false, true), setup.queuedHeld())
+
+            setup.viewModel.cancelSteerEdit()
+            setup.harness.inferenceOrchestrator.adoptChatId(ChatId("other"))
+            advanceUntilIdle()
+
+            assertEquals(listOf(false, false), setup.queuedHeld())
+            assertNull(setup.viewModel.uiState.value.steerEdit)
+            assertEquals(listOf(ONE, TWO), setup.queuedTexts())
+        }
+
+    @Test
+    fun `removeSteerFromQueue keeps the edit open when the retract is refused`() =
+        runTest {
+            var fakeComposer: ControllableSteerComposer? = null
+            val setup =
+                steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true) { registry ->
+                    ControllableSteerComposer(registry).also { fakeComposer = it }
+                }
+            collectChatUiState(setup.viewModel)
+            advanceUntilIdle()
+            val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
+            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.onSteerEditTextChange("edited one")
+            advanceUntilIdle()
+            fakeComposer?.refuseRetract = true
+
+            setup.viewModel.removeSteerFromQueue()
+            advanceUntilIdle()
+
+            assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
+            assertEquals(listOf(ONE, TWO), setup.queuedTexts())
+            assertEquals(listOf(true, false), setup.queuedHeld())
+
+            fakeComposer?.refuseRetract = false
+            setup.viewModel.removeSteerFromQueue()
+            advanceUntilIdle()
+
+            assertNull(setup.viewModel.uiState.value.steerEdit)
+            assertEquals(listOf(TWO), setup.queuedTexts())
+        }
+
+    // ENC-1355 completion: a queue emission that re-emits the editing steer
+    // with held == false (replacement session) re-asserts the hold.
+    @Test
+    fun `queue emission with held false for the editing steer re-holds it`() =
+        runTest {
+            val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
+            collectChatUiState(setup.viewModel)
+            advanceUntilIdle()
+            val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
+            setup.viewModel.beginSteerEdit(firstId)
+            advanceUntilIdle()
+            assertEquals(listOf(true, false), setup.queuedHeld())
+
+            assertTrue(setup.session.releaseSteer(SteerId(firstId)))
+            advanceUntilIdle()
+
+            assertEquals(listOf(true, false), setup.queuedHeld())
+            assertEquals(firstId, setup.viewModel.uiState.value.steerEdit?.steerId)
+        }
+
     @Test
     fun `queuedSteersFlow emits empty with no current chat`() =
         runTest {
@@ -334,4 +544,44 @@ class ChatViewModelSteerTest {
         const val TWO = "steer two"
         const val THREE = "steer three"
     }
+}
+
+/**
+ * Recording [SteerComposerUseCase] over a real registry (ENC-1355
+ * correction): delegates to the real atomic save and retract unless
+ * [saveResult], [saveFailure], or [refuseRetract] injects a failure.
+ */
+private class ControllableSteerComposer(
+    registry: TurnSessionRegistry,
+) : SteerComposerUseCase(registry) {
+    /** When set, the atomic save returns this instead of running for real. */
+    var saveResult: Boolean? = null
+
+    /** When set, the atomic save throws this after recording the call. */
+    var saveFailure: Throwable? = null
+
+    /** When set, the atomic save suspends until this gate completes. */
+    var saveGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** When true, retract refuses and returns null while the steer stays queued. */
+    var refuseRetract: Boolean = false
+
+    /** Recorded atomic saves as steer id to text pairs, in call order. */
+    val saveCalls = mutableListOf<Pair<String, String>>()
+
+    override suspend fun updateSteerTextAndRelease(
+        chatId: ChatId,
+        steerId: SteerId,
+        text: String,
+    ): Boolean {
+        saveCalls += steerId.value to text
+        saveFailure?.let { throw it }
+        saveGate?.await()
+        return saveResult ?: super.updateSteerTextAndRelease(chatId, steerId, text)
+    }
+
+    override suspend fun retractSteer(
+        chatId: ChatId,
+        steerId: SteerId,
+    ): String? = if (refuseRetract) null else super.retractSteer(chatId, steerId)
 }

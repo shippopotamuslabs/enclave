@@ -43,6 +43,17 @@ internal fun messageListScrollTargetLazyIndex(
     }
 }
 
+/**
+ * Last lazy index when [queuedSteerCount] queued-steer items render after
+ * [messageCount] message items (ENC-1355). Shared by the programmatic
+ * scroll resolver and the scroll-to-bottom FAB target so both name the
+ * same bottom item.
+ */
+internal fun messageListLastLazyIndex(
+    messageCount: Int,
+    queuedSteerCount: Int,
+): Int = (messageCount + queuedSteerCount - 1).coerceAtLeast(0)
+
 internal fun messageListActiveTurnContentHeightPx(
     itemHeightsPx: List<Int>,
     itemSpacingPx: Float,
@@ -95,8 +106,7 @@ internal fun resolveMessageListProgrammaticScrollAction(
 
     // Queued steers render after the messages (ENC-1355), so the last lazy
     // index is the last queued bubble while any are queued.
-    val totalCount = messageCount + queuedSteerCount
-    val lastLazyIndex = (totalCount - 1).coerceAtLeast(0)
+    val lastLazyIndex = messageListLastLazyIndex(messageCount, queuedSteerCount)
 
     if (!initialScrollDone) {
         val targetLazyIndex =

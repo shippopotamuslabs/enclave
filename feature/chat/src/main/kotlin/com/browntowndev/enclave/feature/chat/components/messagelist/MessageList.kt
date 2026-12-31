@@ -332,7 +332,7 @@ private fun messageListFabScrollTargetIndex(
     queuedSteerCount: Int = 0,
 ): Int =
     if (queuedSteerCount > 0) {
-        (messages.size + queuedSteerCount - 1).coerceAtLeast(0)
+        messageListLastLazyIndex(messages.size, queuedSteerCount)
     } else if (messages.isNotEmpty()) {
         messageListScrollTargetLazyIndex(
             messageCount = messages.size,

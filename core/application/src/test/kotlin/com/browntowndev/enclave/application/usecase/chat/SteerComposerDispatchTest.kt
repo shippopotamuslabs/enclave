@@ -118,12 +118,11 @@ class InactiveSteerComposerTest {
             assertTrue(composer.observeQueue(defaultChatId).first().isEmpty())
             assertNull(composer.retractSteer(defaultChatId, SteerId("x")))
             assertFalse(composer.updateSteerText(defaultChatId, SteerId("x"), "edited"))
+            assertFalse(composer.updateSteerTextAndRelease(defaultChatId, SteerId("x"), "edited"))
             assertFalse(composer.setSteerHeld(defaultChatId, SteerId("x"), held = true))
             assertFalse(composer.setSteerHeld(defaultChatId, SteerId("x"), held = false))
-            assertNull(composer.observePending(defaultChatId).first())
             assertTrue(composer.pendingDegradedHandoffs(defaultChatId).isEmpty())
             assertFalse(composer.acknowledgeDegradedHandoff(defaultChatId, SteerId("x")))
-            assertNull(composer.retractPending(defaultChatId))
             assertTrue(composer.prepareDegradedFollowUp(defaultChatId) is DegradedFollowUpPrep.None)
             composer.awaitSessionRemoved(defaultTurnKey)
         }

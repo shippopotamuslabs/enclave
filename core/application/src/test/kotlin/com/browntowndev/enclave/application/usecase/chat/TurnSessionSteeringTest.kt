@@ -78,7 +78,7 @@ class TurnSessionSteeringTest {
                 listOf("one", "two", "three"),
                 session.observeQueue().value.map { queued -> queued.row.verbatim },
             )
-            assertEquals("one", session.observePendingSteer().value)
+            assertEquals("one", session.firstDeliverableVerbatim())
         }
 
     // ENC-1355: boundary consumes take the queue head each time, in order,
@@ -552,7 +552,7 @@ class TurnSessionSteeringTest {
             assertEquals(SteerPhase.PENDING, port.load(submitted.id)?.phase)
             assertEquals(SteerRowText.UNPLACED_ORDINAL, port.load(submitted.id)?.ordinal)
             assertEquals("keep", session.pendingSteer()?.verbatim)
-            assertEquals("keep", session.observePendingSteer().value)
+            assertEquals("keep", session.firstDeliverableVerbatim())
             assertTrue(session.sessionSteerMessages().isEmpty())
             assertTrue(session.consumedSteers().isEmpty())
             assertTrue(session.snapshot().transcriptSegments.none { it is MessageTranscriptSegment.UserSteer })
@@ -629,7 +629,7 @@ class TurnSessionSteeringTest {
 
             assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
             assertEquals(first.id, session.pendingSteer()?.id)
-            assertEquals("first", session.observePendingSteer().value)
+            assertEquals("first", session.firstDeliverableVerbatim())
             assertEquals(listOf(first.id, second.id), session.pendingSteers().map { it.id })
             assertTrue(session.consumedSteers().isEmpty())
             assertTrue(session.snapshot().transcriptSegments.none { it is MessageTranscriptSegment.UserSteer })
@@ -661,7 +661,7 @@ class TurnSessionSteeringTest {
             assertEquals("first steer", segments.single().verbatim)
             assertEquals(consumed?.transcriptOrdinal, segments.single().ordinal)
             assertEquals(second.id, session.pendingSteer()?.id)
-            assertEquals("second steer", session.observePendingSteer().value)
+            assertEquals("second steer", session.firstDeliverableVerbatim())
             assertEquals(listOf(first.id), session.consumedSteers().map { it.id })
         }
 
@@ -752,7 +752,7 @@ class TurnSessionSteeringTest {
             assertTrue(session.rollbackFoldedSteer(submitted.id))
 
             assertEquals(SteerPhase.PENDING, session.retractSteer(submitted.id))
-            assertNull(session.retractPendingSteer())
+            assertNull(session.retractQueuedSteer(submitted.id))
             assertEquals(SteerPhase.PENDING, port.load(submitted.id)?.phase)
             assertEquals("keep", session.pendingSteer()?.verbatim)
 
@@ -769,7 +769,7 @@ class TurnSessionSteeringTest {
             val session = started(port, messagePort = messagePort)
             session.start()
             val submitted = session.submitSteer("never mind").accepted()
-            assertEquals("never mind", session.retractPendingSteer())
+            assertEquals("never mind", session.retractQueuedSteer(session.pendingSteers().single().id))
             session.execute {
                 applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
             }
@@ -796,7 +796,7 @@ class TurnSessionSteeringTest {
 
             assertEquals(listOf(alpha.id, bravo.id, charlie.id), second.pendingSteers().map { it.id })
             assertEquals(alpha.id, second.pendingSteer()?.id)
-            assertEquals("alpha", second.observePendingSteer().value)
+            assertEquals("alpha", second.firstDeliverableVerbatim())
         }
 
     // ENC-1355: settle degrades the whole queue FIFO: three handoffs in
@@ -869,7 +869,7 @@ class TurnSessionSteeringTest {
             assertFalse(session.holdSteer(SteerId("ghost")))
             assertTrue(session.holdSteer(first.id))
             assertEquals(second.id, session.pendingSteer()?.id)
-            assertEquals("next up", session.observePendingSteer().value)
+            assertEquals("next up", session.firstDeliverableVerbatim())
             assertEquals(
                 listOf(first.id to true, second.id to false),
                 session.observeQueue().value.map { queued -> queued.row.id to queued.held },
@@ -879,7 +879,7 @@ class TurnSessionSteeringTest {
             assertEquals(second.id, consumed?.id)
             assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
             assertEquals(listOf(first.id), session.pendingSteers().map { it.id })
-            assertNull(session.observePendingSteer().value)
+            assertNull(session.firstDeliverableVerbatim())
 
             assertTrue(session.releaseSteer(first.id))
             assertFalse(session.releaseSteer(first.id))
@@ -887,10 +887,12 @@ class TurnSessionSteeringTest {
             assertEquals(SteerPhase.CONSUMED, port.load(first.id)?.phase)
         }
 
-    // ENC-1355: a held steer never delivers, not even when the engine folds
-    // it by id. Release makes it consumable again.
+    // ENC-1355: boundary delivery still skips a held steer, but a by-id
+    // consume claims it: the fold raced the hold, so delivery already
+    // happened engine-side. The claim consumes once, leaves the queue, and
+    // the hold goes with the entry.
     @Test
-    fun `consume by id refuses a held steer`() =
+    fun `consume by id claims a held steer whose fold raced the hold`() =
         runTest {
             val port = FakeTurnSteerPort()
             val session = started(port)
@@ -899,14 +901,73 @@ class TurnSessionSteeringTest {
             val next = session.submitSteer("deliver me").accepted()
             assertTrue(session.holdSteer(held.id))
 
-            assertNull(session.consumePendingAtBoundary(held.id))
-            assertEquals(SteerPhase.PENDING, port.load(held.id)?.phase)
-            assertTrue(session.consumedSteers().isEmpty())
-
+            // Boundary consume still skips the held head.
             assertEquals(next.id, session.consumePendingAtBoundary()?.id)
-            assertTrue(session.releaseSteer(held.id))
-            assertEquals(held.id, session.consumePendingAtBoundary()?.id)
+            assertEquals(SteerPhase.PENDING, port.load(held.id)?.phase)
+
+            // The by-id consume for the held id claims it exactly once.
+            val consumed = session.consumePendingAtBoundary(held.id)
+            assertEquals(held.id, consumed?.id)
+            assertEquals(SteeringEnvelope.modelFacing("editing this"), consumed?.modelFacingText)
+            assertEquals(SteerPhase.CONSUMED, port.load(held.id)?.phase)
+            assertTrue(session.pendingSteers().isEmpty())
+            assertTrue(session.observeQueue().value.isEmpty())
             assertEquals(listOf(next.id, held.id), session.consumedSteers().map { it.id })
+
+            assertNull(session.consumePendingAtBoundary(held.id))
+            assertEquals(2, session.consumedSteers().size)
+        }
+
+    // ENC-1355: settle drain stops at a held head entry. Rows ahead degrade
+    // plain; the held steer and everything behind it stay PENDING.
+    @Test
+    fun `settle drain stops at a held steer and leaves it and later steers pending`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val alpha = session.submitSteer("alpha").accepted()
+            val held = session.submitSteer("held bravo").accepted()
+            val charlie = session.submitSteer("charlie").accepted()
+            assertTrue(session.holdSteer(held.id))
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(listOf(alpha.id), session.degradedHandoffs().map { it.id })
+            assertEquals(listOf("alpha"), messagePort.messages().map { it.content.text })
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(alpha.id)?.phase)
+            assertEquals(SteerPhase.PENDING, port.load(held.id)?.phase)
+            assertEquals(SteerPhase.PENDING, port.load(charlie.id)?.phase)
+            assertEquals(listOf(held.id, charlie.id), session.pendingSteers().map { it.id })
+            assertEquals(listOf(held.id, charlie.id), port.pending().map { it.id })
+            assertTrue(session.consumedSteers().isEmpty())
+        }
+
+    // ENC-1355: edit-save updates the verbatim and releases the hold in one
+    // call, so the edited steer is deliverable right away.
+    @Test
+    fun `save steer verbatim updates the text and releases the hold together`() =
+        runTest {
+            val session = started(FakeTurnSteerPort())
+            session.start()
+            val held = session.submitSteer("draft words").accepted()
+            val witness = session.submitSteer("witness").accepted()
+            assertTrue(session.holdSteer(held.id))
+
+            assertTrue(session.saveSteerVerbatim(held.id, "edited words"))
+
+            assertEquals(
+                listOf("edited words" to false, "witness" to false),
+                session.observeQueue().value.map { queued -> queued.row.verbatim to queued.held },
+            )
+            assertEquals(held.id, session.pendingSteer()?.id)
+            assertEquals("edited words", session.firstDeliverableVerbatim())
+            assertFalse(session.saveSteerVerbatim(SteerId("ghost"), "nobody"))
+            assertEquals(witness.id, session.pendingSteers().last().id)
         }
 
     // ENC-1355: editing a held pending steer rewrites its verbatim in the
@@ -925,7 +986,7 @@ class TurnSessionSteeringTest {
 
             assertEquals("edited words", port.load(held.id)?.verbatim)
             assertEquals("edited words", session.pendingSteers().first { it.id == held.id }.verbatim)
-            assertEquals("witness", session.observePendingSteer().value)
+            assertEquals("witness", session.firstDeliverableVerbatim())
             assertFalse(session.updateSteerVerbatim(held.id, "   "))
             assertEquals("edited words", port.load(held.id)?.verbatim)
             assertTrue(session.releaseSteer(held.id))
@@ -964,7 +1025,7 @@ class TurnSessionSteeringTest {
         assertTrue(rollbackFoldedSteer(first.id))
         assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
         assertEquals(first.id, pendingSteer()?.id)
-        assertEquals("first steer", observePendingSteer().value)
+        assertEquals("first steer", firstDeliverableVerbatim())
         return first to second
     }
 
@@ -1032,6 +1093,11 @@ class TurnSessionSteeringTest {
         assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(submitted.id)?.phase)
     }
 }
+
+// ENC-1355: first deliverable (non-held) queued verbatim, for legs that
+// pinned the deleted single-steer text observation.
+private fun TurnSession.firstDeliverableVerbatim(): String? =
+    observeQueue().value.firstOrNull { queued -> !queued.held }?.row?.verbatim
 
 private fun SteerSubmitResult.accepted(): SteerRow {
     assertTrue(this is SteerSubmitResult.Accepted)

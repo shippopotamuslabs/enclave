@@ -114,6 +114,74 @@ class DegradedFollowUpPrepTest {
             assertEquals(ready, (prep as DegradedFollowUpPrep.Ready).handoff)
         }
 
+    // ENC-1355 freshness batch: in a drained batch of three plains the
+    // first two are Stale (acked into history by the drain loop) and only
+    // the last one is Ready to start the one follow-up turn.
+    @Test
+    fun `batch of three plains makes the first two stale and the last ready`() =
+        runTest {
+            val first = followUpHandoff("steer-1")
+            val second = followUpHandoff("steer-2")
+            val third = followUpHandoff("steer-3")
+            val port = FakeMessagePort(
+                listOf(
+                    followUpMessage("steer-1", Role.USER, 100L),
+                    followUpMessage("steer-2", Role.USER, 200L),
+                    followUpMessage("steer-3", Role.USER, 300L),
+                ),
+            )
+            val composer = composerWithStash(port, listOf(first, second, third))
+
+            val prepFirst = composer.prepareDegradedFollowUp(followUpChatId)
+            assertTrue(prepFirst is DegradedFollowUpPrep.Stale)
+            assertEquals(first, (prepFirst as DegradedFollowUpPrep.Stale).handoff)
+            assertTrue(composer.acknowledgeDegradedHandoff(followUpChatId, first.id))
+
+            val prepSecond = composer.prepareDegradedFollowUp(followUpChatId)
+            assertTrue(prepSecond is DegradedFollowUpPrep.Stale)
+            assertEquals(second, (prepSecond as DegradedFollowUpPrep.Stale).handoff)
+            assertTrue(composer.acknowledgeDegradedHandoff(followUpChatId, second.id))
+
+            val prepThird = composer.prepareDegradedFollowUp(followUpChatId)
+            assertTrue(prepThird is DegradedFollowUpPrep.Ready)
+            val ready = prepThird as DegradedFollowUpPrep.Ready
+            assertEquals(third, ready.handoff)
+            assertEquals(300L, ready.userMessageCreatedAtMillis)
+        }
+
+    // ENC-1355 freshness batch: an assistant message after the last plain
+    // makes even the last handoff Stale, so the batch starts no turn.
+    @Test
+    fun `assistant message after the last plain makes the whole batch stale`() =
+        runTest {
+            val first = followUpHandoff("steer-1")
+            val second = followUpHandoff("steer-2")
+            val third = followUpHandoff("steer-3")
+            val port = FakeMessagePort(
+                listOf(
+                    followUpMessage("steer-1", Role.USER, 100L),
+                    followUpMessage("steer-2", Role.USER, 200L),
+                    followUpMessage("steer-3", Role.USER, 300L),
+                    followUpMessage("assistant-9", Role.ASSISTANT, 400L),
+                ),
+            )
+            val composer = composerWithStash(port, listOf(first, second, third))
+
+            val prepFirst = composer.prepareDegradedFollowUp(followUpChatId)
+            assertTrue(prepFirst is DegradedFollowUpPrep.Stale)
+            assertEquals(first, (prepFirst as DegradedFollowUpPrep.Stale).handoff)
+            assertTrue(composer.acknowledgeDegradedHandoff(followUpChatId, first.id))
+
+            val prepSecond = composer.prepareDegradedFollowUp(followUpChatId)
+            assertTrue(prepSecond is DegradedFollowUpPrep.Stale)
+            assertEquals(second, (prepSecond as DegradedFollowUpPrep.Stale).handoff)
+            assertTrue(composer.acknowledgeDegradedHandoff(followUpChatId, second.id))
+
+            val prepThird = composer.prepareDegradedFollowUp(followUpChatId)
+            assertTrue(prepThird is DegradedFollowUpPrep.Stale)
+            assertEquals(third, (prepThird as DegradedFollowUpPrep.Stale).handoff)
+        }
+
     private fun composerWithStash(
         port: FakeMessagePort,
         handoffs: List<DegradedSteerHandoff>,

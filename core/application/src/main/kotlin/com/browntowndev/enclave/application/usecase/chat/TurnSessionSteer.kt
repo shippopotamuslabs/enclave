@@ -54,31 +54,41 @@ internal suspend fun TurnSession.handoffAfter(payload: List<MessageSnapshot>): L
 
 /**
  * Turn end only. The caller settles first, so the assistant outcome commits
- * even when the degrade fails. Every pending steer drains FIFO (ENC-1355);
- * the drain stops at the first failure, and a failure returns
- * [SteerHandoffResult.Failed] with the cause intact and records it in the
- * steering outcome state for [steerHandoffFailures]; rows drained before
- * the failure stay degraded and handoff-ready through [degradedHandoffs],
- * the claimed row stays DEGRADED for a retry or the reconcile resume
- * sweep. Cancellation propagates unchanged.
+ * even when the degrade fails. Pending steers drain FIFO from the head
+ * (ENC-1355); the drain stops at a held head entry or at the first failure.
+ * A failure returns [SteerHandoffResult.Failed] with the cause intact; the
+ * drain already recorded it exactly once against the attempting row for
+ * [steerHandoffFailures], so it is not recorded again here. Rows drained
+ * before the failure stay degraded and handoff-ready through
+ * [degradedHandoffs] for the registry stash at removal; the claimed row
+ * stays DEGRADED for a retry or the reconcile resume sweep. Cancellation
+ * propagates unchanged.
  */
-internal suspend fun TurnSession.handoffPendingSteerOnTurnEnd(): SteerHandoffResult {
-    if (steerView.isFenced) return SteerHandoffResult.NoPending
+internal suspend fun TurnSession.handoffPendingSteerOnTurnEnd(): SteerHandoffResult =
+    if (steerView.isFenced) {
+        SteerHandoffResult.NoPending
+    } else {
+        handoffDrainedSteersOnTurnEnd()
+    }
+
+private suspend fun TurnSession.handoffDrainedSteersOnTurnEnd(): SteerHandoffResult {
     try {
-        val handoffs = steerView.degradeIfPending()
-        if (handoffs.isEmpty()) return SteerHandoffResult.NoPending
+        val result = steerView.degradeIfPending()
+        if (result.failure != null) return SteerHandoffResult.Failed(result.failure)
+        if (result.drained.isEmpty()) return SteerHandoffResult.NoPending
         // Fence recheck before commit (mirrors settleTerminalLocked): a fence
         // that landed during the degrade suspends drops every handoff of
         // this batch. The persisted plain messages stay for manual send.
         if (steerView.isFenced) {
-            handoffs.forEach { handoff -> steerView.dropHandoff(handoff.id) }
-            return SteerHandoffResult.DroppedAfterFence(handoffs)
+            result.drained.forEach { handoff -> steerView.dropHandoff(handoff.id) }
+            return SteerHandoffResult.DroppedAfterFence(result.drained)
         }
-        return SteerHandoffResult.Degraded(handoffs)
+        return SteerHandoffResult.Degraded(result.drained)
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
-        return steerView.recordDegradeFailure(error)
+        val failure = SteerHandoffFailure(steerId = steerView.firstQueuedSteerId(), cause = error)
+        return steerView.recordHandoffFailure(failure)
     }
 }
 
@@ -88,9 +98,6 @@ suspend fun TurnSession.submitSteer(text: String): SteerSubmitResult =
 
 /** Retracts [id] only while it is pending and this session is unfenced. Otherwise the phase is unchanged. */
 suspend fun TurnSession.retractSteer(id: SteerId): SteerPhase? = steerView.retractSteer(id)
-
-/** Retracts the first pending steer in FIFO order. Verbatim only when this call retracts it. Legacy head retract; the queue UI retracts by id. */
-suspend fun TurnSession.retractPendingSteer(): String? = steerView.retractPendingSteer()
 
 /** Retracts one queued steer by id. Verbatim only when this call retracts it. */
 suspend fun TurnSession.retractQueuedSteer(id: SteerId): String? = steerView.retractQueuedSteer(id)
@@ -107,17 +114,17 @@ suspend fun TurnSession.updateSteerVerbatim(
     text: String,
 ): Boolean = steerView.updateSteerVerbatim(id, text)
 
+/** Edit-save in one mutex hold (ENC-1355): rewrites the verbatim and releases the hold only on success. */
+suspend fun TurnSession.saveSteerVerbatim(
+    id: SteerId,
+    text: String,
+): Boolean = steerView.saveSteerVerbatim(id, text)
+
 /** First pending steer delivery may take: the oldest queued steer that is not held. */
 suspend fun TurnSession.pendingSteer(): SteerRow? = steerView.pendingSteer()
 
 /** Every pending steer in FIFO order, held rows included. */
 suspend fun TurnSession.pendingSteers(): List<SteerRow> = steerView.pendingSteers()
-
-/**
- * First non-held pending verbatim. Null when nothing is deliverable.
- * Legacy single-steer observation; the queue UI uses [observeQueue].
- */
-fun TurnSession.observePendingSteer(): StateFlow<String?> = steerView.pendingText
 
 /** Pending queue in FIFO order with held flags (ENC-1355). */
 fun TurnSession.observeQueue(): StateFlow<List<QueuedSteer>> = steerView.pendingQueue

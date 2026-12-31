@@ -31,6 +31,10 @@ interface TurnSteerPort {
 
     suspend fun load(id: SteerId): SteerRow?
 
+    /**
+     * Pending rows in submission (FIFO) order per assistant message
+     * (ENC-1355); head-first consumers depend on this order.
+     */
     suspend fun pending(): List<SteerRow>
 
     /**

@@ -119,6 +119,12 @@ open class InferenceOrchestrator
             text: String,
         ): Boolean = steerComposer.updateSteerText(chatId, steerId, text)
 
+        suspend fun updateSteerTextAndRelease(
+            chatId: ChatId,
+            steerId: SteerId,
+            text: String,
+        ): Boolean = steerComposer.updateSteerTextAndRelease(chatId, steerId, text)
+
         suspend fun setSteerHeld(
             chatId: ChatId,
             steerId: SteerId,

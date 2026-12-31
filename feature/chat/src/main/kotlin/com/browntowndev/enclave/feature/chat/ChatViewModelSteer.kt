@@ -35,11 +35,37 @@ internal fun ChatViewModel.queuedSteersFlow(): Flow<List<QueuedSteerUi>> =
         val edit = steerEditFlow().value
         if (edit != null && queue.none { queued -> queued.id == edit.steerId }) {
             steerEditFlow().value = null
+        } else if (edit != null) {
+            // Replacement re-hold: a queue emission for the editing steer
+            // with held == false (e.g. a replacement session re-emitted the
+            // row) re-asserts the hold. A held == true emission is a no-op,
+            // so the re-hold cannot loop.
+            val queued = queue.firstOrNull { it.id == edit.steerId }
+            if (queued != null && !queued.held) {
+                vmScope.launch(
+                    errorHandler.chatCoroutineExceptionHandler(
+                        "chat.steer.edit",
+                        "Failed to edit the pending steer",
+                        "Could not edit that message. Try again.",
+                    ),
+                ) {
+                    val chatId = inferenceOrchestrator.currentChatId.value ?: return@launch
+                    inferenceOrchestrator.setSteerHeld(chatId, SteerId(edit.steerId), true)
+                }
+            }
         }
     }
 
 fun ChatViewModel.beginSteerEdit(steerId: String) {
+    val active = steerEditFlow().value
+    // Re-tapping the editing bubble keeps the in-progress draft.
+    if (active?.steerId == steerId) return
+    if (steerEditSaveInFlightFlow().value) return
     val queued = uiState.value.queuedSteers.firstOrNull { it.id == steerId } ?: return
+    // Switching targets releases the previous hold, or that steer stays
+    // held from delivery forever. Capture the chat synchronously, before
+    // the edit state moves to the new steer.
+    val previousChatId = inferenceOrchestrator.currentChatId.value
     steerEditFlow().value = SteerEditUi(steerId = steerId, draft = queued.text)
     vmScope.launch(
         errorHandler.chatCoroutineExceptionHandler(
@@ -48,12 +74,16 @@ fun ChatViewModel.beginSteerEdit(steerId: String) {
             "Could not edit that message. Try again.",
         ),
     ) {
+        if (active != null && previousChatId != null) {
+            inferenceOrchestrator.setSteerHeld(previousChatId, SteerId(active.steerId), false)
+        }
         val chatId = inferenceOrchestrator.currentChatId.value ?: return@launch
         inferenceOrchestrator.setSteerHeld(chatId, SteerId(steerId), true)
     }
 }
 
 fun ChatViewModel.onSteerEditTextChange(text: String) {
+    if (steerEditSaveInFlightFlow().value) return
     val edit = steerEditFlow().value ?: return
     steerEditFlow().value = edit.copy(draft = text)
 }
@@ -61,6 +91,8 @@ fun ChatViewModel.onSteerEditTextChange(text: String) {
 fun ChatViewModel.saveSteerEdit() {
     val edit = steerEditFlow().value ?: return
     if (edit.draft.isBlank()) return
+    if (steerEditSaveInFlightFlow().value) return
+    steerEditSaveInFlightFlow().value = true
     vmScope.launch(
         errorHandler.chatCoroutineExceptionHandler(
             "chat.steer.edit",
@@ -68,21 +100,33 @@ fun ChatViewModel.saveSteerEdit() {
             "Could not edit that message. Try again.",
         ),
     ) {
-        val chatId = inferenceOrchestrator.currentChatId.value
-        if (chatId == null) {
-            clearSteerEditIfCurrent(edit.steerId)
-            return@launch
+        try {
+            val chatId = inferenceOrchestrator.currentChatId.value
+            if (chatId != null) {
+                // Atomic update + release: the hold releases only when the
+                // new text lands, so a failed save cannot strand the steer.
+                val saved =
+                    inferenceOrchestrator.updateSteerTextAndRelease(chatId, SteerId(edit.steerId), edit.draft)
+                if (saved) {
+                    clearSteerEditIfCurrent(edit.steerId)
+                }
+                // A failed save keeps the edit and draft for retry or
+                // cancel. If the steer is gone, the queue collector clears
+                // the edit when the next queue emission lands.
+            }
+        } finally {
+            steerEditSaveInFlightFlow().value = false
         }
-        val updated = inferenceOrchestrator.updateSteerText(chatId, SteerId(edit.steerId), edit.draft)
-        if (updated) {
-            inferenceOrchestrator.setSteerHeld(chatId, SteerId(edit.steerId), false)
-        }
-        clearSteerEditIfCurrent(edit.steerId)
     }
 }
 
 fun ChatViewModel.cancelSteerEdit() {
+    if (steerEditSaveInFlightFlow().value) return
     val edit = steerEditFlow().value ?: return
+    // Capture the chat synchronously, before clearing the edit state: the
+    // release must land on the session that holds the steer, even when the
+    // current chat moves on before the launch runs.
+    val chatId = inferenceOrchestrator.currentChatId.value
     steerEditFlow().value = null
     vmScope.launch(
         errorHandler.chatCoroutineExceptionHandler(
@@ -91,14 +135,19 @@ fun ChatViewModel.cancelSteerEdit() {
             "Could not edit that message. Try again.",
         ),
     ) {
-        val chatId = inferenceOrchestrator.currentChatId.value ?: return@launch
-        inferenceOrchestrator.setSteerHeld(chatId, SteerId(edit.steerId), false)
+        if (chatId != null) {
+            inferenceOrchestrator.setSteerHeld(chatId, SteerId(edit.steerId), false)
+        }
     }
 }
 
 fun ChatViewModel.removeSteerFromQueue() {
+    if (steerEditSaveInFlightFlow().value) return
     val edit = steerEditFlow().value ?: return
-    steerEditFlow().value = null
+    // Capture the chat synchronously and keep the edit open until the
+    // retract lands: a refused retract (null) leaves the steer queued and
+    // the edit intact for retry or cancel.
+    val chatId = inferenceOrchestrator.currentChatId.value
     vmScope.launch(
         errorHandler.chatCoroutineExceptionHandler(
             "chat.steer.remove",
@@ -106,8 +155,12 @@ fun ChatViewModel.removeSteerFromQueue() {
             "Could not remove that message. Try again.",
         ),
     ) {
-        val chatId = inferenceOrchestrator.currentChatId.value ?: return@launch
-        inferenceOrchestrator.retractSteer(chatId, SteerId(edit.steerId))
+        if (chatId != null) {
+            val retracted = inferenceOrchestrator.retractSteer(chatId, SteerId(edit.steerId))
+            if (retracted != null) {
+                clearSteerEditIfCurrent(edit.steerId)
+            }
+        }
     }
 }
 

@@ -11,7 +11,8 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.chat.pendingSteer
-import com.browntowndev.enclave.application.usecase.chat.retractPendingSteer
+import com.browntowndev.enclave.application.usecase.chat.pendingSteers
+import com.browntowndev.enclave.application.usecase.chat.retractQueuedSteer
 import com.browntowndev.enclave.application.usecase.chat.sessionSteerMessages
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
@@ -878,7 +879,7 @@ class LiteRtSteerTest {
             // ENC-1258 peek-miss hook: the collector already cancelled the
             // conversation for the peeked steer; retracting here lands after
             // cancelProcess but before resume's peek re-reads the row.
-            if (retractSteer) session.retractPendingSteer()
+            if (retractSteer) session.retractHeadSteerForTest()
             throw CancellationException("native process cancelled")
         }
     }
@@ -953,7 +954,7 @@ class LiteRtSteerTest {
             modelType: ModelType, options: GenerationOptions?, onLoadingStarted: suspend () -> Unit,
         ): OnDeviceConversationPort {
             gets += 1
-            if (gets == 2) session.retractPendingSteer()
+            if (gets == 2) session.retractHeadSteerForTest()
             if (gets >= 2) return recreated
             return delegate.getConversation(modelType = modelType, options = options, onLoadingStarted = onLoadingStarted)
         }
@@ -1019,4 +1020,9 @@ class LiteRtSteerTest {
         const val TOOL_ARGS_B: String = """{"urls":"[]"}"""
         const val TOOL_RESULT_B: String = """{"pages":1}"""
     }
+}
+
+// ENC-1355: retracts the queue head by id (legacy head retract deleted).
+private suspend fun TurnSession.retractHeadSteerForTest() {
+    pendingSteers().firstOrNull()?.let { retractQueuedSteer(it.id) }
 }
