@@ -17,11 +17,13 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Narrow steer-facing operations over [TurnSession] state (ENC-1223). The
- * session mutex, the phase map, the projector, and the steering slot stay
+ * session mutex, the phase map, the projector, and the steering queue stay
  * private here: extensions call one operation per steer action and never
  * compose locking, fence checks, and steering calls themselves. The session
  * builds the view from its own state; no constructor parameter grows.
  */
+// ENC-1355 (TooManyFunctions): Cohesive steer view surface; the queue operations (hold, release, verbatim edit, by-id retract) are the ENC-1355 counterparts of submit and retract.; grouping rejected: splitting would scatter the session-locked steer API.
+@Suppress("TooManyFunctions")
 internal class TurnSessionSteerView(
     private val mutex: Mutex,
     private val steering: TurnSteering,
@@ -32,8 +34,13 @@ internal class TurnSessionSteerView(
     val isFenced: Boolean
         get() = fencedProvider()
 
+    /** Legacy single-steer text (first non-held verbatim); see [TurnSteering.pendingText]. */
     val pendingText: StateFlow<String?>
         get() = steering.pendingText
+
+    /** Pending queue in FIFO order with held flags (ENC-1355). */
+    val pendingQueue: StateFlow<List<QueuedSteer>>
+        get() = steering.pendingQueue
 
     val consumedSteers: List<ConsumedSteer>
         get() = steering.consumedSteers()
@@ -63,16 +70,54 @@ internal class TurnSessionSteerView(
             if (isFenced) null else steering.retract(id)
         }
 
-    /** Retracts the pending steer in one mutex hold. Verbatim only when this call retracts it. */
+    /**
+     * Retracts the first pending steer in FIFO order, held or not, in one
+     * mutex hold. Verbatim only when this call retracts it. Legacy head
+     * retract for the composer edit/remove path; the queue UI retracts by id.
+     */
     suspend fun retractPendingSteer(): String? =
         mutex.withLock {
             if (isFenced) return null
-            val pending = steering.pendingRow ?: return null
+            val pending = steering.pendingRows().firstOrNull() ?: return null
             val phase = steering.retract(pending.id)
             pending.verbatim.takeIf { phase == SteerPhase.RETRACTED }
         }
 
+    /** Retracts one queued steer by id in one mutex hold. Verbatim only when this call retracts it. */
+    suspend fun retractQueuedSteer(id: SteerId): String? =
+        mutex.withLock {
+            if (isFenced) return null
+            val queued = steering.pendingRows().firstOrNull { row -> row.id == id } ?: return null
+            val phase = steering.retract(id)
+            queued.verbatim.takeIf { phase == SteerPhase.RETRACTED }
+        }
+
+    /** Holds one queued steer from delivery. False when fenced or the id is not queued. */
+    suspend fun holdSteer(id: SteerId): Boolean =
+        mutex.withLock {
+            if (isFenced) false else steering.hold(id)
+        }
+
+    /** Releases one held steer back to delivery. True only when it was held. */
+    suspend fun releaseSteer(id: SteerId): Boolean =
+        mutex.withLock {
+            if (isFenced) false else steering.release(id)
+        }
+
+    /** Rewrites one pending steer's verbatim. Held steers stay editable; consumed rows refuse. */
+    suspend fun updateSteerVerbatim(
+        id: SteerId,
+        text: String,
+    ): Boolean =
+        mutex.withLock {
+            if (isFenced) false else steering.updateVerbatim(id, text)
+        }
+
+    /** First pending steer delivery may take (oldest non-held). */
     suspend fun pendingSteer(): SteerRow? = mutex.withLock { steering.pendingRow }
+
+    /** Every pending steer in FIFO order, held rows included. */
+    suspend fun pendingSteers(): List<SteerRow> = mutex.withLock { steering.pendingRows() }
 
     /** Consumes the pending steer once under the session lock. The assistant prefix is not edited. */
     suspend fun consumeSteer(
@@ -88,10 +133,10 @@ internal class TurnSessionSteerView(
                     ?.transcriptSegments
                     .orEmpty()
             val ordinal = (prefix.maxOfOrNull { segment -> segment.ordinal } ?: SteerRowText.UNPLACED_ORDINAL) + 1
-            // ENC-1355: the slot may not hold the folded id (overwritten by a
-            // newer submit, never adopted, or the slot CAS lost), so consume
-            // the stored row by id instead of missing; settle then cannot
-            // degrade a plain copy of a steer the engine already folded.
+            // ENC-1355: the queue head may not be the folded id (never
+            // adopted, held, or the queue claim lost), so consume the stored
+            // row by id instead of missing; settle then cannot degrade a
+            // plain copy of a steer the engine already folded.
             val consumed =
                 if (expectedId != null && steering.pendingRow?.id != expectedId) {
                     steering.consumeById(
@@ -127,15 +172,15 @@ internal class TurnSessionSteerView(
             true
         }
 
-    /** Degrades the pending steer. Caller holds the session mutex (the turn-end settle path). */
-    suspend fun degradeIfPending(): DegradedSteerHandoff? = steering.degradeIfPending()
+    /** Degrades every pending steer FIFO. Caller holds the session mutex (the turn-end settle path). */
+    suspend fun degradeIfPending(): List<DegradedSteerHandoff> = steering.degradeIfPending()
 
     /** Drops one handoff (a fence landed during degrade). The persisted plain message stays. */
     fun dropHandoff(id: SteerId) = steering.dropHandoff(id)
 
     /** Records one failed turn-end degrade and returns it as the typed partial outcome. */
     fun recordDegradeFailure(error: Exception): SteerHandoffResult.Failed {
-        val failure = SteerHandoffFailure(steerId = steering.pendingRow?.id, cause = error)
+        val failure = SteerHandoffFailure(steerId = steering.degradeAttemptId ?: steering.pendingRow?.id, cause = error)
         steering.recordHandoffFailure(failure)
         return SteerHandoffResult.Failed(failure)
     }

@@ -83,16 +83,65 @@ class RoomTurnSteerStoreTest {
             assertEquals(verbatim, store.load(row.id)?.verbatim)
         }
 
+    // ENC-1355: many pending steers queue for one assistant message; only a
+    // duplicate steer id refuses the insert.
     @Test
-    fun `second pending insert for the same assistant message is rejected`() =
+    fun `second pending insert for the same assistant message queues behind the first`() =
         runTest {
             seedAssistant()
             val first = pendingRow(SteerId("steer-1"), "first")
+            val second = pendingRow(SteerId("steer-2"), "second")
             assertTrue(store.insertPending(first))
-            assertFalse(store.insertPending(pendingRow(SteerId("steer-2"), "second")))
+            assertTrue(store.insertPending(second))
+            assertFalse(store.insertPending(pendingRow(SteerId("steer-1"), "duplicate id")))
 
             assertEquals("first", store.load(first.id)?.verbatim)
-            assertEquals(listOf(first.id), store.pending().map { it.id })
+            assertEquals(listOf(first.id, second.id), store.pending().map { it.id })
+        }
+
+    // ENC-1355: pending() reads back in submission order, and consuming the
+    // middle row keeps the order of the rest.
+    @Test
+    fun `pending reads FIFO and consuming the middle row keeps the order of the rest`() =
+        runTest {
+            seedAssistant()
+            val first = pendingRow(SteerId("steer-1"), "alpha")
+            val second = pendingRow(SteerId("steer-2"), "bravo")
+            val third = pendingRow(SteerId("steer-3"), "charlie")
+            assertTrue(store.insertPending(first))
+            assertTrue(store.insertPending(second))
+            assertTrue(store.insertPending(third))
+            assertEquals(listOf(first.id, second.id, third.id), store.pending().map { it.id })
+
+            assertTrue(
+                store.transition(second.copy(phase = SteerPhase.CONSUMED, ordinal = 1), SteerPhase.PENDING),
+            )
+
+            assertEquals(listOf(first.id, third.id), store.pending().map { it.id })
+            assertEquals(listOf("alpha", "charlie"), store.pending().map { it.verbatim })
+        }
+
+    // ENC-1355: verbatim edits land only on pending rows, in place, without
+    // disturbing the queue order.
+    @Test
+    fun `update pending verbatim rewrites only pending rows and keeps queue order`() =
+        runTest {
+            seedAssistant()
+            val first = pendingRow(SteerId("steer-1"), "alpha")
+            val second = pendingRow(SteerId("steer-2"), "bravo")
+            assertTrue(store.insertPending(first))
+            assertTrue(store.insertPending(second))
+
+            assertTrue(store.updatePendingVerbatim(second.id, "bravo edited"))
+
+            assertEquals("bravo edited", store.load(second.id)?.verbatim)
+            assertEquals(listOf(first.id, second.id), store.pending().map { it.id })
+            assertEquals(listOf("alpha", "bravo edited"), store.pending().map { it.verbatim })
+
+            assertTrue(store.transition(first.copy(phase = SteerPhase.CONSUMED, ordinal = 1), SteerPhase.PENDING))
+            assertFalse(store.updatePendingVerbatim(first.id, "too late"))
+            assertEquals("alpha", store.load(first.id)?.verbatim)
+            assertFalse(store.updatePendingVerbatim(SteerId("ghost"), "nobody"))
         }
 
     @Test
@@ -151,7 +200,7 @@ class RoomTurnSteerStoreTest {
         }
 
     @Test
-    fun `retract soft-deletes the row and frees the slot`() =
+    fun `retract soft-deletes the row`() =
         runTest {
             seedAssistant()
             val first = pendingRow(SteerId("steer-1"), "undo")

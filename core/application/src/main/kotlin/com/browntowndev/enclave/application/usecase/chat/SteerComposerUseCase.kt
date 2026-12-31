@@ -12,12 +12,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
 /**
- * Composer-facing steer slot. A missing live session means the send is a normal turn.
+ * Composer-facing steer queue (ENC-1355). A missing live session means the send is a normal turn.
  *
  * The inactive instance ([inactive]) holds no registry at all: every operation
  * is a no-op in place, so shells without a live-turn graph never construct a
  * decoy [TurnSessionRegistry] just to talk to an empty one.
  */
+// ENC-1355 (TooManyFunctions): Cohesive composer steer surface; observeQueue, retractSteer, updateSteerText, and setSteerHeld are the by-id queue counterparts of observePending and retractPending.; grouping rejected: splitting would scatter the composer-facing steer API.
+@Suppress("TooManyFunctions")
 open class SteerComposerUseCase
     @Inject
     constructor(
@@ -39,12 +41,50 @@ open class SteerComposerUseCase
             return when (session.submitSteer(text)) {
                 is SteerSubmitResult.Accepted -> SteerDuringTurn.Submitted
                 SteerSubmitResult.RejectedNotActive -> null
-                else -> SteerDuringTurn.KeptDraft
+                SteerSubmitResult.RejectedBlank -> SteerDuringTurn.KeptDraft
             }
         }
 
+        /** Pending queue for [chatId] in FIFO order, held flags included (ENC-1355). */
+        open fun observeQueue(chatId: ChatId): Flow<List<QueuedSteer>> =
+            registry?.observeQueue(chatId) ?: flowOf(emptyList())
+
+        /**
+         * Legacy single-steer observation: first non-held pending verbatim.
+         * Compatibility shim for feature code until the UI migration
+         * (ENC-1355); new callers use [observeQueue].
+         */
         open fun observePending(chatId: ChatId): Flow<String?> =
             registry?.observePendingText(chatId) ?: flowOf(null)
+
+        /** Retracts one queued steer by id. The verbatim comes back only when the retract lands. */
+        open suspend fun retractSteer(
+            chatId: ChatId,
+            steerId: SteerId,
+        ): String? {
+            val session = registry?.steerSessionFor(chatId) ?: return null
+            return session.retractQueuedSteer(steerId)
+        }
+
+        /** Rewrites one pending steer's verbatim. Held steers stay editable; consumed rows refuse. */
+        open suspend fun updateSteerText(
+            chatId: ChatId,
+            steerId: SteerId,
+            text: String,
+        ): Boolean {
+            val session = registry?.steerSessionFor(chatId) ?: return false
+            return session.updateSteerVerbatim(steerId, text)
+        }
+
+        /** Holds one queued steer from delivery while it is edited, or releases it back. */
+        open suspend fun setSteerHeld(
+            chatId: ChatId,
+            steerId: SteerId,
+            held: Boolean,
+        ): Boolean {
+            val session = registry?.steerSessionFor(chatId) ?: return false
+            return if (held) session.holdSteer(steerId) else session.releaseSteer(steerId)
+        }
 
         /** Settled degraded handoffs for [chatId] that must send immediately, in settle order. */
         open fun pendingDegradedHandoffs(chatId: ChatId): List<DegradedSteerHandoff> =
@@ -87,7 +127,10 @@ open class SteerComposerUseCase
             }
         }
 
-        /** Retracts the live pending steer. The verbatim comes back only when the retract lands. */
+        /**
+         * Retracts the first live pending steer. The verbatim comes back only when the retract lands.
+         * Legacy head retract (ENC-1355); the queue UI retracts by id via [retractSteer].
+         */
         open suspend fun retractPending(chatId: ChatId): String? {
             val session = registry?.steerSessionFor(chatId) ?: return null
             return session.retractPendingSteer()

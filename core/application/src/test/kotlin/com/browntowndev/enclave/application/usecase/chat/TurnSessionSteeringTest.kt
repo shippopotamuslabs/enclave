@@ -41,18 +41,93 @@ import org.junit.jupiter.api.assertThrows
 class TurnSessionSteeringTest {
     private val assistantMessageId = defaultAssistantMessageId
 
+    // ENC-1355: the single slot is a FIFO queue now. A second submit queues
+    // behind the first instead of rejecting as occupied.
     @Test
-    fun `second submit while one steer is pending is rejected and the slot still holds the first steer`() =
+    fun `second submit while one steer is pending queues behind the first steer`() =
         runTest {
             val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
             val first = session.submitSteer("first").accepted()
-            val second = session.submitSteer("second")
-            assertTrue(second is SteerSubmitResult.RejectedOccupied)
-            assertEquals(first.id, (second as SteerSubmitResult.RejectedOccupied).current.id)
+            val second = session.submitSteer("second").accepted()
             assertEquals("first", port.load(first.id)?.verbatim)
-            assertEquals(listOf(first.id), port.pending().map { it.id })
+            assertEquals(listOf(first.id, second.id), port.pending().map { it.id })
+            assertEquals(listOf(first.id, second.id), session.pendingSteers().map { it.id })
+            assertEquals(first.id, session.pendingSteer()?.id)
+            assertEquals(
+                listOf(false, false),
+                session.observeQueue().value.map { queued -> queued.held },
+            )
+        }
+
+    // ENC-1355: three submits during one turn stay in submission order in the
+    // store, the session queue, and the queue observation flow.
+    @Test
+    fun `multi submit keeps FIFO order in the store and the queue observation`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val first = session.submitSteer("one").accepted()
+            val second = session.submitSteer("two").accepted()
+            val third = session.submitSteer("three").accepted()
+
+            assertEquals(listOf(first.id, second.id, third.id), port.pending().map { it.id })
+            assertEquals(
+                listOf("one", "two", "three"),
+                session.observeQueue().value.map { queued -> queued.row.verbatim },
+            )
+            assertEquals("one", session.observePendingSteer().value)
+        }
+
+    // ENC-1355: boundary consumes take the queue head each time, in order,
+    // with strictly increasing transcript ordinals and one segment per steer.
+    @Test
+    fun `boundary consumes take queued steers in FIFO order with increasing ordinals`() =
+        runTest {
+            val session = started(FakeTurnSteerPort())
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("visible answer", ModelType.DEFAULT))
+            val first = session.submitSteer("alpha").accepted()
+            val second = session.submitSteer("bravo").accepted()
+            val third = session.submitSteer("charlie").accepted()
+
+            val consumedFirst = session.consumePendingAtBoundary()
+            val consumedSecond = session.consumePendingAtBoundary()
+            val consumedThird = session.consumePendingAtBoundary()
+
+            assertEquals(listOf(first.id, second.id, third.id), listOf(consumedFirst?.id, consumedSecond?.id, consumedThird?.id))
+            val ordinals = listOf(consumedFirst?.transcriptOrdinal, consumedSecond?.transcriptOrdinal, consumedThird?.transcriptOrdinal)
+            assertEquals(listOf(1, 2, 3), ordinals)
+            assertEquals(
+                listOf("alpha", "bravo", "charlie"),
+                session.snapshot().transcriptSegments.filterIsInstance<MessageTranscriptSegment.UserSteer>().map { segment -> segment.verbatim },
+            )
+            assertNull(session.consumePendingAtBoundary())
+            assertNull(session.pendingSteer())
+        }
+
+    // ENC-1355: retracting the middle steer by id leaves the rest of the
+    // queue in order and deliverable.
+    @Test
+    fun `retracting the middle queued steer by id keeps the order of the rest`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val first = session.submitSteer("alpha").accepted()
+            val second = session.submitSteer("bravo").accepted()
+            val third = session.submitSteer("charlie").accepted()
+
+            assertEquals(SteerPhase.RETRACTED, session.retractSteer(second.id))
+
+            assertEquals(SteerPhase.RETRACTED, port.load(second.id)?.phase)
+            assertEquals(listOf(first.id, third.id), session.pendingSteers().map { it.id })
+            assertEquals(
+                listOf(SteeringEnvelope.modelFacing("alpha"), SteeringEnvelope.modelFacing("charlie")),
+                listOf(session.consumePendingAtBoundary()?.modelFacingText, session.consumePendingAtBoundary()?.modelFacingText),
+            )
         }
 
     @Test
@@ -537,10 +612,11 @@ class TurnSessionSteeringTest {
             assertNull(session.pendingSteer())
         }
 
-    // ENC-1232 F2: rollback works by id against the stored row when a newer
-    // submit overwrote the slot during the folded call.
+    // ENC-1232 F2 + ENC-1355: rollback works by id against the stored row
+    // even when a newer submit queued during the folded call, and the
+    // restored steer re-enters at the queue head ahead of that newer steer.
     @Test
-    fun `rollback by id works when a newer submit overwrote the slot`() =
+    fun `rollback by id reinserts at the queue head ahead of a newer submit`() =
         runTest {
             val port = FakeTurnSteerPort()
             val session = started(port)
@@ -552,22 +628,26 @@ class TurnSessionSteeringTest {
             assertTrue(session.rollbackFoldedSteer(first.id))
 
             assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
-            assertEquals(second.id, session.pendingSteer()?.id)
-            assertEquals("second", session.observePendingSteer().value)
+            assertEquals(first.id, session.pendingSteer()?.id)
+            assertEquals("first", session.observePendingSteer().value)
+            assertEquals(listOf(first.id, second.id), session.pendingSteers().map { it.id })
             assertTrue(session.consumedSteers().isEmpty())
             assertTrue(session.snapshot().transcriptSegments.none { it is MessageTranscriptSegment.UserSteer })
+            // ENC-1355: the rolled-back head delivers before the newer steer.
+            assertEquals(first.id, session.consumePendingAtBoundary()?.id)
+            assertEquals(second.id, session.consumePendingAtBoundary()?.id)
         }
 
-    // ENC-1355: the folded steer id is not in the slot (a newer submit holds
-    // it), so the host consume must land on the stored PENDING row by id,
-    // append exactly one segment, and leave the newer slot untouched.
+    // ENC-1355: the rolled-back steer sits at the queue head, so the host
+    // consume lands on it once, appends exactly one segment, and leaves the
+    // newer queued steer pending behind it.
     @Test
-    fun `consume by id when the slot holds a newer steer consumes the stored steer once`() =
+    fun `consume of the rolled back head steer consumes it once and leaves the newer steer pending`() =
         runTest {
             val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
-            val (first, second) = session.slotMismatchPair(port)
+            val (first, second) = session.rollbackHeadPair(port)
 
             val consumed = session.consumePendingAtBoundary(first.id)
 
@@ -585,15 +665,15 @@ class TurnSessionSteeringTest {
             assertEquals(listOf(first.id), session.consumedSteers().map { it.id })
         }
 
-    // ENC-1355: a second consume-by-id for an already consumed steer appends
-    // no second segment and disturbs no slot.
+    // ENC-1355: a second consume for an already consumed steer appends
+    // no second segment and disturbs no queue entry.
     @Test
     fun `second consume by id appends no second segment and returns null`() =
         runTest {
             val port = FakeTurnSteerPort()
             val session = started(port)
             session.start()
-            val (first, second) = session.slotMismatchPair(port)
+            val (first, second) = session.rollbackHeadPair(port)
             assertNotNull(session.consumePendingAtBoundary(first.id))
 
             val secondConsume = session.consumePendingAtBoundary(first.id)
@@ -608,7 +688,7 @@ class TurnSessionSteeringTest {
             assertEquals(second.id, session.pendingSteer()?.id)
         }
 
-    // ENC-1355: after a consume-by-id the steer is CONSUMED, so the turn-end
+    // ENC-1355: after the rolled-back head steer is consumed the turn-end
     // settle claims nothing pending for it: no plain degraded message is
     // saved and nothing can replay as a follow-up turn.
     @Test
@@ -619,7 +699,7 @@ class TurnSessionSteeringTest {
             val session = started(port, messagePort = messagePort)
             session.start()
             session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
-            val (first, second) = session.slotMismatchPair(port)
+            val (first, second) = session.rollbackHeadPair(port)
             assertNotNull(session.consumePendingAtBoundary(first.id))
             assertNotNull(session.consumePendingAtBoundary())
 
@@ -698,17 +778,193 @@ class TurnSessionSteeringTest {
             assertTrue(messagePort.messages().isEmpty())
         }
 
+    // ENC-1355: a fresh session adopts every stored pending steer for its
+    // assistant message in FIFO order.
+    @Test
+    fun `a replacement session adopts three pending steers in FIFO order`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val first = started(port)
+            first.start()
+            val alpha = first.submitSteer("alpha").accepted()
+            val bravo = first.submitSteer("bravo").accepted()
+            val charlie = first.submitSteer("charlie").accepted()
+            first.fence()
+
+            val second = started(port)
+            second.start()
+
+            assertEquals(listOf(alpha.id, bravo.id, charlie.id), second.pendingSteers().map { it.id })
+            assertEquals(alpha.id, second.pendingSteer()?.id)
+            assertEquals("alpha", second.observePendingSteer().value)
+        }
+
+    // ENC-1355: settle degrades the whole queue FIFO: three handoffs in
+    // order and three plain messages saved in order, none consumed.
+    @Test
+    fun `settle drains all queued steers FIFO into plain messages and handoffs`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val alpha = session.submitSteer("alpha").accepted()
+            val bravo = session.submitSteer("bravo").accepted()
+            val charlie = session.submitSteer("charlie").accepted()
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(listOf(alpha.id, bravo.id, charlie.id), session.degradedHandoffs().map { it.id })
+            assertEquals(listOf("alpha", "bravo", "charlie"), session.degradedHandoffs().map { it.plainUserText })
+            assertEquals(listOf("alpha", "bravo", "charlie"), messagePort.messages().map { it.content.text })
+            assertTrue(session.degradedHandoffs().all { it.sendImmediately })
+            assertTrue(session.consumedSteers().isEmpty())
+            assertTrue(session.sessionSteerMessages().isEmpty())
+            assertTrue(port.pending().isEmpty())
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(alpha.id)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(bravo.id)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(charlie.id)?.phase)
+            assertNull(session.pendingSteer())
+        }
+
+    // ENC-1355: a steer consumed before settle leaves the drain nothing to
+    // save for it; the steers still pending degrade plain, in order.
+    @Test
+    fun `settle degrades only the steers still pending after a consume`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val messagePort = FakeMessagePort()
+            val session = started(port, messagePort = messagePort)
+            session.start()
+            session.applyGenerationState(MessageGenerationState.GeneratingText("partial answer", ModelType.DEFAULT))
+            val alpha = session.submitSteer("alpha").accepted()
+            val bravo = session.submitSteer("bravo").accepted()
+            assertEquals(alpha.id, session.consumePendingAtBoundary()?.id)
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(listOf(bravo.id), session.degradedHandoffs().map { it.id })
+            assertEquals(listOf("bravo"), messagePort.messages().map { it.content.text })
+            assertEquals(SteerPhase.CONSUMED, port.load(alpha.id)?.phase)
+            assertEquals(SteerPhase.DEGRADED_TO_NEXT_TURN, port.load(bravo.id)?.phase)
+        }
+
+    // ENC-1355: holding the head steer suspends its delivery. Peek and
+    // boundary consume take the next steer; the held steer stays pending
+    // until released, then delivers next.
+    @Test
+    fun `holding the head steer skips it at the boundary until released`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val first = session.submitSteer("held head").accepted()
+            val second = session.submitSteer("next up").accepted()
+
+            assertFalse(session.holdSteer(SteerId("ghost")))
+            assertTrue(session.holdSteer(first.id))
+            assertEquals(second.id, session.pendingSteer()?.id)
+            assertEquals("next up", session.observePendingSteer().value)
+            assertEquals(
+                listOf(first.id to true, second.id to false),
+                session.observeQueue().value.map { queued -> queued.row.id to queued.held },
+            )
+
+            val consumed = session.consumePendingAtBoundary()
+            assertEquals(second.id, consumed?.id)
+            assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
+            assertEquals(listOf(first.id), session.pendingSteers().map { it.id })
+            assertNull(session.observePendingSteer().value)
+
+            assertTrue(session.releaseSteer(first.id))
+            assertFalse(session.releaseSteer(first.id))
+            assertEquals(first.id, session.consumePendingAtBoundary()?.id)
+            assertEquals(SteerPhase.CONSUMED, port.load(first.id)?.phase)
+        }
+
+    // ENC-1355: a held steer never delivers, not even when the engine folds
+    // it by id. Release makes it consumable again.
+    @Test
+    fun `consume by id refuses a held steer`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val held = session.submitSteer("editing this").accepted()
+            val next = session.submitSteer("deliver me").accepted()
+            assertTrue(session.holdSteer(held.id))
+
+            assertNull(session.consumePendingAtBoundary(held.id))
+            assertEquals(SteerPhase.PENDING, port.load(held.id)?.phase)
+            assertTrue(session.consumedSteers().isEmpty())
+
+            assertEquals(next.id, session.consumePendingAtBoundary()?.id)
+            assertTrue(session.releaseSteer(held.id))
+            assertEquals(held.id, session.consumePendingAtBoundary()?.id)
+            assertEquals(listOf(next.id, held.id), session.consumedSteers().map { it.id })
+        }
+
+    // ENC-1355: editing a held pending steer rewrites its verbatim in the
+    // store and the queue; blank edits reject.
+    @Test
+    fun `update verbatim rewrites a held pending steer and rejects blank text`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val held = session.submitSteer("draft words").accepted()
+            val witness = session.submitSteer("witness").accepted()
+            assertTrue(session.holdSteer(held.id))
+
+            assertTrue(session.updateSteerVerbatim(held.id, "edited words"))
+
+            assertEquals("edited words", port.load(held.id)?.verbatim)
+            assertEquals("edited words", session.pendingSteers().first { it.id == held.id }.verbatim)
+            assertEquals("witness", session.observePendingSteer().value)
+            assertFalse(session.updateSteerVerbatim(held.id, "   "))
+            assertEquals("edited words", port.load(held.id)?.verbatim)
+            assertTrue(session.releaseSteer(held.id))
+            assertEquals(SteeringEnvelope.modelFacing("edited words"), session.consumePendingAtBoundary()?.modelFacingText)
+            assertEquals(witness.id, session.pendingSteer()?.id)
+        }
+
+    // ENC-1355: a consumed steer's verbatim is frozen at the folded text;
+    // a late edit refuses and the transcript segment keeps the original.
+    @Test
+    fun `update verbatim refuses a consumed steer and keeps the folded segment`() =
+        runTest {
+            val port = FakeTurnSteerPort()
+            val session = started(port)
+            session.start()
+            val submitted = session.submitSteer("folded words").accepted()
+            session.consumePendingAtBoundary()
+
+            assertFalse(session.updateSteerVerbatim(submitted.id, "late words"))
+
+            assertEquals("folded words", port.load(submitted.id)?.verbatim)
+            assertEquals(
+                listOf("folded words"),
+                session.snapshot().transcriptSegments.filterIsInstance<MessageTranscriptSegment.UserSteer>().map { segment -> segment.verbatim },
+            )
+            assertFalse(session.updateSteerVerbatim(SteerId("ghost"), "late words"))
+        }
+
     // ENC-1355: mirror the rollback-by-id setup (consume first, submit second,
-    // roll first back) so the first steer stays PENDING in the store while the
-    // slot holds the newer second steer.
-    private suspend fun TurnSession.slotMismatchPair(port: FakeTurnSteerPort): Pair<SteerRow, SteerRow> {
+    // roll first back) so the first steer is PENDING again at the queue head,
+    // ahead of the newer second steer.
+    private suspend fun TurnSession.rollbackHeadPair(port: FakeTurnSteerPort): Pair<SteerRow, SteerRow> {
         val first = submitSteer("first steer").accepted()
         consumePendingAtBoundary()
         val second = submitSteer("second steer").accepted()
         assertTrue(rollbackFoldedSteer(first.id))
         assertEquals(SteerPhase.PENDING, port.load(first.id)?.phase)
-        assertEquals(second.id, pendingSteer()?.id)
-        assertEquals("second steer", observePendingSteer().value)
+        assertEquals(first.id, pendingSteer()?.id)
+        assertEquals("first steer", observePendingSteer().value)
         return first to second
     }
 
@@ -796,6 +1052,11 @@ private class GatedSteerPort(
         }
         return inner.insertPending(row)
     }
+
+    override suspend fun updatePendingVerbatim(
+        id: SteerId,
+        verbatim: String,
+    ): Boolean = inner.updatePendingVerbatim(id, verbatim)
 
     override suspend fun transition(
         row: SteerRow,

@@ -801,6 +801,11 @@ private class ReconcileGatedSteerPort(
 
     override suspend fun insertPending(row: SteerRow): Boolean = inner.insertPending(row)
 
+    override suspend fun updatePendingVerbatim(
+        id: SteerId,
+        verbatim: String,
+    ): Boolean = inner.updatePendingVerbatim(id, verbatim)
+
     override suspend fun transition(
         row: SteerRow,
         from: SteerPhase,

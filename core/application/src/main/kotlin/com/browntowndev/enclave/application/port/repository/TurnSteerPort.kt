@@ -6,8 +6,22 @@ import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
 
 interface TurnSteerPort {
-    /** Inserts [row] only when this assistant message has no pending steer. */
+    /**
+     * Inserts [row] as pending (ENC-1355: many pending steers may queue for
+     * one assistant message, in submission order). False only when a row
+     * with [SteerRow.id] already exists.
+     */
     suspend fun insertPending(row: SteerRow): Boolean
+
+    /**
+     * Rewrites the verbatim of the stored row [id] (ENC-1355 edit flow).
+     * Only a PENDING row changes; consumed rows keep the folded verbatim.
+     * False when the row is missing or no longer pending.
+     */
+    suspend fun updatePendingVerbatim(
+        id: SteerId,
+        verbatim: String,
+    ): Boolean
 
     /** Writes [row] only when the stored phase is still [from]. */
     suspend fun transition(

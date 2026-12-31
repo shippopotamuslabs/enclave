@@ -9,17 +9,27 @@ import kotlinx.coroutines.sync.withLock
 
 class MemoryTurnSteerPort : TurnSteerPort {
     private val mutex = Mutex()
-    private val rows = mutableMapOf<SteerId, SteerRow>()
+
+    // LinkedHashMap in insertion-order mode (the default): values iterate in
+    // insert order, and re-putting an existing key keeps its position, so
+    // transitions and verbatim edits never reorder the pending queue (ENC-1355).
+    private val rows = LinkedHashMap<SteerId, SteerRow>()
 
     override suspend fun insertPending(row: SteerRow): Boolean =
         mutex.withLock {
-            val occupied =
-                rows.values.any { existing ->
-                    existing.assistantMessageId == row.assistantMessageId &&
-                        existing.phase == SteerPhase.PENDING
-                }
-            if (occupied) return false
+            if (rows.containsKey(row.id)) return false
             rows[row.id] = row
+            true
+        }
+
+    override suspend fun updatePendingVerbatim(
+        id: SteerId,
+        verbatim: String,
+    ): Boolean =
+        mutex.withLock {
+            val current = rows[id] ?: return false
+            if (current.phase != SteerPhase.PENDING) return false
+            rows[id] = current.copy(verbatim = verbatim)
             true
         }
 

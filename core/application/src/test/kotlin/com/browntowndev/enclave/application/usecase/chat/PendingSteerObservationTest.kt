@@ -177,6 +177,47 @@ class PendingSteerObservationTest {
             job.cancel()
         }
 
+    // ENC-1355: the composer queue flow emits every pending steer FIFO with
+    // held flags; hold, release, edit, and by-id retract re-emit in order.
+    @Test
+    fun `the composer queue flow emits FIFO items with held transitions`() =
+        runTest {
+            val registry = TurnSessionRegistry()
+            val composer = SteerComposerUseCase(registry)
+            val session = started(FakeTurnSteerPort())
+            registry.register(session)
+            session.start()
+            val alpha = (session.submitSteer("alpha") as SteerSubmitResult.Accepted).row
+            val bravo = (session.submitSteer("bravo") as SteerSubmitResult.Accepted).row
+
+            val seen = mutableListOf<List<Pair<String, Boolean>>>()
+            val job = backgroundScope.launch {
+                composer.observeQueue(chatId).collect { queue ->
+                    seen += queue.map { queued -> queued.row.verbatim to queued.held }
+                }
+            }
+            runCurrent()
+            assertEquals(listOf("alpha" to false, "bravo" to false), seen.last())
+
+            assertTrue(composer.setSteerHeld(chatId, alpha.id, held = true))
+            runCurrent()
+            assertEquals(listOf("alpha" to true, "bravo" to false), seen.last())
+
+            assertTrue(composer.setSteerHeld(chatId, alpha.id, held = false))
+            runCurrent()
+            assertEquals(listOf("alpha" to false, "bravo" to false), seen.last())
+
+            assertTrue(composer.updateSteerText(chatId, alpha.id, "alpha edited"))
+            runCurrent()
+            assertEquals(listOf("alpha edited" to false, "bravo" to false), seen.last())
+
+            assertEquals("bravo", composer.retractSteer(chatId, bravo.id))
+            runCurrent()
+            assertEquals(listOf("alpha edited" to false), seen.last())
+            assertNull(composer.retractSteer(chatId, bravo.id))
+            job.cancel()
+        }
+
     private fun pendingRow(verbatim: String): SteerRow =
         SteerRow(
             id = SteerId("steer-$verbatim"),

@@ -89,7 +89,7 @@ class SteerHandoffFailureTest {
             val result = session.handoffPendingSteerOnTurnEnd()
 
             assertTrue(result is SteerHandoffResult.Degraded)
-            assertEquals("send next", (result as SteerHandoffResult.Degraded).handoff.plainUserText)
+            assertEquals(listOf("send next"), (result as SteerHandoffResult.Degraded).handoffs.map { it.plainUserText })
             assertEquals(SteerHandoffResult.NoPending, session.handoffPendingSteerOnTurnEnd())
             assertEquals("send next", inner.messages().single().content.text)
         }
