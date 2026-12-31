@@ -302,6 +302,7 @@ class SettingsViewModelTest {
                     SettingsAuthUseCasesImpl(
                         loginWithGoogle = loginWithGoogleUseCase,
                         logout = logoutUseCase,
+                        signOutWithoutLocalTeardown = FakeSignOutWithoutLocalTeardownUseCase(),
                         getAuthState = getAuthStateUseCase,
                     ),
                 memories = SettingsMemoriesUseCasesImpl(memoriesRepository),
@@ -312,10 +313,6 @@ class SettingsViewModelTest {
             com.browntowndev.enclave.core.testing
                 .FakeEmbeddingProgressPort()
 
-        val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
-        val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
-        val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
-        val createVaultUseCase = FakeCreateVaultUseCase()
         val cryptoManager =
             com.browntowndev.enclave.core.testing
                 .FakeCryptoManagerPort()
@@ -333,15 +330,14 @@ class SettingsViewModelTest {
                 com.browntowndev.enclave.application.usecase.security.VaultReconciler(
                     cryptoManager = cryptoManager,
                     cloudSyncPort = cloudSyncPort,
-                    vaultMetadataPort = vaultMetadataPort,
-                    detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                    bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                    unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                    createVaultUseCase = createVaultUseCase,
-                    adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                    cleanupPort = com.browntowndev.enclave.core.testing.FakeCleanupRepository(),
+                    biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort(),
                     startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                 ),
                 transientState = SettingsTransientStateHolder(),
+                localDataOwner = com.browntowndev.enclave.application.usecase.security.LocalDataOwner(
+                    com.browntowndev.enclave.core.testing.FakeSettingsPort(),
+                ),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)

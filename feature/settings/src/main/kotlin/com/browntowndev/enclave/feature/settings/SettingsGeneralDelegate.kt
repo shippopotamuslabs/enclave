@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
@@ -21,10 +22,12 @@ import javax.inject.Inject
 /**
  * Settings-screen counterpart to `MainViewModel`'s vault flow. `onLoginWithGoogle`
  * signs in, drops the cached DEK and stops listening ([VaultReconciler.prepareForReauth]),
- * then starts sync directly. Typed failures record one outcome and surface through the
- * error handler's snackbar channel; there is no re-auth sheet (ENC-1371).
+ * then starts sync directly. When sign-in changes the authenticated uid from a previous
+ * authenticated account, sync does not start: the account-switch wipe confirmation shows
+ * instead (ENC-1372). Typed failures record one outcome and surface through the error
+ * handler's snackbar channel; there is no re-auth sheet (ENC-1371).
  *
- * All vault sequencing (clear key, stop listening, sync start) lives in
+ * All vault sequencing (clear key, stop listening, sync start, wipe) lives in
  * [VaultReconciler]; this delegate only maps results to failure reports.
  */
 // ENC-943 (LargeClass, 382 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
@@ -38,6 +41,7 @@ internal class SettingsGeneralDelegate
         private val errorHandler: ViewModelErrorHandler,
         private val vaultReconciler: VaultReconciler,
         private val transientState: SettingsTransientStateHolder,
+        private val localDataOwner: LocalDataOwner,
     ) {
         // ENC-1371: single-flight guard for the Google sign-in sequence.
         private val googleSignInInFlight = AtomicBoolean(false)
@@ -128,16 +132,19 @@ internal class SettingsGeneralDelegate
          * (the entitlement gate stops `StartInitialSyncUseCase` before the orchestrator),
          * so it retains the retry flag for the account retry action while indexing stays Idle.
          * Worker-failure `SyncFailed` already surfaces through the Failed indexing status
-         * and sets no retained flag. `RequiresClobber` records nothing (it was silent behind the
-         * deleted sheet too — see ENC-1371 report); every failure variant records one
-         * outcome via [reportVaultSyncFailure] and surfaces as a snackbar message.
+         * and sets no retained flag; every failure variant records one outcome via
+         * [reportVaultSyncFailure] and surfaces as a snackbar message.
+         *
+         * ENC-1372: compares the signed-in uid against the persisted local-data owner,
+         * so a sign-in as a different account is gated even from a signed-out state.
+         * Same-uid and fresh sign-in (no owner) paths are unchanged and claim ownership.
          */
         fun onLoginWithGoogle(scope: CoroutineScope) {
             if (!googleSignInInFlight.compareAndSet(false, true)) return
             transientState.isGoogleSignInInFlight.value = true
             scope.launch {
                 try {
-                    var signedIn = false
+                    var signedInUid: String? = null
                     scope
                         .launch(
                             errorHandler.settingsCoroutineExceptionHandler(
@@ -147,10 +154,11 @@ internal class SettingsGeneralDelegate
                                 errorTypeForCause = { OperationErrorType.AUTH_UNAUTHENTICATED },
                             ),
                         ) {
-                            authUseCases.loginWithGoogle().getOrThrow()
-                            signedIn = true
+                            signedInUid = authUseCases.loginWithGoogle().getOrThrow().uid
                         }.join()
-                    if (!signedIn) return@launch
+                    val signedIn = signedInUid
+                    if (signedIn == null) return@launch
+                    val isSwitch = localDataOwner.isAccountSwitch(signedIn)
                     scope
                         .launch(
                             errorHandler.settingsCoroutineExceptionHandler(
@@ -159,27 +167,119 @@ internal class SettingsGeneralDelegate
                                 "Failed to reconcile vault",
                             ),
                         ) {
-                            // Drop any in-memory DEK and stop listening before sync starts, so
-                            // Application-level auth listeners cannot sync with a stale local key.
+                            // Drop any in-memory DEK, stop listening, and cancel sync work
+                            // before sync starts, so Application-level auth listeners and
+                            // queued workers cannot sync with a stale local key/account.
                             vaultReconciler.prepareForReauth()
+                            if (isSwitch) {
+                                // ENC-1372: never sync the previous account's local data into
+                                // the new account. Wait for wipe confirmation or cancel.
+                                transientState.pendingAccountSwitchWipe.value = true
+                                transientState.accountSwitchWipeLocalDataMayBeDeleted.value = false
+                                return@launch
+                            }
                             val result = vaultReconciler.startSync(uploadLocalFirst = false)
-                            when (result) {
-                                is VaultReconcileResult.SyncStarted ->
-                                    transientState.syncRetryRequired.value = false
-                                is VaultReconcileResult.SyncSubscriptionRequired ->
-                                    transientState.syncRetryRequired.value = true
-                                else -> Unit
-                            }
-                            if (result !is VaultReconcileResult.SyncStarted) {
-                                vaultSyncFailureSignal(result)?.let { signal ->
-                                    reportVaultSyncFailure(signal, VAULT_RECONCILE_OPERATION, signal.userMessage)
-                                }
-                            }
+                            localDataOwner.setOwnerUid(signedIn)
+                            handleSyncResult(result)
                         }.join()
                 } finally {
                     googleSignInInFlight.set(false)
                     transientState.isGoogleSignInInFlight.value = false
                 }
+            }
+        }
+
+        /** Maps one sync-start result to retry-flag state and failure reports. */
+        private fun handleSyncResult(result: VaultReconcileResult) {
+            when (result) {
+                is VaultReconcileResult.SyncStarted ->
+                    transientState.syncRetryRequired.value = false
+                is VaultReconcileResult.SyncSubscriptionRequired ->
+                    transientState.syncRetryRequired.value = true
+                else -> Unit
+            }
+            if (result !is VaultReconcileResult.SyncStarted) {
+                vaultSyncFailureSignal(result)?.let { signal ->
+                    reportVaultSyncFailure(signal, VAULT_RECONCILE_OPERATION, signal.userMessage)
+                }
+            }
+        }
+
+        /**
+         * ENC-1372: user confirmed the account-switch wipe from settings. Wipes local data
+         * with the same scope as the main path, then starts sync without uploading local data.
+         */
+        fun onConfirmAccountSwitchWipe(scope: CoroutineScope) {
+            if (!transientState.pendingAccountSwitchWipe.value) return
+            if (transientState.isAccountSwitchWipeRunning.value) return
+            transientState.isAccountSwitchWipeRunning.value = true
+            scope.launch(
+                errorHandler.settingsCoroutineExceptionHandler(
+                    VAULT_RECONCILE_OPERATION,
+                    "Failed to delete local data for account switch",
+                    "Failed to delete local data",
+                ),
+            ) {
+                try {
+                    val result = vaultReconciler.confirmAccountSwitchWipe()
+                    handleSyncResult(result)
+                    when (result) {
+                        is VaultReconcileResult.WipeFailedAfterDestructiveStart ->
+                            transientState.accountSwitchWipeLocalDataMayBeDeleted.value = true
+                        is VaultReconcileResult.SyncFailed ->
+                            // The wipe itself already deleted local data before sync failed.
+                            transientState.accountSwitchWipeLocalDataMayBeDeleted.value = true
+                        is VaultReconcileResult.WipeFailedBeforeDestructive ->
+                            transientState.accountSwitchWipeLocalDataMayBeDeleted.value = false
+                        else -> Unit
+                    }
+                    if (result is VaultReconcileResult.SyncStarted ||
+                        result is VaultReconcileResult.SyncSubscriptionRequired
+                    ) {
+                        // The wipe succeeded: local data now belongs to the signed-in account.
+                        (authUseCases.getAuthState().value as? AuthState.Authenticated)?.user?.uid
+                            ?.let { localDataOwner.setOwnerUid(it) }
+                        transientState.pendingAccountSwitchWipe.value = false
+                        transientState.accountSwitchWipeLocalDataMayBeDeleted.value = false
+                    }
+                } finally {
+                    transientState.isAccountSwitchWipeRunning.value = false
+                }
+            }
+        }
+
+        /**
+         * ENC-1372: user declined the wipe. Signs out of the new account via
+         * [SettingsAuthUseCases.signOutWithoutLocalTeardown] without deleting local data
+         * (never `logout`, which tears down local state), clears the confirmation, and
+         * shows a snackbar. When a wipe attempt may already have deleted local data the
+         * snackbar must not promise that the data survives. The confirmation stays up
+         * when sign-out fails, so the user keeps the choice.
+         */
+        fun onCancelAccountSwitchWipe(
+            scope: CoroutineScope,
+            showSnackbar: (String) -> Unit,
+        ) {
+            if (!transientState.pendingAccountSwitchWipe.value) return
+            scope.launch(
+                errorHandler.settingsCoroutineExceptionHandler(
+                    "auth.signout",
+                    "Failed to sign out",
+                    "Failed to sign out",
+                    errorTypeForCause = { OperationErrorType.AUTH_UNAUTHENTICATED },
+                ),
+            ) {
+                authUseCases.signOutWithoutLocalTeardown().getOrThrow()
+                val mayBeDeleted = transientState.accountSwitchWipeLocalDataMayBeDeleted.value
+                transientState.pendingAccountSwitchWipe.value = false
+                transientState.accountSwitchWipeLocalDataMayBeDeleted.value = false
+                showSnackbar(
+                    if (mayBeDeleted) {
+                        "Signed out. Local data on this device may already have been deleted."
+                    } else {
+                        "Signed out. Your local data stays on this device."
+                    },
+                )
             }
         }
 
@@ -217,44 +317,28 @@ internal class SettingsGeneralDelegate
             )
 
         /**
-         * ENC-1185/ENC-1371: maps one typed sheetless sign-in sync-failure
-         * variant to its bounded signal, or null for non-failure variants
-         * (SyncStarted and RequiresClobber record nothing). The dev message
+         * ENC-1185/ENC-1371/ENC-1372: maps one typed sheetless sign-in sync-failure
+         * variant to its bounded signal, or null for SyncStarted. The dev message
          * is the bounded reason; the user message surfaces as a snackbar.
          */
         private fun vaultSyncFailureSignal(result: VaultReconcileResult): VaultSyncFailureSignal? =
             when (result) {
-                is VaultReconcileResult.SyncStarted, is VaultReconcileResult.RequiresClobber -> null
+                is VaultReconcileResult.SyncStarted -> null
                 is VaultReconcileResult.SyncSubscriptionRequired ->
                     failureSignal(
-                        "vault_sync_subscription_required", result.bootstrapCause,
+                        "vault_sync_subscription_required", null,
                         "Cloud sync needs an Enclave subscription.", OperationErrorType.AUTH_NOT_ENTITLED,
                     )
                 is VaultReconcileResult.SyncFailed ->
                     failureSignal("vault_sync_failed", result.cause, "Failed to start cloud sync")
-                is VaultReconcileResult.DetectorFailed ->
-                    failureSignal("vault_detector_failed", result.cause, "Reconciliation failed. Try again.")
-                is VaultReconcileResult.PasswordMismatch ->
+                is VaultReconcileResult.WipeFailedBeforeDestructive ->
                     failureSignal(
-                        "vault_password_mismatch", null, "Incorrect Vault Password",
-                        OperationErrorType.AUTH_UNAUTHENTICATED,
+                        "vault_wipe_failed", result.cause, "Failed to delete local data on this device",
                     )
-                is VaultReconcileResult.UnlockFailed ->
+                is VaultReconcileResult.WipeFailedAfterDestructiveStart ->
                     failureSignal(
-                        "vault_unlock_failed", null, "Incorrect Vault Password",
-                        OperationErrorType.AUTH_UNAUTHENTICATED,
+                        "vault_wipe_failed", result.cause, "Failed to delete local data on this device",
                     )
-                is VaultReconcileResult.BootstrapFailed ->
-                    failureSignal("vault_bootstrap_failed", result.cause, "Vault not initialized yet")
-                is VaultReconcileResult.VaultNotInitialized ->
-                    failureSignal(
-                        "vault_not_initialized", null, "Vault not initialized yet",
-                        OperationErrorType.RESOURCE_NOT_FOUND,
-                    )
-                is VaultReconcileResult.CreateVaultFailed ->
-                    failureSignal("vault_create_failed", result.cause, "Failed to initialize vault")
-                is VaultReconcileResult.AdoptFailed ->
-                    failureSignal("vault_adopt_failed", result.cause, "Reconciliation failed. Try again.")
             }
 
         /**

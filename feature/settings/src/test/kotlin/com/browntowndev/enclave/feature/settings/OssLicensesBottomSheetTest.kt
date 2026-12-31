@@ -48,17 +48,14 @@ class OssLicensesBottomSheetTest {
                             cloudSyncPort =
                                 com.browntowndev.enclave.core.testing
                                     .FakeCloudSyncPort(),
-                            vaultMetadataPort =
-                                com.browntowndev.enclave.core.testing
-                                    .FakeVaultMetadataPort(),
-                            detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(),
-                            bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(),
-                            unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                            createVaultUseCase = FakeCreateVaultUseCase(),
-                            adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(),
+                            cleanupPort = com.browntowndev.enclave.core.testing.FakeCleanupRepository(),
+                            biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort(),
                             startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                         ),
                     transientState = SettingsTransientStateHolder(),
+                    localDataOwner = com.browntowndev.enclave.application.usecase.security.LocalDataOwner(
+                        com.browntowndev.enclave.core.testing.FakeSettingsPort(),
+                    ),
                 )
             sheetVisibility = MutableStateFlow(SheetVisibilityState())
         }
@@ -489,6 +486,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 SettingsAuthUseCasesImpl(
                     loginWithGoogle = FakeLoginWithGoogleUseCase(),
                     logout = FakeLogoutUseCase(),
+                    signOutWithoutLocalTeardown = FakeSignOutWithoutLocalTeardownUseCase(),
                     getAuthState = getAuthStateUseCase,
                 ),
             memories = SettingsMemoriesUseCasesImpl(memoriesRepository),
@@ -506,10 +504,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         com.browntowndev.enclave.core.testing
             .FakeEmbeddingProgressPort()
 
-    val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
-    val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
-    val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
-    val createVaultUseCase = FakeCreateVaultUseCase()
     val cryptoManager =
         com.browntowndev.enclave.core.testing
             .FakeCryptoManagerPort()
@@ -528,15 +522,14 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             com.browntowndev.enclave.application.usecase.security.VaultReconciler(
                 cryptoManager = cryptoManager,
                 cloudSyncPort = cloudSyncPort,
-                vaultMetadataPort = vaultMetadataPort,
-                detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                createVaultUseCase = createVaultUseCase,
-                adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                cleanupPort = com.browntowndev.enclave.core.testing.FakeCleanupRepository(),
+                biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort(),
                 startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
             ),
             transientState = SettingsTransientStateHolder(),
+            localDataOwner = com.browntowndev.enclave.application.usecase.security.LocalDataOwner(
+                com.browntowndev.enclave.core.testing.FakeSettingsPort(),
+            ),
         )
 
     val localModelAssetUiMapper = LocalModelAssetUiMapper()

@@ -14,6 +14,11 @@ class FakeSyncOrchestrator : SyncOrchestratorPort {
     var startHandler: (suspend (Boolean) -> Result<Unit>)? = null
     val startCalls = mutableListOf<Boolean>()
     val enqueueCalls = mutableListOf<Boolean>()
+    var cancelSyncWorkCallCount = 0
+
+    override fun cancelSyncWork() {
+        cancelSyncWorkCallCount++
+    }
 
     override suspend fun enqueueInitialSync(uploadLocalFirst: Boolean) {
         enqueueCalls += uploadLocalFirst

@@ -27,14 +27,8 @@ import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSetting
 import com.browntowndev.enclave.application.usecase.modelconfig.ObserveActiveUtilityModelsUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelPackUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.ReDownloadModelUseCase
-import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
@@ -1144,97 +1138,10 @@ class FakeLogoutUseCase :
     }
 }
 
-/** Recording [CreateVaultUseCase] fake (ENC-28), mirroring the app migration's. */
-class FakeCreateVaultUseCase(
-    private val events: MutableList<String>? = null,
-) : CreateVaultUseCase(FakeCryptoManagerPort()) {
-    val calls = mutableListOf<Pair<String, ByteArray>>()
-    var result: Result<ByteArray> = Result.success(byteArrayOf(1, 2, 3))
 
-    override suspend fun invoke(
-        password: String,
-        salt: ByteArray,
-    ): Result<ByteArray> {
-        calls += password to salt
-        events?.add("create")
-        return result
-    }
-}
 
-/** Recording [UnlockVaultFromStoredMetadataUseCase] fake (ENC-28). */
-class FakeUnlockVaultFromStoredMetadataUseCase(
-    private val events: MutableList<String>? = null,
-) : UnlockVaultFromStoredMetadataUseCase(
-        UnlockVaultUseCase(FakeCryptoManagerPort()),
-        FakeCryptoManagerPort(),
-        FakeVaultMetadataPort(),
-        FakeCloudSyncPort(),
-    ) {
-    val calls = mutableListOf<String>()
-    var result: Result<Unit> = Result.success(Unit)
 
-    override suspend fun invoke(password: String): Result<Unit> {
-        calls += password
-        events?.add("unlock")
-        return result
-    }
-}
 
-/** Recording [DetectVaultReconciliationStateUseCase] fake (ENC-28), mirroring the app migration's. */
-class FakeDetectVaultReconciliationStateUseCase(
-    private val events: MutableList<String>? = null,
-) : DetectVaultReconciliationStateUseCase(FakeCryptoManagerPort(), FakeVaultMetadataPort(), FakeCloudSyncPort()) {
-    var result: Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> =
-        Result.success(com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.NoCloudVault)
-    val calls = mutableListOf<String>()
-
-    override suspend fun invoke(
-        password: String,
-    ): Result<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome> {
-        calls += password
-        events?.add("detect")
-        return result
-    }
-}
-
-/** Recording [AdoptCloudVaultUseCase] fake (ENC-28), mirroring the app migration's. */
-class FakeAdoptCloudVaultUseCase(
-    private val events: MutableList<String>? = null,
-) :
-    AdoptCloudVaultUseCase(
-        FakeCryptoManagerPort(),
-        FakeVaultMetadataPort(),
-        FakeCleanupRepository(),
-        com.browntowndev.enclave.core.testing
-            .FakeBiometricPort(),
-        FakeCloudSyncPort(),
-    ) {
-    val calls =
-        mutableListOf<com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber>()
-    var result: Result<Unit> = Result.success(Unit)
-
-    override suspend fun invoke(
-        payload: com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome.MismatchRequiresClobber,
-    ): Result<Unit> {
-        calls += payload
-        events?.add("adopt")
-        return result
-    }
-}
-
-/** Recording [BootstrapCloudVaultFromLocalUseCase] fake (ENC-28), mirroring the app migration's. */
-class FakeBootstrapCloudVaultFromLocalUseCase(
-    private val events: MutableList<String>? = null,
-) : BootstrapCloudVaultFromLocalUseCase(FakeVaultMetadataPort(), FakeCloudSyncPort()) {
-    var callCount = 0
-    var result: Result<Unit> = Result.success(Unit)
-
-    override suspend fun invoke(): Result<Unit> {
-        callCount++
-        events?.add("bootstrap")
-        return result
-    }
-}
 
 /** Recording [StartCloudSyncListeningUseCase] fake (ENC-28), mirroring the app migration's. */
 class FakeStartCloudSyncListeningUseCase(
@@ -1576,10 +1483,23 @@ class FakeSettingsMediaUseCases(
     override val deleteMediaProvider: FakeDeleteMediaProviderUseCase = FakeDeleteMediaProviderUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
 
+/** Recording [SignOutWithoutLocalTeardownUseCase] fake (ENC-1372): sign-out without local teardown. */
+class FakeSignOutWithoutLocalTeardownUseCase :
+    com.browntowndev.enclave.application.usecase.auth.SignOutWithoutLocalTeardownUseCase(FakeAuthManager()) {
+    var callCount = 0
+    var result: Result<Unit> = Result.success(Unit)
+
+    override suspend fun invoke(): Result<Unit> {
+        callCount++
+        return result
+    }
+}
+
 /** Fake [com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases] bundle (ENC-28). */
 class FakeSettingsAuthUseCases(
     override val loginWithGoogle: FakeLoginWithGoogleUseCase = FakeLoginWithGoogleUseCase(),
     override val logout: FakeLogoutUseCase = FakeLogoutUseCase(),
+    override val signOutWithoutLocalTeardown: FakeSignOutWithoutLocalTeardownUseCase = FakeSignOutWithoutLocalTeardownUseCase(),
     override val getAuthState: FakeGetAuthStateUseCase = FakeGetAuthStateUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 

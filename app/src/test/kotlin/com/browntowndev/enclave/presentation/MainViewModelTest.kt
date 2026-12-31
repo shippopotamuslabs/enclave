@@ -15,10 +15,10 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.testing.MainViewModelTestFixture
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -59,11 +59,7 @@ class MainViewModelTest {
     private val cryptoManager get() = fixture.cryptoManager
     private val cloudSyncPort get() = fixture.cloudSyncPort
     private val vaultMetadataPort get() = fixture.vaultMetadataPort
-    private val createVaultUseCase get() = fixture.createVaultUseCase
-    private val unlockVaultUseCase get() = fixture.unlockVaultUseCase
-    private val detectVaultReconciliationStateUseCase get() = fixture.detectVaultReconciliationStateUseCase
-    private val adoptCloudVaultUseCase get() = fixture.adoptCloudVaultUseCase
-    private val bootstrapCloudVaultFromLocalUseCase get() = fixture.bootstrapCloudVaultFromLocalUseCase
+    private val cleanupRepository get() = fixture.cleanupRepository
     private val startCloudSyncListeningUseCase get() = fixture.startCloudSyncListeningUseCase
     private val errorHandler get() = fixture.errorHandler
     private val syncOrchestrator get() = fixture.syncOrchestrator
@@ -219,15 +215,13 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `unlockVault runs cloud reconciliation`() =
+    fun `unlockVault unlocks device-key vault without reconciliation`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
 
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             viewModel.unlockVault()
             advanceUntilIdle()
 
@@ -252,8 +246,7 @@ class MainViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, initializeModelsUseCase.callCount)
-            assertEquals(0, createVaultUseCase.calls.size)
-            assertEquals(0, unlockVaultUseCase.callCount)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(state.isVaultLocked)
             assertNotNull(state.modelsResult)
@@ -303,7 +296,7 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `loginWithGoogle drops cached dek and requires reconciliation when uid changes from Account A to Account B`() =
+    fun `loginWithGoogle drops cached dek and requires wipe confirmation when uid changes from Account A to Account B`() =
         runTest(testDispatcher) {
             cryptoManager.hasCachedKeyValue = true
             authManager.setAuthState(
@@ -324,18 +317,18 @@ class MainViewModelTest {
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(state.isVaultLocked)
             assertTrue(state.cloudSyncDeferred)
-            assertNotNull(state.pendingVaultReconciliation)
+            assertTrue(state.pendingAccountSwitchWipe)
 
             viewModel.unlockVault()
             advanceUntilIdle()
             val afterUnlock = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(afterUnlock.isVaultLocked)
-            assertNotNull(afterUnlock.pendingVaultReconciliation)
+            assertTrue(afterUnlock.pendingAccountSwitchWipe)
             assertNull(afterUnlock.vaultErrorMessage)
         }
 
     @Test
-    fun `uid change locks with pending reconciliation then confirm adopts and unlocks`() =
+    fun `uid change locks with pending wipe then confirm wipes and unlocks`() =
         runTest(testDispatcher) {
             cryptoManager.hasCachedKeyValue = true
             authManager.setAuthState(
@@ -351,26 +344,28 @@ class MainViewModelTest {
             advanceUntilIdle()
 
             // Locked + pending in one state: the dialog renders at the startup
-            // level regardless of the lock, so adoption stays reachable.
+            // level regardless of the lock, so the wipe stays reachable.
             val lockedPending = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(lockedPending.isVaultLocked)
-            assertNotNull(lockedPending.pendingVaultReconciliation)
+            assertTrue(lockedPending.pendingAccountSwitchWipe)
             assertTrue(lockedPending.cloudSyncDeferred)
 
             startCloudSyncListeningUseCase.calls.clear()
-            viewModel.confirmAdoptCloud()
+            viewModel.confirmAccountSwitchWipe()
             advanceUntilIdle()
 
-            assertEquals(1, adoptCloudVaultUseCase.calls.size)
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
             assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
             val adopted = viewModel.startupState.value as AppStartupState.Ready
             assertFalse(adopted.isVaultLocked)
-            assertNull(adopted.pendingVaultReconciliation)
+            assertFalse(adopted.pendingAccountSwitchWipe)
             assertFalse(adopted.cloudSyncDeferred)
         }
 
+    // ENC-1372: with no persisted owner a guest sign-in is a fresh sign-in, not an
+    // account switch (the old in-memory previous-uid capture gated it wrongly).
     @Test
-    fun `loginWithGoogle drops cached dek when signing in from unlocked guest session`() =
+    fun `loginWithGoogle from unlocked guest session preserves session and claims ownership`() =
         runTest(testDispatcher) {
             cryptoManager.hasCachedKeyValue = true
             authManager.setAuthState(AuthState.Unauthenticated)
@@ -383,12 +378,13 @@ class MainViewModelTest {
             viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertTrue(cryptoManager.clearKeyCallCount >= 1)
-            assertTrue(cloudSyncPort.count("stopListening") >= 1)
-            assertEquals(0, cloudSyncPort.count("startListening"))
+            assertEquals(0, cryptoManager.clearKeyCallCount)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
             val state = viewModel.startupState.value as AppStartupState.Ready
-            assertTrue(state.isVaultLocked)
-            assertTrue(state.cloudSyncDeferred)
+            assertFalse(state.isVaultLocked)
+            assertFalse(state.cloudSyncDeferred)
+            assertFalse(state.pendingAccountSwitchWipe)
+            assertEquals("uid-b", runBlocking { settingsRepository.settingsFlow.first().localDataOwnerUid })
         }
 
     @Test
@@ -396,8 +392,6 @@ class MainViewModelTest {
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
             cryptoManager.hasCachedKeyValue = false
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             syncOrchestrator.startHandler = { Result.success(Unit) }
             initializeModelsUseCase.delayMs = 5_000
 
@@ -421,9 +415,6 @@ class MainViewModelTest {
     fun `unlockVault clears previous incorrect-password error on retry`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
-            unlockVaultUseCase.result = Result.failure(IllegalStateException("unwrap failed"))
 
             viewModel = createViewModel()
             advanceUntilIdle()
@@ -435,7 +426,6 @@ class MainViewModelTest {
 
             var syncStarted = false
             var errorDuringSync: String? = null
-            unlockVaultUseCase.result = Result.success(Unit)
             syncOrchestrator.startHandler = {
                 syncStarted = true
                 errorDuringSync =
@@ -468,8 +458,6 @@ class MainViewModelTest {
     fun `SCN-ENTRY-001 MainViewModel matching vault path starts ordered sync`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
 
             // Drive the entry path through a REAL use case so the test fails when the use case
             // does not actually replay before starting the listener.
@@ -482,17 +470,15 @@ class MainViewModelTest {
             viewModel.unlockVault()
             advanceUntilIdle()
 
-            assertTrue(adoptCloudVaultUseCase.calls.isEmpty())
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
             val state = viewModel.startupState.value as AppStartupState.Ready
-            assertNull(state.pendingVaultReconciliation)
+            assertFalse(state.pendingAccountSwitchWipe)
         }
 
     @Test
     fun `cloud sync start failure leaves startup sync deferred`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startCloudSyncListeningUseCase.result =
                 StartCloudSyncResult.Failed(IllegalStateException("replay failed"))
 
@@ -508,18 +494,9 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `unlockVault MismatchRequiresClobber sets pendingReconciliation and skips listener`() =
+    fun `unlockVault never wipes local data without a uid change`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            val cloudDek = ByteArray(32) { 0xCC.toByte() }
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = cloudDek,
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-            detectVaultReconciliationStateUseCase.result = Result.success(payload)
 
             viewModel =
                 createViewModel()
@@ -527,77 +504,216 @@ class MainViewModelTest {
             viewModel.unlockVault()
             advanceUntilIdle()
 
-            assertEquals(0, cloudSyncPort.count("startListening"))
-            assertTrue(adoptCloudVaultUseCase.calls.isEmpty())
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
             assertEquals(1, initializeModelsUseCase.callCount)
             val state = viewModel.startupState.value as AppStartupState.Ready
-            assertNull(state.pendingVaultReconciliation)
+            assertFalse(state.pendingAccountSwitchWipe)
             assertFalse(state.isVaultLocked)
         }
 
     @Test
-    fun `SCN-ENTRY-002 MainViewModel cloud adoption starts replay without upload`() =
+    fun `SCN-ENTRY-002 account switch confirm wipes then starts replay without upload`() =
         runTest(testDispatcher) {
-            stubAuthenticatedExistingVaultUnlock()
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0xCC.toByte() },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-            detectVaultReconciliationStateUseCase.result = Result.success(payload)
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
 
             val realStartUseCase = StartCloudSyncListeningUseCase(cloudSyncPort, FakeEntitlementPort(EntitlementState.Entitled()))
 
             workerStartCloudSyncUseCase = realStartUseCase
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault()
+            viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            viewModel.confirmAdoptCloud()
+            viewModel.confirmAccountSwitchWipe()
             advanceUntilIdle()
 
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
             assertEquals(0, cloudSyncPort.count("syncAll"))
             val state = viewModel.startupState.value as AppStartupState.Ready
-            assertNull(state.pendingVaultReconciliation)
+            assertFalse(state.pendingAccountSwitchWipe)
+            assertFalse(state.isVaultLocked)
         }
 
     @Test
-    fun `cancelReconciliation clears pending and defers sync`() =
+    fun `cancelAccountSwitchWipe signs out of new account, stays locked, and previous account recovers`() =
         runTest(testDispatcher) {
-            stubAuthenticatedExistingVaultUnlock()
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0xCC.toByte() },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-            detectVaultReconciliationStateUseCase.result = Result.success(payload)
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
 
-            viewModel =
-                createViewModel()
+            viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+            // The auth collector now reports the new account (and records its uid);
+            // cancel must restore the previous uid or recovery would wipe again.
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-b", "User B", "b@test.com", null)),
+            )
             advanceUntilIdle()
 
-            viewModel.cancelReconciliation()
+            viewModel.cancelAccountSwitchWipe()
             advanceUntilIdle()
 
+            // Cancel keeps local data: no wipe, sign-out of the new account only.
+            assertEquals(1, authManager.signOutCallCount)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
             assertEquals(0, cloudSyncPort.count("startListening"))
+            val cancelled = viewModel.startupState.value as AppStartupState.Ready
+            assertFalse(cancelled.pendingAccountSwitchWipe)
+            assertTrue(cancelled.cloudSyncDeferred)
+            assertTrue(cancelled.isVaultLocked)
+
+            // Recovery: the store reports signed-out, the device key is available again,
+            // and sign-in as the previous account is a same-uid sign-in that unlocks.
+            authManager.setAuthState(AuthState.Unauthenticated)
+            authManager.signInResult =
+                Result.success(UserProfile("uid-a", "User A", "a@test.com", null))
+            cryptoManager.hasCachedKeyValue = true
+            advanceUntilIdle()
+
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            val recovered = viewModel.startupState.value as AppStartupState.Ready
+            assertFalse(recovered.pendingAccountSwitchWipe)
+            assertFalse(recovered.isVaultLocked)
+            assertFalse(recovered.cloudSyncDeferred)
+        }
+
+    // ENC-1372 Fix 2 regression: while the wipe is pending, a cached DEK must not
+    // unlock the pane via the auth collector; after cancel the pane stays locked
+    // on the unauthenticated emission, and signing back in as the owner unlocks.
+    @Test
+    fun `pending wipe wins over cached dek, cancel stays locked, owner sign-in unlocks`() =
+        runTest(testDispatcher) {
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+
+            val pending = viewModel.startupState.value as AppStartupState.Ready
+            assertTrue(pending.pendingAccountSwitchWipe)
+            assertTrue(pending.isVaultLocked)
+
+            // Collector race: DEK cached again and auth re-emits for the new account.
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-b", "User B Again", "b@test.com", null)),
+            )
+            advanceUntilIdle()
+            val stillPending = viewModel.startupState.value as AppStartupState.Ready
+            assertTrue(stillPending.pendingAccountSwitchWipe)
+            assertTrue(stillPending.isVaultLocked)
+
+            // Cancel: the fake sign-out emits Unauthenticated; the pane stays locked.
+            viewModel.cancelAccountSwitchWipe()
+            advanceUntilIdle()
+            val cancelled = viewModel.startupState.value as AppStartupState.Ready
+            assertFalse(cancelled.pendingAccountSwitchWipe)
+            assertTrue(cancelled.isVaultLocked)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+
+            // Signing back in as the previous owner unlocks (device key available).
+            authManager.signInResult =
+                Result.success(UserProfile("uid-a", "User A", "a@test.com", null))
+            cryptoManager.hasCachedKeyValue = true
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+            val recovered = viewModel.startupState.value as AppStartupState.Ready
+            assertFalse(recovered.pendingAccountSwitchWipe)
+            assertFalse(recovered.isVaultLocked)
+            assertFalse(recovered.cloudSyncDeferred)
+        }
+
+    // ENC-1372 Fix 6: a failed cancel sign-out keeps the confirmation, surfaces the
+    // error on the locked pane, wipes nothing, and records exactly one outcome.
+    @Test
+    fun `cancel sign-out failure keeps pending wipe with error and one outcome`() =
+        runTest(testDispatcher) {
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+            authManager.signOutResult = Result.failure(IllegalStateException("signout boom"))
+            errorHandler.handledRequests.clear()
+
+            viewModel.cancelAccountSwitchWipe()
+            advanceUntilIdle()
+
             val state = viewModel.startupState.value as AppStartupState.Ready
-            assertNull(state.pendingVaultReconciliation)
-            assertTrue(state.cloudSyncDeferred)
+            assertTrue(state.pendingAccountSwitchWipe)
+            assertTrue(state.isVaultLocked)
+            assertEquals("Failed to sign out", state.vaultErrorMessage)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("Failed to sign out of the new account", request.devMessage)
+        }
+
+    // ENC-1372 Fix 4/6: a destructive-step wipe failure keeps the confirmation,
+    // marks local data as possibly deleted, and records one vault outcome.
+    @Test
+    fun `confirm wipe failure keeps pending with may-be-deleted copy and one outcome`() =
+        runTest(testDispatcher) {
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+            cleanupRepository.clearAllDataFailure = IllegalStateException("wipe boom")
+            errorHandler.handledRequests.clear()
+
+            viewModel.confirmAccountSwitchWipe()
+            advanceUntilIdle()
+
+            val state = viewModel.startupState.value as AppStartupState.Ready
+            assertTrue(state.pendingAccountSwitchWipe)
+            assertTrue(state.localDataMayBeDeleted)
+            assertFalse(state.isUnlocking)
+            assertEquals("Failed to delete local data on this device", state.vaultErrorMessage)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("vault.reconcile", request.operationName)
+            assertEquals("vault_wipe_failed", request.devMessage)
         }
 
     @Test
-    fun `unlockVault NoCloudVault bootstraps then starts sync and listener`() =
+    fun `unlockVault starts sync and listener`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
 
             viewModel =
                 createViewModel()

@@ -28,7 +28,7 @@ private fun VaultMismatchDialogSample() {
                 .background(EnclaveThemeAccessor.colors.surfaceBase),
     ) {
         VaultMismatchConfirmDialog(
-            isReconciling = false,
+            isWipeInProgress = false,
             onConfirm = {},
             onCancel = {},
         )

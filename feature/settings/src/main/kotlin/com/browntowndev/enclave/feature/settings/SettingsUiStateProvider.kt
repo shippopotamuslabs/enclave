@@ -110,6 +110,13 @@ internal class SettingsUiStateProvider
                 syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
                 syncRetryRequired = transientState.syncRetryRequired,
                 isGoogleSignInInFlight = transientState.isGoogleSignInInFlight,
+                accountSwitchWipe = combine(
+                    transientState.pendingAccountSwitchWipe,
+                    transientState.isAccountSwitchWipeRunning,
+                    transientState.accountSwitchWipeLocalDataMayBeDeleted,
+                ) { pendingWipe, wipeRunning, wipeMayBeDeleted ->
+                    AccountSwitchWipeState(pendingWipe, wipeRunning, wipeMayBeDeleted)
+                },
                 usageSpendSummary = usageSpendSummaryFlow,
                 providedMonthlyUsageResult = providedMonthlyUsageFlow,
                 modelPackRows = modelPackRowsFlow,

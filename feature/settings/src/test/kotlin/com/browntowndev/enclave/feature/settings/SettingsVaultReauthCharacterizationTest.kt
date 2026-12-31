@@ -1,42 +1,35 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.core.testing.FakeBiometricPort
+import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-1023 characterization, adapted in ENC-1371 to the sheetless sign-in flow:
- * sign-in, prepare-for-reauth, then start-sync in one completion path. Outcome
- * assertions (flow events, use-case calls) are preserved; sheet-state assertions
- * are gone with the sheet. The settings confirm-adopt tests were deleted with
- * the dead clobber plumbing (payload was never set in production).
+ * ENC-1023 characterization, adapted in ENC-1371 to the sheetless sign-in flow and in
+ * ENC-1372 to the account-switch wipe gate: sign-in, prepare-for-reauth, then start-sync
+ * in one completion path. The detector-outcome tests pinned inert stubs after ENC-1364
+ * (the device key has no password/metadata path), so they collapsed into the live
+ * ordering and no-wipe assertions below. Sheet-state assertions are gone with the sheet.
  */
 class SettingsVaultReauthCharacterizationTest {
     private val preferencesUseCases = FakeSettingsPreferencesUseCases()
     private val authUseCases = FakeSettingsAuthUseCases()
     private val errorHandler = FakeViewModelErrorHandler()
     private val vaultFlowEvents = mutableListOf<String>()
-    private val detectVaultReconciliationStateUseCase =
-        FakeDetectVaultReconciliationStateUseCase(vaultFlowEvents)
-    private val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(vaultFlowEvents)
-    private val bootstrapCloudVaultFromLocalUseCase =
-        FakeBootstrapCloudVaultFromLocalUseCase(vaultFlowEvents)
-    private val createVaultUseCase = FakeCreateVaultUseCase(vaultFlowEvents)
-    private val unlockVaultFromStoredMetadataUseCase =
-        FakeUnlockVaultFromStoredMetadataUseCase(vaultFlowEvents)
     private val startInitialSyncUseCase = FakeStartInitialSyncUseCase(vaultFlowEvents)
     private val cryptoManager = FakeCryptoManagerPort()
-    private val vaultMetadataPort = FakeVaultMetadataPort()
     private val cloudSyncPort = FakeCloudSyncPort()
+    private val cleanupRepository = FakeCleanupRepository()
+    private val transientState = SettingsTransientStateHolder()
 
     private lateinit var delegate: SettingsGeneralDelegate
 
@@ -51,15 +44,14 @@ class SettingsVaultReauthCharacterizationTest {
                     com.browntowndev.enclave.application.usecase.security.VaultReconciler(
                         cryptoManager = cryptoManager,
                         cloudSyncPort = cloudSyncPort,
-                        vaultMetadataPort = vaultMetadataPort,
-                        detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                        bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                        unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
-                        createVaultUseCase = createVaultUseCase,
-                        adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                        cleanupPort = cleanupRepository,
+                        biometricPort = FakeBiometricPort(),
                         startInitialSyncUseCase = startInitialSyncUseCase,
                     ),
-                transientState = SettingsTransientStateHolder(),
+                transientState = transientState,
+                localDataOwner = com.browntowndev.enclave.application.usecase.security.LocalDataOwner(
+                    com.browntowndev.enclave.core.testing.FakeSettingsPort(),
+                ),
             )
     }
 
@@ -85,96 +77,13 @@ class SettingsVaultReauthCharacterizationTest {
         }
 
     @Test
-    fun `no cloud vault with local material detects then bootstraps then unlocks then syncs`() =
+    fun `fresh sign-in starts sync without upload and never wipes`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
-            vaultMetadataPort.salt = "salt-b64"
-            vaultMetadataPort.wrappedDek = "wrapped-b64"
-
             signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            assertFalse(transientState.pendingAccountSwitchWipe.value)
         }
-
-    @Test
-    fun `no cloud vault bootstrap failure starts sync without unlock (sheetless)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
-            bootstrapCloudVaultFromLocalUseCase.result =
-                Result.failure(IllegalStateException("bootstrap boom"))
-            vaultMetadataPort.salt = "salt-b64"
-            vaultMetadataPort.wrappedDek = "wrapped-b64"
-
-            signInAndStartSync()
-
-            assertEquals(listOf("startSync"), vaultFlowEvents)
-            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertEquals(listOf(false), startInitialSyncUseCase.calls)
-        }
-
-    @Test
-    fun `no cloud vault with partial local material starts sync without bootstrap or create (sheetless)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
-            vaultMetadataPort.salt = "salt-b64"
-            vaultMetadataPort.wrappedDek = null
-
-            signInAndStartSync()
-
-            assertEquals(listOf("startSync"), vaultFlowEvents)
-            assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
-            assertTrue(createVaultUseCase.calls.isEmpty())
-            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertEquals(listOf(false), startInitialSyncUseCase.calls)
-        }
-
-    @Test
-    fun `no cloud vault and no local vault detects then creates then syncs without upload`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
-            vaultMetadataPort.salt = null
-            vaultMetadataPort.wrappedDek = null
-            cryptoManager.generatedSalt = ByteArray(16) { 0x11 }
-            cryptoManager.encryptResult = Result.success(ByteArray(8) { 0x33 })
-            createVaultUseCase.result = Result.success(ByteArray(32) { 0x22 })
-
-            signInAndStartSync()
-
-            assertEquals(listOf("startSync"), vaultFlowEvents)
-            assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
-        }
-
-    @Test
-    fun `detector failure starts sync without unlock (sheetless)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.failure(IllegalStateException("detector boom"))
-
-            signInAndStartSync()
-
-            assertEquals(listOf("startSync"), vaultFlowEvents)
-            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertEquals(listOf(false), startInitialSyncUseCase.calls)
-        }
-
-    @Test
-    fun `already matching unlock failure still starts sync (sheetless)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
-            unlockVaultFromStoredMetadataUseCase.result =
-                Result.failure(IllegalStateException("bad password"))
-
-            signInAndStartSync()
-
-            assertEquals(listOf("startSync"), vaultFlowEvents)
-            assertEquals(listOf(false), startInitialSyncUseCase.calls)
-        }
-
 }

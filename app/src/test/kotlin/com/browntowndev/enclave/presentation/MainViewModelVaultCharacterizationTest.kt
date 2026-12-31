@@ -3,7 +3,6 @@ package com.browntowndev.enclave.presentation
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
@@ -80,11 +79,9 @@ class MainViewModelVaultCharacterizationTest {
         viewModel.startupState.value as AppStartupState.Ready
 
     @Test
-    fun `already matching unlocks locally once then detects then starts sync`() =
+    fun `device-key unlock starts sync once`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            fixture.detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
@@ -94,17 +91,13 @@ class MainViewModelVaultCharacterizationTest {
             val state = readyState(viewModel)
             assertFalse(state.isVaultLocked)
             assertFalse(state.cloudSyncDeferred)
-            assertNull(state.pendingVaultReconciliation)
+            assertFalse(state.pendingAccountSwitchWipe)
         }
 
     @Test
-    fun `no cloud vault bootstrap failure still starts sync`() =
+    fun `unlock starts sync without bootstrap`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            fixture.detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
-            fixture.bootstrapCloudVaultFromLocalUseCase.result =
-                Result.failure(IllegalStateException("bootstrap boom"))
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
@@ -116,15 +109,13 @@ class MainViewModelVaultCharacterizationTest {
             assertFalse(state.isVaultLocked)
             assertFalse(state.cloudSyncDeferred)
             assertNull(state.vaultErrorMessage)
-            assertNull(state.pendingVaultReconciliation)
+            assertFalse(state.pendingAccountSwitchWipe)
         }
 
     @Test
-    fun `detector failure keeps local unlock without starting sync or error`() =
+    fun `unlock keeps local session without error`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            fixture.detectVaultReconciliationStateUseCase.result =
-                Result.failure(IllegalStateException("detector boom"))
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
@@ -136,15 +127,13 @@ class MainViewModelVaultCharacterizationTest {
             assertFalse(state.isVaultLocked)
             assertFalse(state.cloudSyncDeferred)
             assertNull(state.vaultErrorMessage)
-            assertNull(state.pendingVaultReconciliation)
+            assertFalse(state.pendingAccountSwitchWipe)
         }
 
     @Test
-    fun `password mismatch defers sync without error and without starting listener`() =
+    fun `unlock starts sync without password check`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            fixture.detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.PasswordMismatch)
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
@@ -156,86 +145,87 @@ class MainViewModelVaultCharacterizationTest {
             assertFalse(state.isVaultLocked)
             assertFalse(state.cloudSyncDeferred, "no sync attempted, nothing deferred")
             assertNull(state.vaultErrorMessage)
-            assertNull(state.pendingVaultReconciliation)
+            assertFalse(state.pendingAccountSwitchWipe)
         }
 
     @Test
-    fun `mismatch requires clobber does not start sync or adopt`() =
+    fun `uid change raises wipe confirmation without wiping or starting sync`() =
         runTest(testDispatcher) {
-            stubAuthenticatedExistingVaultUnlock()
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0xCC.toByte() },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-            fixture.detectVaultReconciliationStateUseCase.result = Result.success(payload)
+            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            fixture.authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            fixture.syncOrchestrator.syncProgressFlow = flowOf(null)
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault()
+            viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertTrue(fixture.adoptCloudVaultUseCase.calls.isEmpty())
+            assertEquals(0, fixture.cleanupRepository.clearAllDataCallCount)
+            assertEquals(0, fixture.cloudSyncPort.count("startListening"))
             val state = readyState(viewModel)
+            assertTrue(state.isVaultLocked)
+            assertTrue(state.pendingAccountSwitchWipe)
+            assertTrue(state.cloudSyncDeferred)
+        }
+
+    @Test
+    fun `confirm wipe deletes local data before starting sync without upload`() =
+        runTest(testDispatcher) {
+            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            fixture.authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            fixture.syncOrchestrator.syncProgressFlow = flowOf(null)
+
+            val viewModel = fixture.createViewModel()
+            advanceUntilIdle()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+
+            // Clear any cold-start sync record so only the confirm-driven start counts.
+            fixture.startCloudSyncListeningUseCase.calls.clear()
+            viewModel.confirmAccountSwitchWipe()
+            advanceUntilIdle()
+
+            assertEquals(1, fixture.cleanupRepository.clearAllDataCallCount)
+            assertEquals(listOf(false), fixture.startCloudSyncListeningUseCase.calls)
+            val state = readyState(viewModel)
+            assertFalse(state.pendingAccountSwitchWipe)
             assertFalse(state.isVaultLocked)
-            assertNull(state.vaultErrorMessage)
-            assertNull(state.pendingVaultReconciliation)
-        }
-
-    @Test
-    fun `confirm adopt runs adoption before starting sync without upload`() =
-        runTest(testDispatcher) {
-            stubAuthenticatedExistingVaultUnlock()
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0xCC.toByte() },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-            fixture.detectVaultReconciliationStateUseCase.result = Result.success(payload)
-
-            val viewModel = fixture.createViewModel()
-            advanceUntilIdle()
-            viewModel.unlockVault()
-            advanceUntilIdle()
-            viewModel.confirmAdoptCloud()
-            advanceUntilIdle()
-
-            assertTrue(fixture.adoptCloudVaultUseCase.calls.isEmpty())
-            assertFalse(events.contains("adopt"))
-            val state = readyState(viewModel)
-            assertNull(state.pendingVaultReconciliation)
             assertFalse(state.cloudSyncDeferred)
         }
 
     @Test
-    fun `confirm adopt then sync start failure defers sync with error message`() =
+    fun `confirm wipe then sync start failure keeps confirmation with error`() =
         runTest(testDispatcher) {
-            stubAuthenticatedExistingVaultUnlock()
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0xCC.toByte() },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-            fixture.detectVaultReconciliationStateUseCase.result = Result.success(payload)
             fixture.startCloudSyncListeningUseCase.result =
                 StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
+            fixture.cryptoManager.hasCachedKeyValue = true
+            fixture.authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            fixture.authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            fixture.syncOrchestrator.syncProgressFlow = flowOf(null)
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault()
-            advanceUntilIdle()
-            viewModel.confirmAdoptCloud()
+            viewModel.loginWithGoogle()
             advanceUntilIdle()
 
-            assertTrue(fixture.adoptCloudVaultUseCase.calls.isEmpty())
+            viewModel.confirmAccountSwitchWipe()
+            advanceUntilIdle()
+
+            assertEquals(1, fixture.cleanupRepository.clearAllDataCallCount)
             val state = readyState(viewModel)
-            assertNull(state.vaultErrorMessage)
+            assertTrue(state.pendingAccountSwitchWipe)
+            assertEquals("Failed to start cloud sync", state.vaultErrorMessage)
             assertTrue(state.cloudSyncDeferred)
         }
 
@@ -261,5 +251,6 @@ class MainViewModelVaultCharacterizationTest {
             val state = readyState(viewModel)
             assertTrue(state.isVaultLocked)
             assertTrue(state.cloudSyncDeferred)
+            assertTrue(state.pendingAccountSwitchWipe)
         }
 }

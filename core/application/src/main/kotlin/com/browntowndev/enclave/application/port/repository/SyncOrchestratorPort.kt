@@ -18,6 +18,9 @@ interface SyncOrchestratorPort {
      * Returns success when the sync completes successfully.
      */
     suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit>
+
+    /** Cancels all enqueued and running sync work (ENC-1372). */
+    fun cancelSyncWork()
 }
 
 data class SyncProgress(

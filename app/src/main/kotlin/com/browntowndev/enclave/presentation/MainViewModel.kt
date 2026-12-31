@@ -10,11 +10,12 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
+import com.browntowndev.enclave.application.usecase.auth.SignOutWithoutLocalTeardownUseCase
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.presentation.navigation.Routes
 import com.browntowndev.enclave.presentation.navigation.requiresDownloadScreen
@@ -27,15 +28,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * Snapshot of a `MismatchRequiresClobber` outcome that the UI must surface a confirmation
- * dialog for. The raw cloud DEK payload is kept private in the ViewModel so the observable
- * state only carries the dialog mode.
- */
-data class PendingReconciliation(
-    val isReconciling: Boolean = false,
-)
-
 sealed interface AppStartupState {
     data object Loading : AppStartupState
 
@@ -46,7 +38,10 @@ sealed interface AppStartupState {
         val vaultErrorMessage: String? = null,
         val isUnlocking: Boolean = false,
         val isVaultLocked: Boolean = false,
-        val pendingVaultReconciliation: PendingReconciliation? = null,
+        val pendingAccountSwitchWipe: Boolean = false,
+        // ENC-1372: a wipe attempt already started deleting local data, so the
+        // confirmation copy must not promise that cancelling keeps the data.
+        val localDataMayBeDeleted: Boolean = false,
         val cloudSyncDeferred: Boolean = false,
         val onboardingCompleted: Boolean = true,
         val availableVersionName: String? = null,
@@ -98,6 +93,12 @@ class MainViewModel
         internal val vaultReconciler: VaultReconciler
             get() = vaultDeps.vaultReconciler
 
+        internal val signOutWithoutLocalTeardownUseCase: SignOutWithoutLocalTeardownUseCase
+            get() = vaultDeps.signOutWithoutLocalTeardownUseCase
+
+        internal val localDataOwner: LocalDataOwner
+            get() = vaultDeps.localDataOwner
+
         internal val vmScope: CoroutineScope
             get() = viewModelScope
 
@@ -106,11 +107,12 @@ class MainViewModel
             internal const val MODEL_INITIALIZATION_ERROR = "Failed to initialize models"
         }
 
-        internal var pendingVaultReconciliationPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
+        internal var pendingWipePreviousUid: String? = null
         internal var pendingUpdateRelease: LatestRelease? = null
         internal var pendingHasProvidedDefault: Boolean? = null
         internal var pendingOnboardingCompleted: Boolean? = null
         internal var lastAuthenticatedUid: String? = null
+        internal var ownerClaimAttemptedUid: String? = null
         private val _startupState = MutableStateFlow<AppStartupState>(AppStartupState.Loading)
         val startupState: StateFlow<AppStartupState> = _startupState.asStateFlow()
 

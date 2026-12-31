@@ -24,6 +24,7 @@ class SyncOrchestratorImpl
         private val workManager: WorkManager,
         private val userIdProvider: () -> String?,
         private val emitter: SyncExpectedFailureEmitter,
+        private val syncTrigger: CloudSyncTrigger,
     ) : SyncOrchestratorPort {
         companion object {
             private const val TAG = "SyncOrchestratorImpl"
@@ -123,6 +124,10 @@ class SyncOrchestratorImpl
                 emitExpectedFailure(OPERATION_INITIAL_RESULT, errorType, token)
                 Result.failure(IllegalStateException(failureMessage))
             }
+        }
+
+        override fun cancelSyncWork() {
+            syncTrigger.cancelAllSyncWork()
         }
 
         private suspend fun emitExpectedFailure(

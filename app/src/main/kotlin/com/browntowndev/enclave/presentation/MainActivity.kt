@@ -90,7 +90,7 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                         onSignInClick =
                             if (
                                 currentState.authState !is VaultAuthUiState.Authenticated &&
-                                currentState.pendingVaultReconciliation == null
+                                !currentState.pendingAccountSwitchWipe
                             ) {
                                 { viewModel.loginWithGoogle() }
                             } else {
@@ -100,13 +100,14 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
                 } else {
                     VaultUnlockedContent(currentState)
                 }
-                // Adoption must stay reachable while locked: a UID change locks the
-                // vault and sets pending reconciliation in the same state update.
-                currentState.pendingVaultReconciliation?.let { pending ->
+                // The wipe confirmation must stay reachable while locked: a UID change
+                // locks the vault and raises the wipe flag in the same state update.
+                if (currentState.pendingAccountSwitchWipe) {
                     VaultMismatchConfirmDialog(
-                        isReconciling = pending.isReconciling,
-                        onConfirm = { viewModel.confirmAdoptCloud() },
-                        onCancel = { viewModel.cancelReconciliation() },
+                        isWipeInProgress = currentState.isUnlocking,
+                        onConfirm = { viewModel.confirmAccountSwitchWipe() },
+                        onCancel = { viewModel.cancelAccountSwitchWipe() },
+                        localDataMayBeDeleted = currentState.localDataMayBeDeleted,
                     )
                 }
             }

@@ -3,11 +3,15 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeBiometricPort
+import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
@@ -30,16 +34,15 @@ class SettingsGeneralDelegateTest {
     private val authUseCases = FakeSettingsAuthUseCases()
     private val errorHandler = FakeViewModelErrorHandler()
     private val vaultFlowEvents = mutableListOf<String>()
-    private val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(vaultFlowEvents)
-    private val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
-    private val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
-    private val createVaultUseCase = FakeCreateVaultUseCase()
-    private val unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(vaultFlowEvents)
     private val startInitialSyncUseCase = FakeStartInitialSyncUseCase(vaultFlowEvents)
     private val cryptoManager = FakeCryptoManagerPort()
     private val vaultMetadataPort = FakeVaultMetadataPort()
     private val cloudSyncPort = FakeCloudSyncPort()
+    private val cleanupRepository = FakeCleanupRepository()
+    private val biometricPort = FakeBiometricPort()
     private val transientState = SettingsTransientStateHolder()
+    private val settingsPort = FakeSettingsPort()
+    private val localDataOwner = LocalDataOwner(settingsPort)
 
     private lateinit var delegate: SettingsGeneralDelegate
 
@@ -54,15 +57,12 @@ class SettingsGeneralDelegateTest {
                     com.browntowndev.enclave.application.usecase.security.VaultReconciler(
                         cryptoManager = cryptoManager,
                         cloudSyncPort = cloudSyncPort,
-                        vaultMetadataPort = vaultMetadataPort,
-                        detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                        bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                        unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
-                        createVaultUseCase = createVaultUseCase,
-                        adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                        cleanupPort = cleanupRepository,
+                        biometricPort = biometricPort,
                         startInitialSyncUseCase = startInitialSyncUseCase,
                     ),
                     transientState = transientState,
+                    localDataOwner = localDataOwner,
                 )
     }
 
@@ -121,72 +121,46 @@ class SettingsGeneralDelegateTest {
         }
 
     @Test
-    fun `no cloud vault with local material bootstraps then unlocks and syncs`() =
+    fun `sign-in starts sync and never wipes local data`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
-            vaultMetadataPort.salt = "salt-b64"
-            vaultMetadataPort.wrappedDek = "wrapped-b64"
-
             signInAndStartSync()
 
-            assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
-            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertTrue(createVaultUseCase.calls.isEmpty())
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            assertFalse(transientState.pendingAccountSwitchWipe.value)
         }
 
     @Test
-    fun `no cloud vault and no local vault creates the first vault`() =
+    fun `sign-in with no local vault material starts sync`() =
         runTest {
-            val salt = ByteArray(16) { 0x11 }
-            val wrappedDek = ByteArray(32) { 0x22 }
-            val verificationCiphertext = ByteArray(8) { 0x33 }
-
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.NoCloudVault)
-            cryptoManager.generatedSalt = salt
-            cryptoManager.encryptResult = Result.success(verificationCiphertext)
-            createVaultUseCase.result = Result.success(wrappedDek)
             startInitialSyncUseCase.result = StartCloudSyncResult.Started
 
             signInAndStartSync()
 
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertEquals(0, cloudSyncPort.count("startListening"))
-            assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
         }
 
     @Test
-    fun `already matching unlocks starts cloud sync (sheetless)`() =
+    fun `sign-in starts cloud sync (sheetless)`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
-
             signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
-            assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
-            assertTrue(createVaultUseCase.calls.isEmpty())
         }
 
     @Test
-    fun `password mismatch starts sync without unlock (sheetless)`() =
+    fun `sign-in starts sync without password check (sheetless)`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.PasswordMismatch)
-
             signInAndStartSync()
 
-            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
         }
 
     @Test
     fun `sync start failure surfaces snackbar error (sheetless)`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("replay failed"))
 
             signInAndStartSync()
@@ -198,8 +172,6 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `sync subscription required surfaces distinct message (sheetless)`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
 
             signInAndStartSync()
@@ -245,19 +217,14 @@ class SettingsGeneralDelegateTest {
                         com.browntowndev.enclave.application.usecase.security.VaultReconciler(
                             cryptoManager = cryptoManager,
                             cloudSyncPort = cloudSyncPort,
-                            vaultMetadataPort = vaultMetadataPort,
-                            detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                            bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                            unlockVaultFromStoredMetadataUseCase = unlockVaultFromStoredMetadataUseCase,
-                            createVaultUseCase = createVaultUseCase,
-                            adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                            cleanupPort = cleanupRepository,
+                            biometricPort = biometricPort,
                             startInitialSyncUseCase = realStartUseCase,
                         ),
                         transientState = transientState,
+                        localDataOwner = localDataOwner,
                     )
 
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = "wrapped-b64"
             cryptoManager.decodeBase64Override = { encoded ->
@@ -270,7 +237,7 @@ class SettingsGeneralDelegateTest {
 
             signInAndStartSync(realDelegate)
 
-            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
             assertEquals(listOf(false), syncOrchestrator.startCalls)
 
         }
@@ -328,67 +295,21 @@ class SettingsGeneralDelegateTest {
     }
 
     @Test
-    fun `detector failure records one expected vault outcome (ENC-1185)`() =
+    fun `wipe failure records one expected vault outcome (ENC-1185)`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result = Result.failure(IllegalStateException("detector boom"))
-            signInAndStartSync()
-            assertTrue(errorHandler.handledRequests.isEmpty())
-        }
+            signInWithChangedUid()
+            cleanupRepository.clearAllDataFailure = IllegalStateException("wipe boom")
 
-    @Test
-    fun `password mismatch records one expected vault outcome (ENC-1185)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.PasswordMismatch)
-            signInAndStartSync()
-            assertTrue(errorHandler.handledRequests.isEmpty())
-        }
+            delegate.onConfirmAccountSwitchWipe(this)
+            advanceUntilIdle()
 
-    @Test
-    fun `unlock failure records one expected vault outcome (ENC-1185)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
-            unlockVaultFromStoredMetadataUseCase.result = Result.failure(IllegalStateException("bad password"))
-            signInAndStartSync()
-            assertTrue(errorHandler.handledRequests.isEmpty())
-        }
-
-    @Test
-    fun `bootstrap failure records one expected vault outcome (ENC-1185)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
-            bootstrapCloudVaultFromLocalUseCase.result = Result.failure(IllegalStateException("bootstrap boom"))
-            vaultMetadataPort.salt = "salt-b64"
-            vaultMetadataPort.wrappedDek = "wrapped-b64"
-            signInAndStartSync()
-            assertTrue(errorHandler.handledRequests.isEmpty())
-        }
-
-    @Test
-    fun `vault not initialized records one expected vault outcome (ENC-1185)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
-            vaultMetadataPort.salt = "salt-b64"
-            vaultMetadataPort.wrappedDek = null
-            signInAndStartSync()
-            assertTrue(errorHandler.handledRequests.isEmpty())
-        }
-
-    @Test
-    fun `create vault failure records one expected vault outcome (ENC-1185)`() =
-        runTest {
-            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
-            vaultMetadataPort.salt = null
-            vaultMetadataPort.wrappedDek = null
-            cryptoManager.generatedSalt = ByteArray(16) { 0x11 }
-            createVaultUseCase.result = Result.failure(IllegalStateException("create boom"))
-            signInAndStartSync()
-            assertTrue(errorHandler.handledRequests.isEmpty())
+            assertSingleVaultRequest("vault.reconcile", "vault_wipe_failed", OperationErrorType.HTTP_5XX)
+            assertTrue(transientState.pendingAccountSwitchWipe.value)
         }
 
     @Test
     fun `sync subscription required records one expected vault outcome (ENC-1185)`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
             signInAndStartSync()
             assertSingleVaultRequest("vault.reconcile", "vault_sync_subscription_required", OperationErrorType.AUTH_NOT_ENTITLED)
@@ -397,7 +318,6 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `sync failed records one expected vault outcome (ENC-1185)`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
             signInAndStartSync()
             assertSingleVaultRequest("vault.reconcile", "vault_sync_failed", OperationErrorType.HTTP_5XX)
@@ -407,8 +327,6 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `subscription required sign-in retains sync retry until retry launches`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
 
             signInAndStartSync()
@@ -426,8 +344,6 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `sync started sign-in clears retained sync retry`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
             signInAndStartSync()
             assertTrue(transientState.syncRetryRequired.value)
@@ -441,8 +357,6 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `sync failed sign-in does not retain sync retry`() =
         runTest {
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
 
             signInAndStartSync()
@@ -470,5 +384,91 @@ class SettingsGeneralDelegateTest {
 
             assertEquals(2, authUseCases.loginWithGoogle.callCount)
         }
+
+    // ENC-1372: sign in as a different account than the persisted local-data owner.
+    private fun TestScope.signInWithChangedUid() {
+        settingsPort.seed(SettingsData(localDataOwnerUid = "uid-a"))
+        authUseCases.getAuthState.authState.value =
+            AuthState.Authenticated(UserProfile(uid = "uid-a", displayName = null, email = null, photoUrl = null))
+        authUseCases.loginWithGoogle.result =
+            Result.success(UserProfile(uid = "uid-b", displayName = null, email = null, photoUrl = null))
+        delegate.onLoginWithGoogle(this)
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `uid change sign-in raises wipe confirmation without starting sync`() =
+        runTest {
+            signInWithChangedUid()
+
+            assertTrue(transientState.pendingAccountSwitchWipe.value)
+            assertTrue(startInitialSyncUseCase.calls.isEmpty())
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+        }
+
+    @Test
+    fun `uid change confirm wipes local data then starts sync without upload`() =
+        runTest {
+            signInWithChangedUid()
+
+            delegate.onConfirmAccountSwitchWipe(this)
+            advanceUntilIdle()
+
+            assertEquals(1, cleanupRepository.clearAllDataCallCount)
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
+            assertFalse(transientState.pendingAccountSwitchWipe.value)
+            assertFalse(transientState.isAccountSwitchWipeRunning.value)
+        }
+
+    @Test
+    fun `uid change cancel signs out of new account without wiping and shows snackbar`() =
+        runTest {
+            signInWithChangedUid()
+            val snackbars = mutableListOf<String>()
+
+            delegate.onCancelAccountSwitchWipe(this) { snackbars.add(it) }
+            advanceUntilIdle()
+
+            assertEquals(1, authUseCases.signOutWithoutLocalTeardown.callCount)
+            assertEquals(0, authUseCases.logout.callCount)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            assertTrue(startInitialSyncUseCase.calls.isEmpty())
+            assertFalse(transientState.pendingAccountSwitchWipe.value)
+            assertEquals(listOf("Signed out. Your local data stays on this device."), snackbars)
+        }
+
+    // ENC-1372 regression: the owner is persisted, so signing in as a different
+    // account from a signed-out state still hits the wipe gate (no sync started).
+    @Test
+    fun `signed-out sign-in as different account than persisted owner raises wipe confirmation`() =
+        runTest {
+            settingsPort.seed(SettingsData(localDataOwnerUid = "uid-a"))
+            authUseCases.getAuthState.authState.value = AuthState.Unauthenticated
+            authUseCases.loginWithGoogle.result =
+                Result.success(UserProfile(uid = "uid-b", displayName = null, email = null, photoUrl = null))
+
+            delegate.onLoginWithGoogle(this)
+            advanceUntilIdle()
+
+            assertTrue(transientState.pendingAccountSwitchWipe.value)
+            assertTrue(startInitialSyncUseCase.calls.isEmpty())
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            assertEquals(1, cryptoManager.clearKeyCallCount)
+        }
+
+    @Test
+    fun `same uid sign-in starts sync without wipe confirmation`() =
+        runTest {
+            authUseCases.getAuthState.authState.value =
+                AuthState.Authenticated(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
+
+            signInAndStartSync()
+
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
+            assertEquals(0, cleanupRepository.clearAllDataCallCount)
+            assertFalse(transientState.pendingAccountSwitchWipe.value)
+        }
+
 
 }
