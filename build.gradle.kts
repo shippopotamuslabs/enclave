@@ -7,6 +7,7 @@ import org.gradle.api.provider.ValueSourceParameters
 
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
+import org.gradle.api.tasks.Exec
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
 
@@ -776,9 +777,12 @@ subprojects {
 // ENC-783: PMD CPD cross-file clone detection. One root-level run over
 // every subproject's Kotlin sources, so clones that span modules are
 // found (a per-module run cannot see them).
-// Advisory only: ignoreFailures stays true here (and the CI job is
-// continue-on-error) until the existing clones this surfaces are
-// drained; gating on new duplication is a later step, not this ticket.
+// Gating (ENC-1057): ignoreFailures stays true on the report tasks
+// so the XML always lands, and the cpdBaselineCheck task below fails
+// the build on any >=70-token clone whose signature is not in
+// config/cpd-baseline.txt. Existing clones are frozen in that
+// baseline, not drained by this gate. The 30-token low-floor report
+// stays advisory.
 // Source scope mirrors detekt minus src/androidTest: the subprojects
 // block adds androidTest to detekt's extension source (ENC-889), while
 // CPD stays on the cpdSourceDirs list above, minus the two modules
@@ -807,8 +811,9 @@ tasks.withType<de.aaschmid.gradle.plugins.cpd.Cpd>().configureEach {
     generatedBindings.forEach { exclude(it) }
 }
 
-// The two CPD token floors (ENC-926): cpdCheck gates at the higher
-// floor; cpdLowFloorReport is a report-only companion at the lower
+// The two CPD token floors (ENC-926): cpdCheck runs at the higher
+// floor, which the ENC-1057 baseline gate enforces;
+// cpdLowFloorReport is a report-only companion at the lower
 // one. Tune here — the assignments and the low-floor task
 // description below read from these vals.
 val cpdGatingMinimumTokenCount = 70
@@ -840,6 +845,46 @@ val cpdLowFloorProvider =
         minimumTokenCount = cpdLowFloorMinimumTokenCount
         ignoreFailures = true
     }
+
+// ENC-1057 baseline gate: compare the cpdCheck report (70-token
+// floor) against config/cpd-baseline.txt via
+// .github/scripts/cpd_baseline.py (unit-tested in
+// test_cpd_baseline.py, run by the CI cpd job). The report
+// destination follows the plugin's per-task naming noted above.
+val cpdReportFile = layout.projectDirectory.file("build/reports/cpd/cpdCheck.xml")
+val cpdBaselineFile = layout.projectDirectory.file("config/cpd-baseline.txt")
+val cpdBaselineScript = layout.projectDirectory.file(".github/scripts/cpd_baseline.py")
+
+tasks.register<Exec>("cpdBaselineCheck") {
+    description =
+        "Fail on any >=70-token clone missing from config/cpd-baseline.txt (ENC-1057)"
+    group = "Verification"
+    dependsOn(cpdCheckProvider)
+    inputs.file(cpdReportFile)
+    inputs.file(cpdBaselineFile)
+    inputs.file(cpdBaselineScript)
+    commandLine(
+        "python3", cpdBaselineScript.asFile.absolutePath,
+        "--report", cpdReportFile.asFile.absolutePath,
+        "--baseline", cpdBaselineFile.asFile.absolutePath,
+        "--repo-root", layout.projectDirectory.asFile.absolutePath,
+    )
+}
+
+tasks.register<Exec>("cpdUpdateBaseline") {
+    description = "Regenerate config/cpd-baseline.txt from the cpdCheck report (ENC-1057)"
+    group = "Verification"
+    dependsOn(cpdCheckProvider)
+    inputs.file(cpdReportFile)
+    inputs.file(cpdBaselineScript)
+    commandLine(
+        "python3", cpdBaselineScript.asFile.absolutePath,
+        "--report", cpdReportFile.asFile.absolutePath,
+        "--baseline", cpdBaselineFile.asFile.absolutePath,
+        "--repo-root", layout.projectDirectory.asFile.absolutePath,
+        "--write",
+    )
+}
 
 // Pin the source set only after every subproject has been evaluated:
 // the plugin otherwise collects Java source sets lazily as subprojects
