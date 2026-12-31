@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -137,6 +137,20 @@ fun InputBar(
     )
 }
 
+internal fun inputBarModifier(
+    base: Modifier,
+    isExpanded: Boolean,
+    isVoiceActive: Boolean,
+    onClick: () -> Unit,
+): Modifier =
+    base.then(
+        if (!isExpanded && !isVoiceActive) {
+            Modifier.clickable { onClick() }
+        } else {
+            Modifier
+        },
+    )
+
 private data class InputBarFieldState(
     val inputText: String,
     val speechState: ChatSpeechStateUi,
@@ -176,40 +190,6 @@ private data class InputBarUniversalArgs(
     val attachmentAction: (@Composable RowScope.() -> Unit)?,
     val steerEditState: SteerEditBarState? = null,
 )
-
-/** Edit-mode bundle (ENC-1355): the held steer, its live position, and the edit callbacks. */
-private data class SteerEditBarState(
-    val edit: SteerEditUi,
-    val position: Int,
-    val total: Int,
-    val onTextChange: (String) -> Unit,
-    val onSave: () -> Unit,
-    val onCancel: () -> Unit,
-    val onRemove: () -> Unit,
-)
-
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
-private fun steerEditBarStateOrNull(
-    steerEdit: SteerEditUi?,
-    position: Int,
-    total: Int,
-    onTextChange: (String) -> Unit,
-    onSave: () -> Unit,
-    onCancel: () -> Unit,
-    onRemove: () -> Unit,
-): SteerEditBarState? =
-    steerEdit?.let { edit ->
-        SteerEditBarState(
-            edit = edit,
-            position = position,
-            total = total,
-            onTextChange = onTextChange,
-            onSave = onSave,
-            onCancel = onCancel,
-            onRemove = onRemove,
-        )
-    }
 
 @Composable
 private fun InputBarUniversal(
@@ -314,64 +294,16 @@ private fun InputBarTrailingAction(inputBarUniversalArgs: InputBarUniversalArgs)
     )
 }
 
-/** Editing banner above the field (ENC-1355): live queue position of the held steer. */
-@Composable
-private fun SteerEditBanner(
-    position: Int,
-    total: Int,
-) {
-    val spec = EnclaveThemeAccessor.spec
-    Row(
-        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Edit,
-            contentDescription = null,
-            tint = spec.colors.textMuted,
-            modifier = Modifier.size(16.dp),
-        )
-        Text(
-            text = "Editing queued steer · Position $position of $total",
-            style = spec.typography.labelMedium,
-            color = spec.colors.textMuted,
-            modifier = Modifier.padding(start = 6.dp),
-        )
-    }
-}
-
-/**
- * Edit action row (ENC-1355): removal exists only here. Raw Material
- * buttons are banned in features (Detekt), so the row uses the shared
- * Enclave text/primary buttons in their spec colors.
- */
-@Composable
-private fun SteerEditActionRow(steerEditBarState: SteerEditBarState) {
-    val spec = EnclaveThemeAccessor.spec
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EnclaveTextButton(
-            text = "Remove from queue",
-            onClick = steerEditBarState.onRemove,
-            color = spec.colors.error,
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        EnclaveTextButton(
-            text = "Cancel",
-            onClick = steerEditBarState.onCancel,
-            color = spec.colors.textPrimary,
-        )
-        Spacer(modifier = Modifier.width(4.dp))
-        EnclavePrimaryButton(
-            text = "Save",
-            onClick = steerEditBarState.onSave,
-            enabled = steerEditBarState.edit.draft.isNotBlank(),
-            modifier = Modifier.width(96.dp),
-        )
-    }
-}
+/** Edit-mode bundle (ENC-1355): the held steer, its live position, and the edit callbacks. */
+internal data class SteerEditBarState(
+    val edit: SteerEditUi,
+    val position: Int,
+    val total: Int,
+    val onTextChange: (String) -> Unit,
+    val onSave: () -> Unit,
+    val onCancel: () -> Unit,
+    val onRemove: () -> Unit,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 internal data class InputBarSheetHostArgs(
@@ -414,8 +346,3 @@ private fun inputBarAttachmentAction(
             )
         }
     }
-
-internal class MicPermissionActions(
-    val onMicClickWithPermission: () -> Unit,
-    val onLiveVoiceClickWithPermission: () -> Unit,
-)

@@ -33,40 +33,6 @@ import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
-/** Reserved height for [GeneratingIndicator] so completion does not collapse layout and shift scroll. */
-internal val CrewGeneratingIndicatorReservedHeight = 62.dp
-
-internal sealed interface MessageListIndicatorPlacement {
-    val suppressDuplicateThoughtForHeader: Boolean
-    val hasTranscriptSegments: Boolean
-    val hasStreamingThinkingSegment: Boolean
-
-    data object TopLevel : MessageListIndicatorPlacement {
-        override val suppressDuplicateThoughtForHeader: Boolean = false
-        override val hasTranscriptSegments: Boolean = false
-        override val hasStreamingThinkingSegment: Boolean = false
-    }
-
-    data class TranscriptTrailing(
-        override val hasStreamingThinkingSegment: Boolean,
-    ) : MessageListIndicatorPlacement {
-        override val suppressDuplicateThoughtForHeader: Boolean = true
-        override val hasTranscriptSegments: Boolean = true
-    }
-}
-
-internal data class MessageListItemArgs(
-    val message: ChatMessage,
-    val hasTtsProviderAssigned: Boolean,
-    val isPlayingTts: Boolean,
-    val isLoadingTts: Boolean,
-    val isPausedTts: Boolean,
-    val chatMode: ChatModeUi,
-    val callbacks: MessageListCallbacks,
-    val isPreview: Boolean,
-    val turnError: ChatTurnErrorRowUi? = null,
-)
-
 // ENC-943 (LongMethod, 62 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongMethod")
 @Composable
@@ -142,6 +108,18 @@ internal fun MessageListItem(
     }
 }
 
+internal data class MessageListItemArgs(
+    val message: ChatMessage,
+    val hasTtsProviderAssigned: Boolean,
+    val isPlayingTts: Boolean,
+    val isLoadingTts: Boolean,
+    val isPausedTts: Boolean,
+    val chatMode: ChatModeUi,
+    val callbacks: MessageListCallbacks,
+    val isPreview: Boolean,
+    val turnError: ChatTurnErrorRowUi? = null,
+)
+
 @Composable
 private fun MessageListTurnErrorBlock(
     turnError: ChatTurnErrorRowUi,
@@ -203,111 +181,3 @@ private fun messageListTranscriptFlags(message: ChatMessage): Pair<Boolean, Bool
         }
     return hasTranscriptSegments to hasStreamingThinkingSegment
 }
-
-private data class MessageListTrailingIndicatorsArgs(
-    val message: ChatMessage,
-    val hasTranscriptSegments: Boolean,
-    val hasStreamingThinkingSegment: Boolean,
-    val chatMode: ChatModeUi,
-    val reserveCrewGeneratingSlotState: androidx.compose.runtime.State<Boolean>,
-    val isPreview: Boolean,
-)
-
-private fun messageListTrailingIndicators(
-    messageListTrailingIndicatorsArgs: MessageListTrailingIndicatorsArgs,
-): (@Composable () -> Unit)? {
-    return if (messageListTrailingIndicatorsArgs.hasTranscriptSegments) {
-        {
-            MessageListItemIndicators(
-                messageListItemIndicatorsArgs = MessageListItemIndicatorsArgs(
-                    modelDisplayName = messageListTrailingIndicatorsArgs.message.modelDisplayName,
-                    indicatorState = messageListTrailingIndicatorsArgs.message.indicatorState,
-                    transcriptSegments = messageListTrailingIndicatorsArgs.message.transcriptSegments,
-                    chatMode = messageListTrailingIndicatorsArgs.chatMode,
-                    placement = MessageListIndicatorPlacement.TranscriptTrailing(
-                        hasStreamingThinkingSegment = messageListTrailingIndicatorsArgs.hasStreamingThinkingSegment,
-                    ),
-                    reserveCrewGeneratingSlot = messageListTrailingIndicatorsArgs.reserveCrewGeneratingSlotState.value,
-                    isPreview = messageListTrailingIndicatorsArgs.isPreview,
-                ),
-            )
-        }
-    } else {
-        null
-    }
-}
-
-private data class MessageListItemIndicatorsArgs(
-    val modelDisplayName: String,
-    val indicatorState: IndicatorState?,
-    val transcriptSegments: List<TranscriptSegmentUi>,
-    val chatMode: ChatModeUi,
-    val placement: MessageListIndicatorPlacement,
-    val reserveCrewGeneratingSlot: Boolean,
-    val isPreview: Boolean,
-)
-
-@Composable
-private fun MessageListItemIndicators(
-    messageListItemIndicatorsArgs: MessageListItemIndicatorsArgs,
-) {
-    if (messageListItemIndicatorsArgs.indicatorState == null) return
-
-    var isThinkingSheetVisible by remember { mutableStateOf(value = false) }
-    var elapsedSeconds by remember { mutableIntStateOf(0) }
-
-    val startTime = messageListItemIndicatorsArgs.indicatorState?.let(::indicatorThinkingStartTime) ?: 0L
-    val isThinkingActive = messageListItemIndicatorsArgs.indicatorState?.let(::isIndicatorThinkingActive) ?: false
-
-    if ((startTime > 0) && isThinkingActive) {
-        LaunchedEffect(startTime) {
-            while (true) {
-                elapsedSeconds = ((System.currentTimeMillis() - startTime) / 1000).toInt()
-                delay(1.seconds)
-            }
-        }
-    }
-
-    LaunchedEffect(messageListItemIndicatorsArgs.indicatorState) {
-        if ((messageListItemIndicatorsArgs.indicatorState != null) && !isThinkingActive) {
-            elapsedSeconds = settledIndicatorElapsedSeconds(messageListItemIndicatorsArgs.indicatorState)
-        }
-    }
-
-    MessageListIndicatorBody(
-        messageListIndicatorBodyArgs = MessageListIndicatorBodyArgs(
-            modelDisplayName = messageListItemIndicatorsArgs.modelDisplayName,
-            indicatorState = messageListItemIndicatorsArgs.indicatorState,
-            chatMode = messageListItemIndicatorsArgs.chatMode,
-            placement = messageListItemIndicatorsArgs.placement,
-            reserveCrewGeneratingSlot = messageListItemIndicatorsArgs.reserveCrewGeneratingSlot,
-            elapsedSeconds = elapsedSeconds,
-            isThinkingSheetVisible = isThinkingSheetVisible,
-        ),
-    ) {
-        isThinkingSheetVisible = !isThinkingSheetVisible
-    }
-
-    if (isThinkingSheetVisible && (messageListItemIndicatorsArgs.indicatorState != null)) {
-        ThinkingDetailsBottomSheet(
-            isVisible = true,
-            thinkingRaw =
-                liveThinkingTextForSheet(messageListItemIndicatorsArgs.transcriptSegments, messageListItemIndicatorsArgs.indicatorState),
-            thinkingDurationSeconds = indicatorThinkingDurationForSheet(messageListItemIndicatorsArgs.indicatorState),
-            elapsedSeconds = elapsedSeconds,
-            isStreaming = isIndicatorStreaming(messageListItemIndicatorsArgs.indicatorState),
-            onDismiss = { isThinkingSheetVisible = false },
-            isPreview = messageListItemIndicatorsArgs.isPreview,
-        )
-    }
-}
-
-internal data class MessageListIndicatorBodyArgs(
-    val modelDisplayName: String,
-    val indicatorState: IndicatorState?,
-    val chatMode: ChatModeUi,
-    val placement: MessageListIndicatorPlacement,
-    val reserveCrewGeneratingSlot: Boolean,
-    val elapsedSeconds: Int,
-    val isThinkingSheetVisible: Boolean,
-)
