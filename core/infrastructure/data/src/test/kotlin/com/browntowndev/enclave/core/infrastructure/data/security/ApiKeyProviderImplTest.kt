@@ -20,7 +20,7 @@ class ApiKeyProviderImplTest {
             val apiKeyManager = testApiKeyManager(scope = this)
             apiKeyManager.saveFromRemote("openrouter-main", "sk-cached-123")
             val dao = FakeApiCredentialsDao()
-            val cryptoManager = FakeCryptoManagerPort().apply { hasCachedKeyValue = true }
+            val cryptoManager = FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true }
             val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
 
             val result = provider.getApiKey("openrouter-main")
@@ -46,7 +46,7 @@ class ApiKeyProviderImplTest {
             )
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("  sk-restored-456  ")
                 }
             val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
@@ -83,7 +83,7 @@ class ApiKeyProviderImplTest {
             )
             val cryptoManager =
                 object : com.browntowndev.enclave.application.port.security.CryptoManagerPort by FakeCryptoManagerPort() {
-                    override fun hasCachedKey(): Boolean = true
+                    override fun isDeviceKeyAvailable(): Boolean = true
 
                     override fun decrypt(
                         ciphertext: ByteArray,
@@ -119,7 +119,7 @@ class ApiKeyProviderImplTest {
             )
             val lockedCrypto =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = false
+                    isDeviceKeyAvailableValue = false
                     decryptResult = Result.success("sk-should-not-read")
                 }
             val lockedProvider = ApiKeyProviderImpl(apiKeyManager, dao, lockedCrypto)
@@ -127,7 +127,7 @@ class ApiKeyProviderImplTest {
 
             val failingCrypto =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.failure(IllegalStateException("corrupt"))
                 }
             val failingProvider = ApiKeyProviderImpl(apiKeyManager, dao, failingCrypto)
@@ -152,7 +152,7 @@ class ApiKeyProviderImplTest {
             )
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("sk-new-rotated-999")
                 }
             val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
@@ -171,7 +171,7 @@ class ApiKeyProviderImplTest {
             val apiKeyManager = testApiKeyManager(scope = this)
             apiKeyManager.saveFromRemote("openrouter-main", "[REDACTED]")
             val provider =
-                ApiKeyProviderImpl(apiKeyManager, FakeApiCredentialsDao(), FakeCryptoManagerPort().apply { hasCachedKeyValue = true })
+                ApiKeyProviderImpl(apiKeyManager, FakeApiCredentialsDao(), FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true })
 
             assertTrue(provider.hasApiKey("openrouter-main"))
             assertTrue(provider.hasApiKey("  openrouter-main  "))
@@ -193,7 +193,7 @@ class ApiKeyProviderImplTest {
             )
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("[REDACTED]")
                 }
             val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
@@ -217,7 +217,7 @@ class ApiKeyProviderImplTest {
             )
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.failure(IllegalStateException("corrupt"))
                 }
             val provider = ApiKeyProviderImpl(apiKeyManager, dao, cryptoManager)
@@ -244,7 +244,7 @@ class ApiKeyProviderImplTest {
             )
             val lockedCrypto =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = false
+                    isDeviceKeyAvailableValue = false
                     decryptResult = Result.success("sk-should-not-decrypt")
                 }
             val provider = ApiKeyProviderImpl(apiKeyManager, dao, lockedCrypto)

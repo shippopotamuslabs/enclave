@@ -3,6 +3,8 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.security.CacCredentialPort
@@ -47,6 +49,11 @@ class CleanupRepositoryImpl
                 deleteLocalMediaFiles()
                 studioRepository.clearInMemoryCaches()
                 FirestoreSyncStateStore(preferencesDataStore).clearAll()
+                preferencesDataStore.edit { prefs ->
+                    prefs.remove(stringPreferencesKey("vault_local_salt"))
+                    prefs.remove(stringPreferencesKey("vault_local_verification"))
+                    prefs.remove(stringPreferencesKey("vault_local_wrapped_dek"))
+                }
             }
         }
 

@@ -25,7 +25,7 @@ class ImagePayloadsEncryptedGuardTest {
         byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + "payload".toByteArray()
 
     private fun unlockedCipher(): EncryptedMediaFileCipher {
-        val cryptoManager = FakeCryptoManagerPort().apply { hasCachedKeyValue = true }
+        val cryptoManager = FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true }
         return EncryptedMediaFileCipher(cryptoManager)
     }
 
@@ -77,7 +77,7 @@ class ImagePayloadsEncryptedGuardTest {
     fun `encrypted image with locked decryptor fails closed`() {
         val encrypted = unlockedCipher().encrypt(pngBytes).getOrThrow()
         val file = File(tempDir, "encrypted_locked.png").apply { writeBytes(encrypted) }
-        val lockedCipher = EncryptedMediaFileCipher(FakeCryptoManagerPort().apply { hasCachedKeyValue = false })
+        val lockedCipher = EncryptedMediaFileCipher(FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = false })
 
         assertThrows(IllegalStateException::class.java) {
             ImagePayloads.fromUris(listOf(file.toURI().toString()), decryptor(lockedCipher))

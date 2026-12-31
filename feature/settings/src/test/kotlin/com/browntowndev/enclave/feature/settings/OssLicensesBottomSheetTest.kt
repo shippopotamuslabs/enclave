@@ -42,9 +42,6 @@ class OssLicensesBottomSheetTest {
                     errorHandler = errorHandler,
                     vaultReconciler =
                         com.browntowndev.enclave.application.usecase.security.VaultReconciler(
-                            cryptoManager =
-                                com.browntowndev.enclave.core.testing
-                                    .FakeCryptoManagerPort(),
                             cloudSyncPort =
                                 com.browntowndev.enclave.core.testing
                                     .FakeCloudSyncPort(),
@@ -504,12 +501,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         com.browntowndev.enclave.core.testing
             .FakeEmbeddingProgressPort()
 
-    val cryptoManager =
-        com.browntowndev.enclave.core.testing
-            .FakeCryptoManagerPort()
-    val vaultMetadataPort =
-        com.browntowndev.enclave.core.testing
-            .FakeVaultMetadataPort()
     val cloudSyncPort =
         com.browntowndev.enclave.core.testing
             .FakeCloudSyncPort()
@@ -520,7 +511,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             settingsUseCases.auth,
             errorHandler,
             com.browntowndev.enclave.application.usecase.security.VaultReconciler(
-                cryptoManager = cryptoManager,
                 cloudSyncPort = cloudSyncPort,
                 cleanupPort = com.browntowndev.enclave.core.testing.FakeCleanupRepository(),
                 biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort(),

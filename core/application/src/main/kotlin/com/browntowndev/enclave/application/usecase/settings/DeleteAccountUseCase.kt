@@ -9,8 +9,6 @@ import com.browntowndev.enclave.application.port.repository.CleanupPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.repository.LiveProvidedCatalogPort
 import com.browntowndev.enclave.application.port.security.BiometricPort
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.VaultMetadataPort
 import javax.inject.Inject
 
 /**
@@ -28,9 +26,7 @@ open class DeleteAccountUseCase
         private val cloudSyncPort: CloudSyncPort,
         private val authManager: AuthManagerPort,
         private val cleanupRepository: CleanupPort,
-        private val cryptoManager: CryptoManagerPort,
         private val biometricPort: BiometricPort,
-        private val vaultMetadataPort: VaultMetadataPort,
         private val autoAssignLocalModelsUseCase: AutoAssignLocalModelsUseCase,
         private val enabledModelsGuard: EnabledModelsGuard,
         private val liveCatalogPort: LiveProvidedCatalogPort,
@@ -45,9 +41,7 @@ open class DeleteAccountUseCase
                         cleanupRepository = cleanupRepository,
                         cloudSyncPort = cloudSyncPort,
                         autoAssignLocalModelsUseCase = autoAssignLocalModelsUseCase,
-                        cryptoManager = cryptoManager,
                         biometricPort = biometricPort,
-                        vaultMetadataPort = vaultMetadataPort,
                         enabledModelsGuard = enabledModelsGuard,
                         liveCatalogPort = liveCatalogPort,
                         byokEnabledModelsGuard = byokEnabledModelsGuard,

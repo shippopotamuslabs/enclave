@@ -2,7 +2,9 @@ package com.browntowndev.enclave.core.infrastructure.data.media
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyCryptoManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SoftwareDeviceKeyProvider
+import com.browntowndev.enclave.core.infrastructure.data.security.UnavailableDeviceKeyProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLockedException
 import com.browntowndev.enclave.domain.model.media.EncryptedMediaFileFormat
@@ -29,17 +31,11 @@ class CachedImageAttachmentStorageTest {
         byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) +
             "fake-chat-image".toByteArray()
 
-    private fun unlockedStore(): EncryptedMediaFileStore {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
-        return EncryptedMediaFileStore(cryptoManager)
-    }
+    private fun unlockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(SoftwareDeviceKeyProvider()))
 
-    private fun lockedStore(): EncryptedMediaFileStore {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.clearKey()
-        return EncryptedMediaFileStore(cryptoManager)
-    }
+    private fun lockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(UnavailableDeviceKeyProvider()))
 
     @Test
     fun `stageImage encrypts at rest and readImageBytes round-trips`() =

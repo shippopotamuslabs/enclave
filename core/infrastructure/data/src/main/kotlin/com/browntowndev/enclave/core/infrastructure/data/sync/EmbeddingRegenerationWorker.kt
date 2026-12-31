@@ -66,7 +66,7 @@ class EmbeddingRegenerationWorker
         }
 
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
-            if (!cryptoManager.hasCachedKey()) {
+            if (!cryptoManager.isDeviceKeyAvailable()) {
                 DebugLog.i(TAG, "Deferring embedding indexing while vault is locked")
                 runGuardedCleanup { coordinator.deferPending() }
                 return WorkerRunResult.success()

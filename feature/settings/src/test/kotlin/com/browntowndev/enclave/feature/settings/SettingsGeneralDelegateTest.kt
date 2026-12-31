@@ -9,10 +9,8 @@ import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResul
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.model.settings.AppTheme
 import com.browntowndev.enclave.domain.model.settings.DictationStyle
 import com.browntowndev.enclave.domain.model.settings.TranscriptionMode
@@ -35,8 +33,6 @@ class SettingsGeneralDelegateTest {
     private val errorHandler = FakeViewModelErrorHandler()
     private val vaultFlowEvents = mutableListOf<String>()
     private val startInitialSyncUseCase = FakeStartInitialSyncUseCase(vaultFlowEvents)
-    private val cryptoManager = FakeCryptoManagerPort()
-    private val vaultMetadataPort = FakeVaultMetadataPort()
     private val cloudSyncPort = FakeCloudSyncPort()
     private val cleanupRepository = FakeCleanupRepository()
     private val biometricPort = FakeBiometricPort()
@@ -55,7 +51,6 @@ class SettingsGeneralDelegateTest {
                 errorHandler = errorHandler,
                 vaultReconciler =
                     com.browntowndev.enclave.application.usecase.security.VaultReconciler(
-                        cryptoManager = cryptoManager,
                         cloudSyncPort = cloudSyncPort,
                         cleanupPort = cleanupRepository,
                         biometricPort = biometricPort,
@@ -115,7 +110,6 @@ class SettingsGeneralDelegateTest {
         runTest {
             signInAndStartSync()
 
-            assertEquals(1, cryptoManager.clearKeyCallCount)
             assertEquals(1, cloudSyncPort.count("stopListening"))
             assertEquals(0, cloudSyncPort.count("startListening"))
         }
@@ -183,8 +177,6 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `SCN-ENTRY-003 settings sign-in starts ordered sync (sheetless)`() =
         runTest {
-            val salt = ByteArray(16) { 0x11 }
-            val wrappedDek = ByteArray(32) { 0x22 }
             // Drive the entry path through a REAL use case so the test fails when the use case
             // does not actually replay before starting the listener.
             cloudSyncPort.syncRemoteResult =
@@ -215,7 +207,6 @@ class SettingsGeneralDelegateTest {
                     errorHandler = errorHandler,
                     vaultReconciler =
                         com.browntowndev.enclave.application.usecase.security.VaultReconciler(
-                            cryptoManager = cryptoManager,
                             cloudSyncPort = cloudSyncPort,
                             cleanupPort = cleanupRepository,
                             biometricPort = biometricPort,
@@ -224,16 +215,6 @@ class SettingsGeneralDelegateTest {
                         transientState = transientState,
                         localDataOwner = localDataOwner,
                     )
-
-            vaultMetadataPort.salt = "salt-b64"
-            vaultMetadataPort.wrappedDek = "wrapped-b64"
-            cryptoManager.decodeBase64Override = { encoded ->
-                when (encoded) {
-                    "salt-b64" -> salt
-                    "wrapped-b64" -> wrappedDek
-                    else -> ByteArray(0)
-                }
-            }
 
             signInAndStartSync(realDelegate)
 
@@ -404,7 +385,6 @@ class SettingsGeneralDelegateTest {
             assertTrue(transientState.pendingAccountSwitchWipe.value)
             assertTrue(startInitialSyncUseCase.calls.isEmpty())
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
-            assertEquals(1, cryptoManager.clearKeyCallCount)
         }
 
     @Test
@@ -454,7 +434,6 @@ class SettingsGeneralDelegateTest {
             assertTrue(transientState.pendingAccountSwitchWipe.value)
             assertTrue(startInitialSyncUseCase.calls.isEmpty())
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
-            assertEquals(1, cryptoManager.clearKeyCallCount)
         }
 
     @Test

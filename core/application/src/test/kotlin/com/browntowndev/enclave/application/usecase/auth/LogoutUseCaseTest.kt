@@ -17,7 +17,6 @@ import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
@@ -28,7 +27,6 @@ import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
@@ -65,9 +63,7 @@ class LogoutUseCaseTest {
     private val cleanupRepository = FakeCleanupRepository()
     private val cloudSyncPort = FakeCloudSyncPort()
     private val autoAssignLocalModelsUseCase = FakeAutoAssignLocalModelsUseCase()
-    private val cryptoManager = FakeCryptoManagerPort()
     private val biometricPort = FakeBiometricPort()
-    private val vaultMetadataPort = FakeVaultMetadataPort()
     private val enabledModelsPort =
         FakeEnabledModelsPort(
             EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true),
@@ -89,9 +85,7 @@ class LogoutUseCaseTest {
             cleanupRepository,
             cloudSyncPort,
             autoAssignLocalModelsUseCase,
-            cryptoManager,
             biometricPort,
-            vaultMetadataPort,
             enabledModelsGuard,
             liveCatalogPort,
             ByokEnabledModelsGuard(byokEnabledModelsPort),
@@ -103,17 +97,10 @@ class LogoutUseCaseTest {
     fun `invoke signs out and executes full vault and account data teardown`() =
         runTest {
             authManager.signOutResult = Result.success(Unit)
-            cryptoManager.hasCachedKeyValue = true
-            vaultMetadataPort.salt = "salt"
-            vaultMetadataPort.wrappedDek = "wrapped"
-            vaultMetadataPort.verificationData = "verif"
-
             logoutUseCase()
 
             assertEquals(1, authManager.signOutCallCount)
-            assertEquals(1, cryptoManager.clearKeyCallCount)
             assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), biometricPort.clearSecureValueCalls)
-            assertEquals(1, vaultMetadataPort.clearCallCount)
             assertEquals(1, cloudSyncPort.count("stopListeningAndAwait"))
             assertEquals(1, cleanupRepository.clearAllDataCallCount)
             assertEquals(0, cleanupRepository.clearUserContentCallCount)
@@ -138,7 +125,6 @@ class LogoutUseCaseTest {
             val result = logoutUseCase()
 
             assertTrue(result.isSuccess)
-            assertEquals(1, cryptoManager.clearKeyCallCount)
             assertEquals(1, cleanupRepository.clearAllDataCallCount)
             assertNull(settingsPort.settingsFlow.first().accountPresenceChoice)
         }
@@ -153,7 +139,6 @@ class LogoutUseCaseTest {
 
             assertTrue(result.isSuccess)
             assertEquals(1, liveCatalogPort.clearCalls)
-            assertEquals(1, cryptoManager.clearKeyCallCount)
             assertEquals(1, cleanupRepository.clearAllDataCallCount)
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(EnabledModelsState(), enabledModelsPort.getState())
@@ -167,9 +152,7 @@ class LogoutUseCaseTest {
             logoutUseCase()
 
             assertEquals(1, authManager.signOutCallCount)
-            assertEquals(0, cryptoManager.clearKeyCallCount)
             assertTrue(biometricPort.clearSecureValueCalls.isEmpty())
-            assertEquals(0, vaultMetadataPort.clearCallCount)
             assertEquals(0, cloudSyncPort.count("stopListeningAndAwait"))
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
             assertEquals(0, cloudSyncPort.count("clearLocalPersistence"))
@@ -205,9 +188,7 @@ class LogoutUseCaseTest {
                     failingCleanup,
                     cloudSyncPort,
                     autoAssignLocalModelsUseCase,
-                    cryptoManager,
                     biometricPort,
-                    vaultMetadataPort,
                     enabledModelsGuard,
                     liveCatalogPort,
                     ByokEnabledModelsGuard(byokEnabledModelsPort),
@@ -220,9 +201,7 @@ class LogoutUseCaseTest {
             assertTrue(result.isSuccess)
             assertEquals(1, authManager.signOutCallCount)
             assertEquals(1, failingCleanup.calls)
-            assertEquals(1, cryptoManager.clearKeyCallCount)
             assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), biometricPort.clearSecureValueCalls)
-            assertEquals(1, vaultMetadataPort.clearCallCount)
             assertEquals(1, cloudSyncPort.count("stopListeningAndAwait"))
             assertEquals(1, cloudSyncPort.count("clearLocalPersistence"))
             assertEquals(1, autoAssignLocalModelsUseCase.invokeCallCount)

@@ -39,7 +39,7 @@ class CloudSyncStartOrderingTest {
             // :core:application, so drive the gate through start(scope)
             // with fakes seeded to authenticated + unlocked + entitled.
             val cryptoManager = FakeCryptoManagerPort()
-            cryptoManager.setUnlocked(true)
+            cryptoManager.isDeviceKeyAvailableValue = true
             ObserveCloudSyncGateUseCase(
                 authManager = FakeAuthManager(authenticated),
                 cryptoManager = cryptoManager,

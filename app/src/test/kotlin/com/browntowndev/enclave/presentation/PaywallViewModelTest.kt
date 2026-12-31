@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeCheckoutSessionPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
@@ -34,7 +33,6 @@ import com.browntowndev.enclave.core.testing.FakeProvidedCatalogPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
@@ -84,9 +82,7 @@ class PaywallViewModelTest {
             FakeCleanupRepository(),
             FakeCloudSyncPort(),
             FakeAutoAssignLocalModelsUseCase(),
-            FakeCryptoManagerPort(),
             FakeBiometricPort(),
-            FakeVaultMetadataPort(),
             EnabledModelsGuard(
                 FakeEnabledModelsPort(EnabledModelsState(enabledModelIds = setOf("openai/gpt-5"), isSeeded = true)),
             ),

@@ -79,7 +79,7 @@ internal fun TestScope.coordinatorFixture(
     val testDispatcher = StandardTestDispatcher(testScheduler)
     val externalScope = TestScope(testDispatcher)
     val cryptoManager = FakeCryptoManagerPort()
-    cryptoManager.hasCachedKeyValue = vaultUnlocked
+    cryptoManager.isDeviceKeyAvailableValue = vaultUnlocked
     val gateway = FakeFeedQueryGateway()
     val dispatcher = RecordingSyncEventDispatcher()
     val stateStore = FirestoreSyncStateStore()

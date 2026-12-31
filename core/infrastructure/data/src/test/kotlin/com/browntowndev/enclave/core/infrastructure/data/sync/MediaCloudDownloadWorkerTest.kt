@@ -51,7 +51,7 @@ class MediaCloudDownloadWorkerTest {
     @BeforeEach
     fun setup() {
         context = ApplicationProvider.getApplicationContext()
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         worker =
             TestListenableWorkerBuilder<MediaCloudDownloadWorker>(context)
                 .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
@@ -194,7 +194,7 @@ class MediaCloudDownloadWorkerTest {
     @Test
     fun `doWork retries when vault is locked`() =
         runBlocking {
-            cryptoManager.hasCachedKeyValue = false
+            cryptoManager.isDeviceKeyAvailableValue = false
 
             val result = worker.doWork()
 

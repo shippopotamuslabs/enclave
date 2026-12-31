@@ -41,7 +41,7 @@ class SyncLibraryBlobsToCloudUseCase
         )
 
         suspend operator fun invoke(expectedUid: String): Outcome {
-            if (!cryptoManager.hasCachedKey()) {
+            if (!cryptoManager.isDeviceKeyAvailable()) {
                 return Outcome.Locked
             }
             val pendingUploads = syncPort.pendingUploads()
@@ -57,7 +57,7 @@ class SyncLibraryBlobsToCloudUseCase
             return Outcome.Completed(failures = runState.failures, anyMetadataUpdated = runState.anyMetadataUpdated)
         }
 
-        private fun isSessionValid(expectedUid: String): Boolean = userIdProvider() == expectedUid && cryptoManager.hasCachedKey()
+        private fun isSessionValid(expectedUid: String): Boolean = userIdProvider() == expectedUid && cryptoManager.isDeviceKeyAvailable()
 
         private suspend fun uploadPendingItems(
             userId: String,

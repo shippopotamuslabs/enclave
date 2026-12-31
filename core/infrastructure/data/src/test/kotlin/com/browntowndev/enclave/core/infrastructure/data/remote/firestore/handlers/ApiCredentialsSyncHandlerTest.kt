@@ -105,7 +105,7 @@ class ApiCredentialsSyncHandlerTest {
             val apiKeyManager = testApiKeyManager(scope = this)
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("sk-synced-123")
                 }
             val handler =
@@ -144,7 +144,7 @@ class ApiCredentialsSyncHandlerTest {
             val apiKeyManager = testApiKeyManager(scope = this)
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = false
+                    isDeviceKeyAvailableValue = false
                     decryptResult = Result.success("sk-should-not-hydrate")
                 }
             val handler =
@@ -191,7 +191,7 @@ class ApiCredentialsSyncHandlerTest {
             val apiKeyManager = testApiKeyManager(scope = this)
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("sk-healed-999")
                 }
             val handler =
@@ -261,7 +261,7 @@ class ApiCredentialsSyncHandlerTest {
             apiKeyManager.saveFromRemote("alias-old", "sk-old")
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                     decryptResult = Result.success("sk-new")
                 }
             val handler =

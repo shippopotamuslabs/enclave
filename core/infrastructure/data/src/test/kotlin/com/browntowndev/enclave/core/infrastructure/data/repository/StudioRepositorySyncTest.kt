@@ -6,7 +6,8 @@ import com.browntowndev.enclave.application.port.repository.TransactionProviderP
 import com.browntowndev.enclave.core.infrastructure.data.FakeCleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyCryptoManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SoftwareDeviceKeyProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -41,11 +42,8 @@ class StudioRepositorySyncTest {
 
     private lateinit var repository: StudioRepositoryImpl
 
-    private fun unlockedStore(): EncryptedMediaFileStore {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
-        return EncryptedMediaFileStore(cryptoManager)
-    }
+    private fun unlockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(SoftwareDeviceKeyProvider()))
 
     @BeforeEach
     fun setup() {

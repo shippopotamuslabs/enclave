@@ -6,7 +6,9 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
-import com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl
+import com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyCryptoManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SoftwareDeviceKeyProvider
+import com.browntowndev.enclave.core.infrastructure.data.security.UnavailableDeviceKeyProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMediaFileStore
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptionLockedException
 import org.junit.jupiter.api.Assertions.assertArrayEquals
@@ -31,13 +33,11 @@ class AndroidShareMediaAdapterTest {
     private lateinit var adapter: AndroidShareMediaAdapter
     private lateinit var mediaStore: EncryptedMediaFileStore
 
-    private fun unlockedStore(): EncryptedMediaFileStore {
-        val cryptoManager = CryptoManagerImpl()
-        cryptoManager.cacheDek(cryptoManager.generateDek()).getOrThrow()
-        return EncryptedMediaFileStore(cryptoManager)
-    }
+    private fun unlockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(SoftwareDeviceKeyProvider()))
 
-    private fun lockedStore(): EncryptedMediaFileStore = EncryptedMediaFileStore(CryptoManagerImpl().apply { clearKey() })
+    private fun lockedStore(): EncryptedMediaFileStore =
+        EncryptedMediaFileStore(DeviceKeyCryptoManager(UnavailableDeviceKeyProvider()))
 
     @BeforeEach
     fun setUp() {

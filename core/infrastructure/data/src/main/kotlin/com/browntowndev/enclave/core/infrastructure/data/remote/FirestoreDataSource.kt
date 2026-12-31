@@ -24,7 +24,6 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.Firest
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncFeedMetaClient
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncHydrationRecovery
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore
-import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreVaultClient
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.StudioSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.SyncFeedSequenceGapException
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.SearchToolSettingsSyncHandler
@@ -40,7 +39,6 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailur
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
-import com.browntowndev.enclave.domain.model.security.VaultMetadata
 import com.browntowndev.enclave.domain.model.sync.CloudSyncEventReplayResult
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.FirebaseFirestore
@@ -97,7 +95,6 @@ class FirestoreDataSource
                 adapters = adapterRegistry.adapters,
                 syncStateStore = syncStateStore,
             )
-        private val vaultClient = FirestoreVaultClient(syncContext)
         private val cloudPurgeClient =
             FirestoreCloudPurgeClient(
                 ctx = syncContext,
@@ -137,7 +134,7 @@ class FirestoreDataSource
         override suspend fun syncRemoteChangesFromCloud(): Result<CloudSyncEventReplayResult> =
             suspendRunCatching {
                 val userId = syncContext.userIdProvider() ?: throw IllegalStateException("Not signed in")
-                if (!syncContext.cryptoManager.hasCachedKey()) {
+                if (!syncContext.cryptoManager.isDeviceKeyAvailable()) {
                     throw IllegalStateException("Vault locked")
                 }
                 replayRemoteChangesPage(userId)
@@ -249,7 +246,7 @@ class FirestoreDataSource
         override suspend fun syncAllLocalDataToCloud(): Result<Unit> =
             syncMutex.withLock {
                 val userId = syncContext.userIdProvider() ?: return Result.failure(IllegalStateException("Not signed in"))
-                if (!syncContext.cryptoManager.hasCachedKey()) {
+                if (!syncContext.cryptoManager.isDeviceKeyAvailable()) {
                     return Result.failure(IllegalStateException("Vault locked"))
                 }
                 pendingSyncEngine.syncAllLocalDataToCloud(userId)
@@ -261,7 +258,7 @@ class FirestoreDataSource
         ): Result<Unit> =
             syncMutex.withLock {
                 val userId = syncContext.userIdProvider() ?: return Result.failure(IllegalStateException("Not signed in"))
-                if (!syncContext.cryptoManager.hasCachedKey()) {
+                if (!syncContext.cryptoManager.isDeviceKeyAvailable()) {
                     return Result.failure(IllegalStateException("Vault locked"))
                 }
                 pendingSyncEngine.syncEntitiesToCloud(userId, chats, messages)
@@ -270,7 +267,7 @@ class FirestoreDataSource
         override suspend fun syncPendingChanges(): Result<Unit> =
             syncMutex.withLock {
                 val userId = syncContext.userIdProvider() ?: return Result.failure(IllegalStateException("Not signed in"))
-                if (!syncContext.cryptoManager.hasCachedKey()) {
+                if (!syncContext.cryptoManager.isDeviceKeyAvailable()) {
                     return Result.failure(IllegalStateException("Vault locked"))
                 }
                 pendingSyncEngine.syncPendingChanges(userId)
@@ -279,7 +276,7 @@ class FirestoreDataSource
         override suspend fun bootstrapFeatureSettings(): Result<Unit> =
             suspendRunCatching {
                 val userId = syncContext.userIdProvider() ?: throw IllegalStateException("Not signed in")
-                if (!syncContext.cryptoManager.hasCachedKey()) {
+                if (!syncContext.cryptoManager.isDeviceKeyAvailable()) {
                     throw IllegalStateException("Vault locked")
                 }
                 val handler =
@@ -300,23 +297,6 @@ class FirestoreDataSource
         override fun triggerSync() {
             syncTrigger.trigger()
         }
-
-        override suspend fun updateVaultSalt(salt: String): Result<Unit> = vaultClient.updateVaultSalt(salt)
-
-        override suspend fun getVaultSalt(): Result<String?> = vaultClient.getVaultSalt()
-
-        override suspend fun updateVaultVerificationData(ciphertext: String): Result<Unit> =
-            vaultClient.updateVaultVerificationData(ciphertext)
-
-        override suspend fun getVaultVerificationData(): Result<String?> = vaultClient.getVaultVerificationData()
-
-        override suspend fun updateWrappedDek(wrappedDek: String?): Result<Unit> = vaultClient.updateWrappedDek(wrappedDek)
-
-        override suspend fun getWrappedDek(): Result<String?> = vaultClient.getWrappedDek()
-
-        override suspend fun uploadVaultMetadata(metadata: VaultMetadata): Result<Unit> = vaultClient.uploadVaultMetadata(metadata)
-
-        override suspend fun fetchVaultMetadata(): Result<VaultMetadata?> = vaultClient.fetchVaultMetadata()
 
         override suspend fun deleteUserAccount(): Result<Unit> = cloudPurgeClient.deleteUserAccount()
 

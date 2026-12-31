@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
-import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -26,7 +25,6 @@ class SettingsVaultReauthCharacterizationTest {
     private val errorHandler = FakeViewModelErrorHandler()
     private val vaultFlowEvents = mutableListOf<String>()
     private val startInitialSyncUseCase = FakeStartInitialSyncUseCase(vaultFlowEvents)
-    private val cryptoManager = FakeCryptoManagerPort()
     private val cloudSyncPort = FakeCloudSyncPort()
     private val cleanupRepository = FakeCleanupRepository()
     private val transientState = SettingsTransientStateHolder()
@@ -42,7 +40,6 @@ class SettingsVaultReauthCharacterizationTest {
                 errorHandler = errorHandler,
                 vaultReconciler =
                     com.browntowndev.enclave.application.usecase.security.VaultReconciler(
-                        cryptoManager = cryptoManager,
                         cloudSyncPort = cloudSyncPort,
                         cleanupPort = cleanupRepository,
                         biometricPort = FakeBiometricPort(),
@@ -64,15 +61,14 @@ class SettingsVaultReauthCharacterizationTest {
     }
 
     @Test
-    fun `google sign in clears key then stops listening before sync starts`() =
+    fun `google sign in stops listening before sync starts`() =
         runTest {
             val recorder = mutableListOf<String>()
-            cryptoManager.events = recorder
             cloudSyncPort.events = recorder
 
             signInAndStartSync()
 
-            assertEquals(listOf("clearKey", "stopListening"), recorder)
+            assertEquals(listOf("stopListening"), recorder)
             assertEquals(0, cloudSyncPort.count("startListening"))
         }
 

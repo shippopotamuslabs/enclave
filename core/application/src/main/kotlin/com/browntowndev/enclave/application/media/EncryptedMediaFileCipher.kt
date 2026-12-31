@@ -20,7 +20,7 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 class EncryptedMediaFileCipher(
     private val cryptoManager: CryptoManagerPort,
 ) {
-    fun isUnlocked(): Boolean = cryptoManager.hasCachedKey()
+    fun isUnlocked(): Boolean = cryptoManager.isDeviceKeyAvailable()
 
     fun isEncrypted(bytes: ByteArray): Boolean = EncryptedMediaFileFormat.isEncrypted(bytes)
 

@@ -514,7 +514,7 @@ private class FakeLocalDataEncryptionServiceCrypto : com.browntowndev.enclave.ap
     private val key = javax.crypto.spec.SecretKeySpec(ByteArray(32) { (it + 7).toByte() }, "AES")
     private val random = java.security.SecureRandom()
 
-    override fun hasCachedKey(): Boolean = true
+    override fun isDeviceKeyAvailable(): Boolean = true
 
     override fun encryptBytes(
         data: ByteArray,

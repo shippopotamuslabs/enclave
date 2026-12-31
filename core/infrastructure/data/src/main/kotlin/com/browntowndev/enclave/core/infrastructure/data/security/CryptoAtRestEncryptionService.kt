@@ -85,10 +85,10 @@ class CryptoAtRestEncryptionService
 
         override fun isEncrypted(stored: String): Boolean = parseEnvelope(stored) is EnvelopeParse.Ok
 
-        override fun isUnlocked(): Boolean = cryptoManager.hasCachedKey()
+        override fun isUnlocked(): Boolean = cryptoManager.isDeviceKeyAvailable()
 
         private fun requireUnlocked() {
-            if (!cryptoManager.hasCachedKey()) throw EncryptionLockedException("Encryption session locked")
+            if (!cryptoManager.isDeviceKeyAvailable()) throw EncryptionLockedException("Encryption session locked")
         }
 
         companion object {

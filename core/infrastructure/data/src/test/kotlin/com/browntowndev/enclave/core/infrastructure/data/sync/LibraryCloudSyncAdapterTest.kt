@@ -272,7 +272,7 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
         private val key = SecretKeySpec(ByteArray(32) { (it + 7).toByte() }, "AES")
         private val random = SecureRandom()
 
-        override fun hasCachedKey(): Boolean = true
+        override fun isDeviceKeyAvailable(): Boolean = true
 
         override fun encryptBytes(
             data: ByteArray,

@@ -35,7 +35,7 @@ class DownloadLibraryBlobsFromCloudUseCase
         }
 
         suspend operator fun invoke(expectedUid: String): Outcome {
-            if (!cryptoManager.hasCachedKey()) {
+            if (!cryptoManager.isDeviceKeyAvailable()) {
                 return Outcome.Locked
             }
             val pending = syncPort.pendingDownloads()
@@ -57,7 +57,7 @@ class DownloadLibraryBlobsFromCloudUseCase
             return Outcome.Completed(failures)
         }
 
-        private fun isSessionValid(expectedUid: String): Boolean = userIdProvider() == expectedUid && cryptoManager.hasCachedKey()
+        private fun isSessionValid(expectedUid: String): Boolean = userIdProvider() == expectedUid && cryptoManager.isDeviceKeyAvailable()
 
         private suspend fun downloadPrimary(
             expectedUid: String,

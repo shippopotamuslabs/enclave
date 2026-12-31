@@ -32,16 +32,22 @@ class ObserveCloudSyncGateUseCase
     ) {
         fun start(scope: CoroutineScope) {
             scope.launch {
+                // Device-key mode has no lock state: unlocked means the key is
+                // available, so the gate reads isDeviceKeyAvailable() on each emission
+                // instead of observing an unlock flow (ENC-1373). Availability is
+                // sampled at emission time only: if the device key becomes
+                // unavailable mid-session, the gate does not react until the next
+                // auth/entitlement emission; in between, decrypt failures surface
+                // downstream.
                 combine(
                     authManager.authState,
-                    cryptoManager.isVaultUnlocked,
                     observeEntitlementStateUseCase(),
-                ) { authState, isUnlocked, entitlementState ->
-                    Triple(authState, isUnlocked, entitlementState)
-                }.collect { (authState, isUnlocked, entitlementState) ->
+                ) { authState, entitlementState ->
+                    authState to entitlementState
+                }.collect { (authState, entitlementState) ->
                     onAuthAndVaultStateChanged(
                         authState = authState,
-                        isVaultUnlocked = isUnlocked,
+                        isVaultUnlocked = cryptoManager.isDeviceKeyAvailable(),
                         entitlementState = entitlementState,
                     )
                 }

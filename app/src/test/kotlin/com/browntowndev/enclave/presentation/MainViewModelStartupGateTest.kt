@@ -258,7 +258,7 @@ class MainViewModelStartupGateTest {
         val fixture =
             MainViewModelTestFixture().apply {
                 this.initializeModelsUseCase = initializeModelsUseCase
-                cryptoManager.hasCachedKeyValue = true
+                cryptoManager.isDeviceKeyAvailableValue = true
                 settingsPort.updateOnboardingCompleted(true)
             }
         return fixture.createViewModel()

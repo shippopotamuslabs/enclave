@@ -590,7 +590,7 @@ class FirestoreSyncProductionWiringTest {
             val stateStore = TrackingSyncStateStore(initialSequence = 4)
             val cryptoManager =
                 FakeCryptoManagerPort().apply {
-                    hasCachedKeyValue = true
+                    isDeviceKeyAvailableValue = true
                 }
             val apiKeyManager = testApiKeyManager(scope = this)
             val handler =

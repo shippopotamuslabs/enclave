@@ -19,8 +19,6 @@ import javax.inject.Inject
  * The ViewModel keeps only UI-state orchestration and depends on this interactor plus
  * single-purpose use cases.
  */
-// ENC-943 (TooManyFunctions, 10 functions plus 2 flow properties): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-@Suppress("TooManyFunctions")
 class VaultSessionInteractor
     @Inject
     constructor(
@@ -29,11 +27,9 @@ class VaultSessionInteractor
         private val settingsRepository: SettingsPort,
         private val syncOrchestrator: SyncOrchestratorPort,
     ) {
-        fun isVaultLocked(): Boolean = !cryptoManager.hasCachedKey()
+        fun isVaultLocked(): Boolean = !cryptoManager.isDeviceKeyAvailable()
 
         fun stopCloudListening() = cloudSyncPort.stopListening()
-
-        fun cacheDek(dek: ByteArray): Result<Unit> = cryptoManager.cacheDek(dek)
 
         suspend fun onboardingCompleted(): Boolean =
             settingsRepository

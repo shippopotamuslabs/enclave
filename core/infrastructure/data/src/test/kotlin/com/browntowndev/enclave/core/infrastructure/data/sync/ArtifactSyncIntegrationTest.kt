@@ -230,7 +230,7 @@ class ArtifactSyncIntegrationTest {
                 .build()
 
         cryptoManager.encryptResult = Result.success("encrypted".toByteArray())
-        cryptoManager.hasCachedKeyValue = true
+        cryptoManager.isDeviceKeyAvailableValue = true
         every { firestore.runBatch(any<com.google.firebase.firestore.WriteBatch.Function>()) } returns Tasks.forResult(null)
     }
 

@@ -10,7 +10,7 @@ internal fun decryptApiCredentialsKey(
 ): String? {
     if (entity.deleted) return null
     val encryptedKey = entity.encryptedApiKey ?: return null
-    if (!cryptoManager.hasCachedKey()) return null
+    if (!cryptoManager.isDeviceKeyAvailable()) return null
     return cryptoManager
         .decryptLegacyFallback(
             encryptedKey,
