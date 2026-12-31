@@ -3,7 +3,6 @@ package com.browntowndev.enclave.application.usecase.security
 import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.core.testing.FakeBiometricCipherPort
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
-import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertSame
@@ -22,27 +21,6 @@ class BiometricCipherUseCasesTest {
     @BeforeEach
     fun setup() {
         port = FakeBiometricCipherPort()
-    }
-
-    @Test
-    fun getEncryptCipher_returnsPortHandleForVaultAlias() {
-        val handle = BiometricCipherHandle("encrypt-token")
-        port.encryptCipherHandle = handle
-
-        val result = GetBiometricEncryptCipherUseCase(port)()
-
-        assertSame(handle, result)
-        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.encryptKeyCalls)
-    }
-
-    @Test
-    fun getEncryptCipher_propagatesNull() {
-        port.encryptCipherHandle = null
-
-        val result = GetBiometricEncryptCipherUseCase(port)()
-
-        assertNull(result)
-        assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.encryptKeyCalls)
     }
 
     @Test
@@ -65,37 +43,6 @@ class BiometricCipherUseCasesTest {
         assertNull(result)
         assertEquals(listOf(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY), port.decryptKeyCalls)
     }
-
-    @Test
-    fun storeBiometricDek_forwardsAliasDekAndHandleIdentity() =
-        runTest {
-            val dek = ByteArray(32) { 0x42.toByte() }
-            val handle = BiometricCipherHandle("encrypt-token")
-            port.storeResult = Result.success(Unit)
-
-            val result = StoreBiometricDekUseCase(port)(dek, handle)
-
-            assertTrue(result.isSuccess)
-            assertEquals(1, port.storeBytesCalls.size)
-            val (key, storedDek, storedHandle) = port.storeBytesCalls.single()
-            assertEquals(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY, key)
-            assertTrue(storedDek.contentEquals(dek))
-            assertSame(handle, storedHandle)
-        }
-
-    @Test
-    fun storeBiometricDek_propagatesPortFailure() =
-        runTest {
-            val dek = ByteArray(32) { 0x42.toByte() }
-            val handle = BiometricCipherHandle("encrypt-token")
-            val failure = IllegalStateException("store failed")
-            port.storeResult = Result.failure(failure)
-
-            val result = StoreBiometricDekUseCase(port)(dek, handle)
-
-            assertTrue(result.isFailure)
-            assertSame(failure, result.exceptionOrNull())
-        }
 
     @Test
     fun decryptBiometricDek_forwardsAliasAndHandleIdentity() {

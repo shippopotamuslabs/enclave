@@ -12,8 +12,6 @@ import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
@@ -109,14 +107,8 @@ class MainViewModel
         internal val vaultReconciler: VaultReconciler
             get() = vaultDeps.vaultReconciler
 
-        private val getBiometricEncryptCipherUseCase: GetBiometricEncryptCipherUseCase
-            get() = biometricDeps.getBiometricEncryptCipherUseCase
-
         private val getBiometricDecryptCipherUseCase: GetBiometricDecryptCipherUseCase
             get() = biometricDeps.getBiometricDecryptCipherUseCase
-
-        internal val storeBiometricDekUseCase: StoreBiometricDekUseCase
-            get() = biometricDeps.storeBiometricDekUseCase
 
         internal val decryptBiometricDekUseCase: DecryptBiometricDekUseCase
             get() = biometricDeps.decryptBiometricDekUseCase
@@ -163,8 +155,6 @@ class MainViewModel
                 suspendRunCatching { dismissAppUpdateUseCase(release.versionCode) }
             }
         }
-
-        fun getBiometricEncryptCipher(): BiometricCipherHandle? = getBiometricEncryptCipherUseCase()
 
         fun cancelBiometricEnrollment() {
             commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }

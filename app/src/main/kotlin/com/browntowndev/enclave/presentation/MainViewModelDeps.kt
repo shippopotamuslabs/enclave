@@ -7,8 +7,6 @@ import com.browntowndev.enclave.application.usecase.download.InitializeModelsUse
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
-import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
@@ -45,8 +43,6 @@ class MainVaultDeps
 class MainBiometricDeps
     @Inject
     constructor(
-        val getBiometricEncryptCipherUseCase: GetBiometricEncryptCipherUseCase,
         val getBiometricDecryptCipherUseCase: GetBiometricDecryptCipherUseCase,
-        val storeBiometricDekUseCase: StoreBiometricDekUseCase,
         val decryptBiometricDekUseCase: DecryptBiometricDekUseCase,
     )

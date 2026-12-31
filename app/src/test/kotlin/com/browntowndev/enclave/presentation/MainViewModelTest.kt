@@ -203,30 +203,6 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `finalizeBiometricEnrollment is a no-op in device-key mode`() =
-        runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = false
-            biometricPort.isAvailable = true
-            biometricPort.hasSecureValueQueue.addAll(listOf(false, true))
-
-            viewModel =
-                createViewModel()
-            advanceUntilIdle()
-
-            val before = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(before.isBiometricUnlockPossible, "No secure blob yet at cold start")
-
-            cryptoManager.cachedDekValue = ByteArray(32) { 7 }
-            val handle = BiometricCipherHandle("test-token")
-            viewModel.finalizeBiometricEnrollment(handle)
-            advanceUntilIdle()
-
-            val after = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(after.isBiometricUnlockPossible, "no biometric enrollment in device-key mode")
-            assertFalse(after.isVaultLocked)
-        }
-
-    @Test
     fun `unlockVault with existing biometric secure value does not request enrollment`() =
         runTest(testDispatcher) {
             cryptoManager.hasCachedKeyValue = false
@@ -292,35 +268,6 @@ class MainViewModelTest {
             assertNotNull(state.modelsResult)
             assertEquals("Vault is locked. Try again.", state.vaultErrorMessage)
             assertNull(state.initializationError)
-        }
-
-    @Test
-    fun `finalizeBiometricEnrollment wraps cached DEK not password`() =
-        runTest(testDispatcher) {
-            val dek = ByteArray(32) { 0x42.toByte() }
-            cryptoManager.cachedDekValue = dek
-            val handle = BiometricCipherHandle("test-token")
-
-            advanceUntilIdle()
-            viewModel.finalizeBiometricEnrollment(cipherHandle = handle)
-            advanceUntilIdle()
-
-            assertTrue(cipherPort.storeBytesCalls.isEmpty(), "device-key mode enrolls no DEK")
-            // The cipher port has no value-based store variant to regress to;
-            // the byte-based store above is the only enrollment write.
-        }
-
-    @Test
-    fun `finalizeBiometricEnrollment skips when vault is locked`() =
-        runTest(testDispatcher) {
-            cryptoManager.cachedDekValue = null
-            val handle = BiometricCipherHandle("test-token")
-
-            advanceUntilIdle()
-            viewModel.finalizeBiometricEnrollment(cipherHandle = handle)
-            advanceUntilIdle()
-
-            assertTrue(cipherPort.storeBytesCalls.isEmpty())
         }
 
     @Test
@@ -777,7 +724,7 @@ class MainViewModelTest {
 
     /**
      * Stubs the unlock-existing-vault happy path so a unit test can drive the post-unlock
-     * reconciliation branch. Authenticates the user so reconcileWithCloudIfNeeded runs.
+     * reconciliation branch. Authenticates the user so the post-unlock sync path runs.
      */
     private fun stubAuthenticatedExistingVaultUnlock() {
         authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))

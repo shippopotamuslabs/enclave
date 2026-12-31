@@ -38,16 +38,6 @@ internal suspend fun MainViewModel.startCloudListenerIfEligible() {
 }
 
 /**
- * ENC-1364 (3b-1): device-key mode has no DEK to enroll; no-op that clears the pending flag.
- */
-fun MainViewModel.finalizeBiometricEnrollment(cipherHandle: BiometricCipherHandle) {
-    vmScope.launch {
-        DebugLog.d(MainViewModel.TAG, "finalizeBiometricEnrollment: ignoring handle present=${cipherHandle.cipherToken != null}")
-        commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
-    }
-}
-
-/**
  * Biometric unlock restores the local DEK cache after proving it still decrypts the
  * vault verification anchor (cloud first, then local). Full reconciliation (bootstrap,
  * clobber, initial upload) remains password-only. A stale biometric blob is cleared and
