@@ -3,6 +3,8 @@ package com.browntowndev.enclave.feature.chat.components
 import android.Manifest
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,6 +12,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.feature.chat.ChatSpeechStateUi
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.SteerEditUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -360,5 +363,97 @@ class InputBarTest {
         composeExtension.onNodeWithContentDescription("Stop").performClick()
 
         assertTrue(onMicClickCalled)
+    }
+
+    // ENC-1355: edit mode binds the existing field to the steer draft, hides
+    // attach and every trailing action, and routes the action-row callbacks.
+    @Test
+    fun `edit mode shows banner and draft and fires save cancel remove`() {
+        var saveClicked = false
+        var cancelClicked = false
+        var removeClicked = false
+
+        composeExtension.setContent {
+            InputBar(
+                inputText = "normal draft",
+                speechState = ChatSpeechStateUi.Idle,
+                selectedImageUris = emptyList(),
+                selectedFileName = null,
+                isPhotoAttachmentEnabled = true,
+                photoAttachmentMaxItems = 1,
+                photoAttachmentDisabledReason = null,
+                selectedMode = ChatModeUi.DEFAULT,
+                isGenerating = true,
+                canStop = true,
+                isGlobalInferenceBlocked = false,
+                onInputChange = {},
+                onModeChange = {},
+                onSend = {},
+                onStopGenerating = {},
+                onImageAttach = {},
+                onFileAttach = {},
+                onClearImage = { _ -> },
+                onClearFile = {},
+                onMicClick = {},
+                steerEdit = SteerEditUi(steerId = "steer-2", draft = "steer two draft"),
+                steerEditPosition = 2,
+                steerEditTotal = 3,
+                onSaveSteerEdit = { saveClicked = true },
+                onCancelSteerEdit = { cancelClicked = true },
+                onRemoveSteerFromQueue = { removeClicked = true },
+            )
+        }
+
+        composeExtension.onNodeWithText("Editing queued steer · Position 2 of 3").assertIsDisplayed()
+        composeExtension.onNodeWithText("steer two draft").assertIsDisplayed()
+        composeExtension.onNodeWithContentDescription("Show attachment options").assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Send").assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Stop").assertDoesNotExist()
+        composeExtension.onNodeWithContentDescription("Voice input").assertDoesNotExist()
+
+        composeExtension.onNodeWithText("Save").assertIsEnabled()
+        composeExtension.onNodeWithText("Save").performClick()
+        assertTrue(saveClicked)
+
+        composeExtension.onNodeWithText("Cancel").performClick()
+        assertTrue(cancelClicked)
+
+        composeExtension.onNodeWithText("Remove from queue").performClick()
+        assertTrue(removeClicked)
+    }
+
+    @Test
+    fun `edit mode disables Save on a blank draft`() {
+        composeExtension.setContent {
+            InputBar(
+                inputText = "normal draft",
+                speechState = ChatSpeechStateUi.Idle,
+                selectedImageUris = emptyList(),
+                selectedFileName = null,
+                isPhotoAttachmentEnabled = true,
+                photoAttachmentMaxItems = 1,
+                photoAttachmentDisabledReason = null,
+                selectedMode = ChatModeUi.DEFAULT,
+                isGenerating = true,
+                canStop = true,
+                isGlobalInferenceBlocked = false,
+                onInputChange = {},
+                onModeChange = {},
+                onSend = {},
+                onStopGenerating = {},
+                onImageAttach = {},
+                onFileAttach = {},
+                onClearImage = { _ -> },
+                onClearFile = {},
+                onMicClick = {},
+                steerEdit = SteerEditUi(steerId = "steer-1", draft = "   "),
+                steerEditPosition = 1,
+                steerEditTotal = 1,
+            )
+        }
+
+        composeExtension.onNodeWithText("Save").assertIsNotEnabled()
+        composeExtension.onNodeWithText("Cancel").assertIsEnabled()
+        composeExtension.onNodeWithText("Remove from queue").assertIsEnabled()
     }
 }

@@ -23,6 +23,7 @@ internal fun MessageListScrollToLatestEffect(
     // chat resets it. See shouldResetMessageListScrollState.
     var initialScrollDone by remember { mutableStateOf(value = false) }
     var lastScrolledUserMessageId by remember { mutableStateOf<String?>(null) }
+    var lastScrolledQueuedSteerId by remember { mutableStateOf<String?>(null) }
     var previousChatId by remember { mutableStateOf(messageListScrollToLatestEffectArgs.chatId) }
     if (
         shouldResetMessageListScrollState(
@@ -32,6 +33,7 @@ internal fun MessageListScrollToLatestEffect(
     ) {
         initialScrollDone = false
         lastScrolledUserMessageId = null
+        lastScrolledQueuedSteerId = null
     }
     if (previousChatId != messageListScrollToLatestEffectArgs.chatId) {
         previousChatId = messageListScrollToLatestEffectArgs.chatId
@@ -43,6 +45,8 @@ internal fun MessageListScrollToLatestEffect(
         messageListScrollToLatestEffectArgs.latestUserMessageId,
         messageListScrollToLatestEffectArgs.latestUserMessageIndex,
         messageListScrollToLatestEffectArgs.messageCount,
+        messageListScrollToLatestEffectArgs.queuedSteerCount,
+        messageListScrollToLatestEffectArgs.lastQueuedSteerId,
     ) {
         when (
             val action =
@@ -53,6 +57,9 @@ internal fun MessageListScrollToLatestEffect(
                     lastScrolledUserMessageId = lastScrolledUserMessageId,
                     latestUserMessageIndex = messageListScrollToLatestEffectArgs.latestUserMessageIndex,
                     messageCount = messageListScrollToLatestEffectArgs.messageCount,
+                    queuedSteerCount = messageListScrollToLatestEffectArgs.queuedSteerCount,
+                    lastQueuedSteerId = messageListScrollToLatestEffectArgs.lastQueuedSteerId,
+                    lastScrolledQueuedSteerId = lastScrolledQueuedSteerId,
                 )
         ) {
             MessageListProgrammaticScrollAction.None -> Unit
@@ -65,6 +72,7 @@ internal fun MessageListScrollToLatestEffect(
                 }
                 initialScrollDone = true
                 lastScrolledUserMessageId = messageListScrollToLatestEffectArgs.latestUserMessageId
+                lastScrolledQueuedSteerId = messageListScrollToLatestEffectArgs.lastQueuedSteerId
             }
         }
     }

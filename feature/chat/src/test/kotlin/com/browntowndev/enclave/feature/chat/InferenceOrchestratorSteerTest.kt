@@ -85,7 +85,7 @@ class InferenceOrchestratorSteerTest {
     }
 
     @Test
-    fun `second send while a steer is pending keeps the draft and starts no turn`() = runTest(dispatcher) {
+    fun `second send while a steer is pending submits behind it and clears the draft`() = runTest(dispatcher) {
         val harness = liveTurn()
         var firstCleared = false
         send(harness, "first steer", emptyList()) { firstCleared = true }
@@ -95,10 +95,10 @@ class InferenceOrchestratorSteerTest {
         var secondCleared = false
         send(harness, "second steer", emptyList()) { secondCleared = true }
         advanceUntilIdle()
-        // ENC-1267: the double-tap routes KeptDraft at the orchestrator, so
-        // the draft stays and the first steer keeps the slot.
-        assertFalse(secondCleared)
-        assertEquals("first steer", harness.port.pending().single().verbatim)
+        // ENC-1355: the queue accepts the second steer behind the first, so
+        // the draft clears and both steers wait FIFO for the live turn.
+        assertTrue(secondCleared)
+        assertEquals(listOf("first steer", "second steer"), harness.port.pending().map { it.verbatim })
         assertEquals(0, harness.cancel.callCount)
         assertTrue(harness.chatUseCases.submitPromptUseCase.calls.isEmpty())
         assertTrue(harness.chatUseCases.generateChatResponseUseCase.calls.isEmpty())

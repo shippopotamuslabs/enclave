@@ -9,4 +9,6 @@ internal data class MessageListScrollToLatestEffectArgs(
     val latestUserMessageIndex: Int,
     val messageCount: Int,
     val listState: LazyListState,
+    val queuedSteerCount: Int = 0,
+    val lastQueuedSteerId: String? = null,
 )

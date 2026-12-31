@@ -26,7 +26,9 @@ import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCa
 import com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatSendRoute
 import com.browntowndev.enclave.application.usecase.chat.RouteChatSendUseCase
+import com.browntowndev.enclave.application.usecase.chat.QueuedSteer
 import com.browntowndev.enclave.application.usecase.chat.SteerComposerUseCase
+import com.browntowndev.enclave.domain.model.chat.SteerId
 import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase
@@ -104,9 +106,24 @@ open class InferenceOrchestrator
         private val _currentChatId = MutableStateFlow<ChatId?>(null)
         val currentChatId: StateFlow<ChatId?> = _currentChatId.asStateFlow()
 
-        fun observePendingSteer(chatId: ChatId): Flow<String?> = steerComposer.observePending(chatId)
+        fun observeQueuedSteers(chatId: ChatId): Flow<List<QueuedSteer>> = steerComposer.observeQueue(chatId)
 
-        suspend fun retractPendingSteer(chatId: ChatId): String? = steerComposer.retractPending(chatId)
+        suspend fun retractSteer(
+            chatId: ChatId,
+            steerId: SteerId,
+        ): String? = steerComposer.retractSteer(chatId, steerId)
+
+        suspend fun updateSteerText(
+            chatId: ChatId,
+            steerId: SteerId,
+            text: String,
+        ): Boolean = steerComposer.updateSteerText(chatId, steerId, text)
+
+        suspend fun setSteerHeld(
+            chatId: ChatId,
+            steerId: SteerId,
+            held: Boolean,
+        ): Boolean = steerComposer.setSteerHeld(chatId, steerId, held)
 
         private var inferenceJob: Job? = null
         private var activeTurnChatId: ChatId? = null

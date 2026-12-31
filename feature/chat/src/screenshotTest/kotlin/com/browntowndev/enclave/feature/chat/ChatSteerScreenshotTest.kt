@@ -11,17 +11,14 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.components.InputBar
-import com.browntowndev.enclave.feature.chat.components.PendingSteerChip
 
 /**
  * Goldens for the ENC-1210 steering composer states: generating with an
- * empty field (Stop trailing action), generating with text entered
- * (send-to-steer trailing action), and the pending steer chip above the
- * composer. The ENC-1266 long-text chip previews pin the chip's 60dp text
- * cap with scroll for steer text that overflows the cap. Samples render
- * the production [InputBar] with production parameter combinations; the
- * chip sample mirrors the production `pendingSteer` slot wiring in
- * ChatScreenPart2.
+ * empty field (Stop trailing action) and generating with text entered
+ * (send-to-steer trailing action). The ENC-1260 pending chip cases were
+ * removed with the chip itself (ENC-1355); queued steers now render as
+ * bubbles, covered by ChatQueuedSteerScreenshotTest. Samples render the
+ * production [InputBar] with production parameter combinations.
  */
 @PreviewTest
 @Preview(name = "ChatSteerGeneratingStop Tonal Light", showBackground = true)
@@ -59,60 +56,8 @@ fun ChatSteerGeneratingTextTonalDarkPreview() {
     }
 }
 
-@PreviewTest
-@Preview(name = "ChatSteerPendingChip Tonal Light", showBackground = true)
 @Composable
-fun ChatSteerPendingChipTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ChatSteerSample(inputText = "", showPendingChip = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatSteerPendingChip Tonal Dark", showBackground = true)
-@Composable
-fun ChatSteerPendingChipTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ChatSteerSample(inputText = "", showPendingChip = true)
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatSteerPendingChipLongText Tonal Light", showBackground = true)
-@Composable
-fun ChatSteerPendingChipLongTextTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ChatSteerSample(
-            inputText = "",
-            showPendingChip = true,
-            pendingChipText = LongPendingSteerText,
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "ChatSteerPendingChipLongText Tonal Dark", showBackground = true)
-@Composable
-fun ChatSteerPendingChipLongTextTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ChatSteerSample(
-            inputText = "",
-            showPendingChip = true,
-            pendingChipText = LongPendingSteerText,
-        )
-    }
-}
-
-private const val LongPendingSteerText =
-    "Use the blue theme instead, keep the peach accent, simplify the header, " +
-        "and check the contrast on the input bar before you rebuild the layout"
-
-@Composable
-private fun ChatSteerSample(
-    inputText: String,
-    showPendingChip: Boolean = false,
-    pendingChipText: String = "Use the blue theme instead",
-) {
+private fun ChatSteerSample(inputText: String) {
     Box(modifier = Modifier.width(360.dp), contentAlignment = Alignment.BottomCenter) {
         InputBar(
             modifier = Modifier.fillMaxWidth(),
@@ -136,12 +81,6 @@ private fun ChatSteerSample(
             onClearFile = {},
             onMicClick = {},
             onLiveVoiceClick = {},
-            pendingSteer =
-                if (showPendingChip) {
-                    { PendingSteerChip(text = pendingChipText, onEdit = {}, onRemove = {}) }
-                } else {
-                    null
-                },
         )
     }
 }

@@ -73,8 +73,11 @@ fun ChatScreen(
     onTurnErrorDismiss: (noticeId: Long) -> Unit = {},
     optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
     cacSessionActions: CacSessionActions = CacSessionActions(),
-    onEditPendingSteer: () -> Unit = {},
-    onRemovePendingSteer: () -> Unit = {},
+    onQueuedSteerClick: (String) -> Unit = {},
+    onSteerEditTextChange: (String) -> Unit = {},
+    onSaveSteerEdit: () -> Unit = {},
+    onCancelSteerEdit: () -> Unit = {},
+    onRemoveSteerFromQueue: () -> Unit = {},
 ) {
     StreamingResponseHapticEffect(
         hapticsEnabled = uiState.hapticResponse,
@@ -101,6 +104,7 @@ fun ChatScreen(
                     onCouncilSeatClick = onCouncilSeatClick,
                     onTurnErrorAction = onTurnErrorAction,
                     onTurnErrorDismiss = onTurnErrorDismiss,
+                    onQueuedSteerClick = onQueuedSteerClick,
                 ),
             topBarCallbacks =
                 ChatTopBarCallbacks(
@@ -119,8 +123,10 @@ fun ChatScreen(
                     onRemoveImage = onRemoveImage, onClearFile = onClearFile,
                     onMicClick = onMicClick, onStartLiveVoice = onStartLiveVoice,
                     onShieldTap = onShieldTap,
-                    onEditPendingSteer = onEditPendingSteer,
-                    onRemovePendingSteer = onRemovePendingSteer,
+                    onSteerEditTextChange = onSteerEditTextChange,
+                    onSaveSteerEdit = onSaveSteerEdit,
+                    onCancelSteerEdit = onCancelSteerEdit,
+                    onRemoveSteerFromQueue = onRemoveSteerFromQueue,
                 ),
         )
     val overlayCallbacks =
@@ -302,6 +308,7 @@ internal class ChatMessageCallbacks(
     val onCouncilSeatClick: (PipelineStepUi) -> Unit = {},
     val onTurnErrorAction: (Long, ChatTurnErrorAction) -> Unit = { _, _ -> },
     val onTurnErrorDismiss: (Long) -> Unit = {},
+    val onQueuedSteerClick: (String) -> Unit = {},
 )
 
 // ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
@@ -328,6 +335,8 @@ internal class ChatDockCallbacks(
     val onMicClick: () -> Unit,
     val onStartLiveVoice: () -> Unit,
     val onShieldTap: () -> Unit,
-    val onEditPendingSteer: () -> Unit = {},
-    val onRemovePendingSteer: () -> Unit = {},
+    val onSteerEditTextChange: (String) -> Unit = {},
+    val onSaveSteerEdit: () -> Unit = {},
+    val onCancelSteerEdit: () -> Unit = {},
+    val onRemoveSteerFromQueue: () -> Unit = {},
 )

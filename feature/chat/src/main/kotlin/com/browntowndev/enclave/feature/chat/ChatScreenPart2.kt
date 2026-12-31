@@ -15,7 +15,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.feature.chat.components.CacEnvironmentApprovalPrompt
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
 import com.browntowndev.enclave.feature.chat.components.InputBar
-import com.browntowndev.enclave.feature.chat.components.PendingSteerChip
 import com.browntowndev.enclave.feature.chat.components.ShieldOverlay
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageListTopContentPadding
@@ -70,8 +69,10 @@ internal fun ChatScreenScaffold(
                         maxItems = uiState.photoAttachmentMaxItems,
                     ),
                         onFileAttach = chatFileAttachAction(args.launchers),
-                        onEditPendingSteer = args.dockCallbacks.onEditPendingSteer,
-                        onRemovePendingSteer = args.dockCallbacks.onRemovePendingSteer,
+                        onSteerEditTextChange = args.dockCallbacks.onSteerEditTextChange,
+                        onSaveSteerEdit = args.dockCallbacks.onSaveSteerEdit,
+                        onCancelSteerEdit = args.dockCallbacks.onCancelSteerEdit,
+                        onRemoveSteerFromQueue = args.dockCallbacks.onRemoveSteerFromQueue,
                     ),
                 )
             }
@@ -128,6 +129,9 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
                     .toMap(),
             onTurnErrorAction = callbacks.onTurnErrorAction,
             onTurnErrorDismiss = callbacks.onTurnErrorDismiss,
+            queuedSteers = uiState.queuedSteers,
+            steerEditId = uiState.steerEdit?.steerId,
+            onQueuedSteerClick = callbacks.onQueuedSteerClick,
         )
         InFeatureOptionalPackSlot(
             prompt = uiState.optionalPackPrompt,
@@ -185,8 +189,10 @@ internal data class ChatInputDockArgs(
     val onStartLiveVoice: () -> Unit,
     val onImageAttach: () -> Unit,
     val onFileAttach: () -> Unit,
-    val onEditPendingSteer: () -> Unit = {},
-    val onRemovePendingSteer: () -> Unit = {},
+    val onSteerEditTextChange: (String) -> Unit = {},
+    val onSaveSteerEdit: () -> Unit = {},
+    val onCancelSteerEdit: () -> Unit = {},
+    val onRemoveSteerFromQueue: () -> Unit = {},
 )
 
 @Composable
@@ -232,19 +238,20 @@ internal fun ChatInputDock(
             onClearFile = chatInputDockArgs.onClearFile,
             onMicClick = chatInputDockArgs.onMicClick,
             onLiveVoiceClick = chatInputDockArgs.onStartLiveVoice,
-            pendingSteer = pendingSteerContent(chatInputDockArgs),
+            steerEdit = chatInputDockArgs.uiState.steerEdit,
+            steerEditPosition = steerEditPosition(chatInputDockArgs.uiState),
+            steerEditTotal = chatInputDockArgs.uiState.queuedSteers.size,
+            onSteerEditTextChange = chatInputDockArgs.onSteerEditTextChange,
+            onSaveSteerEdit = chatInputDockArgs.onSaveSteerEdit,
+            onCancelSteerEdit = chatInputDockArgs.onCancelSteerEdit,
+            onRemoveSteerFromQueue = chatInputDockArgs.onRemoveSteerFromQueue,
         )
     }
 }
 
-@Composable
-private fun pendingSteerContent(chatInputDockArgs: ChatInputDockArgs): (@Composable () -> Unit)? {
-    val text = chatInputDockArgs.uiState.pendingSteerText ?: return null
-    return {
-        PendingSteerChip(
-            text = text,
-            onEdit = chatInputDockArgs.onEditPendingSteer,
-            onRemove = chatInputDockArgs.onRemovePendingSteer,
-        )
-    }
+/** Live 1-based position of the editing steer in the queue (ENC-1355); 0 when not editing. */
+private fun steerEditPosition(uiState: ChatUiState): Int {
+    val steerId = uiState.steerEdit?.steerId ?: return 0
+    val index = uiState.queuedSteers.indexOfFirst { queued -> queued.id == steerId }
+    return if (index >= 0) index + 1 else 0
 }
