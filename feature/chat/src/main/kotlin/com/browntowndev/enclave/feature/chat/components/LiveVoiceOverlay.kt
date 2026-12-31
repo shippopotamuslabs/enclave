@@ -26,7 +26,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.WaveformHistory
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
@@ -272,8 +271,3 @@ private fun LiveVoiceControlsRow(
     }
 }
 
-internal data class LiveVoiceAudioMotion(
-    val displayLevel: Float,
-    val waveHistory: WaveformHistory,
-    val wavePhase: Int,
-)
