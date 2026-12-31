@@ -7,7 +7,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -18,9 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.browntowndev.enclave.core.ui.component.LibraryDocumentListRow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSettingsSection
@@ -155,66 +152,6 @@ private fun HistoryDocumentRow(
                     onUnpin()
                     menuOpen = false
                 },
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-internal data class HistoryOptionsHostArgs(
-    val optionsState: HistoryOptionsState,
-    val sheetState: androidx.compose.material3.SheetState,
-    val onDismissSheet: () -> Unit,
-    val onOptionsStateChange: (HistoryOptionsState) -> Unit,
-    val onRenameChat: (String, String) -> Unit,
-    val onUnpinChat: (String) -> Unit,
-    val onPinChat: (String) -> Unit,
-    val onDeleteChat: (String) -> Unit,
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun HistoryOptionsHost(
-    historyOptionsHostArgs: HistoryOptionsHostArgs,
-) {
-    when (val state = historyOptionsHostArgs.optionsState) {
-        is HistoryOptionsState.Hidden -> {}
-        is HistoryOptionsState.Sheet -> {
-            EnclaveModalBottomSheet(
-                onDismissRequest = historyOptionsHostArgs.onDismissSheet,
-                sheetState = historyOptionsHostArgs.sheetState,
-                modifier = Modifier.testTag("ChatOptionsBottomSheet"),
-            ) {
-                ChatOptionsContent(
-                    isPinned = state.chat.isPinned,
-                    onDelete = {
-                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Dialog(state.chat))
-                    },
-                    onRename = {
-                        historyOptionsHostArgs.onRenameChat(state.chat.id, "Renamed Chat")
-                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
-                    },
-                    onUnpin = {
-                        historyOptionsHostArgs.onUnpinChat(state.chat.id)
-                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
-                    },
-                    onPin = {
-                        historyOptionsHostArgs.onPinChat(state.chat.id)
-                        historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
-                    },
-                )
-            }
-        }
-        is HistoryOptionsState.Dialog -> {
-            DeleteConfirmationDialog(
-                onConfirm = {
-                    historyOptionsHostArgs.onDeleteChat(state.chat.id)
-                    historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
-                },
-                onDismiss = {
-                    historyOptionsHostArgs.onOptionsStateChange(HistoryOptionsState.Hidden)
-                },
-                modifier = Modifier.testTag("DeleteConfirmationDialog"),
             )
         }
     }

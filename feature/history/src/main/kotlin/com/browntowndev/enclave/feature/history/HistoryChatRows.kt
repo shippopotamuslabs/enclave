@@ -14,67 +14,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.EnclaveSkeletonBox
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveActionRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-
-@Composable
-fun DeleteConfirmationDialog(
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    EnclaveAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Delete Chat?",
-                fontWeight = FontWeight.Bold,
-            )
-        },
-        text = {
-            Text(text = "This chat will be permanently deleted. This action cannot be undone.")
-        },
-        confirmButton = {
-            EnclaveTextButton(
-                text = "Delete",
-                onClick = onConfirm,
-                color = EnclaveThemeAccessor.colors.error,
-                modifier = Modifier.testTag("ConfirmDeleteButton"),
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(
-                text = "Cancel",
-                onClick = onDismiss,
-                color = EnclaveThemeAccessor.colors.textPrimary,
-                modifier = Modifier.testTag("CancelDeleteButton"),
-            )
-        },
-        modifier = modifier,
-    )
-}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -188,72 +140,4 @@ internal fun HistoryChatSkeletonItem(
             )
         }
     }
-}
-
-@Composable
-internal fun ChatOptionsContent(
-    isPinned: Boolean,
-    onDelete: () -> Unit,
-    onRename: () -> Unit,
-    onUnpin: () -> Unit,
-    onPin: () -> Unit,
-) {
-    // ENC-1069 (ENC-1049): the sheet-local BottomSheetOption rows are now
-    // EnclaveActionRow rows (transparent fill, plain tinted glyph); row
-    // metrics grow to the shared row padding (accepted per ENC-1049 Q6).
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 32.dp),
-    ) {
-        ChatOptionRow(
-            title = "Delete",
-            icon = Icons.Default.Delete,
-            contentColor = EnclaveThemeAccessor.colors.error,
-            onClick = onDelete,
-            modifier = Modifier.testTag("DeleteOption"),
-        )
-        ChatOptionRow(
-            title = "Rename",
-            icon = Icons.Default.Edit,
-            contentColor = EnclaveThemeAccessor.colors.textPrimary,
-            onClick = onRename,
-        )
-        if (isPinned) {
-            ChatOptionRow(
-                title = "Unpin",
-                icon = Icons.Outlined.PushPin,
-                contentColor = EnclaveThemeAccessor.colors.textPrimary,
-                onClick = onUnpin,
-            )
-        } else {
-            ChatOptionRow(
-                title = "Pin",
-                icon = Icons.Default.PushPin,
-                contentColor = EnclaveThemeAccessor.colors.textPrimary,
-                onClick = onPin,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ChatOptionRow(
-    title: String,
-    icon: ImageVector,
-    contentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    EnclaveActionRow(
-        title = title,
-        onClick = onClick,
-        modifier = modifier,
-        titleColor = contentColor,
-        containerColor = Color.Transparent,
-        leadingContent = {
-            Icon(imageVector = icon, contentDescription = null, tint = contentColor)
-        },
-    )
 }

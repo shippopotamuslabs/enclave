@@ -1,4 +1,5 @@
-@file:Suppress("LongParameterList", "MagicNumber")
+// ENC-1413 (MagicNumber): retained from the Part files; dp dimensions are idiomatic Compose layout values in this step ui.
+@file:Suppress("MagicNumber")
 
 package com.browntowndev.enclave.feature.onboarding.steps
 
@@ -24,67 +25,18 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
 
-@Composable
-internal fun ModelChoiceCardsColumn(
-    selectedModelChoice: ModelChoice,
-    onModelChoiceSelected: (ModelChoice) -> Unit,
-) {
-    Spacer(modifier = Modifier.height(16.dp))
-    Text(
-        text = "CHOOSE YOUR MODEL SOURCE",
-        style =
-            EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
-            ),
-        color = EnclaveThemeAccessor.colors.accent,
-    )
-    Spacer(modifier = Modifier.height(16.dp))
-
-    ModelChoiceCard(
-        choice = ModelChoice.LOCAL,
-        selectedModelChoice = selectedModelChoice,
-        title = "Use Local Models",
-        body = "Runs entirely on your device. Secure, private, and no internet or API key required.",
-        contentDescription = "Use Local Models",
-        onModelChoiceSelected = onModelChoiceSelected,
-    )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    ModelChoiceCard(
-        choice = ModelChoice.API,
-        selectedModelChoice = selectedModelChoice,
-        title = "Use an API Provider",
-        body =
-            "Connect to premium cloud-based providers (like OpenAI, xAI, " +
-                "OpenRouter) for advanced capabilities.",
-        contentDescription = "Use an API Provider",
-        onModelChoiceSelected = onModelChoiceSelected,
-    )
-
-    Spacer(modifier = Modifier.height(16.dp))
-
-    ModelChoiceCard(
-        choice = ModelChoice.SET_UP_LATER,
-        selectedModelChoice = selectedModelChoice,
-        title = "Set Up Later",
-        body = "Choose a local model or connect a provider in Settings when you're ready.",
-        contentDescription = "Set up later in Settings",
-        onModelChoiceSelected = onModelChoiceSelected,
-    )
-}
+internal data class ApiProviderConfigurationSectionArgs(
+    val selectedModelChoice: ModelChoice,
+    val selectedProvider: ApiProviderUi?,
+    val isConfigured: Boolean,
+    val borderColor: androidx.compose.ui.graphics.Color,
+    val onProviderSelected: (ApiProviderUi) -> Unit,
+    val onConfigureSelected: () -> Unit,
+)
 
 @Composable
-internal fun ApiProviderConfigurationSection(
-    selectedModelChoice: ModelChoice,
-    selectedProvider: ApiProviderUi?,
-    isConfigured: Boolean,
-    borderColor: androidx.compose.ui.graphics.Color,
-    onProviderSelected: (ApiProviderUi) -> Unit,
-    onConfigureSelected: () -> Unit,
-) {
-    if (selectedModelChoice == ModelChoice.API) {
+internal fun ApiProviderConfigurationSection(args: ApiProviderConfigurationSectionArgs) {
+    if (args.selectedModelChoice == ModelChoice.API) {
         Spacer(modifier = Modifier.height(24.dp))
         Text(
             text = "API PROVIDER CONFIGURATION",
@@ -110,12 +62,14 @@ internal fun ApiProviderConfigurationSection(
             ) {
                 ApiProviderUi.entries.filter(ApiProviderUi::supportsChat).forEach { provider ->
                     ApiProviderChoiceRow(
-                        provider = provider,
-                        isSelected = selectedProvider == provider,
-                        isConfigured = isConfigured,
-                        borderColor = borderColor,
-                        onProviderSelected = onProviderSelected,
-                        onConfigureSelected = onConfigureSelected,
+                        ApiProviderChoiceRowArgs(
+                            provider = provider,
+                            isSelected = args.selectedProvider == provider,
+                            isConfigured = args.isConfigured,
+                            borderColor = args.borderColor,
+                            onProviderSelected = args.onProviderSelected,
+                            onConfigureSelected = args.onConfigureSelected,
+                        ),
                     )
                 }
             }
@@ -144,15 +98,20 @@ private fun apiProviderRowBorderColor(
 ): androidx.compose.ui.graphics.Color =
     if (isSelected) EnclaveThemeAccessor.colors.accent else borderColor
 
+internal data class ApiProviderChoiceRowArgs(
+    val provider: ApiProviderUi,
+    val isSelected: Boolean,
+    val isConfigured: Boolean,
+    val borderColor: androidx.compose.ui.graphics.Color,
+    val onProviderSelected: (ApiProviderUi) -> Unit,
+    val onConfigureSelected: () -> Unit,
+)
+
 @Composable
-private fun ApiProviderChoiceRow(
-    provider: ApiProviderUi,
-    isSelected: Boolean,
-    isConfigured: Boolean,
-    borderColor: androidx.compose.ui.graphics.Color,
-    onProviderSelected: (ApiProviderUi) -> Unit,
-    onConfigureSelected: () -> Unit,
-) {
+private fun ApiProviderChoiceRow(args: ApiProviderChoiceRowArgs) {
+    val provider = args.provider
+    val isSelected = args.isSelected
+    val onConfigureSelected = args.onConfigureSelected
     val label = apiProviderChoiceLabel(provider)
     val bgSelected = EnclaveThemeAccessor.colors.accent.copy(alpha = 0.12f)
     Row(
@@ -161,9 +120,9 @@ private fun ApiProviderChoiceRow(
                 .fillMaxWidth()
                 .enclaveSurface(
                     backgroundColor = apiProviderRowBackground(isSelected, bgSelected),
-                    borderColor = apiProviderRowBorderColor(isSelected, borderColor),
+                    borderColor = apiProviderRowBorderColor(isSelected, args.borderColor),
                 ).clickable {
-                    onProviderSelected(provider)
+                    args.onProviderSelected(provider)
                     if (isSelected) {
                         onConfigureSelected()
                     }
@@ -176,9 +135,54 @@ private fun ApiProviderChoiceRow(
         if (isSelected) {
             ApiProviderConfigureAction(
                 provider = provider,
-                isConfigured = isConfigured,
+                isConfigured = args.isConfigured,
                 onConfigureSelected = onConfigureSelected,
             )
         }
     }
+}
+
+@Composable
+internal fun ApiProviderRowLabel(
+    label: String,
+    isSelected: Boolean,
+) {
+    Text(
+        text = label,
+        style =
+            EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
+                fontWeight = apiProviderLabelWeight(isSelected),
+            ),
+        color = apiProviderLabelColor(isSelected),
+    )
+}
+
+private fun apiProviderLabelWeight(isSelected: Boolean): FontWeight =
+    if (isSelected) FontWeight.Bold else FontWeight.Medium
+
+@Composable
+private fun apiProviderLabelColor(
+    isSelected: Boolean,
+): androidx.compose.ui.graphics.Color =
+    if (isSelected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.textPrimary
+
+private fun apiProviderConfigureText(isConfigured: Boolean): String =
+    if (isConfigured) "Configured" else "Configure"
+
+@Composable
+internal fun ApiProviderConfigureAction(
+    provider: ApiProviderUi,
+    isConfigured: Boolean,
+    onConfigureSelected: () -> Unit,
+) {
+    Text(
+        text = apiProviderConfigureText(isConfigured),
+        modifier =
+            Modifier
+                .clickable { onConfigureSelected() }
+                .semantics { contentDescription = "Configure ${provider.displayName}" }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        style = EnclaveThemeAccessor.spec.typography.labelSmall,
+        color = EnclaveThemeAccessor.colors.accent,
+    )
 }
