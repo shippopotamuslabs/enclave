@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
-import com.browntowndev.enclave.application.port.auth.UserProfile
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
@@ -9,7 +8,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetU
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
@@ -40,35 +39,6 @@ internal fun emptyAssignment(modelType: ModelType): DefaultModelAssignmentUi =
         displayLabel = modelType.displayLabel,
     )
 
-internal fun AuthState.toUi(): AuthStateUi =
-    when (this) {
-        is AuthState.Authenticated -> AuthStateUi.Authenticated(user.toUi())
-        AuthState.Loading -> AuthStateUi.Loading
-        AuthState.Unauthenticated -> AuthStateUi.Unauthenticated
-        is AuthState.Error -> AuthStateUi.Error(message)
-    }
-
-internal fun EntitlementState.toSubscriptionUiState(): SubscriptionUiState =
-    when (this) {
-        is EntitlementState.Entitled ->
-            SubscriptionUiState.Subscribed(
-                expiryLabel = expiryTimeMillis?.let { formatSubscriptionExpiry(it) },
-            )
-        EntitlementState.NotEntitled -> SubscriptionUiState.NotSubscribed
-        EntitlementState.Error -> SubscriptionUiState.Error
-        EntitlementState.Checking,
-        EntitlementState.SignedOut,
-        -> SubscriptionUiState.Hidden
-    }
-
-internal fun UserProfile.toUi(): UserProfileUi =
-    UserProfileUi(
-        uid = uid,
-        displayName = displayName,
-        email = email,
-        photoUrl = photoUrl,
-    )
-
 internal fun parentCredentialsIdFor(
     draft: ApiModelConfigUi,
     activeApiAsset: ApiModelAssetUi?,
@@ -83,7 +53,7 @@ internal fun providedAssetsForEditingSlot(
     assignmentsState: AssignmentDialogTransientState,
     authState: AuthState,
     enabledModelsState: EnabledModelsState,
-    catalog: List<com.browntowndev.enclave.domain.model.config.ProvidedRosterModel>,
+    catalog: List<ProvidedRosterModel>,
     defaultEnabledIds: Set<String>,
 ): List<ProvidedModelAssetUi> =
     assignmentsState.editingSlot?.let { slot ->
@@ -107,13 +77,3 @@ internal fun selectedProvidedModelIdForEditingSlot(
             ?.providedModelId
             ?.takeIf { id -> providedAssets.any { it.modelId == id } }
     }
-
-internal fun localModelEditorSelectedAsset(
-    refreshedSelected: LocalModelAssetUi?,
-    configDraftLocalModelId: String?,
-    localModels: List<LocalModelAssetUi>,
-): LocalModelAssetUi? =
-    refreshedSelected
-        ?: configDraftLocalModelId
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { id -> localModels.find { it.metadataId == id } }

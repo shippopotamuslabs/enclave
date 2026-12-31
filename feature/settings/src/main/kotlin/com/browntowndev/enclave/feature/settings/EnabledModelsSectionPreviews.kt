@@ -342,6 +342,13 @@ private fun PreviewEnabledModelsEmpty() {
     EnclaveTheme { PreviewEnabledModelsHost(previewEmptySearchState) }
 }
 
+@Preview(showBackground = true, name = "Enabled Models - Available Only (Light)")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Enabled Models - Available Only (Dark)")
+@Composable
+private fun PreviewEnabledModelsAvailableOnly() {
+    EnclaveTheme { PreviewEnabledModelsHost(previewAvailableOnlyModelsState) }
+}
+
 @Preview(showBackground = true, name = "Enabled Models - Signed Out (Light)")
 @Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Enabled Models - Signed Out (Dark)")
 @Composable
