@@ -10,14 +10,12 @@ import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.GetBiometricEncryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.StoreBiometricDekUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
@@ -107,12 +105,6 @@ class MainViewModel
 
         internal val vaultSession: VaultSessionInteractor
             get() = vaultDeps.vaultSession
-
-        internal val createVaultUseCase: CreateVaultUseCase
-            get() = vaultDeps.createVaultUseCase
-
-        internal val unlockVaultUseCase: UnlockVaultUseCase
-            get() = vaultDeps.unlockVaultUseCase
 
         internal val vaultReconciler: VaultReconciler
             get() = vaultDeps.vaultReconciler

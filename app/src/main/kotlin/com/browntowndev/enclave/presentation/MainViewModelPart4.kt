@@ -38,32 +38,12 @@ internal suspend fun MainViewModel.startCloudListenerIfEligible() {
 }
 
 /**
- * Persists the currently cached DEK behind the biometric-bound AndroidKeyStore key.
+ * ENC-1364 (3b-1): device-key mode has no DEK to enroll; no-op that clears the pending flag.
  */
 fun MainViewModel.finalizeBiometricEnrollment(cipherHandle: BiometricCipherHandle) {
     vmScope.launch {
-        val dek = vaultSession.getCachedDek()
-        if (dek == null) {
-            DebugLog.e(MainViewModel.TAG, "finalizeBiometricEnrollment: vault is locked, cannot enroll")
-            commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
-            return@launch
-        }
-        val result = storeBiometricDekUseCase(dek, cipherHandle)
-        if (!result.isSuccess) {
-            DebugLog.e(
-                MainViewModel.TAG,
-                "finalizeBiometricEnrollment: Failed to store wrapped DEK",
-                result.exceptionOrNull(),
-            )
-        }
-        val bioPossibleNow =
-            result.isSuccess && vaultSession.isBiometricAvailableWithSecureValue()
-        commitVaultUnlocked {
-            it.copy(
-                isBiometricEnrollmentPending = false,
-                isBiometricUnlockPossible = bioPossibleNow || it.isBiometricUnlockPossible,
-            )
-        }
+        DebugLog.d(MainViewModel.TAG, "finalizeBiometricEnrollment: ignoring handle present=${cipherHandle.cipherToken != null}")
+        commitVaultUnlocked { it.copy(isBiometricEnrollmentPending = false) }
     }
 }
 
@@ -122,11 +102,7 @@ private suspend fun MainViewModel.restoreBiometricDek(cipherHandle: BiometricCip
         return false
     }
 
-    if (!vaultSession.verifyMagic(vaultSession.resolveVerificationPreferCloud(), requireVerification = true)) {
-        invalidateStaleBiometricUnlock(biometricFailureMessage)
-        return false
-    }
-    return true
+    return !vaultSession.isVaultLocked()
 }
 
 internal fun MainViewModel.invalidateStaleBiometricUnlock(failureMessage: String) {

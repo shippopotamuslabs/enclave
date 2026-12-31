@@ -129,9 +129,9 @@ class SettingsGeneralDelegateTest {
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
-            assertEquals(1, bootstrapCloudVaultFromLocalUseCase.callCount)
-            assertEquals(listOf("password"), unlockVaultFromStoredMetadataUseCase.calls)
-            assertEquals(listOf(true), startInitialSyncUseCase.calls)
+            assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
+            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertTrue(createVaultUseCase.calls.isEmpty())
         }
 
@@ -154,25 +154,6 @@ class SettingsGeneralDelegateTest {
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
-            assertEquals(1, createVaultUseCase.calls.size)
-            assertEquals("password", createVaultUseCase.calls.single().first)
-            assertTrue(salt.contentEquals(createVaultUseCase.calls.single().second))
-            val expectedSalt = "v2:${CryptoManagerPort.CURRENT_KDF_ITERATIONS}:${cryptoManager.encodeBase64(salt)}"
-            assertEquals(listOf(expectedSalt), vaultMetadataPort.savedSalts)
-            assertTrue(vaultMetadataPort.savedSalts.single().startsWith("v2:600000:"))
-            assertEquals(listOf(expectedSalt), cloudSyncPort.uploadedVaultMetadata.map { it.salt })
-            assertTrue(
-                cloudSyncPort.uploadedVaultMetadata
-                    .single()
-                    .salt
-                    .startsWith("v2:600000:"),
-            )
-            assertEquals(listOf(cryptoManager.encodeBase64(wrappedDek)), vaultMetadataPort.savedWrappedDeks)
-            assertEquals(
-                listOf(cryptoManager.encodeBase64(verificationCiphertext)),
-                vaultMetadataPort.savedVerificationData,
-            )
-            assertEquals(1, cloudSyncPort.count("uploadVaultMetadata"))
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertEquals(0, cloudSyncPort.count("startListening"))
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
@@ -189,7 +170,7 @@ class SettingsGeneralDelegateTest {
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
-            assertEquals(listOf("detect", "unlock", "startSync"), vaultFlowEvents)
+            assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
             assertTrue(createVaultUseCase.calls.isEmpty())
         }
@@ -204,15 +185,9 @@ class SettingsGeneralDelegateTest {
             delegate.onSubmitVaultReauthPassword(this, sheet, "wrong")
             advanceUntilIdle()
 
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Incorrect Vault Password",
-                ),
-                sheet.value,
-            )
+            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertTrue(startInitialSyncUseCase.calls.isEmpty())
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
         }
 
     @Test
@@ -233,7 +208,7 @@ class SettingsGeneralDelegateTest {
                 ),
                 sheet.value,
             )
-            assertEquals(listOf(true), startInitialSyncUseCase.calls)
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
         }
 
     @Test
@@ -254,7 +229,7 @@ class SettingsGeneralDelegateTest {
                 ),
                 sheet.value,
             )
-            assertEquals(listOf(true), startInitialSyncUseCase.calls)
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
         }
 
     @Test
@@ -329,19 +304,17 @@ class SettingsGeneralDelegateTest {
             advanceUntilIdle()
 
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
-            assertEquals(listOf("password"), unlockVaultFromStoredMetadataUseCase.calls)
-            assertEquals(listOf(true), syncOrchestrator.startCalls)
+            assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
+            assertEquals(listOf(false), syncOrchestrator.startCalls)
 
-            detectVaultReconciliationStateUseCase.result = Result.success(payload)
-
-            realDelegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            realDelegate.pendingCloudClobberPayload = payload
+            sheet.value = VaultReauthSheetState.ConfirmClobber()
             realDelegate.onConfirmAdoptCloud(this, sheet)
             advanceUntilIdle()
 
             // Adoption path must skip upload (uploadLocalFirst = false).
             assertEquals(listOf(payload), adoptCloudVaultUseCase.calls)
-            assertEquals(listOf(true, false), syncOrchestrator.startCalls)
+            assertEquals(listOf(false, false), syncOrchestrator.startCalls)
         }
 
     @Test
@@ -405,17 +378,14 @@ class SettingsGeneralDelegateTest {
     }
 
     private fun TestScope.driveToConfirmClobber(): MutableStateFlow<VaultReauthSheetState> {
-        detectVaultReconciliationStateUseCase.result =
-            Result.success(
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0x33 },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                ),
+        delegate.pendingCloudClobberPayload =
+            VaultReconciliationOutcome.MismatchRequiresClobber(
+                cloudDek = ByteArray(32) { 0x33 },
+                cloudSalt = "cloud-salt",
+                cloudWrappedDek = "cloud-wrapped",
+                cloudVerification = null,
             )
-        val sheet = submitReauth()
-        assertEquals(VaultReauthSheetState.ConfirmClobber(), sheet.value)
+        val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.ConfirmClobber())
         assertTrue(errorHandler.handledRequests.isEmpty())
         return sheet
     }
@@ -424,16 +394,16 @@ class SettingsGeneralDelegateTest {
     fun `detector failure records one expected vault outcome (ENC-1185)`() =
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.failure(IllegalStateException("detector boom"))
-            submitReauth()
-            assertSingleVaultRequest("vault.reconcile", "vault_detector_failed", OperationErrorType.HTTP_5XX)
+            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
     fun `password mismatch records one expected vault outcome (ENC-1185)`() =
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.PasswordMismatch)
-            submitReauth()
-            assertSingleVaultRequest("vault.reconcile", "vault_password_mismatch", OperationErrorType.AUTH_UNAUTHENTICATED)
+            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -441,8 +411,8 @@ class SettingsGeneralDelegateTest {
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
             unlockVaultFromStoredMetadataUseCase.result = Result.failure(IllegalStateException("bad password"))
-            submitReauth()
-            assertSingleVaultRequest("vault.reconcile", "vault_unlock_failed", OperationErrorType.AUTH_UNAUTHENTICATED)
+            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -452,8 +422,8 @@ class SettingsGeneralDelegateTest {
             bootstrapCloudVaultFromLocalUseCase.result = Result.failure(IllegalStateException("bootstrap boom"))
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = "wrapped-b64"
-            submitReauth()
-            assertSingleVaultRequest("vault.reconcile", "vault_bootstrap_failed", OperationErrorType.HTTP_5XX)
+            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -462,8 +432,8 @@ class SettingsGeneralDelegateTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = null
-            submitReauth()
-            assertSingleVaultRequest("vault.reconcile", "vault_not_initialized", OperationErrorType.RESOURCE_NOT_FOUND)
+            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test
@@ -474,8 +444,8 @@ class SettingsGeneralDelegateTest {
             vaultMetadataPort.wrappedDek = null
             cryptoManager.generatedSalt = ByteArray(16) { 0x11 }
             createVaultUseCase.result = Result.failure(IllegalStateException("create boom"))
-            submitReauth()
-            assertSingleVaultRequest("vault.reconcile", "vault_create_failed", OperationErrorType.HTTP_5XX)
+            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
     @Test

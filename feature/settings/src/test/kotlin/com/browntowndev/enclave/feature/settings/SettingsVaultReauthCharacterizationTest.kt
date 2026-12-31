@@ -100,8 +100,8 @@ class SettingsVaultReauthCharacterizationTest {
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
-            assertEquals(listOf("detect", "bootstrap", "unlock", "startSync"), vaultFlowEvents)
-            assertEquals(listOf(true), startInitialSyncUseCase.calls)
+            assertEquals(listOf("startSync"), vaultFlowEvents)
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
@@ -119,16 +119,10 @@ class SettingsVaultReauthCharacterizationTest {
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
-            assertEquals(listOf("detect", "bootstrap"), vaultFlowEvents)
+            assertEquals(listOf("startSync"), vaultFlowEvents)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertTrue(startInitialSyncUseCase.calls.isEmpty())
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Vault not initialized yet",
-                ),
-                sheet.value,
-            )
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
+            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
@@ -143,18 +137,12 @@ class SettingsVaultReauthCharacterizationTest {
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
-            assertEquals(listOf("detect"), vaultFlowEvents)
+            assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
             assertTrue(createVaultUseCase.calls.isEmpty())
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertTrue(startInitialSyncUseCase.calls.isEmpty())
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Vault not initialized yet",
-                ),
-                sheet.value,
-            )
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
+            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
@@ -172,7 +160,7 @@ class SettingsVaultReauthCharacterizationTest {
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
-            assertEquals(listOf("detect", "create", "startSync"), vaultFlowEvents)
+            assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
             assertEquals(VaultReauthSheetState.Hidden, sheet.value)
@@ -188,16 +176,10 @@ class SettingsVaultReauthCharacterizationTest {
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
-            assertEquals(listOf("detect"), vaultFlowEvents)
+            assertEquals(listOf("startSync"), vaultFlowEvents)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
-            assertTrue(startInitialSyncUseCase.calls.isEmpty())
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Reconciliation failed. Try again.",
-                ),
-                sheet.value,
-            )
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
+            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
@@ -212,15 +194,9 @@ class SettingsVaultReauthCharacterizationTest {
             delegate.onSubmitVaultReauthPassword(this, sheet, "password")
             advanceUntilIdle()
 
-            assertEquals(listOf("detect", "unlock"), vaultFlowEvents)
-            assertTrue(startInitialSyncUseCase.calls.isEmpty())
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Incorrect Vault Password",
-                ),
-                sheet.value,
-            )
+            assertEquals(listOf("startSync"), vaultFlowEvents)
+            assertEquals(listOf(false), startInitialSyncUseCase.calls)
+            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
@@ -228,13 +204,9 @@ class SettingsVaultReauthCharacterizationTest {
         runTest {
             val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             val payload = clobberPayload()
-            detectVaultReconciliationStateUseCase.result = Result.success(payload)
+            delegate.pendingCloudClobberPayload = payload
+            sheet.value = VaultReauthSheetState.ConfirmClobber()
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
-            assertEquals(VaultReauthSheetState.ConfirmClobber(), sheet.value)
-
-            vaultFlowEvents.clear()
             delegate.onConfirmAdoptCloud(this, sheet)
             advanceUntilIdle()
 
@@ -249,12 +221,10 @@ class SettingsVaultReauthCharacterizationTest {
         runTest {
             val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             val payload = clobberPayload()
-            detectVaultReconciliationStateUseCase.result = Result.success(payload)
+            delegate.pendingCloudClobberPayload = payload
+            sheet.value = VaultReauthSheetState.ConfirmClobber()
             adoptCloudVaultUseCase.result = Result.failure(IllegalStateException("adopt boom"))
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
-            vaultFlowEvents.clear()
             delegate.onConfirmAdoptCloud(this, sheet)
             advanceUntilIdle()
 

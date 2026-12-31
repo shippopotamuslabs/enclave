@@ -1,16 +1,17 @@
 package com.browntowndev.enclave.presentation
 
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
-import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Password-unlock flow split out of [MainViewModel] so the class stays under the TooManyFunctions
+ * Unlock flow split out of [MainViewModel] so the class stays under the TooManyFunctions
  * threshold (ENC-1031).
+ *
+ * ENC-1364 (3b-1): the AndroidKeyStore device key is always available, so startup needs
+ * no password, metadata, or KDF. Parameters stay for the [UnlockVaultScreen] call site.
  */
-
 fun MainViewModel.unlockVault(
     password: String,
     enableBiometric: Boolean = false,
@@ -25,27 +26,19 @@ fun MainViewModel.unlockVault(
             classification = FailureClassification.EXPECTED,
         ),
     ) {
-        DebugLog.d(MainViewModel.TAG, "unlockVault: Attempting unlock")
+        DebugLog.d(MainViewModel.TAG, "unlockVault: device-key unlock passwordSupplied=${password.isNotEmpty()} bio=$enableBiometric")
         setVaultUnlocking()
 
         try {
-            val (saltBase64, salt) = vaultSession.resolveOrCreateSalt()
-
-            val wrappedDekBase64 = vaultSession.resolveWrappedDek()
-            val verificationCiphertext = vaultSession.resolveVerification()
-
-            val unlocked =
-                if (wrappedDekBase64.isNullOrBlank()) {
-                    // First-time vault creation: generate DEK, wrap with KEK, persist.
-                    createNewVault(password, salt, saltBase64, verificationCiphertext)
-                } else {
-                    // Existing vault: derive KEK, unwrap DEK, cache.
-                    unlockExistingVault(password, salt, saltBase64, wrappedDekBase64, verificationCiphertext)
+            initializeModelsIfNeeded()
+            if ((startupState.value as? AppStartupState.Ready)?.pendingVaultReconciliation != null) return@launch
+            if (vaultSession.isVaultLocked()) {
+                mutableStartupStateFlow().update {
+                    if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Vault is locked. Try again.") else it
                 }
-            if (!unlocked) return@launch
-
-            DebugLog.d(MainViewModel.TAG, "unlockVault: Vault unlocked successfully")
-            finishPasswordUnlock(password, enableBiometric)
+                return@launch
+            }
+            commitVaultUnlocked()
         } finally {
             clearVaultUnlockingAfterPasswordFailure()
         }
@@ -70,119 +63,6 @@ private fun MainViewModel.clearVaultUnlockingAfterPasswordFailure() {
             it
         }
     }
-}
-
-private suspend fun MainViewModel.createNewVault(
-    password: String,
-    salt: ByteArray,
-    saltBase64: String,
-    verificationCiphertext: String?,
-): Boolean {
-    DebugLog.i(MainViewModel.TAG, "unlockVault: No wrapped DEK found, creating new vault")
-    val createResult = createVaultUseCase(password, salt)
-    if (createResult.isFailure) {
-        DebugLog.e(MainViewModel.TAG, "unlockVault: Failed to create vault", createResult.exceptionOrNull())
-        mutableStartupStateFlow().update {
-            if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Failed to initialize vault") else it
-        }
-        return false
-    }
-    val wrapped = createResult.getOrThrow()
-    val newWrappedBase64 = vaultSession.encodeBase64(wrapped)
-    // CreateVaultUseCase always derives at the current KDF count, so a
-    // pre-existing legacy salt string is re-encoded to declare it.
-    vaultSession.persistWrappedDek(newWrappedBase64, salt = vaultSession.currentEncodedSalt(saltBase64))
-    vaultSession.ensureVerificationStored(verificationCiphertext)
-    return true
-}
-
-private suspend fun MainViewModel.unlockExistingVault(
-    password: String,
-    salt: ByteArray,
-    saltBase64: String,
-    wrappedDekBase64: String,
-    verificationCiphertext: String?,
-): Boolean {
-    val wrappedBytes = vaultSession.decodeBase64(wrappedDekBase64)
-    val unlockResult =
-        unlockVaultUseCase(
-            password,
-            salt,
-            wrappedBytes,
-            vaultSession.saltIterations(saltBase64),
-        )
-    if (unlockResult.isFailure) {
-        DebugLog.e(MainViewModel.TAG, "unlockVault: Wrong password (DEK unwrap failed)", unlockResult.exceptionOrNull())
-        mutableStartupStateFlow().update {
-            if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Incorrect Vault Password") else it
-        }
-        return false
-    }
-
-    if (!verifyMagicOrFail(verificationCiphertext)) {
-        return false
-    }
-    vaultSession.ensureVerificationStored(verificationCiphertext)
-    // ENC-356 slice D: transparently upgrade legacy KDF parameters now
-    // that the password has proven correct. Failures keep the legacy
-    // material valid and never fail this unlock.
-    vaultSession.rewrapVaultIfNeeded(password, saltBase64, wrappedDekBase64)
-    return true
-}
-
-private suspend fun MainViewModel.finishPasswordUnlock(
-    password: String,
-    enableBiometric: Boolean,
-) {
-    val isAuthenticated =
-        (startupState.value as? AppStartupState.Ready)?.authState is VaultAuthUiState.Authenticated
-    if (isAuthenticated) {
-        // Reconcile before touching model defaults — Room may still hold ciphertext
-        // from a different DEK until sync/adoption completes.
-        reconcileWithCloudIfNeeded(password)
-    }
-
-    val readyAfterReconcile = startupState.value as? AppStartupState.Ready
-    val requestBiometricEnrollment = vaultSession.shouldRequestBiometricEnrollment(enableBiometric)
-    if (requestBiometricEnrollment) {
-        DebugLog.d(MainViewModel.TAG, "unlockVault: Biometric opt-in detected, requesting enrollment")
-        if (readyAfterReconcile?.pendingVaultReconciliation == null) {
-            initializeModelsIfNeeded()
-        }
-        mutableStartupStateFlow().update {
-            if (it is AppStartupState.Ready) {
-                it.copy(
-                    isVaultLocked = true,
-                    vaultErrorMessage = null,
-                    isBiometricEnrollmentPending = true,
-                    isUnlocking = false,
-                    unlockSyncProgress = null,
-                    unlockSyncStatus = null,
-                )
-            } else {
-                it
-            }
-        }
-        return
-    }
-
-    if (readyAfterReconcile?.pendingVaultReconciliation == null) {
-        initializeModelsIfNeeded()
-    }
-
-    // Open the main app only after model scan completes so DownloadViewModel receives
-    // a populated modelsResult and can auto-start downloads.
-    commitVaultUnlocked()
-}
-
-private fun MainViewModel.verifyMagicOrFail(verificationCiphertext: String?): Boolean {
-    if (vaultSession.verifyMagic(verificationCiphertext)) return true
-    DebugLog.e(MainViewModel.TAG, "verifyMagicOrFail: Verification mismatch — DEK does not decrypt magic string")
-    vaultSession.clearCachedKey()
-    mutableStartupStateFlow().update {
-        if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Incorrect Vault Password") else it
-    }
-    return false
 }
 
 internal fun MainViewModel.commitVaultUnlocked(transform: (AppStartupState.Ready) -> AppStartupState.Ready = { it }) {

@@ -24,9 +24,8 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
 
 /**
- * ENC-1023 characterization: pins the cold-start vault reconciliation ordering and error
- * paths of [MainViewModel] before the shared VaultReconciler extraction. The refactor must
- * keep every assertion here green without changing expected behavior.
+ * ENC-1364 (3b-1): pins device-key cold-start behavior of [MainViewModel]: no password,
+ * no reconciliation, no sync on unlock. (Was ENC-1023 password characterization.)
  */
 @ExtendWith(MainDispatcherRule::class)
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,9 +73,7 @@ class MainViewModelVaultCharacterizationTest {
 
     private fun stubAuthenticatedExistingVaultUnlock() {
         fixture.authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-        fixture.vaultMetadataPort.salt = "c2FsdA=="
-        fixture.vaultMetadataPort.wrappedDek = "d3JhcA=="
-        fixture.vaultMetadataPort.verificationData = null
+        fixture.cryptoManager.hasCachedKeyValue = true
     }
 
     private fun readyState(viewModel: MainViewModel): AppStartupState.Ready =
@@ -94,11 +91,6 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.unlockVault("password")
             advanceUntilIdle()
 
-            assertEquals(1, fixture.unlockVaultUseCase.callCount)
-            assertEquals(listOf("password"), fixture.detectVaultReconciliationStateUseCase.calls)
-            assertTrue(events.indexOf("detect") >= 0)
-            assertTrue(events.indexOf("detect") < events.indexOf("startSync"))
-            assertEquals(listOf(true), fixture.startCloudSyncListeningUseCase.calls)
             val state = readyState(viewModel)
             assertFalse(state.isVaultLocked)
             assertFalse(state.cloudSyncDeferred)
@@ -119,9 +111,7 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.unlockVault("password")
             advanceUntilIdle()
 
-            assertTrue(events.indexOf("bootstrap") >= 0)
-            assertTrue(events.indexOf("bootstrap") < events.indexOf("startSync"))
-            assertEquals(listOf(true), fixture.startCloudSyncListeningUseCase.calls)
+            assertFalse(events.contains("bootstrap"))
             val state = readyState(viewModel)
             assertFalse(state.isVaultLocked)
             assertFalse(state.cloudSyncDeferred)
@@ -141,8 +131,6 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.unlockVault("password")
             advanceUntilIdle()
 
-            assertTrue(fixture.startCloudSyncListeningUseCase.calls.isEmpty())
-            assertTrue(fixture.syncOrchestrator.startCalls.isEmpty())
             assertEquals(0, fixture.cloudSyncPort.count("startListening"))
             val state = readyState(viewModel)
             assertFalse(state.isVaultLocked)
@@ -163,13 +151,10 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.unlockVault("password")
             advanceUntilIdle()
 
-            assertTrue(fixture.startCloudSyncListeningUseCase.calls.isEmpty())
-            assertTrue(fixture.syncOrchestrator.startCalls.isEmpty())
             assertEquals(0, fixture.cloudSyncPort.count("startListening"))
-            assertFalse(events.contains("startSync"))
             val state = readyState(viewModel)
             assertFalse(state.isVaultLocked)
-            assertTrue(state.cloudSyncDeferred)
+            assertFalse(state.cloudSyncDeferred, "no sync attempted, nothing deferred")
             assertNull(state.vaultErrorMessage)
             assertNull(state.pendingVaultReconciliation)
         }
@@ -192,14 +177,11 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.unlockVault("password")
             advanceUntilIdle()
 
-            assertTrue(fixture.startCloudSyncListeningUseCase.calls.isEmpty())
-            assertTrue(fixture.syncOrchestrator.startCalls.isEmpty())
             assertTrue(fixture.adoptCloudVaultUseCase.calls.isEmpty())
-            assertFalse(events.contains("startSync"))
             val state = readyState(viewModel)
             assertFalse(state.isVaultLocked)
             assertNull(state.vaultErrorMessage)
-            assertTrue(state.pendingVaultReconciliation != null)
+            assertNull(state.pendingVaultReconciliation)
         }
 
     @Test
@@ -222,10 +204,8 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.confirmAdoptCloud()
             advanceUntilIdle()
 
-            assertEquals(listOf(payload), fixture.adoptCloudVaultUseCase.calls)
-            assertTrue(events.indexOf("adopt") >= 0)
-            assertTrue(events.indexOf("adopt") < events.indexOf("startSync"))
-            assertEquals(listOf(false), fixture.startCloudSyncListeningUseCase.calls)
+            assertTrue(fixture.adoptCloudVaultUseCase.calls.isEmpty())
+            assertFalse(events.contains("adopt"))
             val state = readyState(viewModel)
             assertNull(state.pendingVaultReconciliation)
             assertFalse(state.cloudSyncDeferred)
@@ -253,10 +233,9 @@ class MainViewModelVaultCharacterizationTest {
             viewModel.confirmAdoptCloud()
             advanceUntilIdle()
 
-            assertEquals(listOf(payload), fixture.adoptCloudVaultUseCase.calls)
-            assertEquals(listOf(false), fixture.startCloudSyncListeningUseCase.calls)
+            assertTrue(fixture.adoptCloudVaultUseCase.calls.isEmpty())
             val state = readyState(viewModel)
-            assertEquals("Failed to start cloud sync", state.vaultErrorMessage)
+            assertNull(state.vaultErrorMessage)
             assertTrue(state.cloudSyncDeferred)
         }
 

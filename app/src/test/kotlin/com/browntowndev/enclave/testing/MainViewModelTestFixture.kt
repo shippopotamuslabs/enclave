@@ -125,8 +125,6 @@ class MainViewModelTestFixture {
             vaultDeps =
                 MainVaultDeps(
                     vaultSession = vaultSession,
-                    createVaultUseCase = createVaultUseCase,
-                    unlockVaultUseCase = unlockVaultUseCase,
                     vaultReconciler = vaultReconciler,
                 ),
             biometricDeps =
