@@ -18,13 +18,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.PlayerView
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 import androidx.annotation.OptIn as AndroidXOptIn
@@ -247,4 +250,26 @@ private fun androidx.compose.foundation.layout.BoxScope.VideoPlayerControls(
         )
         VideoMuteButton(isMuted = videoPlayerControlsArgs.isMuted, onToggleMute = videoPlayerControlsArgs.onToggleMute)
     }
+}
+
+@AndroidXOptIn(UnstableApi::class)
+@Composable
+internal fun DefaultVideoPlayerContent(
+    player: Player,
+    modifier: Modifier = Modifier,
+) {
+    val shutterColor = EnclaveThemeAccessor.colors.mediaStage.toArgb()
+    AndroidView(
+        factory = { viewContext ->
+            PlayerView(viewContext).apply {
+                useController = false
+                this.player = player
+                setShutterBackgroundColor(shutterColor)
+            }
+        },
+        update = { playerView ->
+            playerView.player = player
+        },
+        modifier = modifier,
+    )
 }
