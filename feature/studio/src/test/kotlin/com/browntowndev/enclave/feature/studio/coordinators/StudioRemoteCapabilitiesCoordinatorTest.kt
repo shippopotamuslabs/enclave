@@ -137,6 +137,56 @@ class StudioRemoteCapabilitiesCoordinatorTest {
         }
 
     @Test
+    fun attach_falCatalogMalformedResponse_degradesToFallbackAndReportsUnknownError() =
+        runTest {
+            val catalog =
+                FakeApiModelCatalogPort().apply {
+                    failure =
+                        ApiModelCatalogException(
+                            errorCode = ApiModelCatalogErrorCode.MALFORMED_RESPONSE,
+                            message = "fal model catalog failed (malformed_response): Malformed.",
+                        )
+                }
+            val errorHandler = FakeViewModelErrorHandler()
+            val getProviderCapabilities = GetProviderCapabilitiesUseCase()
+            val coordinator =
+                StudioRemoteCapabilitiesCoordinator(
+                    resolveMediaProviderCapabilitiesUseCase =
+                        ResolveMediaProviderCapabilitiesUseCase(
+                            getProviderCapabilitiesUseCase = getProviderCapabilities,
+                            apiModelCatalog = catalog,
+                        ),
+                    errorHandler = errorHandler,
+                )
+            val activeProvider = MutableStateFlow<MediaProviderAsset?>(falAsset(credentialAlias = "vaulted:abc"))
+            val mediaType = MutableStateFlow(MediaCapability.VIDEO)
+            val capabilities = MutableStateFlow<ProviderCapabilities?>(null)
+            val isLoading = MutableStateFlow(false)
+            val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
+            try {
+                capabilities.test {
+                    awaitItem()
+                    coordinator.attach(
+                        scope = scope,
+                        activeProviderFlow = activeProvider,
+                        mediaType = mediaType,
+                        capabilities = capabilities,
+                        isCapabilitiesLoading = isLoading,
+                    )
+                    advanceUntilIdle()
+                    assertEquals(getProviderCapabilities("fal"), awaitItem())
+                    cancelAndIgnoreRemainingEvents()
+                }
+                assertEquals(1, errorHandler.handledRequests.size)
+                val req = errorHandler.handledRequests.single()
+                assertEquals(FailureClassification.EXCEPTIONAL, req.classification)
+                assertEquals(OperationErrorType.UNKNOWN, req.errorType)
+            } finally {
+                scope.cancel()
+            }
+        }
+
+    @Test
     fun attach_updatedCredentialAliasAfterFailure_retriesAndReplacesFallback() =
         runTest {
             val catalog =
@@ -176,6 +226,10 @@ class StudioRemoteCapabilitiesCoordinatorTest {
                     advanceUntilIdle()
                     assertNotNull(awaitItem())
                     assertEquals(1, errorHandler.handledRequests.size)
+                    assertEquals(
+                        OperationErrorType.VALIDATION_FAILED,
+                        errorHandler.handledRequests.single().errorType,
+                    )
 
                     catalog.failure = null
                     catalog.modelResult =
