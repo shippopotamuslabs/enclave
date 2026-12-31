@@ -18,51 +18,96 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import com.browntowndev.enclave.core.ui.component.dialog.EnclaveConfirmDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-@Suppress("LongParameterList")
+internal data class LibraryTopBarFlags(
+    val selectionCount: Int,
+    val showRenameAlbumIcon: Boolean,
+    val showDeleteIcon: Boolean,
+)
+
+internal data class LibraryTopBarArgs(
+    val title: String,
+    val selectedItemCount: Int,
+    val selectedMediaItemCount: Int,
+    val showAddAlbumIcon: Boolean,
+    val showRenameAlbumIcon: Boolean,
+    val showDeleteIcon: Boolean,
+    val onBackClick: () -> Unit,
+    val onClearSelectionClick: () -> Unit,
+    val onAddAlbumClick: () -> Unit,
+    val onRenameClick: () -> Unit,
+    val onShareClick: () -> Unit,
+    val onMoveClick: () -> Unit,
+    val onDeleteClick: () -> Unit,
+)
+
+internal data class LibraryScreenTopBarArgs(
+    val state: LibraryScreenState,
+    val derived: LibraryDerived,
+    val uiState: LibraryUiState,
+    val documentsController: LibraryDocumentsController?,
+    val onBackClick: () -> Unit,
+    val onShareMedia: (Set<String>) -> Unit,
+)
+
+@Composable
+internal fun LibraryScreenTopBar(args: LibraryScreenTopBarArgs) {
+    LibraryTopBar(
+        libraryTopBarArgs =
+            LibraryTopBarArgs(
+                title = args.derived.selectedAlbum?.name ?: "Library",
+                selectedItemCount = args.derived.topBarFlags.selectionCount,
+                selectedMediaItemCount = args.state.selectedMediaItemIds.size,
+                showAddAlbumIcon =
+                    args.uiState.selectedSegment == LibrarySegmentUi.MEDIA && args.derived.selectedAlbum == null,
+                showRenameAlbumIcon = args.derived.topBarFlags.showRenameAlbumIcon,
+                showDeleteIcon = args.derived.topBarFlags.showDeleteIcon,
+                onBackClick =
+                    documentsBackAction(
+                        controller = args.documentsController,
+                        documents = args.uiState.documents,
+                        fallback = libraryBackAction(args.state, args.onBackClick),
+                    ),
+                onClearSelectionClick = args.state::clearSelection,
+                onAddAlbumClick = { args.state.isAddAlbumDialogOpen = true },
+                onRenameClick = { args.state.isRenameAlbumDialogOpen = true },
+                onShareClick = { args.onShareMedia(args.state.selectedMediaItemIds) },
+                onMoveClick = { args.state.showMoveBottomSheet = true },
+                onDeleteClick = libraryDeleteAction(args.state),
+            ),
+    )
+}
+
 @Composable
 internal fun LibraryTopBar(
-    title: String,
-    selectedItemCount: Int,
-    selectedMediaItemCount: Int,
-    showAddAlbumIcon: Boolean,
-    showRenameAlbumIcon: Boolean,
-    showDeleteIcon: Boolean,
-    onBackClick: () -> Unit,
-    onClearSelectionClick: () -> Unit,
-    onAddAlbumClick: () -> Unit,
-    onRenameClick: () -> Unit,
-    onShareClick: () -> Unit,
-    onMoveClick: () -> Unit,
-    onDeleteClick: () -> Unit,
+    libraryTopBarArgs: LibraryTopBarArgs,
     modifier: Modifier = Modifier,
 ) {
     EnclaveAppBarChrome(modifier = modifier) {
         LibraryTopBarLeading(
-            selectedItemCount = selectedItemCount,
-            onClearSelectionClick = onClearSelectionClick,
-            onBackClick = onBackClick,
+            selectedItemCount = libraryTopBarArgs.selectedItemCount,
+            onClearSelectionClick = libraryTopBarArgs.onClearSelectionClick,
+            onBackClick = libraryTopBarArgs.onBackClick,
         )
-        LibraryTopBarTitle(selectedItemCount = selectedItemCount, title = title)
-        if (selectedItemCount > 0) {
+        LibraryTopBarTitle(selectedItemCount = libraryTopBarArgs.selectedItemCount, title = libraryTopBarArgs.title)
+        if (libraryTopBarArgs.selectedItemCount > 0) {
             LibraryTopBarSelectionActions(
-                selectedMediaItemCount = selectedMediaItemCount,
-                showDeleteIcon = showDeleteIcon,
-                onShareClick = onShareClick,
-                onMoveClick = onMoveClick,
-                onDeleteClick = onDeleteClick,
+                selectedMediaItemCount = libraryTopBarArgs.selectedMediaItemCount,
+                showDeleteIcon = libraryTopBarArgs.showDeleteIcon,
+                onShareClick = libraryTopBarArgs.onShareClick,
+                onMoveClick = libraryTopBarArgs.onMoveClick,
+                onDeleteClick = libraryTopBarArgs.onDeleteClick,
             )
         } else {
             LibraryTopBarDefaultActions(
-                showRenameAlbumIcon = showRenameAlbumIcon,
-                showAddAlbumIcon = showAddAlbumIcon,
-                onRenameClick = onRenameClick,
-                onAddAlbumClick = onAddAlbumClick,
+                showRenameAlbumIcon = libraryTopBarArgs.showRenameAlbumIcon,
+                showAddAlbumIcon = libraryTopBarArgs.showAddAlbumIcon,
+                onRenameClick = libraryTopBarArgs.onRenameClick,
+                onAddAlbumClick = libraryTopBarArgs.onAddAlbumClick,
             )
         }
     }
@@ -163,36 +208,4 @@ private fun LibraryTopBarDefaultActions(
             )
         }
     }
-}
-
-@Composable
-internal fun DeleteDialog(
-    itemCount: Int,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    EnclaveConfirmDialog(
-        title = "Delete Media",
-        message = "Are you sure you want to delete $itemCount selected items? This action cannot be undone.",
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        modifier = modifier,
-    )
-}
-
-@Composable
-internal fun DeleteAlbumsDialog(
-    itemCount: Int,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    EnclaveConfirmDialog(
-        title = "Delete Albums",
-        message = "Delete $itemCount album(s)? Media inside will be moved to the Default Album.",
-        onConfirm = onConfirm,
-        onDismiss = onDismiss,
-        modifier = modifier,
-    )
 }
