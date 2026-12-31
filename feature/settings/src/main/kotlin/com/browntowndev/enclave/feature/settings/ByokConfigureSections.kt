@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
+import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterProvidersBottomSheet
 import com.browntowndev.enclave.core.ui.component.byok.PresetConfigurationForm
@@ -17,17 +18,30 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 
-internal fun isCredentialsSaveEnabled(
-    editor: ApiProviderEditorUiState,
-    draftAsset: ApiModelAssetUi,
-    apiKey: String,
-): Boolean {
-    val hasCredential =
-        apiKey.isNotBlank() ||
-            editor.selectedReusableCredential != null ||
-            draftAsset.credentialsId.isNotEmpty()
-    return draftAsset.displayName.isNotBlank() && hasCredential
-}
+internal data class ByokPresetSectionArgs(
+    val uiState: SettingsUiState,
+    val draftAsset: ApiModelAssetUi,
+    val selectedConfig: ApiModelConfigUi,
+    val apiKey: String,
+    val onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
+    val onNavigateToCustomHeaders: () -> Unit,
+    val onFetchApiModels: () -> Unit,
+    val onUpdateModelSearchQuery: (String) -> Unit,
+    val onToggleModelProviderFilter: (String) -> Unit,
+    val onClearModelProviderFilters: () -> Unit,
+    val onUpdateModelSortOption: (ModelSortOption) -> Unit,
+    val onShowOpenRouterProvidersSheet: (modelId: String) -> Unit,
+)
+
+internal data class ByokCredentialsSectionArgs(
+    val uiState: SettingsUiState,
+    val draftAsset: ApiModelAssetUi,
+    val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
+    val onApiKeyChange: (String) -> Unit,
+    val onSelectReusableApiCredential: (String?) -> Unit,
+    val onTestApiProviderConnection: () -> Unit,
+    val onDeleteVaultCredential: (VaultDeleteRequest) -> Unit,
+)
 
 private fun canFetchModelsFor(
     uiState: SettingsUiState,

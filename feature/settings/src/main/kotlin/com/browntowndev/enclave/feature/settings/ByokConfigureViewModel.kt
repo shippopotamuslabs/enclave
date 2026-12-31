@@ -49,6 +49,8 @@ internal class ByokConfigureViewModel
     ) : ViewModel() {
         val snackbarMessages: Flow<String> = byokState.snackbarMessages
 
+        private val customHeaderEditor = ByokCustomHeaderEditor(byokState)
+
         private val persistedSettingsFlow = settingsUseCases.preferences.getSettings()
         private val apiModelAssetsFlow = settingsUseCases.apiProviders.getApiModelAssets()
         private val ttsProviderAssetsFlow = settingsUseCases.tts.getTtsProviders()
@@ -221,39 +223,13 @@ internal class ByokConfigureViewModel
         val onUpdateModelSortOption: (ModelSortOption) -> Unit =
             { option -> byokState.apiState.value = byokState.apiState.value.copy(modelSortOption = option) }
 
-        val onAddCustomHeader: () -> Unit =
-            {
-                val draft = byokState.apiState.value.presetDraft
-                if (draft != null) {
-                    byokState.apiState.value =
-                        byokState.apiState.value.copy(presetDraft = draft.copy(customHeaders = draft.customHeaders + CustomHeaderUi()))
-                }
-            }
+        val onAddCustomHeader: () -> Unit = customHeaderEditor.onAddCustomHeader
 
-        val onDeleteCustomHeader: (Int) -> Unit =
-            { index ->
-                val draft = byokState.apiState.value.presetDraft
-                if (draft != null) {
-                    byokState.apiState.value =
-                        byokState.apiState.value.copy(
-                            presetDraft = draft.copy(customHeaders = draft.customHeaders.toMutableList().apply { removeAt(index) }),
-                        )
-                }
-            }
+        val onDeleteCustomHeader: (Int) -> Unit = customHeaderEditor.onDeleteCustomHeader
 
-        val onCleanupCustomHeaders: () -> Unit =
-            {
-                val draft = byokState.apiState.value.presetDraft
-                if (draft != null) {
-                    byokState.apiState.value =
-                        byokState.apiState.value.copy(
-                            presetDraft =
-                                draft.copy(
-                                    customHeaders = draft.customHeaders.filter { it.key.isNotBlank() && it.value.isNotBlank() },
-                                ),
-                        )
-                }
-            }
+        val onCleanupCustomHeaders: () -> Unit = customHeaderEditor.onCleanupCustomHeaders
+
+        val onCustomHeaderChange: (Int, CustomHeaderUi) -> Unit = customHeaderEditor.onCustomHeaderChange
 
         val onBackToByokList: () -> Unit =
             {
