@@ -2,6 +2,7 @@ import * as admin from 'firebase-admin';
 import { logger } from 'firebase-functions';
 import { onRequest } from 'firebase-functions/v2/https';
 import { USER_CONTENT_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
+import { assertUserEntitled } from '../entitlement/assertEntitled';
 import { KmsEnvelopeClient } from '../inference/byokKms';
 import { parseRequestJson, runByokGate } from '../inference/byokShared';
 import { CallableRateLimiter, enforceCallableRateLimit } from '../security/callableGuard';
@@ -15,8 +16,7 @@ import { getDefaultUserContentKms } from './userContentKms';
 
 /**
  * ENC-1362: user-content HTTP handlers (enroll/encrypt/decrypt) + wiring.
- * Content functions gate on ID-token auth + rate limit only; entitlement
- * gating for cloud content is intentionally not applied in this slice.
+ * Content functions gate on ID-token auth + entitlement + rate limit.
  */
 
 const CONTENT_COLLECTIONS = ['messages'] as const;
@@ -43,6 +43,7 @@ function isValidField(value: unknown): value is string {
 
 export interface ContentFunctionsDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
+    assertEntitled: (uid: string) => Promise<void>;
     rateLimiter: CallableRateLimiter;
     dekStore: UserDekStore;
     docStore: ContentDocStore;
@@ -71,7 +72,7 @@ async function runContentHandler(
     try {
         uid = await runByokGate(req, res, {
             verifyIdToken: deps.verifyIdToken,
-            assertEntitled: async () => undefined,
+            assertEntitled: deps.assertEntitled,
             rateLimiter: deps.rateLimiter,
             nowMs: deps.nowMs,
         }, GATE_MESSAGES);
@@ -208,6 +209,7 @@ export async function handleUserContentDecrypt(
 function defaultContentFunctionsDeps(): ContentFunctionsDeps {
     return {
         verifyIdToken: verifyIdTokenRevocationChecked,
+        assertEntitled: assertUserEntitled,
         rateLimiter: {
             assertAndRecord: (uid, policy, nowMs) => enforceCallableRateLimit(uid, policy, nowMs),
         },

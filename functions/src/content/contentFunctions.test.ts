@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { expect } from 'chai';
 import { EventEmitter } from 'node:events';
 import 'mocha';
+import { createEntitlementRequiredError } from '../entitlement/assertEntitled';
 import { createFakeKmsEnvelopeClient } from '../inference/byokTestFakes';
 import { ContentDocStore, StoredField } from './contentDocStore';
 import { USER_CONTENT_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
@@ -70,6 +71,7 @@ function makeDeps() {
             if (token === 'tok-a') return { uid: 'user-a' };
             throw Object.assign(new Error('bad token'), { code: 'auth/invalid' });
         },
+        assertEntitled: async () => undefined,
         rateLimiter: { assertAndRecord: tick },
         dekStore, docStore,
         kms: createFakeKmsEnvelopeClient(Buffer.alloc(32, 0xab)),
@@ -176,6 +178,21 @@ describe('userContent functions (ENC-1362)', () => {
         for (const field of ['contentUpdatedAtMs', 'bodyContentHashSha3Hex']) {
             expectError(await call(handleUserContentEncrypt, deps, { ...ENC_BODY, field }), 400, 'invalid_request');
         }
+    });
+    it('non-entitled: enroll/encrypt/decrypt each return 403 entitlement_required (ENC-1384)', async () => {
+        const { deps, dekStore } = makeDeps();
+        deps.assertEntitled = async () => { throw createEntitlementRequiredError(); };
+        expectError(await call(handleUserContentEnroll, deps, {}), 403, 'entitlement_required');
+        expect(await dekStore.getWrappedDek('user-a')).to.equal(undefined);
+        expectError(await call(handleUserContentEncrypt, deps, ENC_BODY), 403, 'entitlement_required');
+        expectError(await call(handleUserContentDecrypt, deps, dec('entity-1')), 403, 'entitlement_required');
+    });
+    it('entitled: assertEntitled receives the verified uid (ENC-1384)', async () => {
+        const { deps } = makeDeps();
+        const seen: string[] = [];
+        deps.assertEntitled = async (uid) => { seen.push(uid); };
+        await call(handleUserContentEnroll, deps, {});
+        expect(seen).to.deep.equal(['user-a']);
     });
     it('gate failure: rate limiter throw returns 500 internal', async () => {
         const { deps } = makeDeps();
