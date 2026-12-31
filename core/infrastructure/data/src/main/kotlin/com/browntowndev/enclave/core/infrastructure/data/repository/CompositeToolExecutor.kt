@@ -90,6 +90,9 @@ class CompositeToolExecutor
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // Media tools are not excluded here: MediaToolExecutor emits
+                // only its own result/IO paths, so an escaping exception
+                // still needs exactly one composite emit.
                 if (shouldEmitCompositeToolTelemetry(request.toolName)) {
                     telemetry.emitToolExecutionOutcome(
                         startedAtMs = startedAtMs,
@@ -134,7 +137,9 @@ class CompositeToolExecutor
             result: ToolExecutionResult,
             startedAtMs: Long,
         ) {
-            if (shouldEmitCompositeToolTelemetry(request.toolName)) {
+            // MediaToolExecutor and web_search emit their own outcomes
+            // (ENC-1230); emitting here too would double-count them.
+            if (request.toolName !in SELF_EMITTING_TOOL_NAME_SET) {
                 if (toolResultIndicatesFailure(result.resultJson)) {
                     val softFailureCode = toolResultErrorMessage(result.resultJson)
                     telemetry.emitToolExecutionOutcome(
@@ -240,6 +245,9 @@ class CompositeToolExecutor
                     .execute(request.copy(parameters = ToolArgumentsCodec.decode(request)))
                     .toResultJson(),
             )
+
+        private val SELF_EMITTING_TOOL_NAME_SET: Set<String> =
+            ToolDefinition.MEDIA_TOOL_NAME_SET + ToolDefinition.WEB_SEARCH.name
 
         private fun shouldEmitCompositeToolTelemetry(toolName: String): Boolean = toolName != ToolDefinition.WEB_SEARCH.name
 

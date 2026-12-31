@@ -169,4 +169,15 @@ private class RecordingStartSync(
         events.add("startSync")
         return result
     }
+
+    override suspend fun enqueue(uploadLocalFirst: Boolean): StartCloudSyncResult {
+        calls += uploadLocalFirst
+        return result
+    }
+
+    override suspend fun awaitInitialSync(uploadLocalFirst: Boolean): StartCloudSyncResult {
+        calls += uploadLocalFirst
+        events.add("startSync")
+        return result
+    }
 }

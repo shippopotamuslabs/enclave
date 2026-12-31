@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.typedSignalOperationErrorType
 import java.io.FileNotFoundException
+import java.io.IOException
 
 /**
  * Bounded error type for a tool exception escaping a routed executor
@@ -51,6 +52,87 @@ internal fun toolSoftFailureErrorType(code: String?): OperationErrorType {
         // web_extract blocked-URL result (ExtractToolExecutorImpl).
         "url_not_allowed" -> OperationErrorType.VALIDATION_FAILED
         else -> providedSearchProxyErrorType(code)
+    }
+}
+
+/**
+ * Bounded error type for a media generation failure (ENC-1230), by
+ * precedence: an [IOException] in the cause chain, then typed signals
+ * ([SecurityException], [UnsupportedOperationException],
+ * [IllegalArgumentException]), then the first parenthesized code token in
+ * the message (ProvidedMediaClient format), then free-text markers from
+ * non-Provided producers; anything else is HTTP_5XX. An unrecognized
+ * parenthesized token falls through to the free-text markers. The type
+ * rides telemetry only; the user-facing error JSON keeps the original
+ * message.
+ */
+private val MEDIA_MISSING_API_KEY_MARKERS =
+    listOf(
+        "key_not_provisioned",
+        "provided_key_not_provisioned",
+        "(unauthenticated)",
+        "requires sign-in",
+        "API key",
+    )
+
+private val MEDIA_NOT_CONFIGURED_MARKERS =
+    listOf(
+        "(not_configured)",
+        "not configured",
+        "model selected",
+        "provider assigned",
+        "model assigned",
+        "provider not found",
+    )
+
+internal fun mediaSoftFailureErrorType(error: Throwable): OperationErrorType =
+    when {
+        causeChainContainsIOException(error) -> OperationErrorType.NETWORK_OFFLINE
+        error is SecurityException -> OperationErrorType.AUTH_UNAUTHENTICATED
+        error is UnsupportedOperationException -> OperationErrorType.RESOURCE_NOT_FOUND
+        error is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
+        else ->
+            error.message.orEmpty().let { message ->
+                mediaParenthesizedCodeErrorType(message)
+                    ?: when {
+                        "does not support" in message -> OperationErrorType.VALIDATION_FAILED
+                        MEDIA_MISSING_API_KEY_MARKERS.any { it in message } ->
+                            OperationErrorType.AUTH_UNAUTHENTICATED
+                        MEDIA_NOT_CONFIGURED_MARKERS.any { it in message } ->
+                            OperationErrorType.RESOURCE_NOT_FOUND
+                        else -> OperationErrorType.HTTP_5XX
+                    }
+            }
+    }
+
+private fun causeChainContainsIOException(error: Throwable): Boolean {
+    val seen = mutableSetOf<Throwable>()
+    var current: Throwable? = error
+    while (current != null && seen.add(current)) {
+        if (current is IOException) return true
+        current = current.cause
+    }
+    return false
+}
+
+private fun mediaParenthesizedCodeErrorType(message: String): OperationErrorType? {
+    val openIndex = message.indexOf('(')
+    if (openIndex < 0) return null
+    val closeIndex = message.indexOf(')', startIndex = openIndex + 1)
+    if (closeIndex < 0) return null
+    val code = message.substring(openIndex + 1, closeIndex).trim()
+    return when (code) {
+        "key_not_provisioned", "provided_key_not_provisioned" -> OperationErrorType.AUTH_UNAUTHENTICATED
+        "allowance_exceeded" -> OperationErrorType.HTTP_4XX
+        ProvidedSearchProxyException.CODE_UNAUTHENTICATED,
+        ProvidedSearchProxyException.CODE_ENTITLEMENT_REQUIRED,
+        ProvidedSearchProxyException.CODE_RATE_LIMITED,
+        ProvidedSearchProxyException.CODE_ALLOWANCE_EXHAUSTED,
+        ProvidedSearchProxyException.CODE_INVALID_REQUEST,
+        ProvidedSearchProxyException.CODE_NOT_CONFIGURED,
+        ProvidedSearchProxyException.CODE_UPSTREAM_ERROR,
+        -> providedSearchProxyErrorType(code)
+        else -> null
     }
 }
 

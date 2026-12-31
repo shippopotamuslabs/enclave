@@ -59,7 +59,7 @@ class VaultSessionInteractorTest {
     fun `startInitialSync delegates to orchestrator`() =
         runTest {
             assertTrue(interactor.startInitialSync(initialUpload = true).isSuccess)
-            assertEquals(listOf(true), syncOrchestrator.startCalls)
+            assertEquals(listOf(true), syncOrchestrator.awaitCalls)
         }
 
 }

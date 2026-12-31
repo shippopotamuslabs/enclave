@@ -11,9 +11,12 @@ import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.repository.SyncProgress
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -38,6 +41,10 @@ class SyncOrchestratorImpl
             private const val TAG_UPLOAD_LOCAL_FIRST_PREFIX = "initial_sync_upload:"
         }
 
+        // Serializes find-or-enqueue so two concurrent callers cannot both miss the
+        // matching active work and REPLACE-enqueue over each other (ENC-1347).
+        private val findOrEnqueueMutex = Mutex()
+
         override val syncProgress: Flow<SyncProgress?> =
             workManager
                 .getWorkInfosForUniqueWorkFlow(UNIQUE_WORK_NAME)
@@ -59,42 +66,17 @@ class SyncOrchestratorImpl
                 emitExpectedFailure(OPERATION_SYNC_ENQUEUE, OperationErrorType.AUTH_UNAUTHENTICATED, "no_signed_in_user")
                 return
             }
-            val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
-            if (matchingActive != null) {
-                DebugLog.d(
-                    TAG,
-                    "Skipping enqueueInitialSync: matching active work id=${matchingActive.id} state=${matchingActive.state}",
-                )
-                return
-            }
-            val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
-            DebugLog.i(
-                TAG,
-                "Enqueuing initial sync work id=${workRequest.id} uploadLocalFirst=$uploadLocalFirst policy=REPLACE",
-            )
-            workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
+            findOrEnqueueInitialSyncWorkId(originUid, uploadLocalFirst)
         }
 
-        override suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit> {
+        override suspend fun awaitInitialSync(uploadLocalFirst: Boolean): Result<Unit> {
             val originUid = userIdProvider()?.takeIf { it.isNotBlank() }
             if (originUid == null) {
                 emitExpectedFailure(OPERATION_SYNC_ENQUEUE, OperationErrorType.AUTH_UNAUTHENTICATED, "no_signed_in_user")
                 return Result.failure(IllegalStateException("Not signed in"))
             }
 
-            val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
-            val workId =
-                if (matchingActive != null) {
-                    matchingActive.id
-                } else {
-                    val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
-                    workManager.enqueueUniqueWork(
-                        UNIQUE_WORK_NAME,
-                        ExistingWorkPolicy.REPLACE,
-                        workRequest,
-                    )
-                    workRequest.id
-                }
+            val workId = findOrEnqueueInitialSyncWorkId(originUid, uploadLocalFirst)
 
             val finishedWorkInfo =
                 workManager
@@ -141,6 +123,33 @@ class SyncOrchestratorImpl
                 errorType = errorType,
                 boundedMessage = boundedMessage,
             )
+        }
+
+        /**
+         * Returns the id of matching active (unfinished, same uid + upload flag) work when one
+         * exists. Otherwise builds and REPLACE-enqueues fresh work and returns its id. Finished
+         * work never matches, so callers after completion enqueue fresh work.
+         */
+        private suspend fun findOrEnqueueInitialSyncWorkId(
+            originUid: String,
+            uploadLocalFirst: Boolean,
+        ): UUID = findOrEnqueueMutex.withLock {
+            val matchingActive = findMatchingActiveWork(originUid, uploadLocalFirst)
+            if (matchingActive != null) {
+                DebugLog.d(
+                    TAG,
+                    "Skipping enqueueInitialSync: matching active work id=${matchingActive.id} state=${matchingActive.state}",
+                )
+                matchingActive.id
+            } else {
+                val workRequest = buildWorkRequest(uploadLocalFirst = uploadLocalFirst, originUid = originUid)
+                DebugLog.i(
+                    TAG,
+                    "Enqueuing initial sync work id=${workRequest.id} uploadLocalFirst=$uploadLocalFirst policy=REPLACE",
+                )
+                workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.REPLACE, workRequest)
+                workRequest.id
+            }
         }
 
         private suspend fun findMatchingActiveWork(

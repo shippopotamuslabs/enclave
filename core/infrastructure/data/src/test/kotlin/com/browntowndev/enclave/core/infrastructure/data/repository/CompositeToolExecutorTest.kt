@@ -287,6 +287,57 @@ class CompositeToolExecutorTest {
             assertEquals(OperationErrorType.AUTH_UNAUTHENTICATED, outcome.errorType)
         }
 
+    // ENC-1230: media results emit from MediaToolExecutor itself, so the
+    // composite result path stays silent to keep exactly one emit.
+    @Test
+    fun `execute emits no composite outcome for a media soft failure result`() =
+        runTest {
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    toolName = ToolDefinition.GENERATE_IMAGE.name,
+                    argumentsJson = "{}",
+                    provider = "replicate",
+                    modelType = ModelType.DEFAULT,
+                )
+            mediaToolExecutor.script.nextResult =
+                ToolExecutionResult(
+                    toolName = request.toolName,
+                    resultJson = """{"success":false,"error":"No image generation provider assigned"}""",
+                )
+
+            compositeToolExecutor.execute(request)
+
+            assertTrue(telemetry.emittedEvents.filterIsInstance<ToolOutcome>().isEmpty())
+        }
+
+    // ENC-1230: an exception escaping the media executor still emits once here.
+    @Test
+    fun `execute emits one composite outcome for a media tool exception`() =
+        runTest {
+            val request =
+                ToolCallRequest(
+                    chatId = ChatId("chat-123"),
+                    userMessageId = MessageId("msg-123"),
+                    toolName = ToolDefinition.GENERATE_VIDEO.name,
+                    argumentsJson = "{}",
+                    provider = "replicate",
+                    modelType = ModelType.DEFAULT,
+                )
+            mediaToolExecutor.script.nextFailure = IllegalStateException("boom")
+
+            try {
+                compositeToolExecutor.execute(request)
+            } catch (e: Exception) {
+                // Expected: the exception still propagates after telemetry.
+            }
+
+            val outcome = telemetry.emittedEvents.filterIsInstance<ToolOutcome>().single()
+            assertFalse(outcome.success)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+        }
+
     // ENC-1186: success outcomes stay unchanged (no error type).
     @Test
     fun `execute emits success outcome without error type`() =
