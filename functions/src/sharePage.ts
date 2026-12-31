@@ -9,12 +9,17 @@ export interface ShareBootstrapData {
     iv: string;
     storageBucket: string;
     deepLinkScheme: string;
+    // ENC-1378 v2 snapshots: server-decrypted payload + same-origin media URLs.
+    sharedChat?: unknown;
+    mediaUrls?: Record<string, string>;
 }
 
 export interface ShareHttpResponse {
     status: number;
     headers: Record<string, string>;
     body: string;
+    // ENC-1378 media route: raw bytes; `body` stays empty for byte responses.
+    bodyBytes?: Buffer;
 }
 
 export interface ShareDocumentLookup {
@@ -46,7 +51,7 @@ export function buildShareSecurityHeaders(nonce: string): Record<string, string>
             "default-src 'none'",
             `script-src 'nonce-${nonce}'`,
             `style-src 'nonce-${nonce}'`,
-            'img-src blob:',
+            "img-src blob: 'self'",
             'connect-src https://firebasestorage.googleapis.com',
             "base-uri 'none'",
             "form-action 'none'",
@@ -63,6 +68,7 @@ export function buildShareSecurityHeaders(nonce: string): Record<string, string>
 export interface ShareHttpRequest {
     query?: Record<string, unknown>;
     path?: string;
+    url?: string;
 }
 
 export function extractShareIdFromRequest(req: ShareHttpRequest): string | null {
@@ -611,7 +617,7 @@ const CLIENT_SHARE_SCRIPT = `(() => {
             const btn = document.getElementById('open-enclave-btn');
             if (btn) btn.href = bootstrap.deepLinkScheme + '://shared/' + encodeURIComponent(bootstrap.shareId) + '#key=' + encodeURIComponent(keyBase64);
         }
-        if (!keyBase64) {
+        if (!keyBase64 && bootstrap.sharedChat === undefined) {
             showErrorBox('Decryption key missing', 'This chat is end-to-end encrypted, and the key sits in the link itself. Ask the sender for the full link, including the part after the # sign.');
             return;
         }
@@ -634,7 +640,8 @@ const CLIENT_SHARE_SCRIPT = `(() => {
             for (const id of ids) {
                 const item = typeof id === 'string' ? mediaMap[id] : null;
                 if (!item) continue;
-                const blobUrl = await fetchAndDecryptMedia(item.storagePath, cryptoKey);
+                const directUrl = bootstrap.mediaUrls && typeof id === 'string' ? bootstrap.mediaUrls[id] : null;
+                const blobUrl = directUrl || (cryptoKey ? await fetchAndDecryptMedia(item.storagePath, cryptoKey) : null);
                 if (blobUrl) {
                     const img = document.createElement('img');
                     img.src = blobUrl;
@@ -646,10 +653,16 @@ const CLIENT_SHARE_SCRIPT = `(() => {
         }
 
         try {
-            const normalizedKey = keyBase64.replace(/-/g, '+').replace(/_/g, '/');
-            const cryptoKey = await window.crypto.subtle.importKey('raw', base64ToUint8Array(normalizedKey), { name: 'AES-GCM' }, false, ['decrypt']);
-            const decryptedBuffer = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToUint8Array(bootstrap.iv) }, cryptoKey, base64ToUint8Array(bootstrap.encryptedPayload));
-            const sharedChat = JSON.parse(new TextDecoder().decode(decryptedBuffer));
+            let cryptoKey = null;
+            let sharedChat;
+            if (bootstrap.sharedChat !== undefined) {
+                sharedChat = bootstrap.sharedChat;
+            } else {
+                const normalizedKey = keyBase64.replace(/-/g, '+').replace(/_/g, '/');
+                cryptoKey = await window.crypto.subtle.importKey('raw', base64ToUint8Array(normalizedKey), { name: 'AES-GCM' }, false, ['decrypt']);
+                const decryptedBuffer = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToUint8Array(bootstrap.iv) }, cryptoKey, base64ToUint8Array(bootstrap.encryptedPayload));
+                sharedChat = JSON.parse(new TextDecoder().decode(decryptedBuffer));
+            }
             const messages = Array.isArray(sharedChat) ? sharedChat : (sharedChat.messages || []);
             const media = Array.isArray(sharedChat && sharedChat.media) ? sharedChat.media : [];
             const mediaMap = Object.create(null);
@@ -742,6 +755,7 @@ export async function handleShareHttpRequest(
     const data = await lookup.getById(shareId);
     if (
         !data ||
+        data.revoked === true ||
         data.status === 'pending' ||
         (typeof data.expiresAt === 'number' && data.expiresAt <= nowMs)
     ) {

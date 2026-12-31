@@ -52,7 +52,8 @@ service firebase.storage {
     // Keep the expiry semantics in sync with firestore.rules isUnexpiredShare.
     function isUnexpiredShare(shareId) {
       return firestore.exists(/databases/(default)/documents/shared_chats/$(shareId))
-        ? firestore.get(/databases/(default)/documents/shared_chats/$(shareId)).data.get('expiresAt', 9999999999999) > request.time.toMillis()
+        ? firestore.get(/databases/(default)/documents/shared_chats/$(shareId)).data.get('revoked', false) != true
+          && firestore.get(/databases/(default)/documents/shared_chats/$(shareId)).data.get('expiresAt', 9999999999999) > request.time.toMillis()
         : false;
     }
 
