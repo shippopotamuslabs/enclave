@@ -1,315 +1,262 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
-import com.browntowndev.enclave.application.port.repository.StudioPort
+
+import android.webkit.MimeTypeMap
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.share.SharedChat
+import com.browntowndev.enclave.domain.model.share.SharedFileAttachment
+import com.browntowndev.enclave.domain.model.share.SharedMedia
 import com.browntowndev.enclave.domain.model.share.SharedMessage
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageMetadata
+import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
-import java.security.SecureRandom
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
+import java.util.UUID
+
+internal val SHARE_MEDIA_MIME_ALLOWLIST =
+    setOf(
+        "image/png",
+        "image/jpeg",
+        "image/gif",
+        "image/webp",
+        "image/avif",
+        "video/mp4",
+        "video/webm",
+        "audio/mpeg",
+        "audio/wav",
+        "audio/x-wav",
+        "audio/ogg",
+    )
 
 internal const val FIRESTORE_SHARE_REPOSITORY_TAG = "FirestoreShareRepo"
 
+/** Derives the wire mime from the uri extension (ENC-1379 fix6); unknown extensions fall back to image/jpeg. */
+internal fun deriveShareMediaMime(uri: String): String {
+    val derived =
+        try {
+            MimeTypeMap.getSingleton()
+                ?.getMimeTypeFromExtension(uri.substringAfterLast('.', "").lowercase())
+        } catch (e: Exception) {
+            DebugLog.w(FIRESTORE_SHARE_REPOSITORY_TAG, "mime lookup failed; using fallback", e)
+            null
+        }
+    return derived?.lowercase()?.takeIf { it in SHARE_MEDIA_MIME_ALLOWLIST } ?: "image/jpeg"
+}
+
 internal class FirestoreShareRepositoryDelegate(
     private val functions: FirebaseFunctions,
-    private val storage: FirebaseStorage,
     private val studioRepository: StudioPort,
-    private val firestore: FirebaseFirestore,
+    private val tokenPort: ProvidedInferenceTokenPort,
+    private val endpointsPort: ProvidedEndpointsPort,
+    private val okHttpClient: OkHttpClient,
+    private val snapshotFetcher: ShareSnapshotFetcher,
 ) {
-    internal class EncryptedSharePayload(
-        val base64Payload: String,
-        val base64Iv: String,
-        val base64Salt: String,
-        val base64Key: String,
-    )
-
     suspend fun shareChatInternal(
         messages: List<Message>,
         chatId: ChatId?,
     ): SharedChat {
-        val initResult =
-            functions
-                .getHttpsCallable("initSharedChatUpload")
-                .call(emptyMap<String, Any>())
-                .await()
+        val mediaList = mutableListOf<SharedMedia>()
+        val wireMedia = mutableListOf<Map<String, String>>()
+        val mediaSizes = mutableListOf<Int>()
+        val sharedMessages = buildSharedMessages(messages, mediaList, wireMedia, mediaSizes)
+        validateMediaLimits(mediaList.size, mediaSizes)
 
-        @Suppress("UNCHECKED_CAST")
-        val initData = initResult.data as Map<String, Any>
-        val shareId = initData["shareId"] as String
-        val mediaList = mutableListOf<com.browntowndev.enclave.domain.model.share.SharedMedia>()
-        val mediaPaths = mutableListOf<String>()
-
-        val key = ByteArray(FirestoreShareRepository.KEY_LENGTH_BYTES)
-        val salt = ByteArray(16)
-        val secureRandom = SecureRandom()
-        secureRandom.nextBytes(key)
-        secureRandom.nextBytes(salt)
-
-        val secretKey = SecretKeySpec(key, "AES")
-
-        val sharedMessages =
-            buildSharedMessages(
-                messages = messages,
-                shareId = shareId,
-                secretKey = secretKey,
-                mediaPaths = mediaPaths,
-                mediaList = mediaList,
-            )
-
+        // The server assigns the share id, so the payload id/shareUrl stay blank here;
+        // the returned chat carries the server values. Payload media entries are plain
+        // references (bytes travel in the wire media list, not inside payloadJson).
         val payload =
-            com.browntowndev.enclave.domain.model.share.SharedChat(
-                id = shareId,
+            SharedChat(
+                id = "",
                 messages = sharedMessages,
-                media = mediaList,
+                media = mediaList.map { it.copy(bytesB64 = null) },
                 createdAt = System.currentTimeMillis(),
-                expiresAt = System.currentTimeMillis() + 7 * 24 * 60 * 60 * 1000L,
-                shareUrl = "", // Populated by server
+                expiresAt = System.currentTimeMillis() + SEVEN_DAYS_MS,
+                shareUrl = "",
                 sourceChatId = chatId?.value,
             )
-
-        val encrypted =
-            encryptSharedPayload(
-                payload = payload,
-                secretKey = secretKey,
-                salt = salt,
-                key = key,
+        val payloadJson = Json.encodeToString(payload.toDto())
+        require(payloadJson.length <= MAX_PAYLOAD_CHARS) {
+            "Shared chat payload exceeds the $MAX_PAYLOAD_CHARS character limit."
+        }
+        val request =
+            mapOf<String, Any>(
+                "payloadJson" to payloadJson,
+                "media" to wireMedia,
             )
 
-        val (finalShareId, shareUrl) =
-            uploadSharePayload(
-                shareId = shareId,
-                encrypted = encrypted,
-                mediaPaths = mediaPaths,
-            )
-
-        return payload.copy(id = finalShareId, shareUrl = shareUrl)
+        val data = requireNotNull(callCreateShareSnapshot(request)) { "createShareSnapshot returned no data." }
+        @Suppress("UNCHECKED_CAST")
+        val resultData = data as Map<String, Any>
+        return payload.copy(
+            id = resultData["shareId"] as String,
+            shareUrl = resultData["shareUrl"] as String,
+            media = mediaList,
+        )
     }
 
-    suspend fun buildSharedMessages(
+    private fun validateMediaLimits(
+        mediaCount: Int,
+        mediaSizes: List<Int>,
+    ) {
+        require(mediaCount <= MAX_MEDIA_COUNT) {
+            "Shared chat media exceeds the $MAX_MEDIA_COUNT item limit."
+        }
+        require(mediaSizes.none { it > MAX_MEDIA_BYTES }) {
+            "Shared chat media item exceeds the ${MAX_MEDIA_BYTES / (1024 * 1024)} MiB limit."
+        }
+        require(mediaSizes.sum() <= MAX_TOTAL_MEDIA_BYTES) {
+            "Shared chat total media exceeds the ${MAX_TOTAL_MEDIA_BYTES / (1024 * 1024)} MiB limit."
+        }
+    }
+
+    private suspend fun callCreateShareSnapshot(request: Map<String, Any>): Any? {
+        val callable = functions.getHttpsCallable(CREATE_SHARE_SNAPSHOT_FUNCTION)
+        return try {
+            callable.call(request).await().data
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFunctionsException) {
+            if (e.code != FirebaseFunctionsException.Code.FAILED_PRECONDITION) throw e
+            enrollUserContent()
+            callable.call(request).await().data
+        }
+    }
+
+    /** Mirrors the BYOK vault onRequest pattern: bearer ID token, JSON POST to the Gen 2 URL (ENC-1379). */
+    private suspend fun enrollUserContent() {
+        val idToken =
+            requireNotNull(tokenPort.idToken()?.takeIf { it.isNotBlank() }) {
+                "User must be logged in to enroll user content."
+            }
+        val endpoint =
+            requireNotNull(endpointsPort.url(USER_CONTENT_ENROLL_FUNCTION)) {
+                "User content enrollment endpoint is not configured."
+            }
+        val request =
+            Request
+                .Builder()
+                .url(endpoint)
+                .header("Authorization", "Bearer $idToken")
+                .header("Accept", "application/json")
+                .post("{}".toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+        withContext(Dispatchers.IO) {
+            val call = okHttpClient.newCall(request)
+            currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("User content enrollment failed (${response.code}).")
+                }
+            }
+        }
+    }
+
+    private suspend fun buildSharedMessages(
         messages: List<Message>,
-        shareId: String,
-        secretKey: SecretKeySpec,
-        mediaPaths: MutableList<String>,
-        mediaList: MutableList<com.browntowndev.enclave.domain.model.share.SharedMedia>,
+        mediaList: MutableList<SharedMedia>,
+        wireMedia: MutableList<Map<String, String>>,
+        mediaSizes: MutableList<Int>,
     ): List<SharedMessage> =
         messages.map { message ->
-            val attachedImageMediaIds =
-                uploadEncryptedMedia(
-                    uris = message.content.imageUris,
-                    shareId = shareId,
-                    secretKey = secretKey,
-                    mediaPaths = mediaPaths,
-                    mediaList = mediaList,
-                )
-            val generatedMediaIds =
-                uploadEncryptedMedia(
-                    uris = message.content.generatedMediaUris,
-                    shareId = shareId,
-                    secretKey = secretKey,
-                    mediaPaths = mediaPaths,
-                    mediaList = mediaList,
-                )
-
-            val fileAttachments =
-                message.content.fileAttachments.map { attachment ->
-                    com.browntowndev.enclave.domain.model.share.SharedFileAttachment(
-                        name = attachment.name,
-                        content = attachment.content,
-                    )
-                }
-
             SharedMessage(
                 role = message.role.name.lowercase(),
                 content = message.content.text,
                 timestamp = message.createdAt ?: System.currentTimeMillis(),
                 modelDisplayName = message.modelType?.name ?: "",
-                attachedImageMediaIds = attachedImageMediaIds,
-                generatedMediaIds = generatedMediaIds,
-                fileAttachments = fileAttachments,
+                attachedImageMediaIds = collectMedia(message.content.imageUris, mediaList, wireMedia, mediaSizes),
+                generatedMediaIds =
+                    collectMedia(message.content.generatedMediaUris, mediaList, wireMedia, mediaSizes),
+                fileAttachments =
+                    message.content.fileAttachments.map { attachment ->
+                        SharedFileAttachment(name = attachment.name, content = attachment.content)
+                    },
             )
         }
 
-    fun encryptSharedPayload(
-        payload: com.browntowndev.enclave.domain.model.share.SharedChat,
-        secretKey: SecretKeySpec,
-        salt: ByteArray,
-        key: ByteArray,
-    ): EncryptedSharePayload {
-        val json = Json.encodeToString(payload.toDto())
-        val encryptedData = encryptBytes(json.toByteArray(StandardCharsets.UTF_8), secretKey)
-        val ivBytes = encryptedData.copyOfRange(0, FirestoreShareRepository.IV_LENGTH_BYTES)
-        val ciphertextBytes = encryptedData.copyOfRange(FirestoreShareRepository.IV_LENGTH_BYTES, encryptedData.size)
-
-        val base64Payload = Base64.getEncoder().encodeToString(ciphertextBytes)
-        val base64Iv = Base64.getEncoder().encodeToString(ivBytes)
-        val base64Salt = Base64.getEncoder().encodeToString(salt)
-        val base64Key = Base64.getUrlEncoder().withoutPadding().encodeToString(key)
-        return EncryptedSharePayload(
-            base64Payload = base64Payload,
-            base64Iv = base64Iv,
-            base64Salt = base64Salt,
-            base64Key = base64Key,
-        )
-    }
-
-    suspend fun uploadSharePayload(
-        shareId: String,
-        encrypted: EncryptedSharePayload,
-        mediaPaths: MutableList<String>,
-    ): Pair<String, String> {
-        val result =
-            functions
-                .getHttpsCallable("uploadSharedChat")
-                .call(
-                    mapOf(
-                        "shareId" to shareId,
-                        "encryptedPayload" to encrypted.base64Payload,
-                        "iv" to encrypted.base64Iv,
-                        "encryptionVersion" to FirestoreShareRepository.ENCRYPTION_VERSION,
-                        "salt" to encrypted.base64Salt,
-                        "mediaPaths" to mediaPaths,
-                    ),
-                ).await()
-
-        @Suppress("UNCHECKED_CAST")
-        val data = result.data as Map<String, Any>
-        val finalShareId = data["shareId"] as String
-        val originalShareUrl = data["shareUrl"] as String
-        val shareUrl = originalShareUrl.withOneTimeKey(encrypted.base64Key)
-        return finalShareId to shareUrl
-    }
-
-    suspend fun uploadEncryptedMedia(
+    private suspend fun collectMedia(
         uris: List<String>,
-        shareId: String,
-        secretKey: SecretKeySpec,
-        mediaPaths: MutableList<String>,
-        mediaList: MutableList<com.browntowndev.enclave.domain.model.share.SharedMedia>,
+        mediaList: MutableList<SharedMedia>,
+        wireMedia: MutableList<Map<String, String>>,
+        mediaSizes: MutableList<Int>,
     ): List<String> =
         uris.mapNotNull { uri ->
-            val mediaId =
-                java.util.UUID
-                    .randomUUID()
-                    .toString()
-            val bytes = studioRepository.readMediaBytes(uri) ?: return@mapNotNull null
-            val encryptedBytes = encryptBytes(bytes, secretKey)
-            val storagePath = "shared_chat_media/$shareId/$mediaId"
-            val metadata =
-                StorageMetadata
-                    .Builder()
-                    .setContentType(FirestoreShareRepository.ENCRYPTED_MEDIA_CONTENT_TYPE)
-                    .build()
-            storage.getReference(storagePath).putBytes(encryptedBytes, metadata).await()
-            mediaPaths.add(storagePath)
+            val bytes = studioRepository.readMediaBytes(uri)?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val mediaId = UUID.randomUUID().toString()
+            val bytesB64 = Base64.getEncoder().encodeToString(bytes)
+            val mime = deriveShareMediaMime(uri)
+            mediaSizes.add(bytes.size)
             mediaList.add(
-                com.browntowndev.enclave.domain.model.share.SharedMedia(
-                    id = mediaId,
-                    mediaType = "IMAGE",
-                    storagePath = storagePath,
-                    originalMime = "image/jpeg",
-                ),
+                SharedMedia(id = mediaId, mediaType = "IMAGE", bytesB64 = bytesB64, originalMime = mime),
             )
+            wireMedia.add(mapOf("mime" to mime, "bytesB64" to bytesB64))
             mediaId
         }
 
-    fun encryptBytes(
-        data: ByteArray,
-        secretKey: SecretKeySpec,
-    ): ByteArray {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val iv = ByteArray(FirestoreShareRepository.IV_LENGTH_BYTES)
-        SecureRandom().nextBytes(iv)
-        val spec = GCMParameterSpec(128, iv)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey, spec)
-        val ciphertext = cipher.doFinal(data)
-        return iv + ciphertext
-    }
-
-    fun decryptBytesWithIv(
-        ciphertext: ByteArray,
-        secretKey: SecretKeySpec,
-        iv: ByteArray,
-    ): ByteArray {
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val spec = GCMParameterSpec(128, iv)
-        cipher.init(Cipher.DECRYPT_MODE, secretKey, spec)
-        return cipher.doFinal(ciphertext)
-    }
-
-    fun decryptBytes(
-        encryptedBytes: ByteArray,
-        secretKey: SecretKeySpec,
-    ): ByteArray {
-        require(encryptedBytes.size > FirestoreShareRepository.IV_LENGTH_BYTES) { "Encrypted payload too short" }
-        val iv = encryptedBytes.copyOfRange(0, FirestoreShareRepository.IV_LENGTH_BYTES)
-        val ciphertext = encryptedBytes.copyOfRange(FirestoreShareRepository.IV_LENGTH_BYTES, encryptedBytes.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        val spec = GCMParameterSpec(128, iv)
-        cipher.init(Cipher.DECRYPT_MODE, secretKey, spec)
-        return cipher.doFinal(ciphertext)
-    }
-
-    fun String.withOneTimeKey(base64Key: String): String {
-        val encodedKey = URLEncoder.encode(base64Key, StandardCharsets.UTF_8.name())
-        val baseUrl = substringBefore('#')
-        return "$baseUrl#key=$encodedKey"
-    }
-
-    suspend fun getSharedChatInternal(
-        shareId: String,
-        decryptionKey: String?,
-    ): SharedChat? {
-        val doc =
-            firestore
-                .collection("shared_chats")
-                .document(shareId)
-                .get()
-                .await()
-
-        if (!doc.exists()) return null
-
-        val encryptedPayload = doc.getString("encryptedPayload")
-        val ivString = doc.getString("iv")
-
-        val payload =
-            if (encryptedPayload != null && decryptionKey != null) {
-                try {
-                    val keyBytes = Base64.getUrlDecoder().decode(decryptionKey)
-                    val secretKey = SecretKeySpec(keyBytes, "AES")
-                    val decryptedBytes =
-                        if (!ivString.isNullOrEmpty()) {
-                            val iv = Base64.getDecoder().decode(ivString)
-                            val ciphertext = Base64.getDecoder().decode(encryptedPayload)
-                            decryptBytesWithIv(ciphertext, secretKey, iv)
-                        } else {
-                            val encryptedBytes = Base64.getDecoder().decode(encryptedPayload)
-                            decryptBytes(encryptedBytes, secretKey)
-                        }
-                    val json = String(decryptedBytes, StandardCharsets.UTF_8)
-                    Json.decodeFromString<SharedChatDto>(json).toDomain()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    DebugLog.e(FIRESTORE_SHARE_REPOSITORY_TAG, "Decryption failed", e)
-                    null
-                }
-            } else {
-                null
+    suspend fun getSharedChatInternal(shareId: String): SharedChat? {
+        val fetched =
+            when (val result = snapshotFetcher.fetch(shareId)) {
+                is ShareSnapshotFetch.Found -> result
+                ShareSnapshotFetch.NotFound -> return null
             }
+        val payload = Json.decodeFromString<SharedChatDto>(fetched.payloadJson).toDomain()
+        // ENC-1379 fix1: payload media and fetched media align positionally.
+        if (payload.media.size != fetched.media.size) {
+            throw IOException(
+                "Share snapshot media count mismatch " +
+                    "(${payload.media.size} payload vs ${fetched.media.size} server).",
+            )
+        }
+        val idRemap =
+            payload.media.mapIndexed { index, entry -> entry.id to fetched.media[index].id }.toMap()
+        val remappedMessages =
+            payload.messages.map { message ->
+                message.copy(
+                    attachedImageMediaIds = message.attachedImageMediaIds.map { idRemap[it] ?: it },
+                    generatedMediaIds = message.generatedMediaIds.map { idRemap[it] ?: it },
+                )
+            }
+        return payload.copy(
+            id = shareId,
+            shareUrl = "https://enclave-app.com/share/$shareId",
+            createdAt = fetched.createdAt ?: payload.createdAt,
+            expiresAt = fetched.expiresAt ?: payload.expiresAt,
+            messages = remappedMessages,
+            media =
+                payload.media.mapIndexed { index, entry ->
+                    val server = fetched.media[index]
+                    entry.copy(
+                        id = server.id,
+                        bytesB64 = server.bytesB64,
+                        originalMime = server.mime.ifBlank { entry.originalMime },
+                    )
+                },
+        )
+    }
 
-        return payload
+    private companion object {
+        const val CREATE_SHARE_SNAPSHOT_FUNCTION = "createShareSnapshot"
+        const val USER_CONTENT_ENROLL_FUNCTION = "userContentEnroll"
+        const val SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000L
+        const val MAX_MEDIA_COUNT = 50
+        const val MAX_MEDIA_BYTES = 4 * 1024 * 1024
+        const val MAX_TOTAL_MEDIA_BYTES = 8 * 1024 * 1024
+        const val MAX_PAYLOAD_CHARS = 1_000_000
+        val JSON_MEDIA_TYPE = "application/json".toMediaType()
     }
 }

@@ -65,11 +65,8 @@ fun ChatViewModel.onChatStatsClick() {
     )
 }
 
-fun ChatViewModel.onLoadSharedChat(
-    shareId: String,
-    decryptionKey: String? = null,
-) {
-    chatShareCoordinator.onLoadSharedChat(vmScope, shareId, decryptionKey)
+fun ChatViewModel.onLoadSharedChat(shareId: String) {
+    chatShareCoordinator.onLoadSharedChat(vmScope, shareId)
 }
 
 fun ChatViewModel.onConfirmSharedChatImport() {

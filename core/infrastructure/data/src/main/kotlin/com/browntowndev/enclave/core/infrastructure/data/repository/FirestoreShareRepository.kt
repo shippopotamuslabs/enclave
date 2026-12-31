@@ -1,68 +1,62 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.SharePort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
-import com.google.firebase.storage.FirebaseStorage
 import kotlinx.coroutines.CancellationException
+import okhttp3.OkHttpClient
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class FirestoreShareRepository
     private constructor(
-        private val firestoreProvider: () -> FirebaseFirestore,
-        private val functions: FirebaseFunctions,
-        private val storage: FirebaseStorage,
-        private val studioRepository: StudioPort,
+        private val delegate: FirestoreShareRepositoryDelegate,
     ) : SharePort {
-        private val delegate =
-            FirestoreShareRepositoryDelegate(
-                functions = functions,
-                storage = storage,
-                studioRepository = studioRepository,
-                firestore = firestore,
-            )
-
         @Inject
         constructor(
-            firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
             functions: FirebaseFunctions,
-            storage: FirebaseStorage,
             studioRepository: StudioPort,
+            tokenPort: ProvidedInferenceTokenPort,
+            endpointsPort: ProvidedEndpointsPort,
+            okHttpClient: OkHttpClient,
         ) : this(
-            firestoreProvider = { firestoreProvider.get() },
-            functions = functions,
-            storage = storage,
-            studioRepository = studioRepository,
+            delegate =
+                FirestoreShareRepositoryDelegate(
+                    functions = functions,
+                    studioRepository = studioRepository,
+                    tokenPort = tokenPort,
+                    endpointsPort = endpointsPort,
+                    okHttpClient = okHttpClient,
+                    snapshotFetcher = HttpShareSnapshotFetcher(endpointsPort),
+                ),
         )
 
-        constructor(
-            firestore: FirebaseFirestore,
+        /** Test seam (ENC-1379): injects a fake [ShareSnapshotFetcher] for the fetch path. */
+        internal constructor(
             functions: FirebaseFunctions,
-            storage: FirebaseStorage,
             studioRepository: StudioPort,
+            tokenPort: ProvidedInferenceTokenPort,
+            endpointsPort: ProvidedEndpointsPort,
+            okHttpClient: OkHttpClient,
+            snapshotFetcher: ShareSnapshotFetcher,
         ) : this(
-            firestoreProvider = { firestore },
-            functions = functions,
-            storage = storage,
-            studioRepository = studioRepository,
+            delegate =
+                FirestoreShareRepositoryDelegate(
+                    functions = functions,
+                    studioRepository = studioRepository,
+                    tokenPort = tokenPort,
+                    endpointsPort = endpointsPort,
+                    okHttpClient = okHttpClient,
+                    snapshotFetcher = snapshotFetcher,
+                ),
         )
-
-        private val firestore: FirebaseFirestore
-            get() = firestoreProvider()
-
-        internal companion object {
-            const val ENCRYPTION_VERSION = "aes-gcm-v1"
-            const val ENCRYPTED_MEDIA_CONTENT_TYPE = "application/octet-stream"
-            const val KEY_LENGTH_BYTES = 32
-            const val IV_LENGTH_BYTES = 12
-        }
 
         override suspend fun shareChat(
             messages: List<Message>,
@@ -76,12 +70,9 @@ class FirestoreShareRepository
                 throw UpstreamProviderException(e.message, e)
             }
 
-        override suspend fun getSharedChat(
-            shareId: String,
-            decryptionKey: String?,
-        ): SharedChat? =
+        override suspend fun getSharedChat(shareId: String): SharedChat? =
             try {
-                delegate.getSharedChatInternal(shareId, decryptionKey)
+                delegate.getSharedChatInternal(shareId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

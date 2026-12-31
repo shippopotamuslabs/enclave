@@ -10,8 +10,5 @@ interface SharePort {
         chatId: ChatId? = null,
     ): SharedChat
 
-    suspend fun getSharedChat(
-        shareId: String,
-        decryptionKey: String? = null,
-    ): SharedChat?
+    suspend fun getSharedChat(shareId: String): SharedChat?
 }

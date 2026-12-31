@@ -32,38 +32,17 @@ object Routes {
     const val PROFILE_BUILDER_GRAPH = "profile_builder_graph"
     const val PROFILE_BUILDER_MAIN = "profile_builder_main"
 
-    const val SHARED_CHAT = "shared?shareId={shareId}&key={key}"
-    const val SHARED_CHAT_DEEP_LINK_PATTERN = "enclave://shared/{shareId}#key={key}"
+    const val SHARED_CHAT = "shared?shareId={shareId}"
+    const val SHARED_CHAT_DEEP_LINK_PATTERN = "enclave://shared/{shareId}"
 
-    fun sharedChat(
-        shareId: String,
-        decryptionKey: String? = null,
-    ): String {
-        val encodedShareId = android.net.Uri.encode(shareId)
-        val encodedKey = decryptionKey?.let { android.net.Uri.encode(it) }
-        return if (encodedKey != null) {
-            "shared?shareId=$encodedShareId&key=$encodedKey"
-        } else {
-            "shared?shareId=$encodedShareId"
-        }
-    }
+    fun sharedChat(shareId: String): String = "shared?shareId=${android.net.Uri.encode(shareId)}"
 
+    /** Share id only (ENC-1379): a legacy `#key=...` fragment carries no key now and is ignored. */
     fun parseSharedChatDeepLinkRoute(uriString: String): String? {
         val uri = runCatching { java.net.URI(uriString.trim()) }.getOrNull() ?: return null
         if (uri.scheme != "enclave" || uri.host != "shared") return null
         val shareId = uri.path?.trim('/')?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: return null
-        val fragmentKey =
-            uri.rawFragment
-                ?.split("&")
-                ?.firstOrNull { segment -> segment.substringBefore("=") == "key" }
-                ?.substringAfter("=", missingDelimiterValue = "")
-                ?.takeIf { it.isNotBlank() }
-                ?.let { encoded ->
-                    runCatching {
-                        java.net.URLDecoder.decode(encoded, java.nio.charset.StandardCharsets.UTF_8.name())
-                    }.getOrNull()
-                }
-        return sharedChat(shareId, fragmentKey)
+        return sharedChat(shareId)
     }
 
     /**

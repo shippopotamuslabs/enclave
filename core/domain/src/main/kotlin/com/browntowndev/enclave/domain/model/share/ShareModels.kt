@@ -31,8 +31,8 @@ data class SharedFileAttachment(
 data class SharedMedia(
     val id: String,
     val mediaType: String,
-    val encryptedBytes: String? = null, // base64 for small files or as a choice
-    val storagePath: String? = null,
+    /** Server-returned media bytes as base64; null until a snapshot fetch attaches them (ENC-1379). */
+    val bytesB64: String? = null,
     val originalMime: String,
 )
 

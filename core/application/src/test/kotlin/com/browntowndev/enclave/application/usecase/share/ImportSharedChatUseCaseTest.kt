@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.SharedChat
+import com.browntowndev.enclave.domain.model.share.SharedMedia
 import com.browntowndev.enclave.domain.model.share.SharedMessage
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -128,6 +129,41 @@ class ImportSharedChatUseCaseTest {
             useCase(sharedChat)
 
             assertEquals(newChatId, messageRepository.messages().single().chatId)
+        }
+
+    @Test
+    fun `imports only the text when shared media carries bytesB64`() =
+        runTest {
+            chatRepository.createChatResultOverride = ChatId("new")
+            val sharedChat =
+                SharedChat(
+                    id = "share-1",
+                    messages =
+                        listOf(
+                            SharedMessage(
+                                role = "user",
+                                content = "Hello",
+                                timestamp = 0L,
+                                attachedImageMediaIds = listOf("media-1"),
+                            ),
+                        ),
+                    media =
+                        listOf(
+                            SharedMedia(
+                                id = "media-1",
+                                mediaType = "IMAGE",
+                                bytesB64 = "AQID",
+                                originalMime = "image/jpeg",
+                            ),
+                        ),
+                    createdAt = 0,
+                    expiresAt = 0,
+                    shareUrl = "",
+                )
+
+            useCase(sharedChat)
+
+            assertEquals("Hello", messageRepository.messages().single().content.text)
         }
 
     @Test

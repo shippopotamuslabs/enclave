@@ -1,6 +1,6 @@
 import { expect } from 'chai';
 import 'mocha';
-import { CORE_FUNCTIONS_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
+import { USER_CONTENT_SERVICE_ACCOUNT } from './coreFunctionsRuntime';
 import {
     runShareHttpRequest,
     share,
@@ -37,11 +37,11 @@ function readyDoc(): Record<string, unknown> {
 }
 
 describe('shareFunction wrapper (Gen 2, ENC-1036 slice 5)', () => {
-    it('pins the core service account, region, and public invoker in the options', () => {
-        expect(CORE_FUNCTIONS_SERVICE_ACCOUNT).to.equal(
-            'enclave-functions-core@enclave-497101.iam.gserviceaccount.com',
+    it('pins the user-content service account, region, and public invoker in the options', () => {
+        expect(USER_CONTENT_SERVICE_ACCOUNT).to.equal(
+            'enclave-user-content@enclave-497101.iam.gserviceaccount.com',
         );
-        expect(shareOptions.serviceAccount).to.equal(CORE_FUNCTIONS_SERVICE_ACCOUNT);
+        expect(shareOptions.serviceAccount).to.equal(USER_CONTENT_SERVICE_ACCOUNT);
         expect(shareOptions.region).to.equal('us-central1');
         expect(shareOptions.invoker).to.equal('public');
         expect(share).to.be.a('function');

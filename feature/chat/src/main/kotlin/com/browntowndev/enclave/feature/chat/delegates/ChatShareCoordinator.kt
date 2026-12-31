@@ -148,7 +148,6 @@ class ChatShareCoordinator
         fun onLoadSharedChat(
             scope: CoroutineScope,
             shareId: String,
-            decryptionKey: String? = null,
         ) {
             // While an import is in flight, a new load must not clobber the
             // tracked job or the pending-import state it is consuming.
@@ -156,7 +155,7 @@ class ChatShareCoordinator
             val generation = ++loadGeneration
             scope.launch {
                 shareChatUseCase
-                    .getSharedChat(shareId, decryptionKey)
+                    .getSharedChat(shareId)
                     .onSuccess { sharedChat ->
                         if (!isStaleLoad(generation)) applyLoadedSharedChat(sharedChat)
                     }.onFailure { error ->

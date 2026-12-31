@@ -93,11 +93,6 @@ private fun NavGraphBuilder.sharedChatDestination(
         arguments =
             listOf(
                 navArgument("shareId") { type = NavType.StringType },
-                navArgument("key") {
-                    type = NavType.StringType
-                    nullable = true
-                    defaultValue = null
-                },
             ),
         deepLinks =
             listOf(
@@ -108,7 +103,6 @@ private fun NavGraphBuilder.sharedChatDestination(
     ) { backStackEntry ->
         SharedChatRoute(
             shareId = backStackEntry.arguments?.getString("shareId"),
-            decryptionKey = backStackEntry.arguments?.getString("key"),
             actions = actions,
             isImportAllowed = isSharedChatImportAllowed,
         )
@@ -118,15 +112,14 @@ private fun NavGraphBuilder.sharedChatDestination(
 @Composable
 private fun SharedChatRoute(
     shareId: String?,
-    decryptionKey: String?,
     actions: ChatNavActions,
     isImportAllowed: Boolean = false,
 ) {
     val chatViewModel = hiltViewModel<ChatViewModel>()
 
-    LaunchedEffect(shareId, decryptionKey, isImportAllowed) {
+    LaunchedEffect(shareId, isImportAllowed) {
         if (shareId != null && isImportAllowed) {
-            chatViewModel.onLoadSharedChat(shareId, decryptionKey)
+            chatViewModel.onLoadSharedChat(shareId)
         }
     }
 

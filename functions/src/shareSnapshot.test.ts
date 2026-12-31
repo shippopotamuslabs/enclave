@@ -149,6 +149,45 @@ describe('shareSnapshot (ENC-1378)', () => {
         expect(stored.bytes.equals(MEDIA_BYTES)).to.equal(false);
     });
 
+    it('create: client media ids in payload are rewritten to server ids (fix1)', async () => {
+        const ctx = makeDeps();
+        await enrolled(ctx);
+        const clientMediaId = '11111111-2222-4333-8444-555555555555';
+        const payloadWithClientId = JSON.stringify({
+            messages: [{
+                role: 'user',
+                content: 'rewrite ids please',
+                attachedImageMediaIds: [clientMediaId],
+                generatedMediaIds: [clientMediaId],
+            }],
+            media: [{ id: clientMediaId, mime: 'image/png' }],
+        });
+        const res = await handleCreateShareSnapshot(
+            UID,
+            { payloadJson: payloadWithClientId, media: MEDIA_INPUT },
+            ctx.deps,
+        );
+        expect(res.shareId).to.equal(SHARE_ID);
+        const doc = await ctx.repository.getById(SHARE_ID);
+        expect(doc!.media[0].id).to.equal(MEDIA_ID);
+        const wrapped = await ctx.deps.dekStore.getWrappedDek(UID);
+        const plaintext = await withUserDek(ctx.deps.kms, wrapped!, (dek) =>
+            decryptUserContent(
+                dek,
+                { uid: UID, collection: 'shared_chats', field: 'payload', entityId: SHARE_ID },
+                doc!.payloadEnvelope,
+            ).toString('utf8'),
+        );
+        const stored = JSON.parse(plaintext) as {
+            messages: Array<{ attachedImageMediaIds: string[]; generatedMediaIds: string[] }>;
+            media: Array<{ id: string }>;
+        };
+        expect(stored.media[0].id).to.equal(MEDIA_ID);
+        expect(stored.messages[0].attachedImageMediaIds).to.deep.equal([MEDIA_ID]);
+        expect(stored.messages[0].generatedMediaIds).to.deep.equal([MEDIA_ID]);
+        expect(plaintext).to.not.include(clientMediaId);
+    });
+
     it('create without enrollment: failed-precondition', async () => {
         const ctx = makeDeps();
         await expectHttpsError(

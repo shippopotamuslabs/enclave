@@ -8,8 +8,6 @@ import com.browntowndev.enclave.application.port.repository.SharePort
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import javax.inject.Inject
 
 open class ShareChatUseCase
@@ -27,13 +25,9 @@ open class ShareChatUseCase
                 Result.failure(ShareFailureException(ShareFailureClassifier.kindFor(e), e))
             }
 
-        open suspend fun getSharedChat(
-            shareReference: String,
-            decryptionKey: String? = null,
-        ): Result<SharedChat?> =
+        open suspend fun getSharedChat(shareReference: String): Result<SharedChat?> =
             try {
-                val parsed = ShareReference.parse(shareReference, decryptionKey)
-                Result.success(shareRepository.getSharedChat(parsed.shareId, parsed.decryptionKey))
+                Result.success(shareRepository.getSharedChat(ShareReference.parse(shareReference)))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -65,44 +59,15 @@ open class ShareChatUseCase
             return shareRepository.shareChat(messagesToShare, chatId)
         }
 
-        private data class ShareReference(
-            val shareId: String,
-            val decryptionKey: String?,
-        ) {
-            companion object {
-                fun parse(
-                    reference: String,
-                    explicitDecryptionKey: String?,
-                ): ShareReference {
-                    val parsedFromReference = parseReference(reference)
-                    return parsedFromReference.copy(
-                        decryptionKey = explicitDecryptionKey ?: parsedFromReference.decryptionKey,
-                    )
+        private object ShareReference {
+            /** Share id only (ENC-1379): a `#key=...` fragment on a legacy link carries no key now and is ignored. */
+            fun parse(reference: String): String {
+                val trimmed = reference.trim()
+                val uri = runCatching { URI(trimmed) }.getOrNull()
+                return when {
+                    uri?.path?.isNotBlank() == true -> uri.path.trimEnd('/').substringAfterLast("/")
+                    else -> trimmed.substringBefore("?").substringBefore("#")
                 }
-
-                private fun parseReference(reference: String): ShareReference {
-                    val trimmed = reference.trim()
-                    val uri = runCatching { URI(trimmed) }.getOrNull()
-                    val fragmentKey = uri?.rawFragment?.extractParameter(KEY_PARAMETER)
-                    val shareId =
-                        when {
-                            uri?.path?.isNotBlank() == true -> uri.path.trimEnd('/').substringAfterLast("/")
-                            else -> trimmed.substringBefore("?").substringBefore("#")
-                        }
-                    return ShareReference(
-                        shareId = shareId,
-                        decryptionKey = fragmentKey,
-                    )
-                }
-
-                private fun String.extractParameter(name: String): String? =
-                    split("&")
-                        .firstOrNull { segment -> segment.substringBefore("=") == name }
-                        ?.substringAfter("=", missingDelimiterValue = "")
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }
-
-                private const val KEY_PARAMETER = "key"
             }
         }
     }

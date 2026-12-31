@@ -1,9 +1,11 @@
 @file:Suppress("ForbiddenMockKInTests")
 
-// MockK retained only for the Firebase Firestore / Functions / Storage SDK surface, which has no JVM fake.
+// MockK retained only for the Firebase Functions SDK surface, which has no JVM fake.
 
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -13,420 +15,278 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.share.SharedChat
 import com.browntowndev.enclave.domain.model.share.SharedFileAttachment
 import com.browntowndev.enclave.domain.model.share.SharedMedia
+import com.browntowndev.enclave.domain.model.error.UpstreamProviderException
 import com.browntowndev.enclave.domain.model.share.SharedMessage
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
-import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.functions.FirebaseFunctionsException
 import com.google.firebase.functions.HttpsCallableReference
 import com.google.firebase.functions.HttpsCallableResult
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageMetadata
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
-import io.mockk.verifyOrder
+import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
-import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import java.nio.charset.StandardCharsets
 import java.util.Base64
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
+
+private class FakeShareSnapshotFetcher(
+    var result: ShareSnapshotFetch,
+) : ShareSnapshotFetcher {
+    val calls = mutableListOf<String>()
+
+    override suspend fun fetch(shareId: String): ShareSnapshotFetch {
+        calls += shareId
+        return result
+    }
+}
 
 class FirestoreShareRepositoryTest {
-    private val firestore = mockk<FirebaseFirestore>(relaxed = true)
     private val functions = mockk<FirebaseFunctions>(relaxed = true)
-    private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val studioRepository = FakeStudioPort()
+    private val fetcher = FakeShareSnapshotFetcher(ShareSnapshotFetch.NotFound)
+    private var enrollRequest: Request? = null
+    private var idToken: String? = "test-token"
+    private var enrollResponseCode = 200
     private lateinit var repository: FirestoreShareRepository
 
     @BeforeEach
     fun setup() {
-        val storageRef = mockk<com.google.firebase.storage.StorageReference>(relaxed = true)
-        val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
-        every { storage.getReference(any<String>()) } returns storageRef
-        every { storageRef.putBytes(any<ByteArray>()) } returns uploadTask
-        every { storageRef.putBytes(any<ByteArray>(), any<StorageMetadata>()) } returns uploadTask
-        every { uploadTask.isComplete } returns true
-        every { uploadTask.isSuccessful } returns true
-        every { uploadTask.exception } returns null
-        every { uploadTask.result } returns mockk(relaxed = true)
-
-        val initCallable = mockk<HttpsCallableReference>(relaxed = true)
-        val initResult = mockk<HttpsCallableResult>(relaxed = true)
-        every { functions.getHttpsCallable("initSharedChatUpload") } returns initCallable
-        every { initCallable.call(any()) } returns Tasks.forResult(initResult)
-        every { initResult.getData() } returns serverResultData()
-
+        enrollRequest = null
+        idToken = "test-token"
+        enrollResponseCode = 200
+        fetcher.result = ShareSnapshotFetch.NotFound
+        fetcher.calls.clear()
+        val okHttpClient =
+            OkHttpClient
+                .Builder()
+                .addInterceptor { chain ->
+                    enrollRequest = chain.request()
+                    Response
+                        .Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(enrollResponseCode)
+                        .message(if (enrollResponseCode == 200) "OK" else "Error")
+                        .body("{}".toResponseBody("application/json".toMediaType()))
+                        .build()
+                }.build()
         repository =
             FirestoreShareRepository(
-                firestore,
-                functions,
-                storage,
-                studioRepository,
+                functions = functions,
+                studioRepository = studioRepository,
+                tokenPort = ProvidedInferenceTokenPort { idToken },
+                endpointsPort = ProvidedEndpointsPort { name -> "https://example.test/$name" },
+                okHttpClient = okHttpClient,
+                snapshotFetcher = fetcher,
             )
     }
 
+    private fun stubCreateCallable(): Pair<HttpsCallableReference, Map<String, String>> {
+        val callable = mockk<HttpsCallableReference>(relaxed = true)
+        val result = mockk<HttpsCallableResult>(relaxed = true)
+        val data = mapOf("shareId" to "share123", "shareUrl" to "https://enclave-app.com/share/share123")
+        every { functions.getHttpsCallable("createShareSnapshot") } returns callable
+        every { callable.call(any()) } returns Tasks.forResult(result)
+        every { result.getData() } returns data
+        return callable to data
+    }
+
+    private fun message(
+        text: String = "Hello",
+        chatId: ChatId = ChatId("chat1"),
+        content: Content = Content(text = text),
+    ): Message =
+        Message(
+            id = MessageId("msg1"),
+            chatId = chatId,
+            content = content,
+            role = Role.USER,
+            createdAt = 1000L,
+        )
+
     @Test
-    fun `shareChat with attached image uploads to storage and includes mediaId`() =
+    fun `shareChat sends media bytesB64 to createShareSnapshot and returns url without key fragment`() =
         runTest {
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = ChatId("chat1"),
-                        content = Content(text = "Hello", imageUris = listOf("file://image.jpg")),
-                        role = Role.USER,
-                        createdAt = 1000L,
-                    ),
-                )
-            val imageBytes = ByteArray(100)
+            val imageBytes = ByteArray(100) { it.toByte() }
             studioRepository.mediaBytes["file://image.jpg"] = imageBytes
+            val (callable, _) = stubCreateCallable()
+            val requestSlot = slot<Map<String, Any>>()
+            every { callable.call(capture(requestSlot)) } returns
+                Tasks.forResult(mockk<HttpsCallableResult>(relaxed = true).also { result ->
+                    every { result.getData() } returns
+                        mapOf("shareId" to "share123", "shareUrl" to "https://enclave-app.com/share/share123")
+                })
 
-            val storageRef = storage.getReference("shared_chat_media/share123/media")
-            val metadataSlot = slot<StorageMetadata>()
-            every { storageRef.putBytes(any<ByteArray>(), capture(metadataSlot)) } returns
-                mockk<com.google.firebase.storage.UploadTask>(relaxed = true).apply {
-                    every { isComplete } returns true
-                    every { isSuccessful } returns true
-                    every { exception } returns null
-                    every { result } returns mockk(relaxed = true)
-                }
+            val sharedChat =
+                repository.shareChat(
+                    listOf(message(content = Content(text = "Hello", imageUris = listOf("file://image.jpg")))),
+                )
 
-            val initCallable = functions.getHttpsCallable("initSharedChatUpload")
-            val callable = mockk<HttpsCallableReference>(relaxed = true)
-            val result = mockk<HttpsCallableResult>(relaxed = true)
-            every { functions.getHttpsCallable("uploadSharedChat") } returns callable
-            every { callable.call(any()) } returns Tasks.forResult(result)
-            every { result.getData() } returns serverResultData()
+            verify { functions.getHttpsCallable("createShareSnapshot") }
+            assertEquals("share123", sharedChat.id)
+            assertEquals("https://enclave-app.com/share/share123", sharedChat.shareUrl)
+            assertFalse(sharedChat.shareUrl.contains("#key="))
+            val wireMedia = requestSlot.captured["media"] as List<*>
+            val wireEntry = wireMedia.single() as Map<*, *>
+            assertEquals("image/jpeg", wireEntry["mime"])
+            assertTrue(imageBytes.contentEquals(Base64.getDecoder().decode(wireEntry["bytesB64"] as String)))
+            // Payload media stays a plain reference; bytes travel only in the wire media list.
+            val payloadDto = Json.decodeFromString<SharedChatDto>(requestSlot.captured["payloadJson"] as String)
+            assertEquals("Hello", payloadDto.messages.single().content)
+            assertNull(payloadDto.media.single().bytesB64)
+            assertEquals(
+                Base64.getEncoder().encodeToString(imageBytes),
+                sharedChat.media.single().bytesB64,
+            )
+            assertTrue(sharedChat.messages.single().attachedImageMediaIds.isNotEmpty())
+        }
 
-            val sharedChat = repository.shareChat(messages)
+    @Test
+    fun `shareChat enrolls user content once and retries when create fails failed-precondition`() =
+        runTest {
+            val (callable, _) = stubCreateCallable()
+            val failedPrecondition = mockk<FirebaseFunctionsException>(relaxed = true)
+            every { failedPrecondition.code } returns FirebaseFunctionsException.Code.FAILED_PRECONDITION
+            val successResult = mockk<HttpsCallableResult>(relaxed = true)
+            every { successResult.getData() } returns
+                mapOf("shareId" to "share123", "shareUrl" to "https://enclave-app.com/share/share123")
+            every { callable.call(any()) } returnsMany
+                listOf(Tasks.forException(failedPrecondition), Tasks.forResult(successResult))
+
+            val sharedChat = repository.shareChat(listOf(message()))
 
             assertEquals("share123", sharedChat.id)
-            assertEquals("application/octet-stream", metadataSlot.captured.contentType)
-            verifyOrder {
-                initCallable.call(any())
-                storage.getReference(match { it.startsWith("shared_chat_media/share123/") })
-                storageRef.putBytes(any<ByteArray>(), any<StorageMetadata>())
-                callable.call(any())
-            }
-            assertTrue(
-                sharedChat.messages
-                    .first()
-                    .attachedImageMediaIds
-                    .isNotEmpty(),
-            )
+            verify(exactly = 2) { callable.call(any()) }
+            val enroll = enrollRequest
+            assertEquals("https://example.test/userContentEnroll", enroll?.url.toString())
+            assertEquals("Bearer test-token", enroll?.header("Authorization"))
+            assertEquals("POST", enroll?.method)
         }
 
     @Test
-    fun `shareChat with empty media includes no mediaIds`() =
+    fun `shareChat without media sends empty wire media and includes sourceChatId in payload`() =
         runTest {
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = ChatId("chat1"),
-                        content = Content(text = "Hello"),
-                        role = Role.USER,
-                        createdAt = 1000L,
-                    ),
-                )
+            val (callable, _) = stubCreateCallable()
+            val requestSlot = slot<Map<String, Any>>()
+            every { callable.call(capture(requestSlot)) } returns
+                Tasks.forResult(mockk<HttpsCallableResult>(relaxed = true).also { result ->
+                    every { result.getData() } returns
+                        mapOf("shareId" to "share123", "shareUrl" to "https://enclave-app.com/share/share123")
+                })
 
-            val callable = mockk<HttpsCallableReference>(relaxed = true)
-            val result = mockk<HttpsCallableResult>(relaxed = true)
-            every { functions.getHttpsCallable("uploadSharedChat") } returns callable
-            every { callable.call(any()) } returns Tasks.forResult(result)
-            every { result.getData() } returns serverResultData()
+            val sharedChat = repository.shareChat(listOf(message()), ChatId("original-chat-99"))
 
-            val sharedChat = repository.shareChat(messages)
-
-            assertTrue(
-                sharedChat.messages
-                    .first()
-                    .attachedImageMediaIds
-                    .isEmpty(),
-            )
-            assertTrue(
-                sharedChat.messages
-                    .first()
-                    .generatedMediaIds
-                    .isEmpty(),
-            )
-        }
-
-    @Test
-    fun `getSharedChat returns null when decryption key is missing`() =
-        runTest {
-            val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
-            val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
-            val collection = mockk<com.google.firebase.firestore.CollectionReference>(relaxed = true)
-
-            every { firestore.collection("shared_chats") } returns collection
-            every { collection.document(any()) } returns docRef
-            every { docRef.get() } returns Tasks.forResult(mockDoc)
-            every { mockDoc.exists() } returns true
-
-            val result = repository.getSharedChat("share123", null)
-            assertEquals(null, result)
-        }
-
-    @Test
-    fun `getSharedChat returns null on decryption failure instead of an empty chat`() =
-        runTest {
-            val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
-            val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
-            val collection = mockk<com.google.firebase.firestore.CollectionReference>(relaxed = true)
-
-            every { firestore.collection("shared_chats") } returns collection
-            every { collection.document("share123") } returns docRef
-            every { docRef.get() } returns Tasks.forResult(mockDoc)
-            every { mockDoc.exists() } returns true
-            every { mockDoc.getString("encryptedPayload") } returns "not-valid-base64!!!"
-            every { mockDoc.getString("iv") } returns "also-not-valid!!!"
-
-            val result = repository.getSharedChat("share123", "a2V5")
-
-            assertEquals(null, result)
-        }
-
-    @Test
-    fun `shareChat encrypts payload with url safe one time key and getSharedChat decrypts it`() =
-        runTest {
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = ChatId("chat1"),
-                        content = Content(text = "Encrypted hello"),
-                        role = Role.USER,
-                        createdAt = 1000L,
-                    ),
-                )
-
-            val callable = mockk<HttpsCallableReference>(relaxed = true)
-            val result = mockk<HttpsCallableResult>(relaxed = true)
-            val uploadPayload = slot<Map<String, Any>>()
-            every { functions.getHttpsCallable("uploadSharedChat") } returns callable
-            every { callable.call(capture(uploadPayload)) } returns Tasks.forResult(result)
-            every { result.getData() } returns serverResultData()
-
-            val sharedChat = repository.shareChat(messages)
-            val shareUri = java.net.URI(sharedChat.shareUrl)
-            val oneTimeKey = shareUri.rawFragment?.removePrefix("key=") ?: ""
-
-            assertTrue(sharedChat.shareUrl.startsWith("https://enclave-app.com/share/share123#key="))
-            assertEquals(null, shareUri.rawQuery)
-            assertTrue(!sharedChat.shareUrl.contains("?key="))
-            assertTrue(!sharedChat.shareUrl.contains("&key="))
-            assertTrue(oneTimeKey.isNotBlank())
-            assertEquals("aes-gcm-v1", uploadPayload.captured["encryptionVersion"])
-            assertNotNull(uploadPayload.captured["encryptedPayload"])
-            assertNotNull(uploadPayload.captured["iv"])
-
-            val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
-            val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
-            val collection = mockk<com.google.firebase.firestore.CollectionReference>(relaxed = true)
-            every { firestore.collection("shared_chats") } returns collection
-            every { collection.document("share123") } returns docRef
-            every { docRef.get() } returns Tasks.forResult(mockDoc)
-            every { mockDoc.exists() } returns true
-            every { mockDoc.getString("encryptedPayload") } returns
-                uploadPayload.captured.getValue("encryptedPayload") as String
-            every { mockDoc.getString("iv") } returns uploadPayload.captured.getValue("iv") as String
-
-            val decrypted = repository.getSharedChat("share123", oneTimeKey)
-
-            assertNotNull(decrypted)
-            assertEquals("Encrypted hello", decrypted?.messages?.single()?.content)
-
-            val payloadDto =
-                Json.decodeFromString<SharedChatDto>(
-                    decryptPayloadJson(uploadPayload.captured, oneTimeKey),
-                )
-            assertEquals("Encrypted hello", payloadDto.messages.single().content)
-            assertEquals(
-                "Encrypted hello",
-                payloadDto
-                    .toDomain()
-                    .messages
-                    .single()
-                    .content,
-            )
-        }
-
-    @Test
-    fun `shareChat with generated media uploads to storage`() =
-        runTest {
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = ChatId("chat1"),
-                        content = Content(text = "Generated", generatedMediaUris = listOf("file://gen.jpg")),
-                        role = Role.ASSISTANT,
-                        createdAt = 1000L,
-                    ),
-                )
-            studioRepository.mediaBytes["file://gen.jpg"] = ByteArray(100)
-
-            val callable = mockk<HttpsCallableReference>(relaxed = true)
-            val result = mockk<HttpsCallableResult>(relaxed = true)
-            every { functions.getHttpsCallable("uploadSharedChat") } returns callable
-            every { callable.call(any()) } returns Tasks.forResult(result)
-            every { result.getData() } returns serverResultData()
-
-            val sharedChat = repository.shareChat(messages)
-
-            assertTrue(
-                sharedChat.messages
-                    .first()
-                    .generatedMediaIds
-                    .isNotEmpty(),
-            )
-        }
-
-    @Test
-    fun `shareChat with chatId includes sourceChatId in encrypted payload and getSharedChat recovers it`() =
-        runTest {
-            val sourceChatId = ChatId("original-chat-99")
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = sourceChatId,
-                        content = Content(text = "Hello"),
-                        role = Role.USER,
-                        createdAt = 1000L,
-                    ),
-                )
-
-            val callable = mockk<HttpsCallableReference>(relaxed = true)
-            val result = mockk<HttpsCallableResult>(relaxed = true)
-            val uploadPayload = slot<Map<String, Any>>()
-            every { functions.getHttpsCallable("uploadSharedChat") } returns callable
-            every { callable.call(capture(uploadPayload)) } returns Tasks.forResult(result)
-            every { result.getData() } returns serverResultData()
-
-            val sharedChat = repository.shareChat(messages, sourceChatId)
-            val oneTimeKey = sharedChat.shareUrl.substringAfter("#key=")
-
-            val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
-            val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
-            val collection = mockk<com.google.firebase.firestore.CollectionReference>(relaxed = true)
-            every { firestore.collection("shared_chats") } returns collection
-            every { collection.document("share123") } returns docRef
-            every { docRef.get() } returns Tasks.forResult(mockDoc)
-            every { mockDoc.exists() } returns true
-            every { mockDoc.getString("encryptedPayload") } returns
-                uploadPayload.captured.getValue("encryptedPayload") as String
-            every { mockDoc.getString("iv") } returns uploadPayload.captured.getValue("iv") as String
-
-            val decrypted = repository.getSharedChat("share123", oneTimeKey)
-
-            assertEquals(sourceChatId.value, decrypted?.sourceChatId)
-
-            val payloadDto =
-                Json.decodeFromString<SharedChatDto>(
-                    decryptPayloadJson(uploadPayload.captured, oneTimeKey),
-                )
-            assertEquals(sourceChatId.value, payloadDto.sourceChatId)
-            assertEquals(sourceChatId.value, payloadDto.toDomain().sourceChatId)
-        }
-
-    @Test
-    fun `shareChat without chatId has null sourceChatId`() =
-        runTest {
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = ChatId("chat1"),
-                        content = Content(text = "Hello"),
-                        role = Role.USER,
-                        createdAt = 1000L,
-                    ),
-                )
-
-            val callable = mockk<HttpsCallableReference>(relaxed = true)
-            val result = mockk<HttpsCallableResult>(relaxed = true)
-            val uploadPayload = slot<Map<String, Any>>()
-            every { functions.getHttpsCallable("uploadSharedChat") } returns callable
-            every { callable.call(capture(uploadPayload)) } returns Tasks.forResult(result)
-            every { result.getData() } returns serverResultData()
-
-            val sharedChat = repository.shareChat(messages, null)
-            val oneTimeKey = sharedChat.shareUrl.substringAfter("#key=")
-
-            val mockDoc = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
-            val docRef = mockk<com.google.firebase.firestore.DocumentReference>(relaxed = true)
-            val collection = mockk<com.google.firebase.firestore.CollectionReference>(relaxed = true)
-            every { firestore.collection("shared_chats") } returns collection
-            every { collection.document("share123") } returns docRef
-            every { docRef.get() } returns Tasks.forResult(mockDoc)
-            every { mockDoc.exists() } returns true
-            every { mockDoc.getString("encryptedPayload") } returns
-                uploadPayload.captured.getValue("encryptedPayload") as String
-            every { mockDoc.getString("iv") } returns uploadPayload.captured.getValue("iv") as String
-
-            val decrypted = repository.getSharedChat("share123", oneTimeKey)
-
-            assertEquals(null, decrypted?.sourceChatId)
+            assertTrue((requestSlot.captured["media"] as List<*>).isEmpty())
+            assertTrue(sharedChat.messages.single().attachedImageMediaIds.isEmpty())
+            val payloadDto = Json.decodeFromString<SharedChatDto>(requestSlot.captured["payloadJson"] as String)
+            assertEquals("original-chat-99", payloadDto.sourceChatId)
+            assertEquals("original-chat-99", sharedChat.sourceChatId)
         }
 
     @Test
     fun `shareChat with file attachment inlines content`() =
         runTest {
-            val messages =
-                listOf(
-                    Message(
-                        id = MessageId("msg1"),
-                        chatId = ChatId("chat1"),
-                        content =
-                            Content(
-                                text = "Attached",
-                                fileAttachments =
-                                    listOf(
-                                        com.browntowndev.enclave.domain.model.chat.FileAttachment(
-                                            name = "test.txt",
-                                            content = "file content",
+            stubCreateCallable()
+            val sharedChat =
+                repository.shareChat(
+                    listOf(
+                        message(
+                            content =
+                                Content(
+                                    text = "Attached",
+                                    fileAttachments =
+                                        listOf(
+                                            com.browntowndev.enclave.domain.model.chat.FileAttachment(
+                                                name = "test.txt",
+                                                content = "file content",
+                                            ),
                                         ),
-                                    ),
-                            ),
-                        role = Role.USER,
-                        createdAt = 1000L,
+                                ),
+                        ),
                     ),
                 )
 
-            val callable = mockk<HttpsCallableReference>(relaxed = true)
-            val result = mockk<HttpsCallableResult>(relaxed = true)
-            every { functions.getHttpsCallable("uploadSharedChat") } returns callable
-            every { callable.call(any()) } returns Tasks.forResult(result)
-            every { result.getData() } returns serverResultData()
+            assertEquals("test.txt", sharedChat.messages.single().fileAttachments.single().name)
+        }
 
-            val sharedChat = repository.shareChat(messages)
+    @Test
+    fun `getSharedChat attaches server media bytes by position and remaps ids`() =
+        runTest {
+            val imageBytes = byteArrayOf(1, 2, 3, 4)
+            val payload =
+                SharedChat(
+                    id = "",
+                    messages =
+                        listOf(
+                            SharedMessage(
+                                role = "user",
+                                content = "Hello",
+                                timestamp = 1000L,
+                                attachedImageMediaIds = listOf("media-1", "unknown-9"),
+                                generatedMediaIds = listOf("media-1"),
+                            ),
+                        ),
+                    media = listOf(SharedMedia(id = "media-1", mediaType = "IMAGE", originalMime = "image/jpeg")),
+                    createdAt = 1000L,
+                    expiresAt = 2000L,
+                    shareUrl = "",
+                )
+            fetcher.result =
+                ShareSnapshotFetch.Found(
+                    payloadJson = Json.encodeToString(payload.toDto()),
+                    media =
+                        listOf(
+                            ShareSnapshotFetch.ServerMedia(
+                                id = "server-media-1",
+                                mime = "image/png",
+                                bytesB64 = Base64.getEncoder().encodeToString(imageBytes),
+                            ),
+                        ),
+                    createdAt = 111L,
+                    expiresAt = 222L,
+                )
 
-            assertTrue(
-                sharedChat.messages
-                    .first()
-                    .fileAttachments
-                    .isNotEmpty(),
-            )
+            val result = repository.getSharedChat("share123")
+
+            assertEquals(listOf("share123"), fetcher.calls)
+            assertEquals("share123", result?.id)
+            assertEquals(111L, result?.createdAt)
+            assertEquals(222L, result?.expiresAt)
+            assertEquals("Hello", result?.messages?.single()?.content)
+            assertEquals("https://enclave-app.com/share/share123", result?.shareUrl)
+            assertEquals("server-media-1", result?.media?.single()?.id)
+            assertEquals(Base64.getEncoder().encodeToString(imageBytes), result?.media?.single()?.bytesB64)
+            assertEquals("image/png", result?.media?.single()?.originalMime)
             assertEquals(
-                "test.txt",
-                sharedChat.messages
-                    .first()
-                    .fileAttachments
-                    .first()
-                    .name,
+                listOf("server-media-1", "unknown-9"),
+                result?.messages?.single()?.attachedImageMediaIds,
             )
+            assertEquals(listOf("server-media-1"), result?.messages?.single()?.generatedMediaIds)
+        }
+
+    @Test
+    fun `getSharedChat returns null when snapshot is not found`() =
+        runTest {
+            fetcher.result = ShareSnapshotFetch.NotFound
+
+            assertNull(repository.getSharedChat("missing"))
+            assertEquals(listOf("missing"), fetcher.calls)
         }
 
     @Test
@@ -458,29 +318,16 @@ class FirestoreShareRepositoryTest {
         val decoded = Json.decodeFromString<SharedChatDto>(legacyJson).toDomain()
 
         assertEquals("legacy-share", decoded.id)
-        assertEquals(null, decoded.sourceChatId)
-        val message = decoded.messages.single()
-        assertEquals("", message.modelDisplayName)
-        assertTrue(message.attachedImageMediaIds.isEmpty())
-        assertTrue(message.generatedMediaIds.isEmpty())
-        assertTrue(message.fileAttachments.isEmpty())
-        val media = decoded.media.single()
-        assertEquals(null, media.encryptedBytes)
-        assertEquals(null, media.storagePath)
+        assertNull(decoded.sourceChatId)
+        assertEquals("", decoded.messages.single().modelDisplayName)
+        assertNull(decoded.media.single().bytesB64)
 
-        val withoutMediaJson =
-            """{"id":"legacy2","messages":[],"createdAt":1,"expiresAt":2,"shareUrl":""}"""
-        assertTrue(
-            Json
-                .decodeFromString<SharedChatDto>(withoutMediaJson)
-                .toDomain()
-                .media
-                .isEmpty(),
-        )
+        val withoutMediaJson = """{"id":"legacy2","messages":[],"createdAt":1,"expiresAt":2,"shareUrl":""}"""
+        assertTrue(Json.decodeFromString<SharedChatDto>(withoutMediaJson).toDomain().media.isEmpty())
     }
 
     @Test
-    fun `DTO encoding omits default values like the pre-refactor payload`() {
+    fun `DTO encoding omits default values and carries bytesB64 when set`() {
         val domain =
             SharedChat(
                 id = "share-1",
@@ -490,10 +337,7 @@ class FirestoreShareRepositoryTest {
                             role = "user",
                             content = "hello",
                             timestamp = 1000L,
-                            fileAttachments =
-                                listOf(
-                                    SharedFileAttachment(name = "a.txt", content = "hi"),
-                                ),
+                            fileAttachments = listOf(SharedFileAttachment(name = "a.txt", content = "hi")),
                         ),
                     ),
                 media =
@@ -501,7 +345,7 @@ class FirestoreShareRepositoryTest {
                         SharedMedia(
                             id = "media-1",
                             mediaType = "IMAGE",
-                            storagePath = "shared_chat_media/share-1/media-1",
+                            bytesB64 = "AQID",
                             originalMime = "image/jpeg",
                         ),
                     ),
@@ -514,40 +358,235 @@ class FirestoreShareRepositoryTest {
         val json = Json.encodeToString(domain.toDto())
 
         assertTrue(json.contains("\"sourceChatId\":\"chat-1\""))
-        assertTrue(
-            json.contains("\"storagePath\":\"shared_chat_media/share-1/media-1\""),
-        )
+        assertTrue(json.contains("\"bytesB64\":\"AQID\""))
         assertFalse(json.contains("\"modelDisplayName\""))
         assertFalse(json.contains("\"attachedImageMediaIds\""))
-        assertFalse(json.contains("\"generatedMediaIds\""))
-        assertFalse(json.contains("\"encryptedBytes\""))
+        assertFalse(json.contains("storagePath"))
         assertEquals(domain, Json.decodeFromString<SharedChatDto>(json).toDomain())
     }
 
-    private fun decryptPayloadJson(
-        uploadPayload: Map<String, Any>,
-        oneTimeKey: String,
-    ): String {
-        val keyBytes = Base64.getUrlDecoder().decode(oneTimeKey)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.DECRYPT_MODE,
-            SecretKeySpec(keyBytes, "AES"),
-            GCMParameterSpec(
-                128,
-                Base64.getDecoder().decode(uploadPayload.getValue("iv") as String),
-            ),
-        )
-        val plaintext =
-            cipher.doFinal(
-                Base64.getDecoder().decode(uploadPayload.getValue("encryptedPayload") as String),
-            )
-        return String(plaintext, StandardCharsets.UTF_8)
+    private fun successTask(): Task<HttpsCallableResult> {
+        val result = mockk<HttpsCallableResult>(relaxed = true)
+        every { result.getData() } returns
+            mapOf("shareId" to "share123", "shareUrl" to "https://enclave-app.com/share/share123")
+        return Tasks.forResult(result)
     }
 
-    private fun serverResultData(): Map<String, String> =
-        mapOf(
-            "shareId" to "share123",
-            "shareUrl" to "https://enclave-app.com/share/share123",
-        )
+    private fun failureTask(code: FirebaseFunctionsException.Code): Task<HttpsCallableResult> {
+        val error = mockk<FirebaseFunctionsException>(relaxed = true)
+        every { error.code } returns code
+        return Tasks.forException(error)
+    }
+
+    private fun stubCallableSequence(vararg tasks: Task<HttpsCallableResult>): HttpsCallableReference {
+        val callable = mockk<HttpsCallableReference>(relaxed = true)
+        every { functions.getHttpsCallable("createShareSnapshot") } returns callable
+        every { callable.call(any()) } returnsMany tasks.toList()
+        return callable
+    }
+
+    @Test
+    fun `shareChat sends generated media refs and wire bytes`() =
+        runTest {
+            val generatedBytes = byteArrayOf(9, 8, 7)
+            studioRepository.mediaBytes["file://generated.jpg"] = generatedBytes
+            val (callable, _) = stubCreateCallable()
+            val requestSlot = slot<Map<String, Any>>()
+            every { callable.call(capture(requestSlot)) } returns successTask()
+
+            val sharedChat =
+                repository.shareChat(
+                    listOf(
+                        message(
+                            content = Content(text = "Gen", generatedMediaUris = listOf("file://generated.jpg")),
+                        ),
+                    ),
+                )
+
+            val wireMedia = requestSlot.captured["media"] as List<*>
+            val wireEntry = wireMedia.single() as Map<*, *>
+            assertTrue(generatedBytes.contentEquals(Base64.getDecoder().decode(wireEntry["bytesB64"] as String)))
+            assertEquals(listOf(sharedChat.media.single().id), sharedChat.messages.single().generatedMediaIds)
+            assertEquals(
+                Base64.getEncoder().encodeToString(generatedBytes),
+                sharedChat.media.single().bytesB64,
+            )
+        }
+
+    @Test
+    fun `shareChat with null sourceChatId sends null in payload`() =
+        runTest {
+            val (callable, _) = stubCreateCallable()
+            val requestSlot = slot<Map<String, Any>>()
+            every { callable.call(capture(requestSlot)) } returns successTask()
+
+            val sharedChat = repository.shareChat(listOf(message()))
+
+            assertNull(sharedChat.sourceChatId)
+            val payloadDto = Json.decodeFromString<SharedChatDto>(requestSlot.captured["payloadJson"] as String)
+            assertNull(payloadDto.sourceChatId)
+        }
+
+    @Test
+    fun `shareChat oversize media item fails before any callable invocation`() =
+        runTest {
+            studioRepository.mediaBytes["file://big.jpg"] = ByteArray(4 * 1024 * 1024 + 1)
+            val (callable, _) = stubCreateCallable()
+
+            var thrown: Exception? = null
+            try {
+                repository.shareChat(
+                    listOf(message(content = Content(text = "Big", imageUris = listOf("file://big.jpg")))),
+                )
+            } catch (e: Exception) {
+                thrown = e
+            }
+
+            assertTrue(thrown is UpstreamProviderException, "expected UpstreamProviderException, got $thrown")
+            assertTrue(thrown?.message?.contains("4 MiB") == true, "message was ${thrown?.message}")
+            verify(exactly = 0) { callable.call(any()) }
+        }
+
+    @Test
+    fun `shareChat too many media items fails before any callable invocation`() =
+        runTest {
+            val uris = (0 until 51).map { index -> "file://many$index.jpg" }
+            uris.forEach { uri -> studioRepository.mediaBytes[uri] = byteArrayOf(1) }
+            val (callable, _) = stubCreateCallable()
+
+            var thrown: Exception? = null
+            try {
+                repository.shareChat(listOf(message(content = Content(text = "Many", imageUris = uris))))
+            } catch (e: Exception) {
+                thrown = e
+            }
+
+            assertTrue(thrown is UpstreamProviderException, "expected UpstreamProviderException, got $thrown")
+            verify(exactly = 0) { callable.call(any()) }
+        }
+
+    @Test
+    fun `shareChat excludes empty-bytes media from wire and message refs`() =
+        runTest {
+            studioRepository.mediaBytes["file://empty.jpg"] = ByteArray(0)
+            studioRepository.mediaBytes["file://real.jpg"] = byteArrayOf(5, 6)
+            val (callable, _) = stubCreateCallable()
+            val requestSlot = slot<Map<String, Any>>()
+            every { callable.call(capture(requestSlot)) } returns successTask()
+
+            val sharedChat =
+                repository.shareChat(
+                    listOf(
+                        message(
+                            content =
+                                Content(
+                                    text = "Mixed",
+                                    imageUris = listOf("file://empty.jpg", "file://real.jpg"),
+                                ),
+                        ),
+                    ),
+                )
+
+            assertEquals(1, (requestSlot.captured["media"] as List<*>).size)
+            assertEquals(1, sharedChat.media.size)
+            assertEquals(listOf(sharedChat.media.single().id), sharedChat.messages.single().attachedImageMediaIds)
+        }
+
+    @Test
+    fun `shareChat unknown extension falls back to jpeg wire mime`() =
+        runTest {
+            studioRepository.mediaBytes["file://image.unknownext99"] = byteArrayOf(1, 2)
+            val (callable, _) = stubCreateCallable()
+            val requestSlot = slot<Map<String, Any>>()
+            every { callable.call(capture(requestSlot)) } returns successTask()
+
+            val sharedChat =
+                repository.shareChat(
+                    listOf(
+                        message(
+                            content = Content(text = "Odd", imageUris = listOf("file://image.unknownext99")),
+                        ),
+                    ),
+                )
+
+            val wireEntry = (requestSlot.captured["media"] as List<*>).single() as Map<*, *>
+            assertEquals("image/jpeg", wireEntry["mime"])
+            assertEquals("image/jpeg", sharedChat.media.single().originalMime)
+        }
+
+    @Test
+    fun `shareChat blank token enroll fails without retrying callable`() =
+        runTest {
+            idToken = "   "
+            val callable =
+                stubCallableSequence(failureTask(FirebaseFunctionsException.Code.FAILED_PRECONDITION))
+
+            var thrown: Exception? = null
+            try {
+                repository.shareChat(listOf(message()))
+            } catch (e: Exception) {
+                thrown = e
+            }
+
+            assertTrue(thrown?.message?.contains("must be logged in") == true, "message was ${thrown?.message}")
+            verify(exactly = 1) { callable.call(any()) }
+            assertNull(enrollRequest)
+        }
+
+    @Test
+    fun `shareChat enroll non-2xx propagates without retrying callable`() =
+        runTest {
+            enrollResponseCode = 500
+            val callable =
+                stubCallableSequence(failureTask(FirebaseFunctionsException.Code.FAILED_PRECONDITION))
+
+            var thrown: Exception? = null
+            try {
+                repository.shareChat(listOf(message()))
+            } catch (e: Exception) {
+                thrown = e
+            }
+
+            assertTrue(thrown is UpstreamProviderException, "expected UpstreamProviderException, got $thrown")
+            assertTrue(enrollRequest != null)
+            verify(exactly = 1) { callable.call(any()) }
+        }
+
+    @Test
+    fun `shareChat second failed-precondition after enroll propagates`() =
+        runTest {
+            val callable =
+                stubCallableSequence(
+                    failureTask(FirebaseFunctionsException.Code.FAILED_PRECONDITION),
+                    failureTask(FirebaseFunctionsException.Code.FAILED_PRECONDITION),
+                )
+
+            var thrown: Exception? = null
+            try {
+                repository.shareChat(listOf(message()))
+            } catch (e: Exception) {
+                thrown = e
+            }
+
+            assertTrue(thrown is UpstreamProviderException, "expected UpstreamProviderException, got $thrown")
+            assertTrue(enrollRequest != null)
+            verify(exactly = 2) { callable.call(any()) }
+        }
+
+    @Test
+    fun `shareChat non-failed-precondition failure does not enroll`() =
+        runTest {
+            val callable = stubCallableSequence(failureTask(FirebaseFunctionsException.Code.INTERNAL))
+
+            var thrown: Exception? = null
+            try {
+                repository.shareChat(listOf(message()))
+            } catch (e: Exception) {
+                thrown = e
+            }
+
+            assertTrue(thrown is UpstreamProviderException, "expected UpstreamProviderException, got $thrown")
+            assertNull(enrollRequest)
+            verify(exactly = 1) { callable.call(any()) }
+        }
 }

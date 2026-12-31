@@ -33,9 +33,8 @@ class RoutesTest {
     }
 
     @Test
-    fun `shared chat deep link pattern uses fragment rather than query string`() {
-        assertTrue(Routes.SHARED_CHAT_DEEP_LINK_PATTERN.contains("#key={key}"))
-        assertFalse(Routes.SHARED_CHAT_DEEP_LINK_PATTERN.contains("?key="))
+    fun `shared chat deep link pattern is share id only`() {
+        assertEquals("enclave://shared/{shareId}", Routes.SHARED_CHAT_DEEP_LINK_PATTERN)
     }
 
     @Test
@@ -46,9 +45,9 @@ class RoutesTest {
     }
 
     @Test
-    fun `parseSharedChatDeepLinkRoute reads key from fragment and ignores query key`() {
+    fun `parseSharedChatDeepLinkRoute reads share id only and ignores any key`() {
         assertEquals(
-            "shared?shareId=550e8400-e29b-41d4-a716-446655440000&key=secret-key",
+            "shared?shareId=550e8400-e29b-41d4-a716-446655440000",
             Routes.parseSharedChatDeepLinkRoute(
                 "enclave://shared/550e8400-e29b-41d4-a716-446655440000#key=secret-key",
             ),
