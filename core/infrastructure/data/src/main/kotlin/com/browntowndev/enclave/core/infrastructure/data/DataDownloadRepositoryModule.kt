@@ -6,7 +6,9 @@ import com.browntowndev.enclave.application.port.download.ModelDownloadOrchestra
 import com.browntowndev.enclave.application.port.download.ModelFileScannerPort
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.download.QnnModelDirectoryPort
+import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPort
+import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadProgressParserAdapter
 import com.browntowndev.enclave.core.infrastructure.data.download.DownloadWorkObserverAdapter
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelConfigFetcherImpl
@@ -15,6 +17,8 @@ import com.browntowndev.enclave.core.infrastructure.data.download.ModelFileInteg
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelFileScanner
 import com.browntowndev.enclave.core.infrastructure.data.download.ModelPackVerifierImpl
 import com.browntowndev.enclave.core.infrastructure.data.download.QnnModelDirectoryImpl
+import com.browntowndev.enclave.core.infrastructure.data.download.Sd15QnnPackInstaller
+import com.browntowndev.enclave.core.infrastructure.data.download.UtilityModelFileResolver
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -23,7 +27,7 @@ import javax.inject.Singleton
 
 /**
  * Model download and pack bindings. Moved unchanged from DataModule (ENC-797).
- * ENC-938: split to stay under the TooManyFunctions threshold; bindings unchanged.
+ * Download-session support bindings live in [DataDownloadSessionModule].
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -61,4 +65,12 @@ abstract class DataDownloadRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindQnnModelDirectory(impl: QnnModelDirectoryImpl): QnnModelDirectoryPort
+
+    @Binds
+    @Singleton
+    abstract fun bindQnnPackInstaller(impl: Sd15QnnPackInstaller): QnnPackInstallerPort
+
+    @Binds
+    @Singleton
+    abstract fun bindUtilityModelFileResolver(impl: UtilityModelFileResolver): UtilityModelFilePort
 }

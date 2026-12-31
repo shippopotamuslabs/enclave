@@ -1,12 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
-import com.browntowndev.enclave.core.infrastructure.data.local.FirestoreSyncPlaceholderDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnalysisDao
-import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceDao
 import com.browntowndev.enclave.core.infrastructure.data.security.EncryptingMessageCommittedInferencePromptDao
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomRepairSink
@@ -16,27 +13,19 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 
 /**
- * Remaining chat and message DAO providers, split from DataMessageDaoModule
- * for ENC-938 (TooManyFunctions). Bindings unchanged.
+ * Per-message inference metadata DAO providers: vision analysis and
+ * inference telemetry rows, plus the committed inference prompt rows
+ * (wrapped in the encrypting delegate).
  */
 @Module
 @InstallIn(SingletonComponent::class)
-object DataMessageDaoModulePart2 {
-    @Provides
-    fun provideWebSearchSourceDao(database: EnclaveDatabase): WebSearchSourceDao = database.webSearchSourceDao()
-
-    @Provides
-    fun provideFirestoreSyncPlaceholderDao(database: EnclaveDatabase): FirestoreSyncPlaceholderDao = database.firestoreSyncPlaceholderDao()
-
+object DataMessageInferenceDaoModule {
     @Provides
     fun provideMessageVisionAnalysisDao(database: EnclaveDatabase): MessageVisionAnalysisDao = database.messageVisionAnalysisDao()
 
     @Provides
     fun provideMessageInferenceTelemetryDao(database: EnclaveDatabase): MessageInferenceTelemetryDao =
         database.messageInferenceTelemetryDao()
-
-    @Provides
-    fun provideCacChatBindingDao(database: EnclaveDatabase): CacChatBindingDao = database.cacChatBindingDao()
 
     @Provides
     fun provideMessageCommittedInferencePromptDao(

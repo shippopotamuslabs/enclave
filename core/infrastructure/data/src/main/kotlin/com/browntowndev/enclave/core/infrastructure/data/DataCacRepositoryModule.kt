@@ -18,15 +18,19 @@ import com.browntowndev.enclave.core.infrastructure.data.cac.WorkManagerCacArtif
 import com.browntowndev.enclave.core.infrastructure.data.cac.CacWorkingDiffPortImpl
 import com.browntowndev.enclave.core.infrastructure.data.cac.FirebaseCacGatewayUrlProvider
 import com.browntowndev.enclave.core.infrastructure.data.security.CacCredentialPortImpl
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
+import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
 /**
  * Coding-assistant session bindings. Moved unchanged from DataModule (ENC-797).
- * ENC-938: split to stay under the TooManyFunctions threshold; bindings unchanged.
+ * HTTP-backed impl construction lives in [DataCacHttpImplModule]; environment
+ * and lifecycle bindings live in [DataCacLifecycleModule].
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -68,4 +72,10 @@ abstract class DataCacRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindGitHubPrPort(impl: CacGitHubPrPortImpl): GitHubPrPort
+
+    companion object {
+        @Provides
+        @Singleton
+        fun provideCacChatBindingDao(database: EnclaveDatabase): CacChatBindingDao = database.cacChatBindingDao()
+    }
 }
