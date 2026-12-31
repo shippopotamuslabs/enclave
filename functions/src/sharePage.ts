@@ -1,15 +1,11 @@
-import * as crypto from 'crypto';
-import { APP_DOMAIN, isValidShareId } from './sharedChatUpload';
+import { APP_DOMAIN } from './sharedChatUpload';
 
 export const DEEP_LINK_SCHEME = 'enclave';
 
 export interface ShareBootstrapData {
     shareId: string;
-    encryptedPayload: string;
-    iv: string;
-    storageBucket: string;
     deepLinkScheme: string;
-    // ENC-1378 v2 snapshots: server-decrypted payload + same-origin media URLs.
+    // ENC-1378 v2 snapshots: server-loaded payload + same-origin media URLs.
     sharedChat?: unknown;
     mediaUrls?: Record<string, string>;
 }
@@ -20,10 +16,6 @@ export interface ShareHttpResponse {
     body: string;
     // ENC-1378 media route: raw bytes; `body` stays empty for byte responses.
     bodyBytes?: Buffer;
-}
-
-export interface ShareDocumentLookup {
-    getById(shareId: string): Promise<Record<string, unknown> | null>;
 }
 
 export function serializeJsonForHtml(value: unknown): string {
@@ -51,8 +43,7 @@ export function buildShareSecurityHeaders(nonce: string): Record<string, string>
             "default-src 'none'",
             `script-src 'nonce-${nonce}'`,
             `style-src 'nonce-${nonce}'`,
-            "img-src blob: 'self'",
-            'connect-src https://firebasestorage.googleapis.com',
+            "img-src 'self'",
             "base-uri 'none'",
             "form-action 'none'",
             "frame-ancestors 'none'",
@@ -581,70 +572,22 @@ const CLIENT_SHARE_SCRIPT = `(() => {
         }
     }
 
-    function base64ToUint8Array(base64) {
-        let padded = base64;
-        while (padded.length % 4 !== 0) padded += '=';
-        const bin = atob(padded);
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
-        return bytes;
-    }
-
-    function extractHashParam(hashStr, name) {
-        if (!hashStr || !hashStr.startsWith('#')) return null;
-        const parts = hashStr.slice(1).split('&');
-        for (const part of parts) {
-            const eqIdx = part.indexOf('=');
-            const k = eqIdx >= 0 ? part.slice(0, eqIdx) : part;
-            if (k === name) {
-                const v = eqIdx >= 0 ? part.slice(eqIdx + 1) : '';
-                return v ? decodeURIComponent(v) : null;
-            }
-        }
-        return null;
-    }
-
     async function run() {
         const bootstrap = JSON.parse(bootstrapEl.textContent);
-        let keyBase64 = null;
-        try {
-            keyBase64 = extractHashParam(window.location.hash || '', 'key');
-        } catch (_err) {
-            keyBase64 = null;
-        }
-
-        if (keyBase64) {
-            const btn = document.getElementById('open-enclave-btn');
-            if (btn) btn.href = bootstrap.deepLinkScheme + '://shared/' + encodeURIComponent(bootstrap.shareId) + '#key=' + encodeURIComponent(keyBase64);
-        }
-        if (!keyBase64 && bootstrap.sharedChat === undefined) {
-            showErrorBox('Decryption key missing', 'This chat is end-to-end encrypted, and the key sits in the link itself. Ask the sender for the full link, including the part after the # sign.');
+        if (bootstrap.sharedChat === undefined) {
+            showErrorBox('Shared chat not found', 'This link points to a shared chat that has expired or never existed. Shared chats expire 7 days after they are created. Ask the sender for a new link, or open the chat in the app.');
             return;
         }
 
-        const mediaPathRegex = new RegExp('^shared_chat_media/' + bootstrap.shareId + '/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$');
-        async function fetchAndDecryptMedia(storagePath, cryptoKey) {
-            if (typeof storagePath !== 'string' || storagePath.includes('..') || !mediaPathRegex.test(storagePath)) return null;
-            try {
-                const url = 'https://firebasestorage.googleapis.com/v0/b/' + encodeURIComponent(bootstrap.storageBucket) + '/o/' + encodeURIComponent(storagePath) + '?alt=media';
-                const response = await fetch(url);
-                if (!response.ok) throw new Error('Failed to fetch media');
-                const encryptedBytes = new Uint8Array(await response.arrayBuffer());
-                const decrypted = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: encryptedBytes.slice(0, 12) }, cryptoKey, encryptedBytes.slice(12));
-                return URL.createObjectURL(new Blob([decrypted]));
-            } catch (_err) { return null; }
-        }
-
-        async function appendMediaImages(contentDiv, ids, mediaMap, cryptoKey) {
+        async function appendMediaImages(contentDiv, ids, mediaMap) {
             if (!Array.isArray(ids)) return;
             for (const id of ids) {
                 const item = typeof id === 'string' ? mediaMap[id] : null;
                 if (!item) continue;
                 const directUrl = bootstrap.mediaUrls && typeof id === 'string' ? bootstrap.mediaUrls[id] : null;
-                const blobUrl = directUrl || (cryptoKey ? await fetchAndDecryptMedia(item.storagePath, cryptoKey) : null);
-                if (blobUrl) {
+                if (directUrl) {
                     const img = document.createElement('img');
-                    img.src = blobUrl;
+                    img.src = directUrl;
                     img.className = 'shared-image';
                     img.alt = 'Shared image';
                     contentDiv.appendChild(img);
@@ -653,16 +596,7 @@ const CLIENT_SHARE_SCRIPT = `(() => {
         }
 
         try {
-            let cryptoKey = null;
-            let sharedChat;
-            if (bootstrap.sharedChat !== undefined) {
-                sharedChat = bootstrap.sharedChat;
-            } else {
-                const normalizedKey = keyBase64.replace(/-/g, '+').replace(/_/g, '/');
-                cryptoKey = await window.crypto.subtle.importKey('raw', base64ToUint8Array(normalizedKey), { name: 'AES-GCM' }, false, ['decrypt']);
-                const decryptedBuffer = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: base64ToUint8Array(bootstrap.iv) }, cryptoKey, base64ToUint8Array(bootstrap.encryptedPayload));
-                sharedChat = JSON.parse(new TextDecoder().decode(decryptedBuffer));
-            }
+            const sharedChat = bootstrap.sharedChat;
             const messages = Array.isArray(sharedChat) ? sharedChat : (sharedChat.messages || []);
             const media = Array.isArray(sharedChat && sharedChat.media) ? sharedChat.media : [];
             const mediaMap = Object.create(null);
@@ -682,8 +616,8 @@ const CLIENT_SHARE_SCRIPT = `(() => {
                 const contentDiv = document.createElement('div');
                 contentDiv.className = 'content';
                 const attachedIds = Array.isArray(m.attachedImageMediaIds) ? m.attachedImageMediaIds : (m.attachedImageMediaId ? [m.attachedImageMediaId] : []);
-                await appendMediaImages(contentDiv, attachedIds, mediaMap, cryptoKey);
-                await appendMediaImages(contentDiv, m.generatedMediaIds, mediaMap, cryptoKey);
+                await appendMediaImages(contentDiv, attachedIds, mediaMap);
+                await appendMediaImages(contentDiv, m.generatedMediaIds, mediaMap);
                 if (Array.isArray(m.fileAttachments) && m.fileAttachments.length > 0) {
                     const filesDiv = document.createElement('div');
                     filesDiv.className = 'file-attachments';
@@ -702,7 +636,7 @@ const CLIENT_SHARE_SCRIPT = `(() => {
                 messagesContainer.appendChild(messageDiv);
             }
         } catch (_err) {
-            showErrorBox('Decryption failed', 'The key in this link does not match this chat, or the chat data is damaged. Ask the sender for a fresh link.');
+            showErrorBox('Shared chat unavailable', 'This chat could not be displayed. Ask the sender for a fresh link.');
         }
     }
     run();
@@ -716,9 +650,9 @@ export function renderSharePageHtml(bootstrap: ShareBootstrapData, nonce: string
     return renderPageShell(
         'Shared Chat - Enclave',
         nonce,
-        `        <p class="privacy-note">End-to-end encrypted. The key sits in this link and never leaves your browser, and the chat decrypts here on your device.</p>
+        `        <p class="privacy-note">Shared chats are encrypted on the server and expire 7 days after creation; revoke the link any time from the app.</p>
         <main>
-            <div id="messages"><p class="status">Decrypting in your browser…</p></div>
+            <div id="messages"><p class="status">Loading shared chat…</p></div>
         </main>
         <footer class="site-footer">
             <a href="${deepLinkHref}" id="open-enclave-btn" class="button">Open in Enclave</a>
@@ -727,61 +661,4 @@ export function renderSharePageHtml(bootstrap: ShareBootstrapData, nonce: string
     <script id="share-bootstrap" type="application/json">${serializedBootstrap}</script>
     <script nonce="${escapedNonce}">${CLIENT_SHARE_SCRIPT}</script>`,
     );
-}
-
-export async function handleShareHttpRequest(
-    req: ShareHttpRequest,
-    lookup: ShareDocumentLookup,
-    resolveBucketName: () => string,
-    options: { generateNonce?: () => string; nowMs?: number } = {},
-): Promise<ShareHttpResponse> {
-    const shareId = extractShareIdFromRequest(req);
-    if (!isValidShareId(shareId)) {
-        return {
-            status: 400,
-            headers: {
-                'Content-Type': 'text/plain; charset=utf-8',
-                'Referrer-Policy': 'no-referrer',
-                'X-Content-Type-Options': 'nosniff',
-                'Cache-Control': 'no-store',
-            },
-            body: 'Invalid share ID',
-        };
-    }
-
-    const nonce = options.generateNonce?.() ?? crypto.randomBytes(16).toString('base64');
-    const headers = buildShareSecurityHeaders(nonce);
-    const nowMs = options.nowMs ?? Date.now();
-    const data = await lookup.getById(shareId);
-    if (
-        !data ||
-        data.revoked === true ||
-        data.status === 'pending' ||
-        (typeof data.expiresAt === 'number' && data.expiresAt <= nowMs)
-    ) {
-        return { status: 404, headers, body: renderShareNotFoundPage(nonce) };
-    }
-    if (
-        typeof data.encryptedPayload !== 'string' ||
-        data.encryptedPayload.length === 0 ||
-        typeof data.iv !== 'string' ||
-        data.iv.length === 0
-    ) {
-        return { status: 404, headers, body: renderShareNotFoundPage(nonce) };
-    }
-
-    return {
-        status: 200,
-        headers,
-        body: renderSharePageHtml(
-            {
-                shareId,
-                encryptedPayload: data.encryptedPayload,
-                iv: data.iv,
-                storageBucket: resolveBucketName(),
-                deepLinkScheme: DEEP_LINK_SCHEME,
-            },
-            nonce,
-        ),
-    };
 }

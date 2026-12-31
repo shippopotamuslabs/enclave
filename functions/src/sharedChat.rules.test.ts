@@ -9,17 +9,11 @@ import * as admin from 'firebase-admin';
 import * as fs from 'fs';
 import 'mocha';
 import * as path from 'path';
-import {
-    createFirestoreSharedChatRepository,
-    handleInitSharedChatUpload,
-    handleUploadSharedChat,
-} from './sharedChatUpload';
 
 const PROJECT_ID = process.env.GCLOUD_PROJECT ?? 'enclave-497101';
 const SHARE_ID_1 = '550e8400-e29b-41d4-a716-446655440000';
 const SHARE_ID_2 = '6ba7b810-9dad-41d1-80b4-00c04fd430c8';
 const VALID_PAYLOAD = Buffer.from('victim-ciphertext').toString('base64');
-const VALID_IV = Buffer.alloc(12, 9).toString('base64');
 
 describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', () => {
     let rulesEnv: RulesTestEnvironment;
@@ -53,8 +47,7 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
                 id: SHARE_ID_1,
                 ownerId: 'victim',
                 status: 'ready',
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
+                payloadEnvelope: VALID_PAYLOAD,
             });
         });
 
@@ -75,15 +68,13 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
                 id: SHARE_ID_1,
                 ownerId: 'victim',
                 status: 'ready',
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
+                payloadEnvelope: VALID_PAYLOAD,
             });
             await ctx.firestore().collection('shared_chats').doc(SHARE_ID_2).set({
                 id: SHARE_ID_2,
                 ownerId: 'victim',
                 status: 'pending',
-                encryptedPayload: '',
-                iv: '',
+                payloadEnvelope: '',
             });
         });
 
@@ -92,7 +83,7 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
 
         const snap = await assertSucceeds(unauthDb.doc(`shared_chats/${SHARE_ID_1}`).get());
         expect(snap.exists).to.equal(true);
-        expect(snap.data()?.encryptedPayload).to.equal(VALID_PAYLOAD);
+        expect(snap.data()?.payloadEnvelope).to.equal(VALID_PAYLOAD);
 
         await assertFails(unauthDb.doc(`shared_chats/${SHARE_ID_2}`).get());
         await assertFails(
@@ -114,16 +105,14 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
                 id: SHARE_ID_1,
                 ownerId: 'victim',
                 status: 'ready',
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
+                payloadEnvelope: VALID_PAYLOAD,
                 expiresAt: now - 60_000,
             });
             await ctx.firestore().collection('shared_chats').doc(SHARE_ID_2).set({
                 id: SHARE_ID_2,
                 ownerId: 'victim',
                 status: 'ready',
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
+                payloadEnvelope: VALID_PAYLOAD,
                 expiresAt: now + 60_000,
             });
             const payload = new Uint8Array([1, 2, 3, 4]);
@@ -169,8 +158,7 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
                 id: SHARE_ID_2,
                 ownerId: 'victim',
                 status: 'ready',
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
+                payloadEnvelope: VALID_PAYLOAD,
                 expiresAt: now + 60_000,
             });
             await ctx
@@ -196,55 +184,6 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
         await assertFails(
             unauthStorage.ref(`shared_chat_media/${SHARE_ID_2}/m1`).getDownloadURL(),
         );
-    });
-
-    it('adversarial: non-owner create-over existing shareId fails in Firestore transaction and preserves doc byte-for-byte', async () => {
-        const adminDb = adminApp.firestore();
-        const repository = createFirestoreSharedChatRepository(adminDb);
-
-        await handleInitSharedChatUpload('victim-uid', repository, {
-            generateShareId: () => SHARE_ID_1,
-            nowMs: 1_700_000_000_000,
-        });
-        await handleUploadSharedChat(
-            {
-                shareId: SHARE_ID_1,
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
-                mediaPaths: [`shared_chat_media/${SHARE_ID_1}/m1`],
-            },
-            'victim-uid',
-            repository,
-            { nowMs: 1_700_000_001_000 },
-        );
-
-        const beforeDoc = (
-            await adminDb.collection('shared_chats').doc(SHARE_ID_1).get()
-        ).data();
-
-        let caughtCode: string | undefined;
-        try {
-            await handleUploadSharedChat(
-                {
-                    shareId: SHARE_ID_1,
-                    encryptedPayload: Buffer.from('attacker-overwrite').toString('base64'),
-                    iv: VALID_IV,
-                    mediaPaths: [],
-                },
-                'attacker-uid',
-                repository,
-                { nowMs: 1_700_000_010_000 },
-            );
-            expect.fail('Expected overwrite to fail');
-        } catch (err: unknown) {
-            caughtCode = (err as { code?: string }).code;
-        }
-        expect(caughtCode).to.equal('permission-denied');
-
-        const afterDoc = (
-            await adminDb.collection('shared_chats').doc(SHARE_ID_1).get()
-        ).data();
-        expect(afterDoc).to.deep.equal(beforeDoc);
     });
 
     it('adversarial (ENC-348): denies unauthenticated, pre-doc, non-owner, wrong-MIME, 0-byte, and post-ready Storage writes; allows owner upload for pending share', async () => {
@@ -282,8 +221,7 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
                 id: SHARE_ID_1,
                 ownerId: 'victim',
                 status: 'pending',
-                encryptedPayload: '',
-                iv: '',
+                payloadEnvelope: '',
             });
         });
 
@@ -342,15 +280,13 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
                 id: SHARE_ID_1,
                 ownerId: 'noent-owner',
                 status: 'pending',
-                encryptedPayload: '',
-                iv: '',
+                payloadEnvelope: '',
             });
             // Legacy pre-ENC-348 share: no status field at all.
             await ctx.firestore().collection('shared_chats').doc(SHARE_ID_2).set({
                 id: SHARE_ID_2,
                 ownerId: 'victim',
-                encryptedPayload: VALID_PAYLOAD,
-                iv: VALID_IV,
+                payloadEnvelope: VALID_PAYLOAD,
             });
         });
 
@@ -365,6 +301,6 @@ describe('shared_chats & shared_chat_media security rules (ENC-345 + ENC-348)', 
         const unauthDb = rulesEnv.unauthenticatedContext().firestore();
         const legacySnap = await assertSucceeds(unauthDb.doc(`shared_chats/${SHARE_ID_2}`).get());
         expect(legacySnap.exists).to.equal(true);
-        expect(legacySnap.data()?.encryptedPayload).to.equal(VALID_PAYLOAD);
+        expect(legacySnap.data()?.payloadEnvelope).to.equal(VALID_PAYLOAD);
     });
 });

@@ -217,13 +217,13 @@ describe('per-user isolation sweep (security rules)', function () {
             await setDoc(doc(db, 'shared_chats/share-ready'), {
                 ownerId: 'alice',
                 status: 'ready',
-                encryptedPayload: 'payload',
+                payloadEnvelope: 'payload',
                 expiresAt: Date.now() + 60000,
             });
             await setDoc(doc(db, 'shared_chats/share-pending'), {
                 ownerId: 'alice',
                 status: 'pending',
-                encryptedPayload: '',
+                payloadEnvelope: '',
             });
         });
         const db = rulesEnv.unauthenticatedContext().firestore();

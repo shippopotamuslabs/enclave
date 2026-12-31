@@ -8,14 +8,13 @@ import { getDefaultUserContentKms } from './content/userContentKms';
 import {
     createFirestoreSharedChatDocumentLookup,
     isValidShareId,
+    SharedChatDocumentLookup,
 } from './sharedChatUpload';
 import {
     buildShareSecurityHeaders,
     extractShareIdFromRequest,
-    handleShareHttpRequest,
     renderShareNotFoundPage,
     renderSharePageHtml,
-    ShareDocumentLookup,
     ShareHttpRequest,
     ShareHttpResponse,
     DEEP_LINK_SCHEME,
@@ -36,9 +35,9 @@ export const shareOptions = {
 };
 
 export interface ShareFunctionDeps {
-    lookup: ShareDocumentLookup;
-    resolveBucketName: () => string;
-    // ENC-1378 v2 snapshot read path; optional so legacy-only setups omit them.
+    lookup: SharedChatDocumentLookup;
+    // ENC-1378 v2 snapshot read path; optional. Without them the handler
+    // returns the 404 forms without a lookup.
     dekStore?: UserDekStore;
     kms?: KmsEnvelopeClient;
     storage?: ShareSnapshotStorage;
@@ -68,19 +67,34 @@ function readDeps(deps: ShareFunctionDeps): SnapshotReadDeps | null {
 
 function defaultShareFunctionDeps(): ShareFunctionDeps {
     const firestore = admin.firestore();
-    const sharedChatLookup = createFirestoreSharedChatDocumentLookup(firestore);
     return {
-        lookup: {
-            getById: async (shareId) => {
-                const doc = await sharedChatLookup.getById(shareId);
-                return doc ? { ...doc } : null;
-            },
-        },
-        resolveBucketName: () => admin.storage().bucket().name,
+        lookup: createFirestoreSharedChatDocumentLookup(firestore),
         dekStore: createFirestoreUserDekStore(firestore),
         kms: getDefaultUserContentKms(),
         storage: createShareSnapshotStorage(admin.storage().bucket()),
         nowMs: () => Date.now(),
+    };
+}
+
+function pageNotFound(): ShareHttpResponse {
+    const nonce = randomBytes(16).toString('base64');
+    return {
+        status: 404,
+        headers: buildShareSecurityHeaders(nonce),
+        body: renderShareNotFoundPage(nonce),
+    };
+}
+
+function invalidShareIdResponse(): ShareHttpResponse {
+    return {
+        status: 400,
+        headers: {
+            'Content-Type': 'text/plain; charset=utf-8',
+            'Referrer-Policy': 'no-referrer',
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'no-store',
+        },
+        body: 'Invalid share ID',
     };
 }
 
@@ -132,24 +146,28 @@ export async function runShareHttpRequest(
 
     const mediaId = mediaRouteId(req);
     const asJson = wantsJson(req);
-    const snapshot = readDeps(deps);
-    if (!snapshot) {
-        if (mediaId) return plainNotFound();
-        if (asJson) return jsonNotFound();
-        return handleShareHttpRequest(req, deps.lookup, deps.resolveBucketName);
-    }
-
+    // ENC-1380: non-v2 docs (legacy, missing, pending, revoked, expired)
+    // resolve to the 404 forms below; there is no legacy render path.
     const shareId = extractShareIdFromRequest(req);
     if (!isValidShareId(shareId)) {
         if (mediaId) return plainNotFound();
         if (asJson) return jsonNotFound();
-        return handleShareHttpRequest(req, deps.lookup, deps.resolveBucketName);
+        return invalidShareIdResponse();
     }
+
+    const snapshot = readDeps(deps);
+    if (!snapshot) {
+        if (mediaId) return plainNotFound();
+        if (asJson) return jsonNotFound();
+        return pageNotFound();
+    }
+
     const doc = await deps.lookup.getById(shareId);
+
     if (!doc || !isShareSnapshotDoc(doc)) {
         if (mediaId) return plainNotFound();
         if (asJson) return jsonNotFound();
-        return handleShareHttpRequest(req, { getById: async () => doc }, deps.resolveBucketName);
+        return pageNotFound();
     }
 
     if (mediaId) {
@@ -206,9 +224,6 @@ export async function runShareHttpRequest(
         body: renderSharePageHtml(
             {
                 shareId,
-                encryptedPayload: '',
-                iv: '',
-                storageBucket: deps.resolveBucketName(),
                 deepLinkScheme: DEEP_LINK_SCHEME,
                 sharedChat,
                 mediaUrls,

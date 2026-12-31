@@ -28,7 +28,8 @@ import {
 /**
  * ENC-1378: server-side share snapshots (slice 4a of ENC-1365).
  * The server encrypts the payload and media with the owner's DEK and
- * stores v2 envelopes. Legacy client-encrypted shares stay untouched.
+ * stores v2 envelopes. ENC-1380 deleted the legacy fragment-key path:
+ * docs without payloadEnvelope render not-found.
  */
 
 export const MAX_SNAPSHOT_PAYLOAD_CHARS = 1_000_000;
@@ -496,11 +497,9 @@ export async function runRevokeShareSnapshot(
     return runGuarded(req, deps, (uid) => handleRevokeShareSnapshot(uid, req.data, deps), false);
 }
 
-export type ShareSnapshotDocRecord = Record<string, unknown>;
-
 export function isShareSnapshotDoc(
-    doc: ShareSnapshotDocRecord | null,
-): doc is ShareSnapshotDocRecord & { payloadEnvelope: string } {
+    doc: Record<string, unknown> | null,
+): doc is Record<string, unknown> & { payloadEnvelope: string } {
     return typeof doc?.payloadEnvelope === 'string' && doc.payloadEnvelope.length > 0;
 }
 
@@ -512,7 +511,7 @@ interface LiveSnapshotDoc {
 }
 
 function liveSnapshotDoc(
-    doc: ShareSnapshotDocRecord,
+    doc: Record<string, unknown>,
     nowMs: number,
 ): LiveSnapshotDoc | null {
     // Fail closed: only a ready doc with a finite future expiry is live.
@@ -556,7 +555,7 @@ async function unwrapShareDek<T>(
 function decryptPayloadWithDek(
     shareId: string,
     live: LiveSnapshotDoc,
-    doc: ShareSnapshotDocRecord,
+    doc: Record<string, unknown>,
     dek: Buffer,
 ): string | null {
     let plaintext: Buffer;
@@ -585,7 +584,7 @@ function decryptPayloadWithDek(
 /** Decrypts the v2 payload with the owner's DEK. Any failure returns null. */
 export async function decryptShareSnapshotPayload(
     shareId: string,
-    doc: ShareSnapshotDocRecord,
+    doc: Record<string, unknown>,
     deps: ShareSnapshotReadDeps,
 ): Promise<string | null> {
     const live = liveSnapshotDoc(doc, deps.nowMs());
@@ -596,7 +595,7 @@ export async function decryptShareSnapshotPayload(
 }
 
 function mediaEntry(
-    doc: ShareSnapshotDocRecord,
+    doc: Record<string, unknown>,
     mediaId: string,
     shareId: string,
 ): { storagePath: string; mime: string } | null {
@@ -640,7 +639,7 @@ async function decryptMediaWithDek(
 
 export async function decryptShareSnapshotMedia(
     shareId: string,
-    doc: ShareSnapshotDocRecord,
+    doc: Record<string, unknown>,
     mediaId: string,
     deps: ShareSnapshotReadDeps,
 ): Promise<{ mime: string; bytes: Buffer } | null> {
@@ -660,7 +659,7 @@ export async function decryptShareSnapshotMedia(
  */
 export async function loadShareSnapshotJson(
     shareId: string,
-    doc: ShareSnapshotDocRecord,
+    doc: Record<string, unknown>,
     deps: ShareSnapshotReadDeps,
 ): Promise<{
     payloadJson: string;
