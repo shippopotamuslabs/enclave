@@ -194,7 +194,6 @@ class MultimodalViewModelTest {
         generationCoordinator =
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
-                errorHandler,
                 OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
             )
         albumSelectionCoordinator =

@@ -31,7 +31,6 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.component.FullscreenMediaAction
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
@@ -124,7 +123,6 @@ class StudioMediaTasksRedTest {
         generationCoordinator =
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
-                FakeViewModelErrorHandler(),
                 OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
             )
         viewModel = createViewModel()
