@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
+import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
@@ -250,4 +252,47 @@ class FakeChatSummaryDao : ChatSummaryDao() {
 
     override suspend fun getSummaryByChatIdIncludingDeletedSync(chatId: ChatId): ChatSummaryEntity? =
         summariesById.values.firstOrNull { it.chatId == chatId }
+}
+
+class FakeCacChatBindingDao : CacChatBindingDao() {
+    private val store = linkedMapOf<String, CacChatBindingEntity>()
+    private val flows = linkedMapOf<String, MutableStateFlow<CacChatBindingEntity?>>()
+
+    private fun flowFor(chatId: String): MutableStateFlow<CacChatBindingEntity?> =
+        flows.getOrPut(chatId) { MutableStateFlow(store[chatId]) }
+
+    private fun publish(chatId: String) {
+        flowFor(chatId).value = store[chatId]
+    }
+
+    override suspend fun upsert(entity: CacChatBindingEntity): Long {
+        store[entity.chatId] = entity
+        publish(entity.chatId)
+        return 1L
+    }
+
+    override fun observeByChatId(chatId: String): Flow<CacChatBindingEntity?> = flowFor(chatId)
+
+    override suspend fun getByChatId(chatId: String): CacChatBindingEntity? = store[chatId]
+
+    override suspend fun getAll(): List<CacChatBindingEntity> = store.values.toList()
+
+    override suspend fun getPendingStops(): List<CacChatBindingEntity> = store.values.filter { it.pendingStop }
+
+    override suspend fun markPendingStop(
+        chatId: String,
+        requestedAt: Long,
+        updatedAt: Long,
+    ): Int {
+        val existing = store[chatId] ?: return 0
+        store[chatId] = existing.copy(pendingStop = true, stopRequestedAt = requestedAt, updatedAt = updatedAt)
+        publish(chatId)
+        return 1
+    }
+
+    override suspend fun deleteByChatId(chatId: String): Int {
+        val removed = store.remove(chatId) != null
+        if (removed) publish(chatId)
+        return if (removed) 1 else 0
+    }
 }
