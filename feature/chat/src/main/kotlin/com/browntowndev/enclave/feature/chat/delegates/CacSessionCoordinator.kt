@@ -49,15 +49,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-private data class LaunchCacActionArgs(
-    val scope: CoroutineScope,
-    val operationName: String,
-    val message: String,
-    val userMessage: (Throwable) -> String,
-    val onError: suspend () -> Unit = {},
-)
-
-
 /**
  * Owns CAC remote-session UI state for chat (ENC-384/ENC-1032):
  * entitlement-gated availability, the persistent session banner, the
@@ -77,8 +68,7 @@ private data class LaunchCacActionArgs(
  * flows passed to [start] are the long-lived inputs and are read
  * directly instead of mirrored into fields.
  */
-// ENC-943 (LargeClass, 390 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
-// ENC-943 (TooManyFunctions, 29 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1397 (LargeClass, TooManyFunctions): facade over the CacSession* collaborators; callers reach one cohesive session surface here.
 @Suppress("LargeClass", "TooManyFunctions")
 class CacSessionCoordinator
     // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -107,17 +97,46 @@ class CacSessionCoordinator
         private var started = false
         private var chatIdState: StateFlow<String?>? = null
         private var settingsFlow: StateFlow<SettingsData>? = null
-        internal var derivation = CacBannerDerivation()
-        internal var lastBinding: CacChatBinding? = null
-        internal var startJob: Job? = null
-        internal var bindJob: Job? = null
-        internal var repoLoadJob: Job? = null
-        internal var repoConnectJob: Job? = null
-        internal var envLoadJob: Job? = null
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
-        internal var lastBannerPhase: CacSessionPhaseUi? = null
-        internal var lastDerivedBanner: CacSessionBannerUi? = null
+
+        internal val shared = CacSessionSharedState()
+        internal val chooserJobs = CacSessionChooserJobs()
+        private val actionRunner = CacActionRunner(errorHandler)
+        private val gateTracer =
+            CacSessionGateTracer(_uiState, observeEntitlementStateUseCase, telemetry)
+        private val chooserLoader =
+            CacSessionChooserLoader(
+                uiState = _uiState,
+                jobs = chooserJobs,
+                listCacEnvironmentsUseCase = listCacEnvironmentsUseCase,
+                getGitHubConnectionUseCase = getGitHubConnectionUseCase,
+                actionRunner = actionRunner,
+                gateTracer = gateTracer,
+            )
+        private val repoBinder =
+            CacSessionRepoBinder(
+                uiState = _uiState,
+                jobs = chooserJobs,
+                bindCacEnvironmentRepoUseCase = bindCacEnvironmentRepoUseCase,
+                errorHandler = errorHandler,
+            )
+        private val accessObserver =
+            CacSessionAccessObserver(
+                uiState = _uiState,
+                shared = shared,
+                observeCacBindingUseCase = observeCacBindingUseCase,
+                observeEntitlementStateUseCase = observeEntitlementStateUseCase,
+                stopIdleCacSessionsUseCase = stopIdleCacSessionsUseCase,
+                hooks =
+                    CacSessionObserverHooks(
+                        telemetry = telemetry,
+                        publishBinding = { publishBanner(it) },
+                        onChatSwitchReset = { stopPollingExcept(it) },
+                        checkPendingEnvironmentApproval = { checkPendingEnvironmentApproval() },
+                        cancelChooserJobs = { chooserJobs.cancelChooserJobs() },
+                    ),
+            )
 
         fun start(
             scope: CoroutineScope,
@@ -129,8 +148,8 @@ class CacSessionCoordinator
             coordinatorScope = scope
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
-            observeEntitlementAccess(scope)
-            observeChatBindings(scope, chatIdState)
+            accessObserver.observeEntitlementAccess(scope)
+            accessObserver.observeChatBindings(scope, chatIdState)
         }
 
 
@@ -145,7 +164,7 @@ class CacSessionCoordinator
                 _uiState.update { it.copy(pendingPaywall = true) }
                 return
             }
-            if (isChooserBlocked(_uiState.value, lastBinding?.pendingStop == true)) return
+            if (isChooserBlocked(_uiState.value, shared.lastBinding?.pendingStop == true)) return
             val savedEnvironment =
                 settingsFlow
                     ?.value
@@ -158,7 +177,7 @@ class CacSessionCoordinator
                     ?.cacConfig
                     ?.defaultProject
                     .orEmpty()
-            cancelChooserJobs()
+            chooserJobs.cancelChooserJobs()
             _uiState.update { state ->
                 state.copy(
                     chooser =
@@ -172,9 +191,9 @@ class CacSessionCoordinator
                         ),
                 )
             }
-            scope.launch { emitSessionGateTrace(DecisionTracePoint.GATE_ENTRY) }
-            loadEnvironments(scope)
-            loadRepositories(scope, savedProject)
+            scope.launch { gateTracer.emitSessionGateTrace(DecisionTracePoint.GATE_ENTRY) }
+            chooserLoader.loadEnvironments(scope, savedEnvironment)
+            chooserLoader.loadRepositories(scope, savedProject)
         }
 
         /**
@@ -187,100 +206,22 @@ class CacSessionCoordinator
         fun refreshChooser(scope: CoroutineScope, reloadEnvironments: Boolean = false) {
             val chooser = _uiState.value.chooser ?: return
             if (reloadEnvironments) {
-                loadEnvironments(scope)
+                chooserLoader.loadEnvironments(
+                    scope,
+                    settingsFlow?.value?.cacConfig?.defaultEnvironment.orEmpty(),
+                )
             }
-            loadRepositories(scope, chooser.project)
+            chooserLoader.loadRepositories(scope, chooser.project)
         }
 
-        /**
-         * Environment load for the chooser (sheet-open and ENC-1146 retry):
-         * a no-op while a load is already running. The job is retained so
-         * dismiss/reopen/chat-switch/access-loss can cancel it instead of
-         * letting a stale completion land in the new chooser.
-         */
-        private fun loadEnvironments(scope: CoroutineScope) {
-            _uiState.value.chooser ?: return
-            if (envLoadJob?.isActive == true) return
-            val savedEnvironment =
-                settingsFlow
-                    ?.value
-                    ?.cacConfig
-                    ?.defaultEnvironment
-                    .orEmpty()
-            _uiState.update { state ->
-                state.chooser?.let { current ->
-                    state.copy(chooser = current.copy(isLoadingEnvironments = true, envLoadFailed = false))
-                } ?: state
-            }
-            envLoadJob =
-                launchCacAction(
-                    launchCacActionArgs = LaunchCacActionArgs(
-                        scope = scope,
-                        operationName = "chat.cac.environments.load",
-                        message = "Failed to load CAC environments",
-                        userMessage = { "Connection test failed" },
-                        onError = {
-                        _uiState.update { state ->
-                            state.chooser?.let { current ->
-                                val rows = savedEnvironmentRows(savedEnvironment)
-                                state.copy(
-                                    chooser =
-                                        current.copy(
-                                            isLoadingEnvironments = false,
-                                            environments = rows,
-                                            selectedEnvironment = rows.firstOrNull()?.name.orEmpty(),
-                                            envLoadFailed = true,
-                                        ),
-                                )
-                            } ?: state
-                        }
-                        emitSessionGateTrace(DecisionTracePoint.GATE_EXIT)
-                    },
-                    ),
-                ) {
-                    val result = listCacEnvironmentsUseCase()
-                    _uiState.update { state ->
-                        state.chooser?.let { current ->
-                            state.copy(chooser = current.withEnvironments(result, savedEnvironment))
-                        } ?: state
-                    }
-                    emitSessionGateTrace(DecisionTracePoint.GATE_EXIT)
-                }
-        }
-
-        private fun loadRepositories(scope: CoroutineScope, savedProject: String) {
-            repoLoadJob?.cancel()
-            repoLoadJob = scope.launch {
-                val picker =
-                    try {
-                        getGitHubConnectionUseCase().toRepoPickerUiState()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        errorHandler.handleChatExceptionalFailure(
-                            operationName = ChatOperationNames.CAC_REPOSITORIES_LOAD,
-                            cause = error,
-                            devMessage = "CAC repo picker load failed (" + error.javaClass.simpleName + ")",
-                        )
-                        GitHubRepoPickerUiState.Failed()
-                    }
-                _uiState.update { state ->
-                    state.chooser?.let { chooser ->
-                        val stale = picker is GitHubRepoPickerUiState.Ready && chooser.project !in picker.repositories
-                        val project = if (stale) savedProject.takeIf { it in picker.repositories }.orEmpty() else chooser.project
-                        state.copy(chooser = chooser.copy(repoPicker = picker, project = project))
-                    } ?: state
-                }
-            }
-        }
         fun onRepositorySelected(repository: String) = updateChooser { it.copy(project = repository) }
         fun onRepoRetry(scope: CoroutineScope) {
             updateChooser { it.copy(repoPicker = GitHubRepoPickerUiState.Loading) }
-            loadRepositories(scope, _uiState.value.chooser?.project.orEmpty())
+            chooserLoader.loadRepositories(scope, _uiState.value.chooser?.project.orEmpty())
         }
         fun onRepoConnectClick(scope: CoroutineScope, openUrl: (String) -> Unit) {
-            if (repoConnectJob?.isActive == true) return
-            repoConnectJob =
+            if (chooserJobs.repoConnectJob?.isActive == true) return
+            chooserJobs.repoConnectJob =
                 scope.launch {
                     val url = getGitHubConnectUrlUseCase.fetchValidGitHubConnectUrl()
                     if (_uiState.value.chooser == null) return@launch
@@ -338,10 +279,7 @@ class CacSessionCoordinator
         }
 
         fun onRepoPickerBack() {
-            repoConnectJob?.cancel()
-            repoConnectJob = null
-            bindJob?.cancel()
-            bindJob = null
+            chooserJobs.cancelRepoPickerJobs()
             updateChooser { it.toBrowseStep() }
         }
 
@@ -355,10 +293,10 @@ class CacSessionCoordinator
             val repo = chooser.validPickerRepo(isLive = _uiState.value.access == CacAccessUi.Live) ?: return
             val existing = chooser.environments.firstOrNull { it.repoSlug == repo }
             if (existing != null) {
-                selectExistingEnvironment(existing.name, repo)
+                repoBinder.selectExistingEnvironment(existing.name, repo)
                 return
             }
-            bindPickedRepo(scope, repo)
+            repoBinder.bindPickedRepo(scope, repo)
         }
 
 
@@ -367,7 +305,7 @@ class CacSessionCoordinator
 
 
         fun dismissChooser() {
-            cancelChooserJobs()
+            chooserJobs.cancelChooserJobs()
             _uiState.update { it.copy(chooser = null) }
         }
 
@@ -404,7 +342,7 @@ class CacSessionCoordinator
             val confirm = _uiState.value.pendingStartConfirm ?: return
             if (_uiState.value.isStarting) return
             _uiState.update { it.copy(pendingStartConfirm = null, isStarting = true) }
-            startJob =
+            shared.startJob =
                 scope.launch {
                     try {
                         val chatId = chatIdState?.value ?: activeChatIdOwner.ensurePersistedChatId().value
@@ -438,10 +376,10 @@ class CacSessionCoordinator
             // A stop during provisioning wins over the in-flight create poll:
             // cancel the start job first (the lifecycle poll also re-reads
             // the store and aborts on terminal bindings).
-            startJob?.cancel()
-            startJob = null
+            shared.startJob?.cancel()
+            shared.startJob = null
             val chatId = chatIdState?.value ?: return
-            launchCacAction(
+            actionRunner.launch(
                 launchCacActionArgs = LaunchCacActionArgs(
                     scope = scope,
                     operationName = "chat.cac.session.stop",
@@ -456,8 +394,8 @@ class CacSessionCoordinator
         fun dismissBanner() {
             val banner = _uiState.value.banner ?: return
             if (!banner.phase.isTerminalPhase()) return
-            val sessionId = lastBinding?.sessionId ?: return
-            derivation = derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
+            val sessionId = shared.lastBinding?.sessionId ?: return
+            shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
             _uiState.update { it.copy(banner = null) }
         }
 
@@ -490,10 +428,10 @@ class CacSessionCoordinator
 
         internal fun publishBanner(binding: CacChatBinding?) {
             syncPolling(binding)
-            lastBinding = binding
-            val (banner, nextDerivation) = deriveCacBanner(binding, derivation)
-            derivation = nextDerivation
-            lastDerivedBanner = banner
+            shared.lastBinding = binding
+            val (banner, nextDerivation) = deriveCacBanner(binding, shared.derivation)
+            shared.derivation = nextDerivation
+            shared.lastDerivedBanner = banner
             applyVisibleBanner(binding)
             // ENC-814: a session that just completed may have been the agent
             // setting up an environment. If the daemon now lists an
@@ -501,14 +439,14 @@ class CacSessionCoordinator
             // prompt; the approval itself happens in the workbench.
             val live = _uiState.value.access == CacAccessUi.Live
             val phase = banner?.phase
-            if (live && phase == CacSessionPhaseUi.COMPLETE && lastBannerPhase != CacSessionPhaseUi.COMPLETE) {
+            if (live && phase == CacSessionPhaseUi.COMPLETE && shared.lastBannerPhase != CacSessionPhaseUi.COMPLETE) {
                 checkPendingEnvironmentApproval()
             }
-            lastBannerPhase = phase
+            shared.lastBannerPhase = phase
         }
 
         private fun applyVisibleBanner(binding: CacChatBinding?) {
-            val visibleBanner = lastDerivedBanner.takeIf { _uiState.value.access == CacAccessUi.Live }
+            val visibleBanner = shared.lastDerivedBanner.takeIf { _uiState.value.access == CacAccessUi.Live }
             _uiState.update {
                 it.copy(
                     banner = visibleBanner,
@@ -542,33 +480,6 @@ class CacSessionCoordinator
         /** The prompt was followed or dismissed: clear it (ENC-814). */
         fun clearPendingEnvironmentApproval() {
             _uiState.update { it.copy(pendingEnvironmentApproval = null) }
-        }
-
-        /**
-         * One launch-and-report shape for CAC chat actions: rethrows
-         * cancellation, reports every other failure through the error
-         * handler, then runs [onError] so partial UI (e.g. chooser loading)
-         * settles instead of sticking.
-         */
-        private fun launchCacAction(
-            launchCacActionArgs: LaunchCacActionArgs,
-            block: suspend () -> Unit,
-        ): Job {
-            return launchCacActionArgs.scope.launch {
-                try {
-                    block()
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    errorHandler.handleChatFailure(
-                        operationName = launchCacActionArgs.operationName,
-                        userMessage = launchCacActionArgs.userMessage(error),
-                        cause = error,
-                        devMessage = launchCacActionArgs.message,
-                    )
-                    launchCacActionArgs.onError()
-                }
-            }
         }
 
         companion object {

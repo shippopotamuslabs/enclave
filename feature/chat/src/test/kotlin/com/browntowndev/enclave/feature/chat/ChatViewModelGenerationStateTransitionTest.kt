@@ -191,8 +191,8 @@ class ChatViewModelGenerationStateTransitionTest {
             )
             advanceUntilIdle()
 
-            viewModel.onInputChange("follow up")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("follow up")
+            viewModel.chatGenerationActions.onSendMessage()
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
@@ -348,8 +348,8 @@ class ChatViewModelGenerationStateTransitionTest {
         runTest {
             val indicators = collectAssistantIndicators()
 
-            viewModel.onInputChange("Hello")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("Hello")
+            viewModel.chatGenerationActions.onSendMessage()
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
@@ -404,7 +404,7 @@ class ChatViewModelGenerationStateTransitionTest {
             advanceUntilIdle()
             assertTrue(viewModel.uiState.value.isGenerating)
 
-            viewModel.stopGeneration()
+            viewModel.chatGenerationActions.stopGeneration()
             advanceUntilIdle()
 
             assertTrue(cancelInferenceUseCase.callCount >= 1)

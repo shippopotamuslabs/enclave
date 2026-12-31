@@ -68,8 +68,8 @@ class ChatOptionalPackOfferTest {
             assertEquals("asset:gemma-4.litertlm", viewModel.uiState.value.optionalPackPrompt?.packId)
             assertEquals(InFeaturePackOfferKindUi.OFFER_DOWNLOAD, viewModel.uiState.value.optionalPackPrompt?.kind)
 
-            viewModel.onDownloadOptionalPack()
-            viewModel.onDeclineOptionalPack()
+            viewModel.chatOptionalPackActions.onDownloadOptionalPack()
+            viewModel.chatOptionalPackActions.onDeclineOptionalPack()
             advanceUntilIdle()
 
             assertEquals(listOf(offerPrompt), packUseCases.startDownloadCalls)
@@ -86,8 +86,8 @@ class ChatOptionalPackOfferTest {
 
             assertEquals(InFeaturePackOfferKindUi.REPAIR_PACK, viewModel.uiState.value.optionalPackPrompt?.kind)
 
-            viewModel.onRepairOptionalPack()
-            viewModel.onUnassignBrokenOptionalPack()
+            viewModel.chatOptionalPackActions.onRepairOptionalPack()
+            viewModel.chatOptionalPackActions.onUnassignBrokenOptionalPack()
             advanceUntilIdle()
 
             assertEquals(listOf(repairPrompt), packUseCases.repairCalls)

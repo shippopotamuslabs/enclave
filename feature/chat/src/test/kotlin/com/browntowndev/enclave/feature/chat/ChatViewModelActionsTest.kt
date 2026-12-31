@@ -129,7 +129,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onInputChange("Hello world")
+            chatViewModel.chatInputActions.onInputChange("Hello world")
             runCurrent()
 
             assertEquals("Hello world", chatViewModel.uiState.value.inputText)
@@ -142,7 +142,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onEditMessage("Edited message")
+            chatViewModel.chatInputActions.onEditMessage("Edited message")
             runCurrent()
 
             assertEquals("Edited message", chatViewModel.uiState.value.inputText)
@@ -157,7 +157,7 @@ class ChatViewModelActionsTest {
 
             assertEquals(ChatModeUi.DEFAULT, chatViewModel.uiState.value.selectedMode)
 
-            chatViewModel.onModeChange(ChatModeUi.COUNCIL)
+            chatViewModel.chatInputActions.onModeChange(ChatModeUi.COUNCIL)
             runCurrent()
 
             assertEquals(ChatModeUi.COUNCIL, chatViewModel.uiState.value.selectedMode)
@@ -171,12 +171,12 @@ class ChatViewModelActionsTest {
             runCurrent()
 
             // First, set an image
-            chatViewModel.onImagesSelected(listOf("test-uri"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("test-uri"))
             runCurrent()
 
             // Switch to COUNCIL mode - photo attachment should be disabled for crew without API vision
             activeModelProvider.configurationsByType[ModelType.VISION] = null
-            chatViewModel.onModeChange(ChatModeUi.COUNCIL)
+            chatViewModel.chatInputActions.onModeChange(ChatModeUi.COUNCIL)
             advanceUntilIdle()
 
             // Photo attachment should be disabled, so images should be cleared
@@ -193,7 +193,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onImagesSelected(listOf("content://image"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://image"))
             advanceUntilIdle()
 
             assertEquals(listOf("content://image"), chatViewModel.uiState.value.selectedImageUris)
@@ -206,10 +206,10 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onImagesSelected(listOf("content://image"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://image"))
             advanceUntilIdle()
 
-            chatViewModel.onImagesSelected(emptyList())
+            chatViewModel.chatInputActions.onImagesSelected(emptyList())
             runCurrent()
 
             assertFalse(
@@ -226,11 +226,11 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onImagesSelected(listOf("content://image"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://image"))
             advanceUntilIdle()
             assertEquals(listOf("content://image"), chatViewModel.uiState.value.selectedImageUris)
 
-            chatViewModel.clearSelectedImages()
+            chatViewModel.chatInputActions.clearSelectedImages()
             runCurrent()
             assertTrue(
                 chatViewModel.uiState.value.selectedImageUris
@@ -249,11 +249,11 @@ class ChatViewModelActionsTest {
                 com.browntowndev.enclave.application.port.media
                     .FileAttachmentMetadata("test.txt", "text/plain", "content")
             chatUseCases.processFileAttachmentUseCase.result = metadata
-            chatViewModel.onFileSelected("content://file")
+            chatViewModel.chatInputActions.onFileSelected("content://file")
             advanceUntilIdle()
             assertEquals("test.txt", chatViewModel.uiState.value.selectedFileName)
 
-            chatViewModel.clearSelectedFile()
+            chatViewModel.chatInputActions.clearSelectedFile()
             runCurrent()
             assertNull(chatViewModel.uiState.value.selectedFileName)
             collectJob.cancel()
@@ -267,7 +267,7 @@ class ChatViewModelActionsTest {
 
             // Not in generating state, so stopGeneration should be a no-op
             assertFalse(chatViewModel.uiState.value.isGenerating)
-            chatViewModel.stopGeneration()
+            chatViewModel.chatGenerationActions.stopGeneration()
             runCurrent()
 
             // cancelInferenceUseCase should NOT be called since we're not generating
@@ -281,11 +281,11 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onInputChange("Some text")
+            chatViewModel.chatInputActions.onInputChange("Some text")
             runCurrent()
             assertEquals("Some text", chatViewModel.uiState.value.inputText)
 
-            chatViewModel.createNewChat()
+            chatViewModel.chatGenerationActions.createNewChat()
             runCurrent()
 
             assertEquals("", chatViewModel.uiState.value.inputText)
@@ -355,7 +355,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onFileSelected(null)
+            chatViewModel.chatInputActions.onFileSelected(null)
             runCurrent()
 
             assertNull(chatViewModel.uiState.value.selectedFileName)
@@ -368,11 +368,11 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onInputChange("Hello")
+            chatViewModel.chatInputActions.onInputChange("Hello")
             runCurrent()
             assertEquals("Hello", chatViewModel.uiState.value.inputText)
 
-            chatViewModel.onInputChange("")
+            chatViewModel.chatInputActions.onInputChange("")
             runCurrent()
             assertEquals("", chatViewModel.uiState.value.inputText)
             collectJob.cancel()
@@ -385,7 +385,7 @@ class ChatViewModelActionsTest {
             runCurrent()
 
             // DEFAULT should allow photos when vision is available
-            chatViewModel.onModeChange(ChatModeUi.DEFAULT)
+            chatViewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             advanceUntilIdle()
 
             // Photo attachment should still be enabled since activeModelProvider returns multimodal config
@@ -402,7 +402,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onModeChange(ChatModeUi.COUNCIL)
+            chatViewModel.chatInputActions.onModeChange(ChatModeUi.COUNCIL)
             advanceUntilIdle()
 
             assertFalse(chatViewModel.uiState.value.isPhotoAttachmentEnabled)
@@ -418,7 +418,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
             runCurrent()
 
-            chatViewModel.onImagesSelected(listOf("content://image"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://image"))
             advanceUntilIdle()
 
             // Images should be cleared since photo attachment is disabled
@@ -436,17 +436,17 @@ class ChatViewModelActionsTest {
             runCurrent()
 
             stageImageAttachmentUseCase.result = "staged://keep"
-            chatViewModel.onImagesSelected(listOf("content://keep"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://keep"))
             advanceUntilIdle()
             stageImageAttachmentUseCase.result = "staged://drop"
-            chatViewModel.onImagesSelected(listOf("content://drop"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://drop"))
             advanceUntilIdle()
             assertEquals(
                 listOf("staged://keep", "staged://drop"),
                 chatViewModel.uiState.value.selectedImageUris,
             )
 
-            chatViewModel.removeImage("staged://drop")
+            chatViewModel.chatInputActions.removeImage("staged://drop")
             runCurrent()
 
             assertEquals(listOf("staged://keep"), chatViewModel.uiState.value.selectedImageUris)
@@ -495,15 +495,15 @@ class ChatViewModelActionsTest {
             runCurrent()
 
             stageImageAttachmentUseCase.result = "staged://one"
-            chatViewModel.onImagesSelected(listOf("content://one"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://one"))
             advanceUntilIdle()
             stageImageAttachmentUseCase.result = "staged://two"
-            chatViewModel.onImagesSelected(listOf("content://two"))
+            chatViewModel.chatInputActions.onImagesSelected(listOf("content://two"))
             advanceUntilIdle()
             assertEquals(2, chatViewModel.uiState.value.selectedImageUris.size)
 
             activeModelProvider.configurationsByType[ModelType.DEFAULT] = localThinking
-            chatViewModel.onModeChange(ChatModeUi.DEFAULT)
+            chatViewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             advanceUntilIdle()
 
             assertEquals(1, chatViewModel.uiState.value.selectedImageUris.size)
@@ -549,7 +549,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect { } }
             runCurrent()
 
-            harness.viewModel.createNewChat()
+            harness.viewModel.chatGenerationActions.createNewChat()
             runCurrent()
 
             assertNull(coordinator.selectedModelOverride.value)
@@ -591,7 +591,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect { } }
             runCurrent()
 
-            harness.viewModel.onModeChange(ChatModeUi.DEFAULT)
+            harness.viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertNull(coordinator.selectedModelOverride.value)
@@ -627,7 +627,7 @@ class ChatViewModelActionsTest {
 
             assertFalse(harness.viewModel.uiState.value.isModelOverrideSheetVisible)
 
-            harness.viewModel.onOtherClick()
+            harness.viewModel.chatModelAssignment.onOtherClick()
             runCurrent()
 
             assertTrue(harness.viewModel.uiState.value.isModelOverrideSheetVisible)
@@ -660,7 +660,7 @@ class ChatViewModelActionsTest {
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect { } }
             runCurrent()
 
-            harness.viewModel.onModelOverrideSelected(
+            harness.viewModel.chatModelAssignment.onModelOverrideSelected(
                 com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api("api-grok-beta"),
             )
             runCurrent()
@@ -723,7 +723,7 @@ class ChatViewModelActionsTest {
                 harness.viewModel.uiState.value.modelOverrideSheetProvidedAssets.map { it.modelId },
             )
 
-            harness.viewModel.onModelOverrideSelected(
+            harness.viewModel.chatModelAssignment.onModelOverrideSelected(
                 com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Provided("openai/gpt-5"),
             )
             runCurrent()
@@ -803,12 +803,12 @@ class ChatViewModelActionsTest {
                 harness.viewModel.uiState.value.pendingOutboundToolConfirmation,
             )
 
-            harness.viewModel.onApproveOutboundToolConfirmation("req-1")
+            harness.viewModel.chatGenerationActions.onApproveOutboundToolConfirmation("req-1")
             runCurrent()
             assertNull(harness.viewModel.uiState.value.pendingOutboundToolConfirmation)
             assertEquals(listOf("req-1" to true), confirmationPort.resolvedDecisions)
 
-            harness.viewModel.onDenyOutboundToolConfirmation("req-2")
+            harness.viewModel.chatGenerationActions.onDenyOutboundToolConfirmation("req-2")
             assertEquals(listOf("req-1" to true, "req-2" to false), confirmationPort.resolvedDecisions)
             collectJob.cancel()
         }

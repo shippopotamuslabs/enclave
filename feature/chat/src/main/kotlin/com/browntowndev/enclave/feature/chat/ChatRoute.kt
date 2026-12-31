@@ -47,7 +47,7 @@ fun ChatRoute(
     val chatIdFromNavigation = navigationChatId?.let { ChatId(it) } ?: viewModel.initialChatId
 
     LaunchedEffect(chatIdFromNavigation) {
-        chatIdFromNavigation?.let(viewModel::onNavigationChatIdChanged)
+        chatIdFromNavigation?.let(viewModel.chatGenerationActions::onNavigationChatIdChanged)
     }
 
     ChatRouteEffects(
@@ -101,21 +101,21 @@ private fun ChatSheetsHost(
 ) {
     ResponseStatsBottomSheet(
         state = uiState.responseStatsSheet,
-        onDismiss = viewModel::dismissResponseStatsSheet,
+        onDismiss = viewModel.chatStatsActions::dismissResponseStatsSheet,
     )
     ChatStatsBottomSheet(
         state = uiState.chatStatsSheet,
-        onDismiss = viewModel::dismissChatStatsSheet,
+        onDismiss = viewModel.chatStatsActions::dismissChatStatsSheet,
     )
     ArtifactExportSheetIfVisible(
         artifactExportSheetIfVisibleArgs = ArtifactExportSheetIfVisibleArgs(
             sheet = sheet,
-            onDismiss = viewModel::dismissArtifactExportSheet,
-            onSelectFormat = viewModel::onArtifactExportSelectFormat,
-            onSelectDestination = viewModel::onArtifactExportSelectDestination,
-            onBack = viewModel::onArtifactExportWizardBack,
-            onNext = viewModel::onArtifactExportWizardNext,
-            onConfirmExport = viewModel::onConfirmArtifactExport,
+            onDismiss = viewModel.artifactExportActions::dismissArtifactExportSheet,
+            onSelectFormat = viewModel.artifactExportActions::onArtifactExportSelectFormat,
+            onSelectDestination = viewModel.artifactExportActions::onArtifactExportSelectDestination,
+            onBack = viewModel.artifactExportActions::onArtifactExportWizardBack,
+            onNext = viewModel.artifactExportActions::onArtifactExportWizardNext,
+            onConfirmExport = viewModel.artifactExportActions::onConfirmArtifactExport,
         ),
     )
 }
@@ -131,13 +131,13 @@ private fun ChatProviderAuthHost(
     ChatProviderAuthResumeEffect(
         lifecycleOwner = lifecycleOwner,
         hasProviderAuthCard = hasProviderAuthCard,
-        onResume = viewModel::onProviderAuthResume,
+        onResume = viewModel.providerAuthActions::onProviderAuthResume,
     )
     ProviderAuthDialogIfPresent(
         authCard = uiState.cacSession.providerAuthCard,
         copy = providerAuthCopy(),
         actions = chatProviderAuthActions(viewModel, context),
-        onDismissRequest = viewModel::onProviderAuthDismiss,
+        onDismissRequest = viewModel.providerAuthActions::onProviderAuthDismiss,
     )
 }
 
@@ -163,60 +163,70 @@ private fun ChatScreenRouteContent(
     context: android.content.Context,
     nav: ChatRouteNavCallbacks,
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        ChatScreen(
-            uiState = uiState,
-            onNavigateToHistory = nav.onNavigateToHistory,
-            onNewChat = {
-                viewModel.createNewChat()
-                nav.onNewChat()
-            },
-            onSendMessage = { viewModel.onSendMessage() },
-            onStopGenerating = viewModel::stopGeneration, onQueuedSteerClick = viewModel::beginSteerEdit,
-            onSteerEditTextChange = viewModel::onSteerEditTextChange, onSaveSteerEdit = viewModel::saveSteerEdit,
-            onCancelSteerEdit = viewModel::cancelSteerEdit, onRemoveSteerFromQueue = viewModel::removeSteerFromQueue,
-            onModeChange = viewModel::onModeChange,
-            onOtherClick = viewModel::onOtherClick, onDismissModelOverrideSheet = viewModel::onDismissModelOverrideSheet,
-            onModelOverrideSelected = viewModel::onModelOverrideSelected, onInputChange = viewModel::onInputChange,
-            onCouncilSeatClick = viewModel::onCouncilSeatClick, onDismissCouncilSeatPicker = viewModel::onDismissCouncilSeatPicker,
-            onCouncilSeatSelected = viewModel::onCouncilSeatSelected,
-            onConfirmSeatDefault = viewModel::onConfirmSeatDefault, onDismissSeatDefault = viewModel::onDismissSeatDefault,
-            onConfirmSwapDefault = viewModel::onConfirmSwapDefault,
-            onDismissSwapDefault = viewModel::onDismissSwapDefault,
-            onUndoDictationCleanup = viewModel::onUndoDictationCleanup, onEditMessage = viewModel::onEditMessage,
-            onPlayAudio = viewModel::onPlayTts, onPauseAudio = viewModel::onPauseTts,
-            onImagesSelected = viewModel::onImagesSelected, onRemoveImage = viewModel::removeImage,
-            onFileSelected = viewModel::onFileSelected, onClearFile = viewModel::clearSelectedFile,
-            onShieldTap = shieldTapHandler(uiState.isGlobalInferenceBlocked, nav.onShowSnackbar),
-            onMicClick = viewModel::onMicClick, onStartLiveVoice = viewModel::onStartLiveVoice,
-            onEndLiveVoice = viewModel::onEndLiveVoice, onToggleLiveVoiceMute = viewModel::onToggleMute,
-            onArtifactCardClick = artifactCardClickHandler(nav = nav, viewModel = viewModel),
-            onNavigateToStudio = nav.onNavigateToStudio,
-            onShareClick = { viewModel.onShareClick(MessageId(it)) },
-            onShareTurn = viewModel::onShareTurn, onShareFullChat = viewModel::onShareFullChat,
-            onDismissShareSheet = viewModel::onDismissShareSheet, onStatsClick = { viewModel.onResponseStatsClick(MessageId(it)) },
-            onViewChatStatsClick = viewModel::onChatStatsClick, onNavigateToSettings = nav.onNavigateToSettings,
-            onTurnErrorAction = { noticeId, action -> handleTurnErrorAction(viewModel, nav, noticeId, action) },
-            onTurnErrorDismiss = viewModel::dismissChatNoticeCard,
-            onNavigateToWorkbench = { viewModel.onCacWorkbenchClick(nav.onNavigateToWorkbench) },
-            optionalPackActions =
-                InFeatureOptionalPackActions(
-                    onDownload = viewModel::onDownloadOptionalPack, onDecline = viewModel::onDeclineOptionalPack,
-                    onRepair = viewModel::onRepairOptionalPack, onUnassign = viewModel::onUnassignBrokenOptionalPack,
-                ),
-            cacSessionActions =
-                chatCacSessionActions(
-                    chatCacSessionActionsArgs = ChatCacSessionActionsArgs(
-                        viewModel = viewModel,
-                        context = context,
-                        getChatId = { uiState.chatId },
-                        onNavigateToWorkingDiff = nav.onNavigateToWorkingDiff,
-                        onNavigateToPullRequest = nav.onNavigateToPullRequest,
-                        onNavigateToWorkbench = nav.onNavigateToWorkbench,
-                        onNavigateToWorkbenchReview = nav.onNavigateToWorkbenchReview,
+    ChatScreenContent(viewModel, uiState, context, nav)
+}
+
+@Composable
+private fun ChatScreenContent(
+    viewModel: ChatViewModel,
+    uiState: ChatUiState,
+    context: android.content.Context,
+    nav: ChatRouteNavCallbacks,
+) {
+    with(viewModel) {
+        val assignment = chatModelAssignment
+        val optionalPack = chatOptionalPackActions
+        Box(modifier = Modifier.fillMaxSize()) {
+            ChatScreen(
+                uiState = uiState,
+                onNavigateToHistory = nav.onNavigateToHistory,
+                onNewChat = { chatGenerationActions.createNewChat(); nav.onNewChat() },
+                onSendMessage = { chatGenerationActions.onSendMessage() },
+                onStopGenerating = chatGenerationActions::stopGeneration, onQueuedSteerClick = chatSteerEditor::beginSteerEdit,
+                onSteerEditTextChange = chatSteerEditor::onSteerEditTextChange, onSaveSteerEdit = chatSteerEditor::saveSteerEdit,
+                onCancelSteerEdit = chatSteerEditor::cancelSteerEdit, onRemoveSteerFromQueue = chatSteerEditor::removeSteerFromQueue,
+                onModeChange = chatInputActions::onModeChange,
+                onOtherClick = assignment::onOtherClick, onDismissModelOverrideSheet = assignment::onDismissModelOverrideSheet,
+                onModelOverrideSelected = assignment::onModelOverrideSelected, onInputChange = chatInputActions::onInputChange,
+                onCouncilSeatClick = assignment::onCouncilSeatClick, onDismissCouncilSeatPicker = assignment::onDismissCouncilSeatPicker,
+                onCouncilSeatSelected = assignment::onCouncilSeatSelected,
+                onConfirmSeatDefault = assignment::onConfirmSeatDefault, onDismissSeatDefault = assignment::onDismissSeatDefault,
+                onConfirmSwapDefault = assignment::onConfirmSwapDefault,
+                onDismissSwapDefault = assignment::onDismissSwapDefault,
+                onUndoDictationCleanup = chatInputActions::onUndoDictationCleanup, onEditMessage = chatInputActions::onEditMessage,
+                onPlayAudio = chatVoiceActions::onPlayTts, onPauseAudio = chatVoiceActions::onPauseTts,
+                onImagesSelected = chatInputActions::onImagesSelected, onRemoveImage = chatInputActions::removeImage,
+                onFileSelected = chatInputActions::onFileSelected, onClearFile = chatInputActions::clearSelectedFile,
+                onShieldTap = shieldTapHandler(uiState.isGlobalInferenceBlocked, nav.onShowSnackbar),
+                onMicClick = chatVoiceActions::onMicClick, onStartLiveVoice = chatVoiceActions::onStartLiveVoice,
+                onEndLiveVoice = chatVoiceActions::onEndLiveVoice, onToggleLiveVoiceMute = chatVoiceActions::onToggleMute,
+                onArtifactCardClick = artifactCardClickHandler(nav = nav, viewModel = viewModel),
+                onNavigateToStudio = nav.onNavigateToStudio,
+                onShareClick = { chatShareActions.onShareClick(MessageId(it)) },
+                onShareTurn = chatShareActions::onShareTurn, onShareFullChat = chatShareActions::onShareFullChat,
+                onDismissShareSheet = chatShareActions::onDismissShareSheet,
+                onStatsClick = { chatStatsActions.onResponseStatsClick(MessageId(it)) },
+                onViewChatStatsClick = chatStatsActions::onChatStatsClick, onNavigateToSettings = nav.onNavigateToSettings,
+                onTurnErrorAction = { noticeId, action -> handleTurnErrorAction(viewModel, nav, noticeId, action) },
+                onTurnErrorDismiss = chatNoticeActions::dismissChatNoticeCard,
+                onNavigateToWorkbench = { cacSessionActions.onCacWorkbenchClick(nav.onNavigateToWorkbench) },
+                optionalPackActions = InFeatureOptionalPackActions(
+                        onDownload = optionalPack::onDownloadOptionalPack, onDecline = optionalPack::onDeclineOptionalPack,
+                        onRepair = optionalPack::onRepairOptionalPack, onUnassign = optionalPack::onUnassignBrokenOptionalPack,
                     ),
-                ),
-        )
+                cacSessionActions = chatCacSessionActions(
+                        chatCacSessionActionsArgs = ChatCacSessionActionsArgs(
+                            viewModel = viewModel,
+                            context = context,
+                            getChatId = { uiState.chatId },
+                            onNavigateToWorkingDiff = nav.onNavigateToWorkingDiff,
+                            onNavigateToPullRequest = nav.onNavigateToPullRequest,
+                            onNavigateToWorkbench = nav.onNavigateToWorkbench,
+                            onNavigateToWorkbenchReview = nav.onNavigateToWorkbenchReview,
+                        ),
+                    ),
+            )
+        }
     }
 }
 
@@ -240,7 +250,7 @@ private fun artifactCardClickHandler(
         if (libraryItemId != null) {
             nav.onNavigateToLibraryItem(libraryItemId)
         } else {
-            viewModel.onArtifactCardClick(MessageId(id), card)
+            viewModel.artifactExportActions.onArtifactCardClick(MessageId(id), card)
         }
     }
 
@@ -254,14 +264,14 @@ private fun handleTurnErrorAction(
         ChatTurnErrorAction.OPEN_SETTINGS,
         ChatTurnErrorAction.UPGRADE,
         -> {
-            viewModel.dismissChatNotice(noticeId)
+            viewModel.chatNoticeActions.dismissChatNotice(noticeId)
             nav.onNavigateToSettings()
         }
         ChatTurnErrorAction.PICK_ANOTHER_MODEL -> {
-            viewModel.dismissChatNotice(noticeId)
-            viewModel.onOtherClick()
+            viewModel.chatNoticeActions.dismissChatNotice(noticeId)
+            viewModel.chatModelAssignment.onOtherClick()
         }
-        ChatTurnErrorAction.RETRY -> viewModel.retryChatNotice(noticeId)
+        ChatTurnErrorAction.RETRY -> viewModel.chatNoticeActions.retryChatNotice(noticeId)
     }
 }
 
@@ -279,42 +289,44 @@ private fun chatCacSessionActions(
     chatCacSessionActionsArgs: ChatCacSessionActionsArgs,
 ): CacSessionActions {
     return CacSessionActions(
-        onRemoteSessionClick = chatCacSessionActionsArgs.viewModel::onCacRemoteSessionClick,
-        onSessionStopClick = chatCacSessionActionsArgs.viewModel::onCacSessionStopClick,
-        onSessionBannerDismiss = chatCacSessionActionsArgs.viewModel::onCacSessionBannerDismiss,
+        onRemoteSessionClick = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacRemoteSessionClick,
+        onSessionStopClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacSessionStopClick,
+        onSessionBannerDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacSessionBannerDismiss,
         onWorkingDiffClick = {
-            chatCacSessionActionsArgs.viewModel.onCacWorkingDiffClick(chatCacSessionActionsArgs.getChatId(), chatCacSessionActionsArgs
-                .onNavigateToWorkingDiff)
+            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacWorkingDiffClick(
+                chatCacSessionActionsArgs.getChatId(),
+                chatCacSessionActionsArgs.onNavigateToWorkingDiff,
+            )
         },
         onPullRequestClick = {
             chatCacSessionActionsArgs.getChatId()?.let(chatCacSessionActionsArgs.onNavigateToPullRequest)
         },
-        onChooserEnvironmentSelected = chatCacSessionActionsArgs.viewModel::onCacChooserEnvironmentSelected,
-        onChooserSearchQueryChange = chatCacSessionActionsArgs.viewModel::onCacChooserSearchQueryChange,
-        onFromGitHubClick = chatCacSessionActionsArgs.viewModel::onCacFromGitHubClick,
-        onRepoPickerBack = chatCacSessionActionsArgs.viewModel::onCacRepoPickerBack,
-        onRepoPickerContinueClick = chatCacSessionActionsArgs.viewModel::onCacRepoPickerContinueClick,
+        onChooserEnvironmentSelected = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserEnvironmentSelected,
+        onChooserSearchQueryChange = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserSearchQueryChange,
+        onFromGitHubClick = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacFromGitHubClick,
+        onRepoPickerBack = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacRepoPickerBack,
+        onRepoPickerContinueClick = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacRepoPickerContinueClick,
         onManualEnvironmentClick = {
-            chatCacSessionActionsArgs.viewModel.onCacChooserDismiss()
-            chatCacSessionActionsArgs.viewModel.onCacWorkbenchClick(chatCacSessionActionsArgs.onNavigateToWorkbench)
+            chatCacSessionActionsArgs.viewModel.cacChooserActions.onCacChooserDismiss()
+            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacWorkbenchClick(chatCacSessionActionsArgs.onNavigateToWorkbench)
         },
         repoPickerActions =
             GitHubRepoPickerActions(
-                onRepositorySelected = chatCacSessionActionsArgs.viewModel::onCacChooserRepositorySelected,
-                onRetry = chatCacSessionActionsArgs.viewModel::onCacChooserRepoRetry,
+                onRepositorySelected = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacChooserRepositorySelected,
+                onRetry = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacChooserRepoRetry,
                 onConnect = {
-                    chatCacSessionActionsArgs.viewModel.onCacRepoConnectClick { url ->
+                    chatCacSessionActionsArgs.viewModel.cacRepoPickerActions.onCacRepoConnectClick { url ->
                         openGitHubUrl(chatCacSessionActionsArgs.context, url, chatCacSessionActionsArgs
-                            .viewModel::onCacRepoBrowserOpenFailed)
+                            .viewModel.cacRepoPickerActions::onCacRepoBrowserOpenFailed)
                     }
                 },
             ),
-        onChooserStartClick = chatCacSessionActionsArgs.viewModel::onCacStartSessionClick,
-        onChooserDismiss = chatCacSessionActionsArgs.viewModel::onCacChooserDismiss,
-        onChooserResume = chatCacSessionActionsArgs.viewModel::onCacChooserResume,
-        onChooserRetryEnvironmentsLoad = chatCacSessionActionsArgs.viewModel::onCacChooserRetryEnvironmentsLoad,
+        onChooserStartClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStartSessionClick,
+        onChooserDismiss = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserDismiss,
+        onChooserResume = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserResume,
+        onChooserRetryEnvironmentsLoad = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserRetryEnvironmentsLoad,
         onEnvironmentApprovalClick = { environmentName ->
-            chatCacSessionActionsArgs.viewModel.onCacEnvironmentApprovalHandled()
+            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacEnvironmentApprovalHandled()
             chatCacSessionActionsArgs.onNavigateToWorkbenchReview(environmentName)
         },
     )
@@ -328,11 +340,11 @@ private fun ChatCacDialogsHost(
     uiState.cacSession.pendingStartConfirm?.let { confirm ->
         CacStartConfirmDialog(
             confirm = confirm,
-            onConfirmed = { viewModel.onCacStartConfirmed() },
-            onDismissed = { viewModel.onCacStartDismissed() },
+            onConfirmed = { viewModel.cacSessionActions.onCacStartConfirmed() },
+            onDismissed = { viewModel.cacSessionActions.onCacStartDismissed() },
         )
     }
     if (uiState.cacSession.pendingPaywall) {
-        CacPaywallDialog(onDismiss = { viewModel.onCacPaywallDismissed() })
+        CacPaywallDialog(onDismiss = { viewModel.cacSessionActions.onCacPaywallDismissed() })
     }
 }

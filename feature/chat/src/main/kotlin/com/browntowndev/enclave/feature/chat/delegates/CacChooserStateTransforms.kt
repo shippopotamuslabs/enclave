@@ -1,15 +1,12 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
-import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
-import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
-import com.browntowndev.enclave.feature.chat.toReviewStatusUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.isTerminalPhase
-import kotlinx.coroutines.launch
 
 internal fun isChooserBlocked(
     state: CacSessionUiState,
@@ -21,9 +18,6 @@ internal fun isChooserBlocked(
         isPendingStop ||
         (banner != null && !banner.phase.isTerminalPhase())
 }
-
-internal fun savedEnvironmentRows(savedEnvironment: String): List<WorkbenchEnvironmentRowUi> =
-    listOfNotNull(savedEnvironment.takeIf { it.isNotBlank() }?.let { WorkbenchEnvironmentRowUi(name = it) })
 
 /** The picked repo when Continue may proceed, else null (ENC-1130). */
 internal fun CacSessionChooserUiState.validPickerRepo(isLive: Boolean): String? {
@@ -60,12 +54,3 @@ internal fun CacSessionChooserUiState.withBoundRow(row: WorkbenchEnvironmentRowU
 /** Clears a stale bind state via the fresh state (ENC-1130): picker returns to Idle. */
 internal fun CacSessionChooserUiState.clearedPickerBinding(): CacSessionChooserUiState =
     withPickerBinding(CacChooserStepUi.RepoPicker.BindState.Idle)
-
-internal fun CacEnvironmentInfo.toRowUi() =
-    WorkbenchEnvironmentRowUi(
-        name = name,
-        repoSlug = repoSlug,
-        status = status.toReviewStatusUi(),
-        version = version.takeIf { it > 0 },
-        checkpointRef = checkpointRef,
-    )

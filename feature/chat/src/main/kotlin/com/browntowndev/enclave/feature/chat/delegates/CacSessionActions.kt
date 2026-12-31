@@ -1,0 +1,46 @@
+package com.browntowndev.enclave.feature.chat.delegates
+
+import com.browntowndev.enclave.feature.chat.ChatSessionDeps
+import kotlinx.coroutines.CoroutineScope
+
+/**
+ * CAC session lifecycle actions for
+ * [com.browntowndev.enclave.feature.chat.ChatViewModel] (ENC-1395): start
+ * confirmation, paywall and banner dismissal, workbench/working-diff
+ * navigation, and session stop. Session state lives in
+ * [CacSessionCoordinator].
+ */
+class CacSessionActions(
+    private val sessionDeps: ChatSessionDeps,
+    private val scope: CoroutineScope,
+) {
+    private val cacSessionCoordinator: CacSessionCoordinator
+        get() = sessionDeps.cacSessionCoordinator
+
+    fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
+
+    fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(scope)
+
+    fun onCacStartDismissed() = cacSessionCoordinator.dismissPendingSheets()
+
+    fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPendingSheets()
+
+    fun onCacWorkbenchClick(onNavigateToWorkbench: () -> Unit) {
+        cacSessionCoordinator.onCacAccessClick(onNavigateToWorkbench)
+    }
+
+    fun onCacWorkingDiffClick(
+        chatId: String?,
+        onNavigateToWorkingDiff: (String) -> Unit,
+    ) {
+        cacSessionCoordinator.onCacAccessClick {
+            chatId?.let(onNavigateToWorkingDiff)
+        }
+    }
+
+    fun onCacSessionStopClick() = cacSessionCoordinator.stopSession(scope)
+
+    fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
+
+    fun onCacEnvironmentApprovalHandled() = cacSessionCoordinator.clearPendingEnvironmentApproval()
+}

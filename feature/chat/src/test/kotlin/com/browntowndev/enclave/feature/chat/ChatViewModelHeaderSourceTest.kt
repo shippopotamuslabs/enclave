@@ -177,7 +177,7 @@ class ChatViewModelHeaderSourceTest {
             val viewModel = createViewModelWith(GetModelDisplayNameUseCase(provider), provider)
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("Cloud Model", viewModel.uiState.value.selectedModeModelName)
@@ -191,7 +191,7 @@ class ChatViewModelHeaderSourceTest {
                 createViewModel(ModelDisplayNameResult.Resolved("Gemma 4 E4B", ModelSource.ON_DEVICE))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("Gemma 4 E4B", viewModel.uiState.value.selectedModeModelName)
@@ -205,7 +205,7 @@ class ChatViewModelHeaderSourceTest {
                 createViewModel(ModelDisplayNameResult.Resolved("GPT-4o", ModelSource.API))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("GPT-4o", viewModel.uiState.value.selectedModeModelName)
@@ -219,7 +219,7 @@ class ChatViewModelHeaderSourceTest {
                 createViewModel(ModelDisplayNameResult.Resolved("Cloud Keep", ModelSource.PROVIDED))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals("Cloud Keep", viewModel.uiState.value.selectedModeModelName)
@@ -233,7 +233,7 @@ class ChatViewModelHeaderSourceTest {
                 createViewModel(ModelDisplayNameResult.Resolved("Gemma 4 E4B", ModelSource.ON_DEVICE))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Local("local-config-1"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Local("local-config-1"))
             runCurrent()
 
             assertEquals(ChatModeUi.OTHER, viewModel.uiState.value.selectedMode)
@@ -248,7 +248,7 @@ class ChatViewModelHeaderSourceTest {
                 createViewModel(ModelDisplayNameResult.Resolved("Gemma 4 E4B", ModelSource.ON_DEVICE))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Api("api-config-1"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Api("api-config-1"))
             runCurrent()
 
             assertEquals(ChatModeUi.OTHER, viewModel.uiState.value.selectedMode)
@@ -263,7 +263,7 @@ class ChatViewModelHeaderSourceTest {
                 createViewModel(ModelDisplayNameResult.Resolved("Gemma 4 E4B", ModelSource.ON_DEVICE))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
             assertEquals(ChatModeUi.OTHER, viewModel.uiState.value.selectedMode)
@@ -278,7 +278,7 @@ class ChatViewModelHeaderSourceTest {
                 createViewModel(ModelDisplayNameResult.Resolved("GPT-4o", ModelSource.API))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.COUNCIL)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.COUNCIL)
             runCurrent()
 
             assertNull(viewModel.uiState.value.selectedModeModelName)
@@ -291,7 +291,7 @@ class ChatViewModelHeaderSourceTest {
             val viewModel = createViewModel(ModelDisplayNameResult.Resolved(""))
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertNull(viewModel.uiState.value.selectedModeModelName)
@@ -304,7 +304,7 @@ class ChatViewModelHeaderSourceTest {
             val viewModel = createViewModel(ModelDisplayNameResult.DecryptFailed)
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertEquals(

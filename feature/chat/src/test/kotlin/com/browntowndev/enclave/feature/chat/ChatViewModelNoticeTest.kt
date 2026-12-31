@@ -115,7 +115,7 @@ class ChatViewModelNoticeTest {
     }
 
     private fun enqueue(notice: ChatNotice) {
-        viewModel.mutableNoticeQueueFlow().value = viewModel.noticeQueue + notice
+        viewModel.chatNoticeActions.mutableNoticeQueue.value = viewModel.noticeQueue + notice
     }
 
     private fun retryNotice(id: Long): ChatNotice =
@@ -137,7 +137,7 @@ class ChatViewModelNoticeTest {
         enqueue(first)
         enqueue(second)
 
-        viewModel.dismissChatNotice(first.id)
+        viewModel.chatNoticeActions.dismissChatNotice(first.id)
 
         assertEquals(listOf(second), viewModel.noticeQueue)
     }
@@ -147,7 +147,7 @@ class ChatViewModelNoticeTest {
         val first = retryNotice(1L).copy(targetMessageId = "user-1")
         enqueue(first)
 
-        viewModel.dismissChatNoticeCard(first.id)
+        viewModel.chatNoticeActions.dismissChatNoticeCard(first.id)
 
         val remaining = viewModel.noticeQueue.single()
         assertTrue(remaining.cardDismissed)
@@ -160,7 +160,7 @@ class ChatViewModelNoticeTest {
         runTest {
             enqueue(retryNotice(1L))
 
-            viewModel.retryChatNotice(1L)
+            viewModel.chatNoticeActions.retryChatNotice(1L)
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
@@ -176,9 +176,9 @@ class ChatViewModelNoticeTest {
     fun `retryChatNotice with non-blank draft does not send and preserves the draft`() =
         runTest {
             enqueue(retryNotice(1L))
-            viewModel.onInputChange("my in-progress draft")
+            viewModel.chatInputActions.onInputChange("my in-progress draft")
 
-            viewModel.retryChatNotice(1L)
+            viewModel.chatNoticeActions.retryChatNotice(1L)
             advanceUntilIdle()
 
             assertTrue(chatUseCases.submitPromptUseCase.calls.isEmpty())
@@ -190,7 +190,7 @@ class ChatViewModelNoticeTest {
     fun `createNewChat clears the notice queue`() {
         enqueue(retryNotice(1L))
 
-        viewModel.createNewChat()
+        viewModel.chatGenerationActions.createNewChat()
 
         assertTrue(viewModel.noticeQueue.isEmpty())
     }
