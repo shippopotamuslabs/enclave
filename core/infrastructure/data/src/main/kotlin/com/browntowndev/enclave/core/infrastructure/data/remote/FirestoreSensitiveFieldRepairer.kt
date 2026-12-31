@@ -39,8 +39,12 @@ import javax.inject.Singleton
  * via the server exactly as before. Any
  * per-item failure throws [SensitiveBoundaryException] before anything applies
  * (fail-closed: no plaintext fallback, no empty overwrite). Docs without the
- * marker are legacy v1 device-key envelopes and keep the old path (ENC-1389).
- * The Room boundary itself is unchanged and still device-key encrypted.
+ * marker that still carry catalog fields are legacy v1 device-key envelopes:
+ * ENC-1389 deleted the device-key cloud read, so they fail closed with the
+ * same permanent [SensitiveBoundaryException] classification until the
+ * startup rewrite pass converts them. A markerless doc with no catalog
+ * fields present is a cleared doc and hydrates as one. The Room boundary
+ * itself is unchanged and still device-key encrypted.
  */
 @Singleton
 open class FirestoreSensitiveFieldRepairer
@@ -93,10 +97,10 @@ open class FirestoreSensitiveFieldRepairer
             entityId: String,
             data: Map<String, Any?>,
         ): Map<String, Any?> {
-            if (!isServerEnvelopeDoc(data)) {
-                return repairInbound(collectionPath, entityId, data)
-            }
             val fields = catalog.firestoreFields(collectionPath)
+            if (!isServerEnvelopeDoc(data)) {
+                failOnLegacyFields(collectionPath, entityId, fields, data)
+            }
             val targetsBySnakeField =
                 fields
                     .mapNotNull { field ->
@@ -344,10 +348,39 @@ open class FirestoreSensitiveFieldRepairer
     }
 
 /**
+ * ENC-1389: the legacy device-key cloud read is deleted. A markerless doc
+ * that still carries a catalog field (legacy v1 envelope, plaintext, or
+ * the api_credentials Blob) fails closed permanently; the startup rewrite
+ * pass converts such docs before sync applies them. Markerless docs with
+ * no catalog field present are cleared docs and fall through.
+ */
+private fun failOnLegacyFields(
+    collectionPath: String,
+    entityId: String,
+    fields: Set<String>,
+    data: Map<String, Any?>,
+) {
+    val legacyField = fields.firstOrNull { data[it] != null } ?: return
+    val ref = FirestoreSensitiveFieldRefMapping.sensitiveFieldRef(collectionPath, legacyField)
+    throw boundaryFailure(
+        collectionPath,
+        entityId,
+        "field=$legacyField present on legacy non-v2 doc",
+        errorCode = "legacy_envelope_format",
+        field = ref.field,
+    )
+}
+
+/**
  * Cleared (empty/null/absent) catalog fields tombstone their prior hash key
- * so a merge write cannot resurrect stale content. The snake key only gets a
- * delete when it differs from the server field: when equal, that doc key holds
- * the server envelope in the shared doc and must never be deleted.
+ * so a merge write cannot resurrect stale content, and delete the snake key
+ * as well. For a shared snake==serverField key the cleared field has no
+ * fresh server envelope this run, so the doc key still holds the prior
+ * version's envelope: deleting only the hash would leave that residue
+ * failing hydration ("present without content hash") forever. Deleting the
+ * shared key is safe here because cleared fields never reach the server
+ * encrypt batch (no putField overwrites them), unlike re-encrypted fields
+ * whose shared key must keep the fresh envelope.
  */
 private fun applyClearedDeletes(
     collectionPath: String,
@@ -358,9 +391,7 @@ private fun applyClearedDeletes(
         val serverField =
             FirestoreSensitiveFieldRefMapping.sensitiveFieldRef(collectionPath, snakeField).field
         output[serverFieldHashKey(serverField)] = FieldValue.delete()
-        if (snakeField != serverField) {
-            output[snakeField] = FieldValue.delete()
-        }
+        output[snakeField] = FieldValue.delete()
     }
 }
 

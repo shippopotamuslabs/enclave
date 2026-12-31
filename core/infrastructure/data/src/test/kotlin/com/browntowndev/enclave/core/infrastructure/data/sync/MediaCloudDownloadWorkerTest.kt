@@ -11,6 +11,7 @@ import androidx.work.workDataOf
 import com.browntowndev.enclave.application.port.content.UserContentException
 import com.browntowndev.enclave.application.port.content.encryptBlobToManifest
 import com.browntowndev.enclave.application.port.content.libraryBlobEntityId
+import com.browntowndev.enclave.application.port.content.libraryPreviewEntityId
 import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
 import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFromCloudUseCase
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
@@ -18,16 +19,11 @@ import com.browntowndev.enclave.core.testing.FakeLibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
-import com.google.android.gms.tasks.Tasks
 import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageException
-import com.google.firebase.storage.StorageReference
-import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.runBlocking
@@ -79,32 +75,30 @@ class MediaCloudDownloadWorkerTest {
             verify(exactly = 0) { storage.reference }
         }
 
-    private fun pendingItem(
+    // ENC-1389: downloads are manifest-only; legacy Storage state fails
+    // closed in the use case (covered in DownloadLibraryBlobsFromCloudUseCaseTest).
+    private suspend fun pendingItem(
         id: String,
         sourceKind: LibrarySourceKind = LibrarySourceKind.STUDIO_MEDIA,
         needsPreview: Boolean = false,
+        primaryBytes: ByteArray = byteArrayOf(9, 8, 7),
+        previewBytes: ByteArray = byteArrayOf(21, 22, 23),
     ) = PendingLibraryBlobDownload(
         id = id,
         sourceKind = sourceKind,
         needsPrimaryBlob = true,
         needsPreviewBlob = needsPreview,
-        // Legacy Storage-era state: the pre-ENC-1388 read path must keep working.
-        remoteUrl = "https://storage.test/users/user123/${if (sourceKind == LibrarySourceKind.STUDIO_MEDIA) "media" else "library"}/$id",
-        remotePreviewUrl = if (needsPreview) "https://storage.test/users/user123/library/$id/preview" else null,
+        remoteUrl = userContent.encryptBlobToManifest(libraryBlobEntityId(id), primaryBytes).encode(),
+        remotePreviewUrl =
+            if (needsPreview) userContent.encryptBlobToManifest(libraryPreviewEntityId(id), previewBytes).encode() else null,
     )
 
     @Test
     fun `doWork downloads decrypts and materializes pending media`() =
         runBlocking {
             val mediaId = "media1"
-            val encrypted = byteArrayOf(1, 2, 3)
             val decrypted = byteArrayOf(9, 8, 7)
-            syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
-
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.getBytes(any()) } returns Tasks.forResult(encrypted)
-            cryptoManager.decryptBytesResult = Result.success(decrypted)
+            syncPort.pendingDownloadsList = listOf(pendingItem(mediaId, primaryBytes = decrypted))
 
             val result = worker.doWork()
 
@@ -113,25 +107,25 @@ class MediaCloudDownloadWorkerTest {
             assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
             assertArrayEquals(decrypted, syncPort.materializedFiles[mediaId])
-            assertEquals(1, cryptoManager.decryptBytesCalls.size)
+            assertEquals(listOf(libraryBlobEntityId(mediaId) to 0), userContent.decryptChunkCalls)
+            verify(exactly = 0) { storage.reference }
         }
 
     @Test
     fun `doWork downloads decrypts and materializes pending document and preview`() =
         runBlocking {
             val docId = "doc1"
-            val encryptedDoc = byteArrayOf(11, 12, 13)
             val decryptedDoc = byteArrayOf(21, 22, 23)
             syncPort.pendingDownloadsList =
-                listOf(pendingItem(docId, sourceKind = LibrarySourceKind.DOCGEN, needsPreview = true))
-
-            val docRef = mockk<StorageReference>(relaxed = true)
-            val previewRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/library/$docId") } returns docRef
-            every { storage.reference.child("users/user123/library/$docId/preview") } returns previewRef
-            every { docRef.getBytes(any()) } returns Tasks.forResult(encryptedDoc)
-            every { previewRef.getBytes(any()) } returns Tasks.forResult(encryptedDoc)
-            cryptoManager.decryptBytesResult = Result.success(decryptedDoc)
+                listOf(
+                    pendingItem(
+                        docId,
+                        sourceKind = LibrarySourceKind.DOCGEN,
+                        needsPreview = true,
+                        primaryBytes = decryptedDoc,
+                        previewBytes = decryptedDoc,
+                    ),
+                )
 
             val result = worker.doWork()
 
@@ -152,22 +146,23 @@ class MediaCloudDownloadWorkerTest {
         }
 
     @Test
-    fun `doWork returns failure when download is not authorized`() =
+    fun `doWork returns failure when chunk download is not authorized`() =
         runBlocking {
             val mediaId = "media-denied"
             syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
-
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.getBytes(any()) } returns Tasks.forException(storageNotAuthorized())
+            userContent.decryptChunkFailure =
+                UserContentException(
+                    errorType = OperationErrorType.AUTH_NOT_ENTITLED,
+                    message = "User content request failed (403).",
+                    httpStatus = 403,
+                )
 
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.download", outcome.operationName.value)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
             assertTrue(syncPort.materializedFiles.isEmpty())
         }
@@ -177,17 +172,13 @@ class MediaCloudDownloadWorkerTest {
         runBlocking {
             val mediaId = "media-transient"
             syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
-
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.getBytes(any()) } returns Tasks.forException(RuntimeException("connection reset"))
+            userContent.decryptChunkFailure = java.io.IOException("connection reset")
 
             val result = worker.doWork()
 
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.download", outcome.operationName.value)
-            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
             assertTrue(syncPort.materializedFiles.isEmpty())
         }
@@ -216,6 +207,27 @@ class MediaCloudDownloadWorkerTest {
             assertEquals("media.cloud.download", outcome.operationName.value)
             assertEquals(OperationErrorType.SHA256_MISMATCH, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
+            assertTrue(syncPort.materializedFiles.isEmpty())
+        }
+
+    @Test
+    fun `doWork retries when the remote slot still holds legacy not-converted state`() =
+        runBlocking {
+            val mediaId = "media-legacy"
+            syncPort.pendingDownloadsList =
+                listOf(
+                    PendingLibraryBlobDownload(
+                        id = mediaId,
+                        sourceKind = LibrarySourceKind.STUDIO_MEDIA,
+                        needsPrimaryBlob = true,
+                        needsPreviewBlob = false,
+                        remoteUrl = "https://storage.test/users/user123/media/$mediaId",
+                    ),
+                )
+
+            val result = worker.doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
             assertTrue(syncPort.materializedFiles.isEmpty())
         }
 
@@ -252,13 +264,6 @@ class MediaCloudDownloadWorkerTest {
             assertTrue(syncPort.materializedFiles.isEmpty())
         }
 
-    private fun storageNotAuthorized(): StorageException {
-        val exception = mockk<StorageException>()
-        every { exception.errorCode } returns StorageException.ERROR_NOT_AUTHORIZED
-        every { exception.cause } returns null
-        return exception
-    }
-
     @Test
     fun `doWork retries when vault is locked`() =
         runBlocking {
@@ -274,13 +279,8 @@ class MediaCloudDownloadWorkerTest {
     fun `doWork retries when decryption fails`() =
         runBlocking {
             val mediaId = "media2"
-            val encrypted = byteArrayOf(4, 5, 6)
             syncPort.pendingDownloadsList = listOf(pendingItem(mediaId))
-
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.getBytes(any()) } returns Tasks.forResult(encrypted)
-            cryptoManager.decryptBytesResult = Result.failure(RuntimeException("bad key"))
+            userContent.decryptChunkFailure = RuntimeException("bad key")
 
             val result = worker.doWork()
 
@@ -299,7 +299,6 @@ class MediaCloudDownloadWorkerTest {
                 workerParameters,
                 DownloadLibraryBlobsFromCloudUseCase(
                     syncPort,
-                    FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
                     userContent,
                     userIdProvider,

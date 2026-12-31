@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import com.browntowndev.enclave.application.port.content.BlobIntegrityException
+import com.browntowndev.enclave.application.port.content.LegacyBlobNotConvertedException
 import com.browntowndev.enclave.application.port.content.UserContentException
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -115,6 +116,18 @@ class SyncPermissionDeniedTest {
         assertEquals(WorkerRunResult.failure(), listOf<Throwable>(error).toWorkerResult())
         assertEquals(
             OperationErrorType.SHA256_MISMATCH,
+            RuntimeException("wrapper", error).syncOperationErrorType(),
+        )
+    }
+
+    @Test
+    fun `legacy not-converted failures stay non-terminal and retry`() {
+        val error = LegacyBlobNotConvertedException("not converted yet")
+
+        assertFalse(error.isTerminalSyncFailure())
+        assertEquals(WorkerRunResult.retry(), listOf<Throwable>(error).toWorkerResult())
+        assertEquals(
+            OperationErrorType.UNKNOWN,
             RuntimeException("wrapper", error).syncOperationErrorType(),
         )
     }

@@ -321,6 +321,50 @@ class ApiCredentialsSyncHandlerTest {
             assertNull(apiCredentialsDao.getById(credId))
         }
 
+    // ENC-1389: the key bytes ride the server boundary as base64url text.
+    @Test
+    fun `toFirestore encodes key bytes as base64url string not Blob`() =
+        runTest {
+            val handler = ApiCredentialsSyncHandler(createContext())
+            val entity =
+                ApiCredentialsEntity(
+                    id = ApiCredentialsId("cred-1"),
+                    displayName = "Test",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "openai-main",
+                    encryptedApiKey = byteArrayOf(1, 2, 3),
+                )
+
+            val payload = handler.toFirestore(entity)
+
+            assertEquals("AQID", payload["encrypted_api_key"])
+        }
+
+    @Test
+    fun `fromFirestore decodes hydrated base64url key bytes back to the original bytes`() {
+        val handler = ApiCredentialsSyncHandler(createContext())
+        val doc =
+            mockCredentialsDocument(
+                entityId = "cred-1",
+                data =
+                    mapOf(
+                        "provider" to "OPENAI",
+                        "credential_alias" to "openai-main",
+                        "created_at" to 0L,
+                        "updated_at" to 0L,
+                        "deleted" to false,
+                        "display_name" to "PCENC:v1:aes-gcm:Test",
+                        // Hydrated v2 shape: plaintext base64url re-encrypted
+                        // for Room by the boundary repair step.
+                        "encrypted_api_key" to "PCENC:v1:aes-gcm:AQID",
+                    ),
+            )
+
+        val entity = handler.fromFirestore(doc)
+
+        assertTrue(byteArrayOf(1, 2, 3).contentEquals(entity.encryptedApiKey ?: ByteArray(0)))
+    }
+
     private fun mockCredentialsDocument(
         entityId: String,
         data: Map<String, Any?>,

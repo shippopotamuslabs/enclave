@@ -38,7 +38,9 @@ internal fun Throwable?.isPermissionDenied(): Boolean {
 /**
  * True when this failure must stop terminally instead of retrying:
  * a chunked-blob integrity failure ([BlobIntegrityException]; retrying
- * re-downloads the same tampered bytes), a user-content entitlement
+ * re-downloads the same tampered bytes) — the retryable legacy
+ * not-converted type deliberately stays non-terminal here — a
+ * user-content entitlement
  * denial ([UserContentException] with AUTH_NOT_ENTITLED or HTTP 403),
  * or a subscription permission denial ([isPermissionDenied]).
  */

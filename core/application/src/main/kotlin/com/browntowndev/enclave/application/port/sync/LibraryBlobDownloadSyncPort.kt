@@ -10,6 +10,15 @@ import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 interface LibraryBlobDownloadSyncPort {
     suspend fun pendingDownloads(): List<PendingLibraryBlobDownload>
 
+    /**
+     * UPLOADED rows whose decrypted remote slot still holds non-manifest
+     * (legacy) state, regardless of local file presence (ENC-1389). The
+     * startup rewrite enumerates candidates here, not via
+     * [pendingDownloads], so an entity whose local file already landed
+     * still converts its cloud blob to a manifest.
+     */
+    suspend fun legacyBlobCandidateRows(): List<PendingLibraryBlobDownload>
+
     suspend fun materializeDownloadedFile(
         id: String,
         bytes: ByteArray,

@@ -5,7 +5,6 @@ import coil3.ImageLoader
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
 import com.browntowndev.enclave.core.crashboundary.BoundarySite
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
@@ -77,11 +76,9 @@ object CoilModule {
                 add(
                     StudioMediaFetcher.Factory(
                         decrypt = { ciphertext, aad ->
-                            if (aad != null) {
-                                cryptoManager.decryptBytesLegacyFallback(ciphertext, aad)
-                            } else {
-                                cryptoManager.decryptBytes(ciphertext)
-                            }
+                            // ENC-1389: bound-AAD decrypt only; the legacy
+                            // null-AAD cloud dual read is deleted.
+                            cryptoManager.decryptBytes(ciphertext, aad)
                         },
                         okHttpClient = okHttpClient,
                     ),

@@ -204,7 +204,7 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             val downloadAdapter =
                 LibraryBlobDownloadSyncAdapter(context, database.libraryItemDao(), database.libraryItemSyncDao(), mediaStore, healer)
             val downloadOutcome =
-                DownloadLibraryBlobsFromCloudUseCase(downloadAdapter, cloudStorage, crypto, userContent) { "uid-rt" }("uid-rt")
+                DownloadLibraryBlobsFromCloudUseCase(downloadAdapter, crypto, userContent) { "uid-rt" }("uid-rt")
             assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed(emptyList()), downloadOutcome)
 
             val restoredPdfRaw = requireNotNull(database.libraryItemDao().getItemById("doc-pdf-1")) { "Missing restored doc-pdf-1" }

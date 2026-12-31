@@ -9,6 +9,12 @@ import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 /** Handwritten in-memory fake for [LibraryBlobDownloadSyncPort] with seed, failure, and reset controls. */
 class FakeLibraryBlobDownloadSyncPort : LibraryBlobDownloadSyncPort {
     var pendingDownloadsList: List<PendingLibraryBlobDownload> = emptyList()
+
+    /** When set, [legacyBlobCandidateRows] returns this instead of deriving from [pendingDownloadsList]. */
+    var legacyBlobCandidateRowsList: List<PendingLibraryBlobDownload>? = null
+
+    var legacyBlobCandidateRowsCallCount: Int = 0
+        private set
     val materializedFiles: MutableMap<String, ByteArray> = mutableMapOf()
     val materializedPreviews: MutableMap<String, ByteArray> = mutableMapOf()
     var pendingDownloadsCallCount: Int = 0
@@ -20,6 +26,11 @@ class FakeLibraryBlobDownloadSyncPort : LibraryBlobDownloadSyncPort {
     override suspend fun pendingDownloads(): List<PendingLibraryBlobDownload> {
         pendingDownloadsCallCount++
         return pendingDownloadsList
+    }
+
+    override suspend fun legacyBlobCandidateRows(): List<PendingLibraryBlobDownload> {
+        legacyBlobCandidateRowsCallCount++
+        return legacyBlobCandidateRowsList ?: pendingDownloadsList
     }
 
     override suspend fun materializeDownloadedFile(
