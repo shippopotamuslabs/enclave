@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
@@ -18,7 +16,7 @@ import kotlin.test.assertFailsWith
 /** Recording [UnlockVaultUseCase] fake (ENC-28): captures (password, salt, wrappedDek) per call. */
 private class FakeUnlockVaultUseCase(
     cryptoManager: FakeCryptoManagerPort,
-) : UnlockVaultUseCase(cryptoManager, FakeApiModelPort(), FakeApiKeyProvider()) {
+) : UnlockVaultUseCase(cryptoManager) {
     data class UnlockCall(
         val password: String,
         val salt: ByteArray,

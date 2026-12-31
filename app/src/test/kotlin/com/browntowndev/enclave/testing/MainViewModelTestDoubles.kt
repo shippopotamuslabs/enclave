@@ -3,8 +3,6 @@ package com.browntowndev.enclave.testing
 import kotlinx.coroutines.Dispatchers
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
@@ -113,7 +111,7 @@ class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
 }
 
 class FakeUnlockVaultUseCase :
-    UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelPort(), FakeApiKeyProvider()) {
+    UnlockVaultUseCase(FakeCryptoManagerPort()) {
     var callCount = 0
     var result: Result<Unit> = Result.success(Unit)
 
