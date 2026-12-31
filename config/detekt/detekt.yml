@@ -286,6 +286,8 @@ naming:
   FunctionNaming:
     # Allow PascalCase for Jetpack Compose functions
     functionPattern: '[a-zA-Z][a-zA-Z0-9]*'
+    # ENC-1059: @Tool method names are the snake_case LiteRT native contract; FunctionNaming does not apply.
+    ignoreAnnotated: ['com.google.ai.edge.litertlm.Tool']
   ConstructorParameterNaming:
     # Hilt-injected constructors use underscore-prefixed params conventionally
     active: false
