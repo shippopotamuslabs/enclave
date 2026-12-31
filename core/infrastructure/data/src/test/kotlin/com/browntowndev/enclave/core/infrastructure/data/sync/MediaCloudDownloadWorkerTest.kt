@@ -120,7 +120,7 @@ class MediaCloudDownloadWorkerTest {
                 listOf(
                     pendingItem(
                         docId,
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPreview = true,
                         primaryBytes = decryptedDoc,
                         previewBytes = decryptedDoc,

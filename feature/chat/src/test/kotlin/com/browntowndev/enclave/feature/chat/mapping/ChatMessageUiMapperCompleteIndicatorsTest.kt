@@ -26,7 +26,6 @@ class ChatMessageUiMapperCompleteIndicatorsTest {
         ArtifactGenerationRequest(
             artifactId = "artifact-1",
             title = "Notes",
-            content = "{\"blocks\":[]}",
         )
 
     @Test

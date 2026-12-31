@@ -6,7 +6,7 @@
 #   ./scripts/master-build.sh [options]
 #
 # Options:
-#   --skip-rust            Skip agent/docgen/classifier Rust binding regeneration
+#   --skip-rust            Skip agent/classifier Rust binding regeneration
 #   --skip-diffusion-deps  Skip cloning MNN/tokenizers diffusion third-party sources
 #   --skip-qnn             Skip Qualcomm QNN jniLibs sync (local SDXL QNN won't work)
 #   --skip-kleidiai        Skip KleidiAI llama jniLibs preparation (libc++_shared.so sync)
@@ -107,9 +107,8 @@ check_prerequisites() {
 }
 
 build_rust_bindings() {
-  log "Building Rust UniFFI bindings (agent, docgen, classifier)"
+  log "Building Rust UniFFI bindings (agent, classifier)"
   "$SCRIPT_DIR/build-agent-bindings.sh"
-  "$SCRIPT_DIR/build-docgen-bindings.sh"
   "$SCRIPT_DIR/build-classifier-bindings.sh"
 }
 

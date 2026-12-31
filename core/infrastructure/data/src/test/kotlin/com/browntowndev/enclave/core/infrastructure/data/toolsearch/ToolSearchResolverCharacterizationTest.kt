@@ -50,28 +50,28 @@ class ToolSearchResolverCharacterizationTest {
     @Test
     fun `whitespace padded query is trimmed before search and in payload`() =
         runTest {
-            val result = resolve(query = "  append_blocks  ")
+            val result = resolve(query = "  append_sections  ")
             val json = Json.parseToJsonElement(result.resultJson).jsonObject
 
-            assertEquals("append_blocks", json["query"]?.jsonPrimitive?.content)
-            assertEquals(listOf("append_blocks"), result.activatedToolNames)
+            assertEquals("append_sections", json["query"]?.jsonPrimitive?.content)
+            assertEquals(listOf("append_sections"), result.activatedToolNames)
         }
 
     @Test
     fun `limit of zero is coerced to a single match`() =
         runTest {
-            val result = resolve(query = "append_blocks", limit = 0)
+            val result = resolve(query = "append_sections", limit = 0)
             val json = Json.parseToJsonElement(result.resultJson).jsonObject
 
             assertEquals(1, json["matches"]?.jsonArray?.size)
-            assertEquals(listOf("append_blocks"), result.activatedToolNames)
+            assertEquals(listOf("append_sections"), result.activatedToolNames)
         }
 
     @Test
     fun `limit above the maximum is coerced instead of erroring`() =
         runTest {
-            val atMax = resolve(query = "append_blocks", limit = 10)
-            val aboveMax = resolve(query = "append_blocks", limit = 100)
+            val atMax = resolve(query = "append_sections", limit = 10)
+            val aboveMax = resolve(query = "append_sections", limit = 100)
 
             assertEquals(atMax.resultJson, aboveMax.resultJson)
             assertEquals(atMax.activatedToolNames, aboveMax.activatedToolNames)

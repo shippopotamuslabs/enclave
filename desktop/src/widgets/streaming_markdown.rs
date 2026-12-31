@@ -5,7 +5,7 @@
 //!
 //! - **Iced**: upgraded to **0.14.0** with `markdown` + `highlighter` features.
 //! - **Prior state**: plain `text()` in [`message_list`](../screens/chat/message_list.rs);
-//!   no markdown deps in the desktop crate (pulldown-cmark only in `docgen_core`).
+//!   no markdown deps in the desktop crate.
 //! - **Streaming**: tokens arrive via `Message::ChatStreamTick`; `markdown::Content::push_str`
 //!   performs incremental parsing so committed blocks stay stable while the tail grows.
 //! - **Target UI**: assistant transcript (no bubble), mirroring Android `StreamableMarkdownText`.

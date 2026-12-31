@@ -42,7 +42,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
 
     private fun pendingUpload(
         id: String,
-        sourceKind: LibrarySourceKind = LibrarySourceKind.DOCGEN,
+        sourceKind: LibrarySourceKind = LibrarySourceKind.CAC,
         localUri: String = "file:///$id.bin",
         previewUri: String? = null,
         remoteUrl: String? = null,
@@ -102,7 +102,7 @@ class SyncLibraryBlobsToCloudUseCaseTest {
         }
 
     @Test
-    fun `uploads docgen and CAC blobs with previews as chunk manifests and writes nothing to storage`() =
+    fun `uploads CAC blobs with previews as chunk manifests and writes nothing to storage`() =
         runTest {
             val docBytes = "PDF-secret-content".toByteArray()
             val docPreview = "PNG-doc-preview".toByteArray()

@@ -133,7 +133,6 @@ internal fun buildChatUiState(
         isPausedTts = params.isPausedTts,
         shareState = params.shareState,
         isReadOnly = params.isReadOnly,
-        artifactExportSheet = params.artifactExportSheet,
     )
 
 

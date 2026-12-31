@@ -104,94 +104,6 @@ class ChatInferenceRequestPreparerIntentGatingTest {
         }
 
     @Test
-    fun `IGTA-04 artifact intent activates trio on export phrasing without search`() =
-        runTest {
-            val classifier =
-                FakeSearchIntentClassifier().apply {
-                    requiresSearchResult = true
-                }
-
-            val request =
-                preparer(classifier = classifier)
-                    .invoke(
-                        prompt = "Export this conversation as a markdown artifact",
-                        chatId = ChatId("chat"),
-                        userMessageId = MessageId("user"),
-                        assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.DEFAULT,
-                    )
-
-            val activeNames = request.options.activeTools.map { it.name }
-            assertTrue(activeNames.contains("start_artifact"))
-            assertTrue(activeNames.contains("append_blocks"))
-            assertTrue(activeNames.contains("search_current_artifact"))
-            // search_x_recent is preloaded (X configured), so it is present independent of the
-            // artifact-only intent path. The point of this test — artifact trio active, no proactive
-            // web search results — is carried by the prompt/volatile-context assertions below.
-            assertTrue(activeNames.contains("search_x_recent"))
-            assertTrue(
-                request.options.systemPrompt == null ||
-                    !request.options.systemPrompt!!.contains("# RELEVANT WEB SEARCH RESULTS:"),
-            )
-            assertTrue(request.options.volatileTurnContext.isNullOrBlank())
-        }
-
-    @Test
-    fun `IGTA-05 combined prompt activates artifact and search tools with web pre-retrieval`() =
-        runTest {
-            val classifier =
-                FakeSearchIntentClassifier().apply {
-                    probability = 0.9f
-                    requiresSearchResult = true
-                }
-            val executor =
-                FakeToolExecutor().apply {
-                    resultJson = """{"results":[{"title":"T","content":"Fixture search body"}]}"""
-                }
-
-            val request =
-                preparer(classifier = classifier, toolExecutor = executor)
-                    .invoke(
-                        prompt = "Research current mortgage rates and write a PDF report",
-                        chatId = ChatId("chat"),
-                        userMessageId = MessageId("user"),
-                        assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.DEFAULT,
-                    )
-
-            val activeNames = request.options.activeTools.map { it.name }
-            assertTrue(activeNames.contains("start_artifact"))
-            assertTrue(activeNames.contains("search_x_recent"))
-            assertFalse(request.options.systemPrompt!!.contains("# RELEVANT WEB SEARCH RESULTS:"))
-            assertTrue(request.options.volatileTurnContext!!.contains("# RELEVANT WEB SEARCH RESULTS:"))
-            assertTrue(request.options.volatileTurnContext!!.contains("Fixture search body"))
-        }
-
-    @Test
-    fun `IGTA-06 heuristic non-search artifact prompt skips web pre-retrieval`() =
-        runTest {
-            val classifier =
-                FakeSearchIntentClassifier().apply {
-                    requiresSearchResult = true
-                }
-            val executor = FakeToolExecutor()
-
-            val request =
-                preparer(classifier = classifier, toolExecutor = executor)
-                    .invoke(
-                        prompt = "I want this as an artifact that I can export",
-                        chatId = ChatId("chat"),
-                        userMessageId = MessageId("user"),
-                        assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.DEFAULT,
-                    )
-
-            assertTrue(request.options.activeTools.any { it.name == "start_artifact" })
-            assertTrue(executor.executedRequests.isEmpty())
-            assertEquals(0, classifier.probabilityCallCount)
-        }
-
-    @Test
     fun `IGTA-07 search_x_recent preloaded even when classifier probability is low`() =
         runTest {
             val classifier =
@@ -379,74 +291,6 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             )
         }
 
-    @Test
-    fun `MUT-02 artifact tools active while search path blocked`() =
-        runTest {
-            val classifier =
-                FakeSearchIntentClassifier().apply {
-                    requiresSearchResult = false
-                }
-
-            val request =
-                preparer(classifier = classifier)
-                    .invoke(
-                        prompt = "Draft a PDF summary of our meeting notes",
-                        chatId = ChatId("chat"),
-                        userMessageId = MessageId("user"),
-                        assistantMessageId = MessageId("assistant"),
-                        modelType = ModelType.DEFAULT,
-                    )
-
-            val activeNames = request.options.activeTools.map { it.name }
-            assertTrue(activeNames.contains("start_artifact"))
-            assertTrue(activeNames.contains("append_blocks"))
-            assertTrue(activeNames.contains("search_current_artifact"))
-            // search_x_recent is preloaded (X configured); the "search path blocked" guarantee this
-            // test cares about is the absence of proactive web search results, asserted below.
-            assertTrue(activeNames.contains("search_x_recent"))
-            assertTrue(
-                request.options.systemPrompt == null ||
-                    !request.options.systemPrompt!!.contains("# RELEVANT WEB SEARCH RESULTS:"),
-            )
-        }
-
-    @Test
-    fun `IGTA-15 preparer sets activeTools for local LiteRT model when artifact intent fires`() =
-        runTest {
-            val litertConfig =
-                ActiveModelConfiguration(
-                    modelId = "test",
-                    id = LocalModelConfigurationId("test"),
-                    isLocal = true,
-                    name = "Test",
-                    systemPrompt = "Be concise.",
-                    temperature = 0.7,
-                    topK = 40,
-                    topP = 0.9,
-                    maxTokens = 512,
-                    contextWindow = 4096,
-                    thinkingEnabled = false,
-                    isMultimodal = false,
-                    minP = 0.05,
-                    repetitionPenalty = 1.1,
-                    localModelFormat = ModelFileFormat.LITERTLM,
-                )
-
-            val request =
-                preparer(
-                    fastConfig = litertConfig,
-                ).invoke(
-                    prompt = "Generate a markdown document summarizing this chat",
-                    chatId = ChatId("chat"),
-                    userMessageId = MessageId("user"),
-                    assistantMessageId = MessageId("assistant"),
-                    modelType = ModelType.DEFAULT,
-                )
-
-            assertEquals(ToolCallStrategy.LITE_RT_NATIVE, request.options.toolCallStrategy)
-            assertTrue(request.options.activeTools.any { it.name == "start_artifact" })
-        }
-
     private fun cacConfigured(): SettingsData =
         configuredWebAndX().copy(
             cacConfig = CacConfig(),
@@ -588,10 +432,6 @@ class ChatInferenceRequestPreparerIntentGatingTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = FakeSettingsPort(initial = settings),
             entitlementPort = entitlementPort,
-            cacEffectiveEndpointPort =
-                FakeCacEffectiveEndpointPort(
-                    endpointUrl = "https://daemon.example.com/mcp",
-                ),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = SearchToolPromptComposer(),
             searchIntentClassifier = classifier,

@@ -26,11 +26,11 @@ class ConversationErrorMapperTest {
     fun toJson_contextWindowExceeded_delegatesToPolicy() {
         val json =
             ConversationErrorMapper.toJson(
-                ConversationToolError.ContextWindowExceeded(toolName = "append_blocks"),
+                ConversationToolError.ContextWindowExceeded(toolName = "search_library"),
             )
 
         assertTrue(json.contains("tool_execution_failed"))
-        assertTrue(json.contains("append_blocks"))
+        assertTrue(json.contains("search_library"))
         assertTrue(json.contains("Context window exceeded"))
     }
 

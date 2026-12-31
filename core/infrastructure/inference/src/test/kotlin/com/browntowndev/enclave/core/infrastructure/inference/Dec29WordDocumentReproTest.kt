@@ -150,7 +150,6 @@ class Dec29WordDocumentReproTest {
                     monotonicToolActivation = FakeMonotonicToolActivationPort(),
                     settingsRepository = FakeSettingsPort(initial = settings),
                     entitlementPort = entitlementPort,
-                    cacEffectiveEndpointPort = FakeCacEffectiveEndpointPort("https://daemon.example.com/mcp"),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                     promptComposer = SearchToolPromptComposer(),
                     searchIntentClassifier = FakeSearchIntentClassifier(),

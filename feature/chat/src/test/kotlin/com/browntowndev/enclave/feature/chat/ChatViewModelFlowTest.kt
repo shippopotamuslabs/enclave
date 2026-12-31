@@ -59,7 +59,6 @@ class ChatViewModelFlowTest {
                 studioRepository = FakeStudioPort(),
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = FakeChatPort(),
-                exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             )
     }

@@ -101,14 +101,12 @@ internal class RustLoopToolExecutor(
 
     suspend fun emitToolSideEffects(
         toolName: String,
-        argumentsJson: String,
         resultJson: String,
         options: GenerationOptions,
         emit: suspend (InferenceEvent) -> Unit,
     ) {
         toolSideEffects.emitToolSideEffects(
             toolName = toolName,
-            argumentsJson = argumentsJson,
             resultJson = resultJson,
             options = options,
             emit = emit,

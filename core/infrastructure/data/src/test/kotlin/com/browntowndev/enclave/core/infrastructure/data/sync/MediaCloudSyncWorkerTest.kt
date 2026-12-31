@@ -406,7 +406,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                         title = "Report",
                         mimeType = "application/pdf",
                         segment = "DOCUMENTS",
-                        sourceKind = "DOCGEN",
+                        sourceKind = "CAC",
                         localUri = "file://${docFile.absolutePath}",
                         previewUri = "file:///nonexistent/missing-preview.png",
                         syncStatus = "PENDING_UPLOAD",

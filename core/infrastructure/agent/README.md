@@ -1,6 +1,6 @@
 # `:core:infrastructure:agent`
 
-UniFFI JNI bridge for `third_party/agent_core` (same layout as `:core:infrastructure:docgen`).
+UniFFI JNI bridge for `third_party/agent_core`.
 
 ## Binding policy
 

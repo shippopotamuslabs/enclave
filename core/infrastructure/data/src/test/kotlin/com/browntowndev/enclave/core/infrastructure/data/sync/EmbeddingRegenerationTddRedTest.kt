@@ -108,8 +108,6 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
         coordinator: EmbeddingRegenerationCoordinator,
         messageRepository: FakeMessagePort = FakeMessagePort(),
         embeddingEngine: EmbeddingEnginePort = FakeEmbeddingEngine(),
-        libraryItemDao: FakeLibraryItemDao = FakeLibraryItemDao(),
-        artifactBlockEmbeddingDao: FakeArtifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao(),
         cryptoManager: com.browntowndev.enclave.application.port.security.CryptoManagerPort =
             FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true },
         params: WorkerParameters = realWorkerParameters(),
@@ -122,11 +120,8 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                 EmbeddingRegenerationStoreAdapter(
                     messageDao(),
                     database.memoriesDao(),
-                    libraryItemDao,
-                    artifactBlockEmbeddingDao,
                     FakeEmbeddingDao(),
                     messageRepository,
-                    SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
                 ),
                 messageRepository,
                 FakeMemoriesPort(),
@@ -146,7 +141,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             testScheduler.advanceTimeBy(100)
             coordinator.enqueueMessage("m2")
             testScheduler.advanceTimeBy(100)
-            coordinator.enqueueDocument("d1")
+            coordinator.enqueueMemory("mem1")
 
             // 200ms has elapsed since the first enqueue. Delay for 499ms more.
             testScheduler.advanceTimeBy(499)
@@ -159,7 +154,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
 
             val pending = coordinator.consumePending()
             assertEquals(listOf("m1", "m2"), pending.messageIds)
-            assertEquals(listOf("d1"), pending.documentIds)
+            assertEquals(listOf("mem1"), pending.memoryIds)
             assertFalse(pending.fullScanPending)
         }
 
@@ -169,7 +164,7 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             val coordinator = EmbeddingRegenerationCoordinator(workManager, this, InMemoryPreferencesDataStore())
 
             coordinator.enqueueMessage("m1")
-            coordinator.enqueueDocument("d1")
+            coordinator.enqueueMemory("mem1")
             testScheduler.advanceTimeBy(501)
             // First debounce fires → one unique work request scheduled.
             assertEquals(1, regenWorkCount())
@@ -183,9 +178,9 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
             // Simulate: worker consumes, processing fails → items re-queued via markFailed.
             val pending = coordinator.consumePending()
             assertEquals(listOf("m1"), pending.messageIds)
-            assertEquals(listOf("d1"), pending.documentIds)
+            assertEquals(listOf("mem1"), pending.memoryIds)
 
-            coordinator.markFailed(pending) // m1 and d1 are back in the pending queue
+            coordinator.markFailed(pending) // m1 and mem1 are back in the pending queue
 
             // The scheduled worker has finished on the WorkManager side (terminal
             // state), then the coordinator is notified as production does.
@@ -278,73 +273,6 @@ class EmbeddingRegenerationTddRedTest : InMemoryEnclaveDatabaseTest() {
                         data.getFloat("fraction", -1f) == 0.5f
                 },
             )
-        }
-
-    @Test
-    fun `SCENARIO-13 Embedding worker skips malformed documents without failing the worker`() =
-        runTest {
-            val coordinator = newWorkerCoordinator()
-            // Stored payloads pass through the fake encryption service unchanged:
-            // doc1/doc3 hold valid block JSON; doc2's payload is not valid JSON, so
-            // parsing it fails exactly where a decryption failure surfaced before.
-            val libraryItemDao = FakeLibraryItemDao()
-            libraryItemDao.items["doc1"] =
-                LibraryItemEntity(
-                    id = "doc1",
-                    title = "title1",
-                    mimeType = "application/json",
-                    segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    messageId = MessageId("m1"),
-                    documentJson = """{"blocks": [{"type":"paragraph","text":"content1"}]}""",
-                )
-            libraryItemDao.items["doc2"] =
-                LibraryItemEntity(
-                    id = "doc2",
-                    title = "title2",
-                    mimeType = "application/json",
-                    segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    messageId = MessageId("m2"),
-                    documentJson = "json2",
-                )
-            libraryItemDao.items["doc3"] =
-                LibraryItemEntity(
-                    id = "doc3",
-                    title = "title3",
-                    mimeType = "application/json",
-                    segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    messageId = MessageId("m3"),
-                    documentJson = """{"blocks": [{"type":"paragraph","text":"content3"}]}""",
-                )
-            val embeddingEngine = FakeEmbeddingEngine()
-            listOf("doc1", "doc2", "doc3").forEach { coordinator.enqueueDocument(it) }
-            settleCoordinator()
-
-            withRecordingDebugLog { logging ->
-                val worker =
-                    buildWorker(
-                        coordinator = coordinator,
-                        embeddingEngine = embeddingEngine,
-                        libraryItemDao = libraryItemDao,
-                    )
-
-                val result = worker.doWork()
-
-                assertEquals(
-                    androidx.work.ListenableWorker.Result
-                        .success(),
-                    result,
-                )
-                assertEquals(
-                    1,
-                    logging.errorWithThrowableCalls.count { it.message.contains("Failed to parse document JSON") },
-                )
-            }
-            assertEquals(1, embeddingEngine.queries.count { it == "content1" })
-            assertEquals(1, embeddingEngine.queries.count { it == "content3" })
-            assertEquals(0, embeddingEngine.queries.count { it == "content2" })
         }
 
     @Test

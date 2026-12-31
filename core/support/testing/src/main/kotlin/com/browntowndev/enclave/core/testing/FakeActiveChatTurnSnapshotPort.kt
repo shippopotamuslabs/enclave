@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -37,12 +36,6 @@ class FakeActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
     }
 
     override suspend fun markWebSearchSourcesExtracted(key: ActiveChatTurnKey, urls: List<String>) = Unit
-
-    override suspend fun attachArtifact(
-        key: ActiveChatTurnKey,
-        assistantMessageId: MessageId,
-        artifact: ArtifactGenerationRequest,
-    ) = Unit
 
     override suspend fun attachMedia(
         key: ActiveChatTurnKey,

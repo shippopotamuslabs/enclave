@@ -472,8 +472,7 @@ class SensitiveRoomReadRepairApplierTest {
                     title = "old-title",
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    documentJson = "old-json",
+                    sourceKind = "CAC",
                     createdAt = 100L,
                     modifiedAt = 500L,
                     updatedAt = 500L,
@@ -486,7 +485,7 @@ class SensitiveRoomReadRepairApplierTest {
                     title = "plain-title",
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
+                    sourceKind = "CAC",
                     createdAt = 100L,
                     modifiedAt = 500L,
                     updatedAt = 500L,
@@ -509,7 +508,7 @@ class SensitiveRoomReadRepairApplierTest {
                         markForSync = true,
                     ),
                     SensitiveRoomReadRepair(
-                        ref = SensitiveFieldRef("LibraryItemEntity", "documentJson", PersistenceBoundary.ROOM),
+                        ref = SensitiveFieldRef("LibraryItemEntity", "title", PersistenceBoundary.ROOM),
                         entityId = "item-legacy",
                         encryptedValue = "PCENC:v1:aes-gcm:json",
                         markForSync = false,
@@ -533,7 +532,7 @@ class SensitiveRoomReadRepairApplierTest {
             assertEquals(1, plainFolder?.pendingSync)
 
             val legacyItem = itemDao.getItemById("item-legacy")
-            assertEquals("PCENC:v1:aes-gcm:json", legacyItem?.documentJson)
+            assertEquals("PCENC:v1:aes-gcm:json", legacyItem?.title)
             assertEquals(0, legacyItem?.pendingSync)
             assertEquals(500L, legacyItem?.updatedAt)
 

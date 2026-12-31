@@ -20,7 +20,7 @@ class SearchToolPromptComposerToolSearchTest {
                 toolCatalog =
                     listOf(
                         catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
-                        catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                        catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                     ),
                 activeTools =
                     listOf(
@@ -37,7 +37,7 @@ class SearchToolPromptComposerToolSearchTest {
             { assertFalse(prompt.contains("# TOOL CATALOG:")) },
             { assertFalse(prompt.contains("# SCHEMA DISCLOSURE:")) },
             { assertTrue(prompt.contains("<tool_call>{\"name\":\"web_search\"")) },
-            { assertFalse(prompt.contains("<tool_call>{\"name\":\"append_blocks\"")) },
+            { assertFalse(prompt.contains("<tool_call>{\"name\":\"append_sections\"")) },
         )
     }
 
@@ -46,7 +46,7 @@ class SearchToolPromptComposerToolSearchTest {
         val prompt =
             composer.compose(
                 baseSystemPrompt = "Be concise.",
-                toolCatalog = listOf(catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND)),
+                toolCatalog = listOf(catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND)),
                 activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.WEB_SEARCH),
                 strategy = ToolCallStrategy.SDK_NATIVE,
             )
@@ -60,7 +60,7 @@ class SearchToolPromptComposerToolSearchTest {
             { assertFalse(prompt.contains("registered tools")) },
             { assertFalse(prompt.contains("advertised_tools")) },
             // Discovery is real: the deferred catalog tool must not be listed up front.
-            { assertFalse(prompt.contains("append_blocks")) },
+            { assertFalse(prompt.contains("append_sections")) },
             { assertFalse(prompt.contains("# TOOL GROUPS:")) },
             { assertFalse(prompt.contains("# TOOL CATALOG:")) },
             // SDK-native uses provider-native tool calls, never the envelope syntax.
@@ -116,7 +116,7 @@ class SearchToolPromptComposerToolSearchTest {
                         catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
                         catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                         catalogEntry("manage_memories", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
-                        catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                        catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                     ),
                 activeTools =
                     listOf(
@@ -129,7 +129,7 @@ class SearchToolPromptComposerToolSearchTest {
 
         assertAll(
             { assertFalse(prompt.contains("- search_chat_history")) },
-            { assertFalse(prompt.contains("- append_blocks")) },
+            { assertFalse(prompt.contains("- append_sections")) },
             { assertFalse(prompt.contains("deferred")) },
         )
     }

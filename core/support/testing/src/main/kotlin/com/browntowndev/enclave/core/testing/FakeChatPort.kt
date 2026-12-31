@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -269,7 +268,6 @@ class FakeChatPort(
         messageState: MessageState,
         pipelineStep: PipelineStep?,
         webSearchSources: List<WebSearchSource>,
-        artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
         generatedMediaUris: List<String>,
         generatedMediaAssetIds: List<String>,
         generatedMediaTypes: List<String>,
@@ -284,7 +282,6 @@ class FakeChatPort(
         persistAllMessageDataTelemetryCalls += telemetry
         persistAllMessageDataModelTypes += modelType
         persistAllMessageDataThinkingRaw += thinkingRaw
-        persistAllMessageDataArtifacts += artifacts
         persistAllMessageDataGeneratedMediaUris += generatedMediaUris
         persistAllMessageDataFailure?.let { throw it }
         updateMessage(messageId) {
@@ -293,7 +290,6 @@ class FakeChatPort(
                     text = content,
                     pipelineStep = pipelineStep,
                     webSearchSources = webSearchSources,
-                    artifacts = artifacts,
                     generatedMediaUris = generatedMediaUris,
                     generatedMediaAssetIds = generatedMediaAssetIds,
                     generatedMediaTypes = generatedMediaTypes,
@@ -389,14 +385,11 @@ class FakeChatPort(
                 .sanitizePersistedContent(content),
             pipelineStep = pipelineStep,
             webSearchSources = webSearchSources,
-            artifacts = artifacts,
             generatedMediaUris = generatedMediaUris,
             generatedMediaAssetIds = generatedMediaAssetIds,
             generatedMediaTypes = generatedMediaTypes,
             generatedMediaPrompts = generatedMediaPrompts,
         )
-
-    override suspend fun updateArtifactExportPreference(artifactId: String, format: MimeType) = Unit
 
     override suspend fun deleteChat(chatId: ChatId) {
         deleteFailure?.let { throw it }

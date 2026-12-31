@@ -18,18 +18,13 @@ class AgentLoopToolDiscoverySemanticsTest {
     }
 
     @Test
-    fun `enclave default artifact and compaction reference artifact tool constants`() {
+    fun `enclave default greedy extensions derive from tool definitions`() {
         val semantics = AgentLoopToolSemanticsConfig.enclaveDefault()
 
-        assertEquals(ToolDefinition.START_ARTIFACT.name, semantics.artifact?.startToolName)
-        assertEquals(ToolDefinition.APPEND_BLOCKS.name, semantics.artifact?.appendToolName)
-        assertEquals("artifactId", semantics.artifact?.idField)
-        assertEquals("blocks", semantics.artifact?.appendBlocksField)
-        assertEquals("isComplete", semantics.artifact?.completionField)
-        assertEquals(ToolDefinition.APPEND_BLOCKS.name, semantics.compaction?.artifactSquash?.appendToolName)
-        assertEquals(
-            listOf(ToolDefinition.APPEND_BLOCKS.name to 20u),
-            semantics.greedyExtensionTools.map { it.toolName to it.extraTurns },
-        )
+        val expected =
+            ToolDefinition.ALL_TOOLS.mapNotNull { def ->
+                def.greedyExtensionTurns?.let { turns -> def.name to turns.toUInt() }
+            }
+        assertEquals(expected, semantics.greedyExtensionTools.map { it.toolName to it.extraTurns })
     }
 }

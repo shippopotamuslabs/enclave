@@ -213,27 +213,4 @@ class ChatRepositoryImplTest {
             assertEquals(listOf(ChatId("local-1")), stored.map { it.id })
             assertEquals("Local chat", stored.single().name)
         }
-
-    @Test
-    fun `updateArtifactExportPreference updates targetFormat and mimeType`() =
-        runTest {
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = "doc-exp-1",
-                    title = "Report",
-                    mimeType = MimeType.PDF.value,
-                    segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    targetFormat = MimeType.PDF,
-                    modifiedAt = 100L,
-                    updatedAt = 100L,
-                ),
-            )
-
-            repository.updateArtifactExportPreference("doc-exp-1", MimeType.WORD)
-
-            val updated = database.libraryItemDao().getItemById("doc-exp-1")
-            assertEquals(MimeType.WORD, updated?.targetFormat)
-            assertEquals(MimeType.WORD.value, updated?.mimeType)
-        }
 }

@@ -70,11 +70,6 @@ internal fun ChatRouteEffects(
             }
         }
         launch {
-            viewModel.artifactExportMessages.collect { message ->
-                onShowSnackbar(message, null, null)
-            }
-        }
-        launch {
             viewModel.chatErrorMessages.collect { messageRes ->
                 onShowSnackbar(resources.getString(messageRes), null, null)
             }

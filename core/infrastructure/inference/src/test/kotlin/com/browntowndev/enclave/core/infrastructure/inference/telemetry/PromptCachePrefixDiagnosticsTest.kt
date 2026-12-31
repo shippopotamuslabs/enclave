@@ -21,7 +21,7 @@ class PromptCachePrefixDiagnosticsTest {
         val current =
             PromptCachePrefixDiagnostics.captureShape(
                 systemPrompt = "sys",
-                toolNames = listOf("web_search", "append_blocks"),
+                toolNames = listOf("web_search", "search_library"),
                 messages = emptyList(),
                 frozenSidecarCount = 1,
                 liveSidecarPresent = true,

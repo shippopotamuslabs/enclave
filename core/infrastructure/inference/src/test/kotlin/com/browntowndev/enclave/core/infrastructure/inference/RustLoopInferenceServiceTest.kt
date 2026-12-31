@@ -109,7 +109,7 @@ class RustLoopInferenceServiceTest {
     private val boundaryMarker = "\u0000boundary"
 
     @Test
-    fun `LTD-05 disclosure tool activates append_blocks for the next Rust backed model turn`() =
+    fun `LTD-05 disclosure tool activates search_chat_history for the next Rust backed model turn`() =
         runTest {
             lateinit var result: AgentToolResult
             val nextTurnCompleted = CompletableDeferred<Unit>()
@@ -123,7 +123,7 @@ class RustLoopInferenceServiceTest {
                                     AgentToolCall(
                                         callId = "call-1",
                                         name = "tool_discovery_tool",
-                                        argumentsJson = """{"capability":"append_blocks"}""",
+                                        argumentsJson = """{"capability":"search_chat_history"}""",
                                     ),
                                 ),
                             ).single()
@@ -135,7 +135,7 @@ class RustLoopInferenceServiceTest {
                                 "tool_discovery_tool",
                                 "web_search",
                                 "web_extract",
-                                "append_blocks",
+                                "search_chat_history",
                             ),
                         allowToolCall = true,
                     )
@@ -166,10 +166,10 @@ class RustLoopInferenceServiceTest {
 
             assertAll(
                 { assertEquals("ok", json["status"]?.jsonPrimitive?.content) },
-                { assertEquals(listOf("append_blocks"), json["activated_tools"]?.jsonArray?.map { it.jsonPrimitive.content }) },
+                { assertEquals(listOf("search_chat_history"), json["activated_tools"]?.jsonArray?.map { it.jsonPrimitive.content }) },
                 {
                     assertEquals(
-                        listOf("append_blocks", "start_artifact", "search_current_artifact"),
+                        listOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
                         result.activatedToolNames,
                     )
                 },
@@ -208,7 +208,7 @@ class RustLoopInferenceServiceTest {
                                     AgentToolCall(
                                         callId = "call-1",
                                         name = "tool_discovery_tool",
-                                        argumentsJson = """{"capability":"append_blocks"}""",
+                                        argumentsJson = """{"capability":"search_chat_history"}""",
                                     ),
                                 ),
                             ).single()
@@ -237,7 +237,7 @@ class RustLoopInferenceServiceTest {
                     catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                    catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                 )
             cache.toolCatalog = disclosureCatalog
             cache.toolActivationRegistry =
@@ -288,7 +288,7 @@ class RustLoopInferenceServiceTest {
                 liteRtLoop.executeToolSafely(
                     ToolCallRequest(
                         toolName = "tool_discovery_tool",
-                        argumentsJson = """{"capability":"append_blocks"}""",
+                        argumentsJson = """{"capability":"search_chat_history"}""",
                         provider = "LITERT",
                         modelType = ModelType.DEFAULT,
                     ),
@@ -299,11 +299,11 @@ class RustLoopInferenceServiceTest {
                 { assertEquals(0, callCount.get()) },
                 {
                     assertEquals(
-                        listOf("append_blocks", "start_artifact", "search_current_artifact"),
+                        listOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
                         rustResult.activatedToolNames,
                     )
                 },
-                { assertTrue(liteRtResult.contains("\"activated_tools\":[\"append_blocks\"]")) },
+                { assertTrue(liteRtResult.contains("\"activated_tools\":[\"search_chat_history\"]")) },
                 { assertEquals(0, callCount.get()) },
             )
         }
@@ -490,119 +490,12 @@ class RustLoopInferenceServiceTest {
             )
         }
 
-    @Test
-    fun `start_artifact success activates append_blocks for next model turn`() =
-        runTest {
-            lateinit var result: AgentToolResult
-            val nextTurnCompleted = CompletableDeferred<Unit>()
-            val innerService = RecordingRustCompatibleService()
-            val artifactId = "hbWxQYaTV7WyJ39rLRiq9to9LCu2"
-            val port =
-                CapturingAgentLoopPort { host ->
-                    result =
-                        host
-                            .executeTools(
-                                listOf(
-                                    AgentToolCall(
-                                        callId = "call-artifact-1",
-                                        name = "start_artifact",
-                                        argumentsJson =
-                                            """{"author":"aether_oracle xAI","title":"MiniMax M3 - Complete Technical Overview"}""",
-                                    ),
-                                ),
-                            ).single()
-                    host.completeModelTurn(
-                        sessionMessages = emptyList(),
-                        systemPrompt = "",
-                        activeToolNames =
-                            listOf(
-                                "tool_discovery_tool",
-                                "web_search",
-                                "web_extract",
-                                "start_artifact",
-                                "append_blocks",
-                                "search_current_artifact",
-                            ),
-                        allowToolCall = true,
-                    )
-                    nextTurnCompleted.complete(Unit)
-                    send(AgentLoopEvent.Finished)
-                }
-            val executor =
-                object : ToolExecutorPort {
-                    override suspend fun execute(request: ToolCallRequest): ToolExecutionResult =
-                        ToolExecutionResult(
-                            toolName = request.toolName,
-                            resultJson =
-                                """{"status":"success","artifactId":"$artifactId","message":"Artifact initialized."}""",
-                        )
-                }
-            val service =
-                createService(
-                    agentLoopPort = port,
-                    inner = innerService,
-                    toolExecutor = executor,
-                )
-
-            service
-                .sendPrompt(
-                    prompt = "write overview",
-                    options =
-                        GenerationOptions(
-                            reasoningBudget = 0,
-                            toolCatalog =
-                                listOf(
-                                    catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
-                                    catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
-                                    catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-                                    catalogEntry("start_artifact", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
-                                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
-                                    catalogEntry("search_current_artifact", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
-                                ),
-                            activeTools =
-                                listOf(
-                                    ToolDefinition.SEARCH_TOOLS,
-                                    ToolDefinition.WEB_SEARCH,
-                                    ToolDefinition.WEB_EXTRACT,
-                                    ToolDefinition.START_ARTIFACT,
-                                ),
-                        ),
-                ).toList()
-            withTimeout(1_000) { nextTurnCompleted.await() }
-
-            val nextTurnToolNames = innerService.lastAvailableTools.map { it.name }.sorted()
-
-            assertAll(
-                {
-                    assertEquals(
-                        listOf(
-                            ToolDefinition.APPEND_BLOCKS.name,
-                            ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
-                        ),
-                        result.activatedToolNames.sorted(),
-                    )
-                },
-                {
-                    assertEquals(
-                        listOf(
-                            "start_artifact",
-                            "tool_discovery_tool",
-                            "web_extract",
-                            "web_search",
-                        ),
-                        nextTurnToolNames,
-                        "wire tools[] prefix stays frozen within the prompt (ENC-1318)",
-                    )
-                },
-            )
-        }
-
     private fun lazyDisclosureCatalog(): List<ToolCatalogEntry> =
         listOf(
             catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
             catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
             catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-            catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+            catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
         )
 
     private fun catalogEntry(
@@ -790,12 +683,12 @@ class RustLoopInferenceServiceTest {
                     options =
                         GenerationOptions(
                             reasoningBudget = 0,
-                            activeTools = listOf(ToolDefinition.WEB_SEARCH, ToolDefinition.APPEND_BLOCKS),
+                            activeTools = listOf(ToolDefinition.WEB_SEARCH, ToolDefinition.SEARCH_CHAT_HISTORY),
                         ),
                 ).toList()
 
             assertEquals(
-                listOf(ToolDefinition.APPEND_BLOCKS.name, ToolDefinition.WEB_SEARCH.name),
+                listOf(ToolDefinition.SEARCH_CHAT_HISTORY.name, ToolDefinition.WEB_SEARCH.name),
                 inner.lastAvailableTools.map { it.name },
             )
         }
@@ -845,7 +738,7 @@ class RustLoopInferenceServiceTest {
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
                         activeToolNames =
-                            listOf("web_search", "append_blocks", "web_extract"),
+                            listOf("web_search", "search_chat_history", "web_extract"),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
@@ -861,7 +754,7 @@ class RustLoopInferenceServiceTest {
                             activeTools =
                                 listOf(
                                     ToolDefinition.WEB_SEARCH,
-                                    ToolDefinition.APPEND_BLOCKS,
+                                    ToolDefinition.SEARCH_CHAT_HISTORY,
                                     ToolDefinition.WEB_EXTRACT,
                                 ),
                         ),
@@ -872,7 +765,7 @@ class RustLoopInferenceServiceTest {
             val secondTools = inner.toolsPerInvocation[1].map { it.name }
             assertEquals(firstTools, secondTools)
             assertEquals(
-                listOf("append_blocks", "web_extract", "web_search"),
+                listOf("search_chat_history", "web_extract", "web_search"),
                 firstTools.sorted(),
             )
         }
@@ -886,7 +779,7 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        activeToolNames = listOf("web_search", "append_blocks"),
+                        activeToolNames = listOf("web_search", "search_chat_history"),
                         allowToolCall = false,
                     )
                     send(AgentLoopEvent.Finished)
@@ -899,12 +792,12 @@ class RustLoopInferenceServiceTest {
                     options =
                         GenerationOptions(
                             reasoningBudget = 0,
-                            activeTools = listOf(ToolDefinition.WEB_SEARCH, ToolDefinition.APPEND_BLOCKS),
+                            activeTools = listOf(ToolDefinition.WEB_SEARCH, ToolDefinition.SEARCH_CHAT_HISTORY),
                         ),
                 ).toList()
 
             assertEquals(
-                listOf("append_blocks", "web_search"),
+                listOf("search_chat_history", "web_search"),
                 inner.lastAvailableTools.map { it.name },
             )
         }
@@ -918,13 +811,13 @@ class RustLoopInferenceServiceTest {
                     host.completeModelTurn(
                         sessionMessages = emptyList(),
                         systemPrompt = "system",
-                        activeToolNames = listOf("web_search", "append_blocks"),
+                        activeToolNames = listOf("web_search", "search_chat_history"),
                         allowToolCall = true,
                     )
                     send(AgentLoopEvent.Finished)
                 }
             val service = createService(agentLoopPort = port, inner = inner)
-            val expectedSorted = listOf("append_blocks", "web_search")
+            val expectedSorted = listOf("search_chat_history", "web_search")
 
             service
                 .sendPrompt(
@@ -932,7 +825,7 @@ class RustLoopInferenceServiceTest {
                     options =
                         GenerationOptions(
                             reasoningBudget = 0,
-                            activeTools = listOf(ToolDefinition.WEB_SEARCH, ToolDefinition.APPEND_BLOCKS),
+                            activeTools = listOf(ToolDefinition.WEB_SEARCH, ToolDefinition.SEARCH_CHAT_HISTORY),
                         ),
                 ).toList()
             val firstTurnTools = inner.toolsPerInvocation.single().map { it.name }
@@ -943,7 +836,7 @@ class RustLoopInferenceServiceTest {
                     options =
                         GenerationOptions(
                             reasoningBudget = 0,
-                            activeTools = listOf(ToolDefinition.APPEND_BLOCKS, ToolDefinition.WEB_SEARCH),
+                            activeTools = listOf(ToolDefinition.SEARCH_CHAT_HISTORY, ToolDefinition.WEB_SEARCH),
                         ),
                 ).toList()
             val secondTurnTools = inner.toolsPerInvocation.last().map { it.name }
@@ -1832,40 +1725,6 @@ class RustLoopInferenceServiceTest {
             assertNotNull(events.filterIsInstance<InferenceEvent.WebSearchResults>().single())
             assertEquals("FIFO", events.filterIsInstance<InferenceEvent.CompactionApplied>().single().tier)
             assertEquals("web_search", events.filterIsInstance<InferenceEvent.ToolRepaired>().single().resolvedName)
-        }
-
-    @Test
-    fun `FAAL-AR-03 append_blocks with fullDocument emits Artifacts`() =
-        runTest {
-            val port =
-                CapturingAgentLoopPort { host ->
-                    host.onToolResult(
-                        toolName = ToolDefinition.APPEND_BLOCKS.name,
-                        argumentsJson = """{"artifactId":"art-done-1"}""",
-                        resultJson =
-                            """
-                            {
-                              "status":"success",
-                              "isComplete":true,
-                              "title":"Done Doc",
-                              "fullDocument":{"version":"1.0","metadata":{"title":"Done Doc"},"blocks":[{"type":"paragraph","text":"Done"}]}
-                            }
-                            """.trimIndent(),
-                    )
-                    send(AgentLoopEvent.Finished)
-                }
-            val service = createService(agentLoopPort = port)
-
-            val events =
-                service
-                    .sendPrompt(
-                        prompt = "artifact",
-                        options = GenerationOptions(reasoningBudget = 0),
-                    ).toList()
-
-            val artifactEvent = events.filterIsInstance<InferenceEvent.Artifacts>().single()
-            assertEquals(1, artifactEvent.artifacts.size, "FAAL-AR-03 artifacts size")
-            assertTrue(artifactEvent.artifacts[0].content.contains("Done"), "FAAL-AR-03 content")
         }
 
     @Test

@@ -202,7 +202,6 @@ fun toolBannerUiFor(toolName: String): com.browntowndev.enclave.feature.chat.Too
                     com.browntowndev.enclave.feature.chat.ToolCallBannerKind.SEARCH
                 }
             ToolCategory.X, ToolCategory.X_COMPANION -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.X_SEARCH
-            ToolCategory.ARTIFACT -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.ARTIFACT
             ToolCategory.MEMORY -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.MEMORY
             ToolCategory.MEDIA -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.MEDIA
             ToolCategory.VISION -> com.browntowndev.enclave.feature.chat.ToolCallBannerKind.IMAGE

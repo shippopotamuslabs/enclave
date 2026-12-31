@@ -32,9 +32,6 @@ class ToolUniverseTest {
                 "search_chat",
                 "get_message_context",
                 "manage_memories",
-                "start_artifact",
-                "append_blocks",
-                "search_current_artifact",
                 "search_x_recent",
                 "generate_image",
                 "generate_video",
@@ -100,19 +97,13 @@ class ToolUniverseTest {
     }
 
     @Test
-    fun `GENERATE_ARTIFACT is a declared pseudo-tool outside ALL_TOOLS but inside generation scope`() {
-        val declared = declaredCompanionTools()
-
-        assertTrue(ToolDefinition.GENERATE_ARTIFACT in declared, "GENERATE_ARTIFACT must be a companion-declared field")
-        assertEquals(ToolKind.PSEUDO, ToolDefinition.GENERATE_ARTIFACT.kind)
-        assertEquals(listOf(ToolDefinition.GENERATE_ARTIFACT), ToolDefinition.PSEUDO_TOOLS)
-        assertFalse(ToolDefinition.GENERATE_ARTIFACT in ToolDefinition.ALL_TOOLS)
-        assertTrue(ToolDefinition.GENERATE_ARTIFACT in ToolDefinition.ALL_GENERATED_TOOLS)
-        assertNull(ToolDefinition.fromName("generate_artifact"))
+    fun `no pseudo-tools are declared and generation scope is ALL_TOOLS`() {
+        assertEquals(emptyList<ToolDefinition>(), ToolDefinition.PSEUDO_TOOLS)
         assertEquals(
-            ToolDefinition.GENERATE_ARTIFACT,
-            ToolDefinition.fromNameInGenerationScope("generate_artifact"),
+            ToolDefinition.ALL_TOOLS + ProfileAnalysisTools.ALL_PROFILE_TOOLS,
+            ToolDefinition.ALL_GENERATED_TOOLS,
         )
+        assertNull(ToolDefinition.fromNameInGenerationScope("generate_artifact"))
     }
 
     @Test

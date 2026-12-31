@@ -19,7 +19,7 @@ class ToolSessionActivationRegistryTest {
     fun seedTurn_replaces_registry() {
         val registry = ToolSessionActivationRegistry()
         registry.seedTurn(listOf("tool_discovery_tool", "web_search"))
-        registry.applySearchActivations(listOf("append_blocks"), chatId = null)
+        registry.applySearchActivations(listOf("search_library"), chatId = null)
         registry.seedTurn(listOf("tool_discovery_tool"))
         assertEquals(listOf("tool_discovery_tool"), registry.orderedActiveNames())
     }
@@ -34,13 +34,13 @@ class ToolSessionActivationRegistryTest {
                 onSearchDiscoveredNewTools = { searchCallbackCount++ },
             )
         registry.seedTurn(listOf("tool_discovery_tool"))
-        registry.applySearchActivations(listOf("append_blocks"), ChatId("chat-1"))
+        registry.applySearchActivations(listOf("search_library"), ChatId("chat-1"))
 
         assertEquals(
-            listOf("tool_discovery_tool", "append_blocks"),
+            listOf("tool_discovery_tool", "search_library"),
             registry.orderedActiveNames(),
         )
-        assertEquals(setOf("append_blocks"), monotonic.activatedNames(ChatId("chat-1")))
+        assertEquals(setOf("search_library"), monotonic.activatedNames(ChatId("chat-1")))
         assertEquals(1, searchCallbackCount)
     }
 
@@ -104,10 +104,10 @@ class ToolSessionActivationRegistryTest {
         val registry = ToolSessionActivationRegistry()
         registry.seedTurn(listOf("tool_discovery_tool"))
 
-        registry.applySearchActivations(listOf("web_search", "append_blocks"), chatId = null)
+        registry.applySearchActivations(listOf("web_search", "search_library"), chatId = null)
 
         assertEquals(
-            listOf("tool_discovery_tool", "web_search", "append_blocks"),
+            listOf("tool_discovery_tool", "web_search", "search_library"),
             registry.orderedActiveNames(),
         )
     }

@@ -117,7 +117,6 @@ class ChatViewModelGenerationStateTransitionTest {
                 studioRepository = studioRepository,
                 shareChatUseCase = FakeShareChatUseCase(),
                 chatRepository = chatRepository,
-                exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             )
         viewModel = harness.viewModel

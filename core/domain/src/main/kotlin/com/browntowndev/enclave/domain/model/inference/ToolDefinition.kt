@@ -34,9 +34,7 @@ data class ToolDefinition(
     val prerequisites: Set<String> = emptySet(),
 ) {
     val schema: ToolSchema by lazy {
-        schemaProvider?.getSchema(name)?.let { ToolSchema.fromFullSchema(it) }
-            ?: schemaOverride
-            ?: ToolSchemaGenerator.generateSchema(parametersClass)
+        schemaOverride ?: ToolSchemaGenerator.generateSchema(parametersClass)
     }
 
     val parametersJson: String by lazy {
@@ -168,8 +166,6 @@ data class ToolDefinition(
     }
 
     companion object {
-        var schemaProvider: DynamicToolSchemaProvider? = null
-
         val SEARCH_TOOLS = CoreToolDefinitions.SEARCH_TOOLS
         val READ_CONTEXT_REFERENCE = CoreToolDefinitions.READ_CONTEXT_REFERENCE
         val WEB_SEARCH = CoreToolDefinitions.WEB_SEARCH
@@ -179,9 +175,6 @@ data class ToolDefinition(
         val SEARCH_CHAT = CoreToolDefinitions.SEARCH_CHAT
         val GET_MESSAGE_CONTEXT = CoreToolDefinitions.GET_MESSAGE_CONTEXT
         val MANAGE_MEMORIES = CoreToolDefinitions.MANAGE_MEMORIES
-        val START_ARTIFACT = CoreToolDefinitions.START_ARTIFACT
-        val APPEND_BLOCKS = CoreToolDefinitions.APPEND_BLOCKS
-        val SEARCH_CURRENT_ARTIFACT = CoreToolDefinitions.SEARCH_CURRENT_ARTIFACT
         val X_SEARCH = XMediaToolDefinitions.X_SEARCH
         val GENERATE_IMAGE = XMediaToolDefinitions.GENERATE_IMAGE
         val GENERATE_VIDEO = XMediaToolDefinitions.GENERATE_VIDEO
@@ -202,7 +195,6 @@ data class ToolDefinition(
         val CODING_SESSION_STATUS = CodingToolDefinitions.CODING_SESSION_STATUS
         val SET_CODING_TODOS = CodingToolDefinitions.SET_CODING_TODOS
         val STOP_CODING_SESSION = CodingToolDefinitions.STOP_CODING_SESSION
-        val GENERATE_ARTIFACT = CoreToolDefinitions.GENERATE_ARTIFACT
         val SEARCH_LIBRARY = LibraryToolDefinitions.SEARCH_LIBRARY
         val LIST_LIBRARY_DOCUMENTS = LibraryToolDefinitions.LIST_LIBRARY_DOCUMENTS
         val ATTACH_LIBRARY_DOCUMENT = LibraryToolDefinitions.ATTACH_LIBRARY_DOCUMENT
@@ -231,7 +223,7 @@ data class ToolDefinition(
          */
         val ALL_TOOLS: List<ToolDefinition> = DECLARED_TOOLS.filter { it.kind == ToolKind.REAL }
 
-        /** Declared pseudo-tools (today only [GENERATE_ARTIFACT]), in declaration order. */
+        /** Declared pseudo-tools, in declaration order. Empty today; kept so a future pseudo-tool enters the generation scope by construction. */
         val PSEUDO_TOOLS: List<ToolDefinition> = DECLARED_TOOLS.filter { it.kind == ToolKind.PSEUDO }
 
         /** The CAC coding tools, in family order: the [ToolCategory.CODING] slice of [ALL_TOOLS] (ENC-971). */
@@ -263,8 +255,6 @@ data class ToolDefinition(
 
         val LIBRARY_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.LIBRARY)
 
-        val ARTIFACT_TOOL_NAME_SET: Set<String> = ALL_TOOLS.toolNamesInCategory(ToolCategory.ARTIFACT)
-
         /**
          * Cohesive built-in family bundles that must always attach atomically —
          * never as a partial ranked slice (ENC-1318).
@@ -272,7 +262,6 @@ data class ToolDefinition(
         val ATOMIC_FAMILY_BUNDLES: List<Set<String>> =
             listOf(
                 CODING_TOOL_NAME_SET,
-                ARTIFACT_TOOL_NAME_SET,
                 LIBRARY_TOOL_NAME_SET,
                 MEMORY_TOOL_NAME_SET,
                 X_COMPANION_TOOL_NAME_SET,
@@ -305,7 +294,7 @@ data class ToolDefinition(
         fun fromName(name: String): ToolDefinition? = ALL_TOOLS.find { it.name == name }
 
         fun fromNameInGenerationScope(name: String): ToolDefinition? =
-            fromName(name) ?: ProfileAnalysisTools.fromName(name) ?: GENERATE_ARTIFACT.takeIf { it.name == name }
+            fromName(name) ?: ProfileAnalysisTools.fromName(name) ?: PSEUDO_TOOLS.firstOrNull { it.name == name }
 
         /** True when [names] contains any member of the coding family. */
         fun hasCodingFamily(names: Collection<String>): Boolean = names.any { it in CODING_TOOL_NAME_SET }

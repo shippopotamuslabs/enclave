@@ -1,7 +1,7 @@
 #!/bin/bash
 set -e
 
-# Configuration (match scripts/build-docgen-bindings.sh)
+# Configuration
 ANDROID_API=34
 TARGET_ARCH="aarch64-linux-android"
 

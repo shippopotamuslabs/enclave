@@ -41,7 +41,7 @@ class LibraryItemUseCasesTest {
     fun observeItems_filtersBySegment() =
         runTest {
             val media = item("m1", LibrarySegment.MEDIA, LibrarySourceKind.STUDIO_MEDIA)
-            val doc = item("d1", LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN)
+            val doc = item("d1", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC)
             itemPort.seed(media, doc)
 
             observeItems(LibrarySegment.MEDIA).test {
@@ -116,7 +116,7 @@ class LibraryItemUseCasesTest {
     @Test
     fun recordOpened_usesInjectedClock() =
         runTest {
-            itemPort.seed(item("d1", LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN))
+            itemPort.seed(item("d1", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC))
             currentTime = 42_000L
 
             recordOpened("d1")
@@ -127,7 +127,7 @@ class LibraryItemUseCasesTest {
     fun deleteItems_removesSpecifiedItems() =
         runTest {
             itemPort.seed(
-                item("d1", LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN),
+                item("d1", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC),
                 item("d2", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC),
             )
 

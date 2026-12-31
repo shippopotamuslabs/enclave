@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 
 import com.browntowndev.enclave.domain.model.artifact.MimeType
-import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.AttachLibraryDocumentParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
@@ -9,7 +8,6 @@ import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.FindingCategory
-import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
 import com.browntowndev.enclave.domain.model.inference.GenerateMusicToolParams
 import com.browntowndev.enclave.domain.model.inference.GenerateVideoToolParams
@@ -28,14 +26,12 @@ import com.browntowndev.enclave.domain.model.inference.ReadFindingsParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RecordFindingParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
-import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.SearchLibraryParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.SearchConversationsParams
 import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
 import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
-import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.WebExtractParams
@@ -285,46 +281,6 @@ internal data class XMentionSearchParamsDto(
 }
 
 @Serializable
-internal data class StartArtifactParamsDto(
-    val title: String,
-    val author: String? = null,
-) {
-    fun toDomain(): StartArtifactParams = StartArtifactParams(title = title, author = author)
-
-    companion object {
-        fun fromDomain(params: StartArtifactParams): StartArtifactParamsDto =
-            StartArtifactParamsDto(title = params.title, author = params.author)
-    }
-}
-
-@Serializable
-internal data class AppendBlocksParamsDto(
-    val artifactId: String,
-    val blocks: List<JsonElement>,
-    val isComplete: Boolean = false,
-) {
-    fun toDomain(): AppendBlocksParams = AppendBlocksParams(artifactId = artifactId, blocks = blocks, isComplete = isComplete)
-
-    companion object {
-        fun fromDomain(params: AppendBlocksParams): AppendBlocksParamsDto =
-            AppendBlocksParamsDto(artifactId = params.artifactId, blocks = params.blocks, isComplete = params.isComplete)
-    }
-}
-
-@Serializable
-internal data class SearchArtifactParamsDto(
-    val artifactId: String,
-    val query: String,
-) {
-    fun toDomain(): SearchArtifactParams = SearchArtifactParams(artifactId = artifactId, query = query)
-
-    companion object {
-        fun fromDomain(params: SearchArtifactParams): SearchArtifactParamsDto =
-            SearchArtifactParamsDto(artifactId = params.artifactId, query = params.query)
-    }
-}
-
-@Serializable
 internal data class GenerateImageToolParamsDto(
     val prompt: String,
     val aspect_ratio: String = "1:1",
@@ -473,27 +429,6 @@ internal data class ReadFindingsParamsDto(
 
     companion object {
         fun fromDomain(params: ReadFindingsParams): ReadFindingsParamsDto = ReadFindingsParamsDto(category = params.category)
-    }
-}
-
-/**
- * Wire spelling of [GenerateArtifactParams.targetFormat] is the [MimeType] enum name
- * (e.g. "PDF", "WORD"). The DTO carries that spelling as a plain string so the wire
- * shape stays fixed regardless of how [MimeType] itself is (de)serialized; it maps
- * to/from the enum name explicitly.
- */
-@Serializable
-internal data class GenerateArtifactParamsDto(
-    val targetFormat: String = MimeType.PDF.name,
-    val title: String,
-    val content: String,
-) {
-    fun toDomain(): GenerateArtifactParams =
-        GenerateArtifactParams(targetFormat = MimeType.valueOf(targetFormat), title = title, content = content)
-
-    companion object {
-        fun fromDomain(params: GenerateArtifactParams): GenerateArtifactParamsDto =
-            GenerateArtifactParamsDto(targetFormat = params.targetFormat.name, title = params.title, content = params.content)
     }
 }
 

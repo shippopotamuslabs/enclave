@@ -121,7 +121,6 @@ class ChatInferenceRequestPreparerXSearchPreRetrievalTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
-            cacEffectiveEndpointPort = FakeCacEffectiveEndpointPort(),
             embeddingEnginePort = embeddingEnginePort,
             promptComposer = promptComposer,
             searchIntentClassifier = searchIntentClassifier,

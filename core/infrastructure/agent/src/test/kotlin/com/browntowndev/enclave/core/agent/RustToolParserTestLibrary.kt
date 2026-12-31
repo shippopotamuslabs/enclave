@@ -32,17 +32,26 @@ object RustToolParserTestLibrary {
      * built most recently rather than hard-coding a single (possibly stale) path.
      */
     private fun locateHostLibrary(): File {
-        val targetDir = locateProjectRoot()
-            .resolve("third_party/agent_core/target")
-            .absoluteFile
+        val projectRoot = locateProjectRoot()
+        // agent_core is a superproject workspace member, so cargo writes
+        // the host cdylib to the superproject `target/` (see
+        // scripts/build-agent-bindings.sh). The submodule-local target
+        // dir only exists for standalone submodule builds and can hold
+        // a stale library from an old checkout whose UniFFI checksum no
+        // longer matches the generated bindings.
+        val workspaceTarget = projectRoot.resolve("target").absoluteFile
+        val submoduleTarget =
+            projectRoot.resolve("third_party/agent_core/target").absoluteFile
         val candidates = listOf(
-            targetDir.resolve("debug/deps/libagent_core.so"),
-            targetDir.resolve("debug/libagent_core.so"),
+            workspaceTarget.resolve("debug/deps/libagent_core.so"),
+            workspaceTarget.resolve("debug/libagent_core.so"),
+            submoduleTarget.resolve("debug/deps/libagent_core.so"),
+            submoduleTarget.resolve("debug/libagent_core.so"),
         ).filter(File::isFile)
         val hostLibrary = candidates.maxByOrNull(File::lastModified)
         require(hostLibrary != null) {
-            "Missing host agent_core library under ${targetDir.path}; run " +
-                "`cargo build --manifest-path third_party/agent_core/Cargo.toml` first."
+            "Missing host agent_core library under ${workspaceTarget.path} " +
+                "(or ${submoduleTarget.path}); run `cargo build -p agent_core` first."
         }
         return hostLibrary.absoluteFile
     }

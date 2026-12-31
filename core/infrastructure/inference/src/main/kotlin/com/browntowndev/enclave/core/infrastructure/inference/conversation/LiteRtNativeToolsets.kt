@@ -2,16 +2,13 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
-import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.GetMessageContextParams
-import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
-import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
@@ -24,11 +21,9 @@ import com.google.ai.edge.litertlm.tool
 import java.util.concurrent.CancellationException as JavaCancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.Json as KJson
-import kotlinx.serialization.json.jsonArray
 
 /**
- * Native LiteRT [ToolSet] providers for high-frequency and artifact tools.
+ * Native LiteRT [ToolSet] providers for high-frequency tools.
  *
  * Argument JSON is encoded through the [LiteRtToolContext] codec port
  * (ENC-686): the infrastructure codec owns the wire shape.
@@ -57,9 +52,6 @@ internal object LiteRtNativeToolsets {
                         ToolDefinition.SEARCH_CHAT_HISTORY.name -> LocalSearchChatHistoryToolset(context)
                         ToolDefinition.SEARCH_CHAT.name -> LocalSearchChatToolset(context)
                         ToolDefinition.GET_MESSAGE_CONTEXT.name -> LocalGetMessageContextToolset(context)
-                        ToolDefinition.START_ARTIFACT.name -> LocalStartArtifactToolset(context)
-                        ToolDefinition.APPEND_BLOCKS.name -> LocalAppendBlocksToolset(context)
-                        ToolDefinition.SEARCH_CURRENT_ARTIFACT.name -> LocalSearchArtifactToolset(context)
                         else -> null
                     }
                 if (set != null) add(set)
@@ -257,101 +249,6 @@ internal object LiteRtNativeToolsets {
                     modelType = context.modelType,
                     chatId = context.chatId,
                     userMessageId = context.userMessageId,
-                )
-            }
-    }
-
-    internal class LocalStartArtifactToolset(
-        private val context: LiteRtToolContext,
-    ) : ToolSet {
-        @com.google.ai.edge.litertlm.Tool(
-            description =
-                "Start a downloadable PDF or Word (.docx) document on the offline fallback path. " +
-                    "Returns artifact_id for append_blocks. Use for a simple PDF or Word document when the user " +
-                    "asks to make one. Call once before append_blocks.",
-        )
-        fun start_artifact(
-            @ToolParam(description = "The document title as a top-level string.") title: String,
-            @ToolParam(description = "The document author. Leave empty if not specified.") author: String = "",
-        ): String =
-            dispatchTool(context, ToolDefinition.START_ARTIFACT) {
-                val params =
-                    StartArtifactParams(
-                        title = title,
-                        author = author.takeIf { it.isNotBlank() },
-                    )
-                ToolCallRequest(
-                    toolName = ToolDefinition.START_ARTIFACT.name,
-                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
-                    provider = "LITERT",
-                    modelType = context.modelType,
-                    chatId = context.chatId,
-                    userMessageId = context.userMessageId,
-                    assistantMessageId = context.turn.latestAssistantMessageId,
-                )
-            }
-    }
-
-    internal class LocalAppendBlocksToolset(
-        private val context: LiteRtToolContext,
-    ) : ToolSet {
-        @com.google.ai.edge.litertlm.Tool(
-            description =
-                "Add sections to the in-progress fallback PDF/Word document. Emit 10-15 blocks per call. " +
-                    "Set is_complete=true on the final call to finish export.",
-        )
-        fun append_blocks(
-            @ToolParam(description = "The artifact ID returned by start_artifact.") artifact_id: String,
-            @ToolParam(description = "JSON array of document blocks to append.") blocks: String,
-            @ToolParam(description = "Set to true when this is the final batch of blocks.") is_complete: Boolean = false,
-        ): String =
-            dispatchTool(context, ToolDefinition.APPEND_BLOCKS) {
-                val blockList =
-                    runCatching { KJson.parseToJsonElement(blocks).jsonArray.toList() }
-                        .getOrDefault(emptyList())
-                val params =
-                    AppendBlocksParams(
-                        artifactId = artifact_id,
-                        blocks = blockList,
-                        isComplete = is_complete,
-                    )
-                ToolCallRequest(
-                    toolName = ToolDefinition.APPEND_BLOCKS.name,
-                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
-                    provider = "LITERT",
-                    modelType = context.modelType,
-                    chatId = context.chatId,
-                    userMessageId = context.userMessageId,
-                    assistantMessageId = context.turn.latestAssistantMessageId,
-                )
-            }
-    }
-
-    internal class LocalSearchArtifactToolset(
-        private val context: LiteRtToolContext,
-    ) : ToolSet {
-        @com.google.ai.edge.litertlm.Tool(
-            description =
-                "Search the PDF/Word document currently being written to recall details lost from context.",
-        )
-        fun search_current_artifact(
-            @ToolParam(description = "The artifact ID to search within.") artifact_id: String,
-            @ToolParam(description = "The semantic search query.") query: String,
-        ): String =
-            dispatchTool(context, ToolDefinition.SEARCH_CURRENT_ARTIFACT) {
-                val params =
-                    SearchArtifactParams(
-                        artifactId = artifact_id,
-                        query = query,
-                    )
-                ToolCallRequest(
-                    toolName = ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
-                    argumentsJson = context.toolArgumentsCodecPort.encode(params),
-                    provider = "LITERT",
-                    modelType = context.modelType,
-                    chatId = context.chatId,
-                    userMessageId = context.userMessageId,
-                    assistantMessageId = context.turn.latestAssistantMessageId,
                 )
             }
     }

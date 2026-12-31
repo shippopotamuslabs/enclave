@@ -28,7 +28,7 @@
 #   --help                 Show this help text
 #
 # Scopes:
-#   rust-workspace  desktop/ + third_party/{agent_core,classifier_core,docgen_core}
+#   rust-workspace  desktop/ + third_party/{agent_core,classifier_core}
 #   desktop         desktop app only (fastest)
 #   all             entire monorepo incl. Kotlin, vendored C++, HTML, etc. (slow/noisy)
 #
@@ -284,7 +284,6 @@ resolve_scope_paths() {
         desktop
         third_party/agent_core
         third_party/classifier_core
-        third_party/docgen_core
       )
       local rel abs_paths=()
       for rel in "${rel_paths[@]}"; do

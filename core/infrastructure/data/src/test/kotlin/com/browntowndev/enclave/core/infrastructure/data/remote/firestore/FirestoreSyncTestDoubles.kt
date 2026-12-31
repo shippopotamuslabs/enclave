@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.core.infrastructure.data.inertWorkManager
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
@@ -569,7 +568,6 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun libraryItemStateDao(): LibraryItemStateDao = recordingDao<LibraryItemStateDao>().dao
 
-    override fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao = recordingDao<ArtifactBlockEmbeddingDao>().dao
 
     override fun messageFileDao(): MessageFileDao = recordingDao<MessageFileDao>().dao
 

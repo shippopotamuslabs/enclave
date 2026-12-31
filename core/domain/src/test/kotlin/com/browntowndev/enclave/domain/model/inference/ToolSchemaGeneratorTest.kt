@@ -3,6 +3,7 @@ package com.browntowndev.enclave.domain.model.inference
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -15,6 +16,12 @@ class ToolSchemaGeneratorTest {
         VALUE_A,
         VALUE_B,
     }
+
+    @Serializable
+    data class JsonListParams(
+        @property:ToolParam(description = "A list of JSON elements")
+        val blocks: List<JsonElement>,
+    ) : ToolParameters
 
     @Serializable
     data class ComplexParams(
@@ -113,7 +120,7 @@ class ToolSchemaGeneratorTest {
         val schema =
             ToolSchemaGenerator
                 .generateSchema(
-                    com.browntowndev.enclave.domain.model.inference.AppendBlocksParams::class,
+                    JsonListParams::class,
                 ).toJsonObject()
         val properties = schema["properties"]?.jsonObject!!
         val blocks = properties["blocks"]?.jsonObject!!
@@ -124,11 +131,11 @@ class ToolSchemaGeneratorTest {
     // ── FSIE-05 ──────────────────────────────────────────────────────────────────
 
     @Test
-    fun `FSIE-05 AppendBlocksParams blocks items emits type object not empty schema`() {
+    fun `FSIE-05 JsonElement list items emit type object not empty schema`() {
         val schema =
             ToolSchemaGenerator
                 .generateSchema(
-                    com.browntowndev.enclave.domain.model.inference.AppendBlocksParams::class,
+                    JsonListParams::class,
                 ).toJsonObject()
         val properties = schema["properties"]?.jsonObject!!
         val blocks = properties["blocks"]?.jsonObject!!
@@ -161,7 +168,7 @@ class ToolSchemaGeneratorTest {
         val schema =
             ToolSchemaGenerator
                 .generateSchema(
-                    com.browntowndev.enclave.domain.model.inference.AppendBlocksParams::class,
+                    JsonListParams::class,
                 ).toJsonObject()
         val properties = schema["properties"]?.jsonObject!!
         val blocks = properties["blocks"]?.jsonObject!!

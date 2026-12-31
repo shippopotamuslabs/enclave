@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test
 /** Pins the ENC-1197 icon/title taxonomy for every category and the unknown fallback. */
 class ToolVisualsTest {
     @Test
-    fun `every real tool declares visuals and the universe is 35 tools`() {
-        assertEquals(35, ToolDefinition.ALL_TOOLS.size)
+    fun `every real tool declares visuals and the universe is 32 tools`() {
+        assertEquals(32, ToolDefinition.ALL_TOOLS.size)
         ToolDefinition.ALL_TOOLS.forEach { tool ->
             val visual = ToolVisuals.forDefinition(tool)
             assertTrue(visual.title.isNotBlank(), "blank title for ${tool.name}")
@@ -47,8 +47,7 @@ class ToolVisualsTest {
     }
 
     @Test
-    fun `artifact memory vision context discovery categories map`() {
-        assertEquals(ToolIconToken.DESCRIPTION, ToolVisuals.forToolName("start_artifact").icon)
+    fun `memory vision context discovery categories map`() {
         assertEquals(ToolIconToken.HISTORY, ToolVisuals.forToolName("search_chat").icon)
         assertEquals(ToolIconToken.HISTORY, ToolVisuals.forToolName("manage_memories").icon)
         assertEquals(ToolIconToken.IMAGE_SEARCH, ToolVisuals.forToolName("attached_image_inspect").icon)
@@ -74,7 +73,6 @@ class ToolVisualsTest {
     fun `titles strip ellipsis and use noun overrides`() {
         assertEquals("Web search", ToolVisuals.forToolName("web_search").title)
         assertEquals("Web page", ToolVisuals.forToolName("web_extract").title)
-        assertEquals("New document", ToolVisuals.forToolName("start_artifact").title)
         assertEquals("Image", ToolVisuals.forToolName("generate_image").title)
         assertEquals("Memories", ToolVisuals.forToolName("manage_memories").title)
         assertEquals("Message context", ToolVisuals.forToolName("get_message_context").title)

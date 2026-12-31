@@ -227,12 +227,6 @@ class GenerateChatResponseUseCaseTurnSessionTest {
             urls: List<String>,
         ) = delegate.markWebSearchSourcesExtracted(key, urls)
 
-        override suspend fun attachArtifact(
-            key: ActiveChatTurnKey,
-            assistantMessageId: MessageId,
-            artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
-        ) = delegate.attachArtifact(key, assistantMessageId, artifact)
-
         override suspend fun attachMedia(
             key: ActiveChatTurnKey,
             assistantMessageId: MessageId,

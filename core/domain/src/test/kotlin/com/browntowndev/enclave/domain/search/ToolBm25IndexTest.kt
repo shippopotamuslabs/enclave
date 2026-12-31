@@ -11,23 +11,23 @@ class ToolBm25IndexTest {
         ToolSearchTestFixtures.bm25Catalog.associate { entry -> entry.name to entry.description }
 
     @Test
-    fun `TSD-04 BM25 ranks append_blocks for name-like query`() {
+    fun `TSD-04 BM25 ranks append_sections for name-like query`() {
         val index = ToolSearchTestFixtures.bm25Index()
-        val matches = index.search("append_blocks", limit = 5, descriptionsByName = descriptions)
+        val matches = index.search("append_sections", limit = 5, descriptionsByName = descriptions)
 
         assertTrue(matches.isNotEmpty())
-        assertEquals("append_blocks", matches.first().name)
+        assertEquals("append_sections", matches.first().name)
         assertEquals(ToolMatchMethod.BM25, matches.first().matchMethod)
         assertTrue(matches.first().score > 0.0)
     }
 
     @Test
-    fun `TSD-05 BM25 ranks append_blocks for description keyword`() {
+    fun `TSD-05 BM25 ranks append_sections for description keyword`() {
         val index = ToolSearchTestFixtures.bm25Index()
         val matches = index.search("in-progress PDF document", limit = 5, descriptionsByName = descriptions)
 
         assertTrue(matches.isNotEmpty())
-        assertEquals("append_blocks", matches.first().name)
+        assertEquals("append_sections", matches.first().name)
         assertEquals(ToolMatchMethod.BM25, matches.first().matchMethod)
     }
 

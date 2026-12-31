@@ -57,9 +57,8 @@ internal class ChatGenerationAccumulatorManager(
     }
 
     /**
-     * Reconciles the internal state with a snapshot from the ActiveChatTurnSnapshotPort.
-     * This is crucial for capturing out-of-band events like artifact attachments that
-     * happen directly via the snapshot port rather than as inference events.
+     * Reconciles the internal state with a snapshot from the ActiveChatTurnSnapshotPort
+     * for out-of-band events that happen directly via the snapshot port.
      */
     suspend fun reconcileWithSnapshot(snapshot: AccumulatedMessages) {
         snapshot.messages.forEach { (messageId, messageSnapshot) ->
@@ -74,10 +73,6 @@ internal class ChatGenerationAccumulatorManager(
                 accumulator.restoreTranscriptSegments(messageSnapshot.transcriptSegments)
             }
 
-            syncSnapshotArtifacts(
-                accumulator = accumulator,
-                snapshot = messageSnapshot,
-            )
             syncSnapshotSources(
                 accumulator = accumulator,
                 snapshot = messageSnapshot,

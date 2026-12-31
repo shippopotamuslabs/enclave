@@ -85,7 +85,6 @@ internal data class ChatInferencePreparerOptionalParams(
     val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     val cacEndpointUrl: String? = "https://daemon.example.com/mcp",
     val telemetry: Telemetry = FakeTelemetry(),
-    val probeResultOverride: com.browntowndev.enclave.domain.model.cac.EndpointProbeResult? = null,
 )
 
 internal fun chatInferencePreparer(
@@ -101,7 +100,6 @@ internal fun chatInferencePreparer(
     val searchIntentClassifier = optional.searchIntentClassifier
     val cacEndpointUrl = optional.cacEndpointUrl
     val telemetry = optional.telemetry
-    val probeResultOverride = optional.probeResultOverride
     val dependencies =
         TurnContextDependencies(
             memoriesRepository = FakeMemoriesPort(),
@@ -128,10 +126,6 @@ internal fun chatInferencePreparer(
     return ChatInferenceRequestPreparer(
         turnContextDependencies = dependencies,
         settingsRepository = fakeSettingsRepository(settings),
-        cacEffectiveEndpointPort =
-            FakeCacEffectiveEndpointPort(endpointUrl = cacEndpointUrl).apply {
-                this.probeResultOverride = probeResultOverride
-            },
         entitlementPort = entitlementPort,
         embeddingEnginePort = FakeEmbeddingEngine(),
         promptComposer = SearchToolPromptComposer(),

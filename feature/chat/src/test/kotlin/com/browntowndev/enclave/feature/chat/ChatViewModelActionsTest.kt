@@ -71,7 +71,6 @@ class ChatViewModelActionsTest {
     private val activeModelProvider = PerTypeActiveModelProvider()
     private val shareChatUseCase = FakeShareChatUseCase()
     private val chatRepository = FakeChatPort()
-    private val exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase()
 
     private lateinit var chatViewModel: ChatViewModel
     private lateinit var defaultModelsFlow: MutableStateFlow<List<DefaultModelAssignment>>
@@ -118,7 +117,6 @@ class ChatViewModelActionsTest {
                 studioRepository = studioRepository,
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = chatRepository,
-                exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                 stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             )
     }
@@ -328,7 +326,6 @@ class ChatViewModelActionsTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
@@ -534,7 +531,6 @@ class ChatViewModelActionsTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
             val coordinator = harness.chatInputCoordinator
@@ -576,7 +572,6 @@ class ChatViewModelActionsTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
             val coordinator = harness.chatInputCoordinator
@@ -618,7 +613,6 @@ class ChatViewModelActionsTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
@@ -653,7 +647,6 @@ class ChatViewModelActionsTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
@@ -710,7 +703,6 @@ class ChatViewModelActionsTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
@@ -782,7 +774,6 @@ class ChatViewModelActionsTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                     outboundToolConfirmationPort = confirmationPort,
                 )

@@ -68,12 +68,12 @@ class FakeLibraryBlobUploadSyncPort : LibraryBlobUploadSyncPort {
         val path =
             when (sourceKind) {
                 LibrarySourceKind.STUDIO_MEDIA -> "users/$userId/media/$itemId"
-                LibrarySourceKind.DOCGEN, LibrarySourceKind.CAC -> "users/$userId/library/$itemId"
+                LibrarySourceKind.CAC -> "users/$userId/library/$itemId"
             }
         val aadOwner =
             when (sourceKind) {
                 LibrarySourceKind.STUDIO_MEDIA -> "StudioMediaEntity"
-                LibrarySourceKind.DOCGEN, LibrarySourceKind.CAC -> "LibraryItemEntity"
+                LibrarySourceKind.CAC -> "LibraryItemEntity"
             }
         return LibraryBlobLocation(path, VaultAadContexts.cloudBlob(aadOwner, itemId))
     }

@@ -61,7 +61,7 @@ class FakeToolSearchResolverPortParityTest {
     @Test
     fun `exact name query matches production`() =
         runTest {
-            assertParity(query = "append_blocks")
+            assertParity(query = "append_sections")
         }
 
     @Test
@@ -83,8 +83,8 @@ class FakeToolSearchResolverPortParityTest {
     fun `already active tool matches production`() =
         runTest {
             assertParity(
-                query = "append_blocks",
-                activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.APPEND_BLOCKS),
+                query = "read_context_reference",
+                activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.READ_CONTEXT_REFERENCE),
             )
         }
 

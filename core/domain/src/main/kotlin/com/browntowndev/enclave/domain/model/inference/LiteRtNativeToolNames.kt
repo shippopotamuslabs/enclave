@@ -11,9 +11,6 @@ object LiteRtNativeToolNames {
             ToolDefinition.SEARCH_CHAT_HISTORY.name,
             ToolDefinition.SEARCH_CHAT.name,
             ToolDefinition.GET_MESSAGE_CONTEXT.name,
-            ToolDefinition.START_ARTIFACT.name,
-            ToolDefinition.APPEND_BLOCKS.name,
-            ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
         )
 
     fun isCallable(toolName: String): Boolean = toolName in CALLABLE

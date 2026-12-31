@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.application.port.docgen.DocumentValidationPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
 import com.browntowndev.enclave.application.usecase.chat.AnalyzeImageUseCase
@@ -18,8 +17,6 @@ import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeU
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeEnclaveDatabase
-import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
-import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.testing.FakeAuthManager
@@ -56,7 +53,6 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
@@ -93,8 +89,6 @@ class CompositeToolExecutorTest {
     private lateinit var searchChatToolExecutor: FakeSearchChatToolExecutor
     private lateinit var getMessageContextToolExecutor: FakeGetMessageContextToolExecutor
     private lateinit var manageMemoriesToolExecutor: FakeManageMemoriesToolExecutor
-    private lateinit var artifactToolExecutor: FakeArtifactToolExecutor
-    private lateinit var searchArtifactToolExecutor: FakeSearchArtifactToolExecutor
     private lateinit var xSearchToolExecutor: FakeXSearchToolExecutor
     private lateinit var mediaToolExecutor: FakeMediaToolExecutor
     private lateinit var cacSessionPort: FakeCacSessionPort
@@ -116,8 +110,6 @@ class CompositeToolExecutorTest {
         searchChatToolExecutor = FakeSearchChatToolExecutor(deps)
         getMessageContextToolExecutor = FakeGetMessageContextToolExecutor(deps)
         manageMemoriesToolExecutor = FakeManageMemoriesToolExecutor(deps)
-        artifactToolExecutor = FakeArtifactToolExecutor(deps)
-        searchArtifactToolExecutor = FakeSearchArtifactToolExecutor(deps)
         xSearchToolExecutor = FakeXSearchToolExecutor(deps)
         mediaToolExecutor = FakeMediaToolExecutor(deps)
         cacSessionPort = FakeCacSessionPort()
@@ -135,8 +127,6 @@ class CompositeToolExecutorTest {
                 searchChatToolExecutor = searchChatToolExecutor,
                 getMessageContextToolExecutor = getMessageContextToolExecutor,
                 manageMemoriesToolExecutor = manageMemoriesToolExecutor,
-                artifactToolExecutor = artifactToolExecutor,
-                searchArtifactToolExecutor = searchArtifactToolExecutor,
                 xSearchToolExecutor = xSearchToolExecutor,
                 mediaToolExecutor = mediaToolExecutor,
                 cacCodingToolExecutor =
@@ -160,7 +150,6 @@ class CompositeToolExecutorTest {
                         attachLibraryDocument =
                             com.browntowndev.enclave.application.usecase.library.AttachLibraryDocumentUseCase(
                                 com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
-                                com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor(),
                                 com.browntowndev.enclave.core.testing.TestClock(1L),
                             ),
                     ),
@@ -362,30 +351,6 @@ class CompositeToolExecutorTest {
         }
 
     @Test
-    fun `execute emits decoded start artifact parameters on Started event`() =
-        runTest {
-            // ENC-686: the banner consumes decoded params from the event, never raw JSON.
-            val request =
-                ToolCallRequest(
-                    chatId = ChatId("chat-123"),
-                    userMessageId = MessageId("msg-123"),
-                    toolName = ToolDefinition.START_ARTIFACT.name,
-                    argumentsJson = """{"title":"My Doc","author":"Ann"}""",
-                    provider = "test",
-                    modelType = ModelType.DEFAULT,
-                )
-            artifactToolExecutor.script.nextResult = ToolExecutionResult(toolName = request.toolName, resultJson = "{}")
-
-            val eventsDeferred = async(start = CoroutineStart.UNDISPATCHED) { eventBus.events.take(2).toList() }
-            compositeToolExecutor.execute(request)
-            val events = eventsDeferred.await()
-
-            val started = events[0] as ToolExecutionEvent.Started
-            assertEquals(StartArtifactParams(title = "My Doc", author = "Ann"), started.decodedParameters)
-            assertEquals(listOf(request), artifactToolExecutor.script.calls)
-        }
-
-    @Test
     fun `execute routes tavily_extract to extractToolExecutor`() =
         runTest {
             // Given
@@ -499,7 +464,6 @@ class CompositeToolExecutorTest {
                     searchChatToolExecutor.script,
                     getMessageContextToolExecutor.script,
                     manageMemoriesToolExecutor.script,
-                    artifactToolExecutor.script,
                     xSearchToolExecutor.script,
                     mediaToolExecutor.script,
                 )
@@ -890,7 +854,6 @@ class CompositeToolExecutorTest {
         val xSearchRepository = XSearchRepository()
         val webSearchSourceDao = database.webSearchSourceDao()
         val libraryItemDao = database.libraryItemDao()
-        val artifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao()
         val embeddingDao = database.embeddingDao()
         val healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService())
         val toolExecutionEventBus = ToolExecutionEventBus()
@@ -949,14 +912,6 @@ class CompositeToolExecutorTest {
                     clock = TestClock(),
                 )
         }
-    }
-
-    private class PassThroughDocumentValidation : DocumentValidationPort {
-        override fun validate(json: String): Result<Unit> = Result.success(Unit)
-
-        override fun validateStartArtifactArgs(json: String): Result<Unit> = Result.success(Unit)
-
-        override fun validateAppendBlocksArgs(json: String): Result<Unit> = Result.success(Unit)
     }
 
     private class FakeSearchToolExecutor(
@@ -1034,35 +989,6 @@ class CompositeToolExecutorTest {
     ) : ManageMemoriesToolExecutor(
             memoriesRepository = FakeMemoriesPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
-        ) {
-        val script = ExecutorScript()
-
-        override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = script.run(request)
-    }
-
-    private class FakeArtifactToolExecutor(
-        deps: InertDeps,
-    ) : ArtifactToolExecutor(
-            libraryItemDao = deps.libraryItemDao,
-            artifactBlockEmbeddingDao = deps.artifactBlockEmbeddingDao,
-            embeddingDao = deps.embeddingDao,
-            embeddingEngine = FakeEmbeddingEngine(),
-            documentValidation = PassThroughDocumentValidation(),
-            healer = deps.healer,
-            externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        ) {
-        val script = ExecutorScript()
-
-        override suspend fun execute(request: ToolCallRequest): ToolExecutionResult = script.run(request)
-    }
-
-    private class FakeSearchArtifactToolExecutor(
-        deps: InertDeps,
-    ) : SearchArtifactToolExecutor(
-            libraryItemDao = deps.libraryItemDao,
-            artifactBlockEmbeddingDao = deps.artifactBlockEmbeddingDao,
-            embeddingEngine = FakeEmbeddingEngine(),
-            healer = deps.healer,
         ) {
         val script = ExecutorScript()
 

@@ -225,7 +225,6 @@ private fun applyLibraryItemDocumentFields(
     for ((field, enc) in fields) {
         e =
             when (field) {
-                "documentJson" -> e.copy(documentJson = enc)
                 "author" -> e.copy(author = enc)
                 "extractedText" -> e.copy(extractedText = enc)
                 else -> e

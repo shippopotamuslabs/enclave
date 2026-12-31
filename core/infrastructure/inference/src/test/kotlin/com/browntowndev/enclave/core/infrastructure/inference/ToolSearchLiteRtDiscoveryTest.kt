@@ -90,7 +90,7 @@ class ToolSearchLiteRtDiscoveryTest {
                     catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                    catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                 )
             signatureCache.toolCallStrategy = ToolCallStrategy.LITE_RT_NATIVE
 
@@ -98,7 +98,7 @@ class ToolSearchLiteRtDiscoveryTest {
                 toolLoop.executeToolSafely(
                     ToolCallRequest(
                         toolName = ToolDefinition.SEARCH_TOOLS.name,
-                        argumentsJson = """{"capability":"append_blocks"}""",
+                        argumentsJson = """{"capability":"search_chat_history"}""",
                         provider = "LITERT",
                         modelType = ModelType.DEFAULT,
                         chatId = ChatId("chat"),
@@ -115,9 +115,10 @@ class ToolSearchLiteRtDiscoveryTest {
                     "tool_discovery_tool",
                     "web_search",
                     "web_extract",
-                    "append_blocks",
-                    "start_artifact",
-                    "search_current_artifact",
+                    "search_chat_history",
+                    "search_chat",
+                    "get_message_context",
+                    "manage_memories",
                 ),
                 signatureCache.activeToolNames,
             )
@@ -185,7 +186,6 @@ class ToolSearchLiteRtDiscoveryTest {
                     hasImageTool = false,
                     hasMemoryTools = false,
                     hasGetMessageContextTool = false,
-                    hasArtifactTools = false,
                     activeToolNamesKey = "tool_discovery_tool",
                 )
             signatureCache.toolActivationRegistry =
@@ -196,11 +196,11 @@ class ToolSearchLiteRtDiscoveryTest {
             signatureCache.toolCatalog =
                 listOf(
                     catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
-                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                    catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                 )
 
             toolLoop.handleToolSearch(
-                argumentsJson = """{"capability":"append_blocks"}""",
+                argumentsJson = """{"capability":"nonexistent_capability"}""",
                 turnContext = createToolContext(),
             )
 

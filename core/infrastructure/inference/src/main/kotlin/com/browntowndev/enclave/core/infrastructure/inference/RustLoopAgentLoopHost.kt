@@ -213,7 +213,6 @@ internal class RustLoopAgentLoopHost(
     ) {
         rustLoopToolExecutor.emitToolSideEffects(
             toolName = toolName,
-            argumentsJson = argumentsJson,
             resultJson = resultJson,
             options = options,
             emit = sendEvent,

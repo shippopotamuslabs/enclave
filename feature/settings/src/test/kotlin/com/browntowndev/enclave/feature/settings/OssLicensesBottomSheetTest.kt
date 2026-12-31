@@ -492,7 +492,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                     deleteAllChats = FakeDeleteAllChatsUseCase(),
                     deleteAllMedia = FakeDeleteAllMediaUseCase(),
                     deleteAllMemories = FakeDeleteAllMemoriesUseCase(),
-                    deleteAllArtifacts = FakeDeleteAllArtifactsUseCase(),
                     deleteAccount = FakeDeleteAccountUseCase(),
                 ),
         )

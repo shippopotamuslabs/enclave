@@ -108,16 +108,6 @@ sealed interface InferenceEvent {
         val modelType: ModelType,
     ) : InferenceEvent
 
-    /**
-     * Emitted when an artifact generation tool execution completes.
-     * @param artifacts The list of artifacts generated.
-     * @param modelType The type of model that triggered the generation.
-     */
-    data class Artifacts(
-        val artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
-        val modelType: ModelType,
-    ) : InferenceEvent
-
     data class Media(
         val mediaUris: List<String>,
         val mediaIds: List<String> = emptyList(),

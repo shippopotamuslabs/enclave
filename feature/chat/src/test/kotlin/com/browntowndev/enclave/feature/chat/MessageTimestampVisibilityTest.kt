@@ -44,7 +44,6 @@ class MessageTimestampVisibilityTest {
                 studioRepository = FakeStudioPort(),
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = FakeChatPort(),
-                exportArtifactDocumentsUseCase = fakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             )
     }

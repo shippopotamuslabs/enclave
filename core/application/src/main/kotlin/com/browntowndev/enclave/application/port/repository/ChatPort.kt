@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.port.repository
 
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -208,7 +207,6 @@ interface ChatPort {
         messageState: MessageState,
         pipelineStep: PipelineStep?,
         webSearchSources: List<WebSearchSource> = emptyList(),
-        artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest> = emptyList(),
         generatedMediaUris: List<String> = emptyList(),
         generatedMediaAssetIds: List<String> = emptyList(),
         generatedMediaTypes: List<String> = emptyList(),
@@ -225,15 +223,6 @@ interface ChatPort {
      * of the field mapping and of persisted-content sanitization.
      */
     suspend fun persistTurnMessages(messages: List<MessageSnapshot>)
-
-    /**
-     * Saves the user's preferred export format for a generated artifact.
-     * The artifact is addressed by its stable `DocumentEntity.id` (`artifactId`).
-     */
-    suspend fun updateArtifactExportPreference(
-        artifactId: String,
-        format: MimeType,
-    )
 
     /**
      * Deletes a chat by its ID.

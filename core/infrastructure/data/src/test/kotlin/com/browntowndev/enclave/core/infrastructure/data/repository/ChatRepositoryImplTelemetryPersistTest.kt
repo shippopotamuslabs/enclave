@@ -64,7 +64,6 @@ class ChatRepositoryImplTelemetryPersistTest {
                 messageState = MessageState.COMPLETE,
                 pipelineStep = null,
                 webSearchSources = emptyList(),
-                artifacts = emptyList(),
                 generatedMediaUris = emptyList(),
                 generatedMediaAssetIds = emptyList(),
                 generatedMediaTypes = emptyList(),

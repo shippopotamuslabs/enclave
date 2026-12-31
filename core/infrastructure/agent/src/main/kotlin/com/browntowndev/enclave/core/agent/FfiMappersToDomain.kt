@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.inference.AgentManualCompactRes
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.error.AgentFailureException
-import com.browntowndev.enclave.domain.model.inference.AgentArtifactStateAnchor
 import com.browntowndev.enclave.domain.model.inference.AgentContextReference
 import com.browntowndev.enclave.domain.model.inference.AgentLoopCompactionTrigger
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
@@ -64,19 +63,9 @@ internal fun FfiStateLedger.toDomain(): AgentLoopStateLedger =
         openQuestions = openQuestions,
         touchedFiles = touchedFiles,
         toolDecisions = toolDecisions,
-        artifactStates =
-            artifactStates.map { anchor ->
-                AgentArtifactStateAnchor(
-                    artifactId = anchor.artifactId,
-                    observedTotalBlocks = anchor.observedTotalBlocks,
-                    lastBlockPreview = anchor.lastBlockPreview,
-                    continuationInstruction = anchor.continuationInstruction,
-                )
-            },
         summaryRefs = summaryRefs,
         historyRefs = historyRefs,
         retired = retired,
-        retirementArtifacts = retirementArtifacts,
     )
 
 internal fun AgentException.toFailureKind(): ChatInferenceFailureKind =

@@ -226,15 +226,15 @@ class ToolCallUiMapperTest {
     }
 
     @Test
-    fun `artifact media coding x memory generic details render fields`() {
+    fun `library media coding x memory generic details render fields`() {
         val artifact =
             ToolCallUiMapper.toCardUi(
                 record(
-                    toolName = "start_artifact",
+                    toolName = "search_library",
                     detailJson = """{"title":"Quarterly Plan","artifactId":"art-1","blocks":3}""",
                 ),
             )
-        assertEquals("New document", artifact.title)
+        assertEquals("Library search", artifact.title)
         assertTrue(artifact.fields.any { it.label == "Artifact id" && it.value == "art-1" })
 
         val media =

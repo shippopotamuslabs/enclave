@@ -103,11 +103,6 @@ class RecordingCloudSyncTrigger(
         triggerCloudMemoriesPurgeCalls++
     }
 
-    override fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
-        triggerCloudArtifactsPurgeCalls++
-        purgeCutoffs += cutoffMillis
-        onCloudArtifactsPurge?.invoke()
-    }
 }
 
 /** Builds a real [WorkInfo] through its public constructor. */
@@ -193,7 +188,6 @@ fun EnclaveDatabase.chatRepositoryImpl(
         messageTranscriptSegmentDao = messageTranscriptSegmentDao(),
         webSearchSourceDao = webSearchSourceDao(),
         libraryItemDao = libraryItemDao(),
-        libraryItemMutationDao = libraryItemMutationDao(),
         transactionProvider = transactionProvider,
         cleanupDao = cleanupDao(),
         messageInferenceTelemetryDao = messageInferenceTelemetryDao(),
@@ -201,8 +195,6 @@ fun EnclaveDatabase.chatRepositoryImpl(
         healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
         readRepairApplier = realReadRepairApplier(),
         activeChatTurnSnapshotPort = activeChatTurnSnapshotPort,
-        ingestLibraryItem = ingestLibraryItem,
-        getAttachedLibraryDocument = getAttachedLibraryDocument,
     )
 
 /** Real [SensitiveRoomReadRepairApplier] wired over the database's real DAOs. */

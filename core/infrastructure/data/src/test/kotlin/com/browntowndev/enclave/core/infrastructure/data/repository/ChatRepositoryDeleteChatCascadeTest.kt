@@ -63,29 +63,15 @@ class ChatRepositoryDeleteChatCascadeTest : InMemoryEnclaveDatabaseTest() {
                     createdAt = 1000L,
                 ),
             )
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = "doc-cascade",
-                    title = "Doc",
-                    mimeType = "application/json",
-                    segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    messageId = MessageId("msg-cascade"),
-                    documentJson = "{}",
-                ),
-            )
 
             repository.deleteChat(chatId)
 
-            // Final state: the chat, its messages, and its documents are all soft-deleted
+            // Final state: the chat and its messages are all soft-deleted
             // (the DAOs' active-row queries no longer return them), the cascade ran in
             // exactly one transaction, and sync was triggered exactly once.
             assertEquals(1, transactionProvider.runInTransactionCallCount)
             assertNull(database.chatDao().getChatById(chatId))
             assertTrue(database.messageDao().getMessagesByChatId(chatId).isEmpty())
-            // softDeleteDocgenByChatId has no deleted = 0 filter on its message subquery,
-            // so documents attached to the chat's just-soft-deleted messages are also soft-deleted.
-            assertNull(database.libraryItemDao().getItemById("doc-cascade"))
             assertEquals(1, syncTrigger.triggerCalls)
         }
 }

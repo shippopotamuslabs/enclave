@@ -18,9 +18,7 @@ import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
-import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.browntowndev.enclave.domain.model.library.LibrarySyncState
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.util.Clock
 import java.util.UUID
 import javax.inject.Inject
@@ -29,7 +27,7 @@ import javax.inject.Inject
  * One kept-file ingest request (ENC-1090): a generator produces bytes and
  * metadata; ingest alone decides item creation. The port upsert stores the
  * item, produces its preview once, and triggers sync, so every generator
- * (docgen, Studio media, CAC in ENC-1091) lands through this one function.
+ * (Studio media, CAC in ENC-1091) lands through this one function.
  */
 data class LibraryIngestRequest(
     val title: String,
@@ -44,8 +42,6 @@ data class LibraryIngestRequest(
      */
     val replacesItemId: String? = null,
     val localUri: String = "",
-    val documentJson: String? = null,
-    val targetFormat: MimeType? = null,
     val folderId: String? = null,
     val prompt: String? = null,
     val mediaType: String? = null,
@@ -66,7 +62,7 @@ data class LibraryIngestRequest(
     val schemaHash: String? = null,
     /**
      * Staged HTML text for the publish gate (ENC-1096). Set by the CAC path
-     * from the downloaded bytes; null skips the gate (docgen JSON path).
+     * from the downloaded bytes; null skips the gate.
      */
     val htmlText: String? = null,
     /** Declarative state migrations from the manifest (ENC-1096, CAC-100 order). */
@@ -97,10 +93,6 @@ sealed interface LibraryIngestOutcome {
         val existingLocalUri: String? = null,
     ) : LibraryIngestOutcome
 
-    /** Blank docgen document: nothing written; [existing] is the untouched row. */
-    data class Skipped(
-        val existing: LibraryItem?,
-    ) : LibraryIngestOutcome
 }
 
 /**
@@ -109,10 +101,7 @@ sealed interface LibraryIngestOutcome {
  * schema linkage) and, on replace, the existing provenance kind and
  * session while taking chat/message from the request (ENC-1093).
  * Derived preview/excerpt carry over only when the content is unchanged;
- * a content change clears them so they regenerate (ENC-1093). A blank
- * docgen document never writes: the existing row (if any) stays
- * untouched, and null returns when nothing was ever kept under that
- * identity.
+ * a content change clears them so they regenerate (ENC-1093).
  */
 class IngestLibraryItemUseCase
     @Inject
@@ -142,7 +131,6 @@ class IngestLibraryItemUseCase
             return when (val outcome = invokeWithOutcome(request, sidecarPreviewBytes)) {
                 is LibraryIngestOutcome.Kept -> outcome.item
                 is LibraryIngestOutcome.GateFailed -> null
-                is LibraryIngestOutcome.Skipped -> outcome.existing
             }
         }
 
@@ -158,7 +146,6 @@ class IngestLibraryItemUseCase
             sidecarPreviewBytes: ByteArray? = null,
         ): LibraryIngestOutcome {
             val existing = resolveExisting(request)
-            if (isBlankDocgenDocument(request)) return LibraryIngestOutcome.Skipped(existing)
             val plan = when (val gate = gateRunner.evaluate(request, existing)) {
                 is GateDecision.NotApplicable -> null
                 is GateDecision.Passed -> gate.plan
@@ -228,9 +215,7 @@ class IngestLibraryItemUseCase
                             LibraryDocumentFormat.HTML,
                 prompt = prefer(request.prompt, existing?.prompt),
                 mediaType = prefer(request.mediaType, existing?.mediaType),
-                documentJson = prefer(request.documentJson, existing?.documentJson),
                 author = prefer(request.author, existing?.author),
-                targetFormat = prefer(request.targetFormat, existing?.targetFormat),
                 extractedText = if (derivedStale) null else existing?.extractedText,
                 stateSchemaJson = schema.stateSchemaJson,
                 schemaVersion = schema.schemaVersion,
@@ -239,8 +224,8 @@ class IngestLibraryItemUseCase
         }
 
         /**
-         * Replace keeps the existing kind and session (a docgen replacement
-         * of a CAC living document stays CAC with its schema/state linkage);
+         * Replace keeps the existing kind and session (a replacement of a
+         * CAC living document stays CAC with its schema/state linkage);
          * chat and message follow the request that produced the new version.
          */
         private fun mergedProvenance(
@@ -260,10 +245,9 @@ class IngestLibraryItemUseCase
             request: LibraryIngestRequest,
             existing: LibraryItem,
         ): Boolean {
-            val documentChanged = request.documentJson != null && request.documentJson != existing.documentJson
             val uriChanged = request.localUri.isNotBlank() && request.localUri != existing.localUri
             val hashChanged = request.contentHash != null && request.contentHash != existing.contentHash
-            return documentChanged || uriChanged || hashChanged
+            return uriChanged || hashChanged
         }
 
         private fun <T> prefer(
@@ -288,23 +272,16 @@ class IngestLibraryItemUseCase
             return libraryItemPort.findBySessionAndContentHash(sessionId, contentHash)
         }
 
-        private fun isBlankDocgenDocument(request: LibraryIngestRequest): Boolean =
-            request.provenance.sourceKind == LibrarySourceKind.DOCGEN && request.documentJson.isNullOrBlank()
-
         private fun syncStateFor(
             request: LibraryIngestRequest,
             existing: LibraryItem?,
         ): LibrarySyncState {
-            if (request.preserveExistingSyncState) return existing?.syncState ?: initialSyncState(request)
-            return initialSyncState(request)
+            if (request.preserveExistingSyncState) return existing?.syncState ?: initialSyncState()
+            return initialSyncState()
         }
 
-        private fun initialSyncState(request: LibraryIngestRequest): LibrarySyncState =
-            if (request.provenance.sourceKind == LibrarySourceKind.DOCGEN) {
-                LibrarySyncState.LOCAL_ONLY
-            } else {
-                LibrarySyncState.PENDING_UPLOAD
-            }
+        private fun initialSyncState(): LibrarySyncState =
+            LibrarySyncState.PENDING_UPLOAD
     }
 
 /** Gate verdict inside [LivingPublishGateRunner] (ENC-1096). */
@@ -343,7 +320,7 @@ private class LivingPublishGateRunner(
     ): GateDecision {
         val savedState = existing?.let { statePort.getState(it.id)?.stateJson }
         // Living linkage = declared schema, or saved state on an HTML item.
-        // A stray state row on a non-HTML docgen document keeps the ENC-1093
+        // A stray state row on a non-HTML document keeps the ENC-1093
         // carry-over flow and does not engage the gate.
         val existingIsHtml =
             existing != null &&

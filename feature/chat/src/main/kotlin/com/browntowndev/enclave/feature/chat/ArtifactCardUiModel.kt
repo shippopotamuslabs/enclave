@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
  * Preview fields (ENC-1089) come from the ingest preview pipeline: the chat
  * artifact and the Library item are one record, so [libraryItemId] deep-links
  * to that item and [previewUri]/[excerpt] render its stored preview asset.
+ * Every persisted card links to its Library item.
  * The card itself is the shared square preview card (ENC-1277): [metaLine]
  * is the type, size, and edited line under the title.
  */
@@ -26,7 +27,6 @@ import com.browntowndev.enclave.domain.model.library.LibraryPreviewPolicy
 data class ArtifactCardUiModel(
     val artifactId: String,
     val title: String,
-    val documentJson: String,
     val badgeLabel: String,
     val metaLine: String,
     val libraryItemId: String? = null,
@@ -56,13 +56,11 @@ fun ArtifactCardUiModel.toSquarePreviewCardState(): LibrarySquarePreviewCardStat
 
 fun ArtifactGenerationRequest.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel {
     val stored = storedPreview
-    val resolvedMimeType = stored?.mimeType ?: LibraryMimeResolver.mimeTypeForArtifactFormat(targetFormat)
     return artifactCardUiModel(
         ArtifactCardFields(
             artifactId = artifactId,
             title = title,
-            documentJson = content,
-            mimeType = resolvedMimeType,
+            mimeType = stored?.mimeType.orEmpty(),
             previewUri = stored?.previewUri,
             excerpt = stored?.extractedText,
             sizeBytes = stored?.sizeBytes ?: 0L,
@@ -70,8 +68,6 @@ fun ArtifactGenerationRequest.toArtifactCardUiModel(nowMillis: Long): ArtifactCa
             fitPreview = stored?.fitPreview ?: false,
             deleted = stored?.deleted ?: false,
             nowMillis = nowMillis,
-            // Only a row read back from a persisted LibraryItem deep-links; live
-            // generation rows keep the export wizard flow.
             libraryItemId = if (stored != null) artifactId else null,
         ),
     )
@@ -79,14 +75,13 @@ fun ArtifactGenerationRequest.toArtifactCardUiModel(nowMillis: Long): ArtifactCa
 
 /**
  * Library file card (ENC-1089): the same card the chat artifact uses renders a
- * [LibraryItem] directly, so docgen artifacts and CAC files share one surface.
+ * [LibraryItem] directly, so chat artifact cards and CAC files share one surface.
  */
 fun LibraryItem.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel =
     artifactCardUiModel(
         ArtifactCardFields(
             artifactId = id,
             title = title,
-            documentJson = documentJson.orEmpty(),
             mimeType = mimeType,
             previewUri = previewUri,
             excerpt = extractedText,
@@ -105,7 +100,6 @@ fun LibraryItem.toArtifactCardUiModel(nowMillis: Long): ArtifactCardUiModel =
 private data class ArtifactCardFields(
     val artifactId: String,
     val title: String,
-    val documentJson: String,
     val mimeType: String,
     val previewUri: String?,
     val excerpt: String?,
@@ -123,7 +117,6 @@ private fun artifactCardUiModel(fields: ArtifactCardFields): ArtifactCardUiModel
     return ArtifactCardUiModel(
         artifactId = fields.artifactId,
         title = fields.title,
-        documentJson = fields.documentJson,
         badgeLabel = badgeLabel,
         metaLine =
             if (fields.deleted) {
@@ -152,34 +145,3 @@ private fun artifactCardUiModel(fields: ArtifactCardFields): ArtifactCardUiModel
     )
 }
 
-enum class ArtifactExportWizardStep {
-    CHOOSE_FORMAT,
-    CHOOSE_DESTINATION,
-}
-
-enum class WizardExportFormat {
-    PDF,
-    WORD,
-    BOTH,
-}
-
-enum class WizardExportDestination {
-    SHARE,
-    DOWNLOAD,
-}
-
-sealed class ArtifactExportSheetState {
-    data object Hidden : ArtifactExportSheetState()
-
-    data class Visible(
-        val messageId: String,
-        val artifactId: String,
-        val title: String,
-        val step: ArtifactExportWizardStep,
-        val selectedFormat: WizardExportFormat?,
-        val selectedDestination: WizardExportDestination?,
-        val isExporting: Boolean,
-        val documentJson: String,
-        val errorMessage: String? = null,
-    ) : ArtifactExportSheetState()
-}

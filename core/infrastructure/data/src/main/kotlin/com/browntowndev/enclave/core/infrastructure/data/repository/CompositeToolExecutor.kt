@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.CacCodingToolExecutor
-import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.cac.toResultJson
 import com.browntowndev.enclave.core.infrastructure.data.toolarguments.ToolArgumentsCodec
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
@@ -31,9 +30,6 @@ import kotlinx.serialization.json.put
  * - [ToolDefinition.SEARCH_CHAT] → [SearchChatToolExecutor]
  * - [ToolDefinition.GET_MESSAGE_CONTEXT] → [GetMessageContextToolExecutor]
  * - [ToolDefinition.MANAGE_MEMORIES] → [ManageMemoriesToolExecutor]
- * - [ToolDefinition.START_ARTIFACT] → [ArtifactToolExecutor]
- * - [ToolDefinition.APPEND_BLOCKS] → [ArtifactToolExecutor]
- * - [ToolDefinition.SEARCH_CURRENT_ARTIFACT] → [SearchArtifactToolExecutor]
  * - [ToolDefinition.X_SEARCH] → [XSearchToolExecutorImpl]
  * - Library document tools → [LibraryToolExecutor] (ENC-1093)
  * - [ToolDefinition.SEARCH_TOOLS] → no-op (handled by inference host)
@@ -42,7 +38,7 @@ import kotlinx.serialization.json.put
  */
 @Singleton
 class CompositeToolExecutor
-    // ENC-943 (LongParameterList, 16 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-943 (LongParameterList, 14 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -53,8 +49,6 @@ class CompositeToolExecutor
         private val searchChatToolExecutor: SearchChatToolExecutor,
         private val getMessageContextToolExecutor: GetMessageContextToolExecutor,
         private val manageMemoriesToolExecutor: ManageMemoriesToolExecutor,
-        private val artifactToolExecutor: ArtifactToolExecutor,
-        private val searchArtifactToolExecutor: com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor,
         private val xSearchToolExecutor: XSearchToolExecutorImpl,
         private val mediaToolExecutor: MediaToolExecutor,
         private val cacCodingToolExecutor: CacCodingToolExecutor,
@@ -127,7 +121,7 @@ class CompositeToolExecutor
                     chatId = request.chatId,
                     userMessageId = request.userMessageId,
                     modelType = request.modelType,
-                    decodedParameters = decodedArtifactParametersOrNull(request),
+                    decodedParameters = request.parameters,
                 ),
             )
         }
@@ -162,17 +156,6 @@ class CompositeToolExecutor
             }
         }
 
-        // The chat banner needs decoded artifact params (title / parse check) on the
-        // Started event; other tools keep the raw request untouched for executors.
-        private fun decodedArtifactParametersOrNull(request: ToolCallRequest): ToolParameters? =
-            if (request.toolName == ToolDefinition.START_ARTIFACT.name ||
-                request.toolName == ToolDefinition.APPEND_BLOCKS.name
-            ) {
-                request.parameters ?: runCatching { ToolArgumentsCodec.decode(request) }.getOrNull()
-            } else {
-                request.parameters
-            }
-
         private val toolDispatch: Map<String, suspend (ToolCallRequest) -> ToolExecutionResult> =
             mapOf(
                 ToolDefinition.WEB_SEARCH.name to { request -> searchToolExecutor.execute(request) },
@@ -182,9 +165,6 @@ class CompositeToolExecutor
                 ToolDefinition.SEARCH_CHAT.name to { request -> searchChatToolExecutor.execute(request) },
                 ToolDefinition.GET_MESSAGE_CONTEXT.name to { request -> getMessageContextToolExecutor.execute(request) },
                 ToolDefinition.MANAGE_MEMORIES.name to { request -> manageMemoriesToolExecutor.execute(request) },
-                ToolDefinition.START_ARTIFACT.name to { request -> artifactToolExecutor.execute(request) },
-                ToolDefinition.APPEND_BLOCKS.name to { request -> artifactToolExecutor.execute(request) },
-                ToolDefinition.SEARCH_CURRENT_ARTIFACT.name to { request -> searchArtifactToolExecutor.execute(request) },
                 ToolDefinition.X_SEARCH.name to { request -> xSearchToolExecutor.execute(request) },
                 // ENC-1165: thread/trending/user-timeline/mention lookups have no
                 // Provided function (server matrix allows only recent search);

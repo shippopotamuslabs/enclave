@@ -125,7 +125,6 @@ jobs:
       core_infrastructure_data: ${{ steps.filter.outputs.core_infrastructure_data }}
       core_presentation_ui: ${{ steps.filter.outputs.core_presentation_ui }}
       core_support_testing: ${{ steps.filter.outputs.core_support_testing }}
-      core_infrastructure_docgen: ${{ steps.filter.outputs.core_infrastructure_docgen }}
       core_infrastructure_agent: ${{ steps.filter.outputs.core_infrastructure_agent }}
       detekt_rules: ${{ steps.filter.outputs.detekt_rules }}
       feature_chat: ${{ steps.filter.outputs.feature_chat }}
@@ -190,8 +189,6 @@ jobs:
               - 'core/presentation/ui/**'
             core_support_testing:
               - 'core/support/testing/**'
-            core_infrastructure_docgen:
-              - 'core/infrastructure/docgen/**'
             core_infrastructure_agent:
               - 'core/infrastructure/agent/**'
             detekt_rules:
@@ -312,8 +309,7 @@ jobs:
             --init-script "$RUNNER_TEMP/ci-test-init.gradle"
   # native-lib-freshness (ENC-647, ENC-675): a submodule pin change
   # without the corresponding rebuilt .so in the same diff ships
-  # stale (possibly vulnerable) native code — this is exactly how
-  # the ENC-359 docgen_core fixes sat unshipped in libdocgen_core.so.
+  # stale (possibly vulnerable) native code.
   # Inline shell over the event's base/head SHAs (never a script
   # file from the PR head tree). The gate fails closed when no
   # trustworthy base exists (ENC-675). A submodule touch shows up
@@ -363,7 +359,7 @@ jobs:
                 return 0
               fi
               if ! printf '%s\n' "$changed" | grep -qFx "$2"; then
-                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (docgen_core: scripts/build-docgen-bindings.sh; agent_core: scripts/build-agent-bindings.sh; classifier_core: scripts/build-classifier-bindings.sh). If the pin change has no compiled-output impact, add a commit whose message carries the line 'Native-Freshness-Waiver: $1'."
+                echo "::error::$1 changed but $2 did not change in this diff. Rebuild and commit the regenerated .so (agent_core: scripts/build-agent-bindings.sh; classifier_core: scripts/build-classifier-bindings.sh). If the pin change has no compiled-output impact, add a commit whose message carries the line 'Native-Freshness-Waiver: $1'."
                 fail=1
               fi
               if ! printf '%s\n' "$changed" | grep -qFx "$3"; then
@@ -372,7 +368,6 @@ jobs:
               fi
             fi
           }
-          check_fresh "third_party/docgen_core" "core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so" "core/infrastructure/docgen/src/main/kotlin/com/browntowndev/enclave/core/docgen/docgen_core.kt"
           check_fresh "third_party/agent_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libagent_core.so" "core/infrastructure/agent/src/main/kotlin/com/browntowndev/enclave/core/agent/agent_core.kt"
           check_fresh "third_party/classifier_core" "core/infrastructure/agent/src/main/jniLibs/arm64-v8a/libclassifier_core.so" "core/infrastructure/agent/src/main/kotlin/com/browntowndev/enclave/core/agent/classifier/classifier_core.kt"
           exit "$fail"
@@ -540,8 +535,8 @@ jobs:
             tasks: ":core:presentation:ui:testDebugUnitTest"
             fast: ":core:presentation:ui:testFastDebugUnitTest"
           - leg: core-misc
-            tasks: ":core:support:testing:testDebugUnitTest :core:infrastructure:docgen:testDebugUnitTest :core:infrastructure:agent:testDebugUnitTest :detekt-rules:test"
-            fast: ":core:support:testing:testFastDebugUnitTest :core:infrastructure:docgen:testFastDebugUnitTest :core:infrastructure:agent:testFastDebugUnitTest :detekt-rules:testFast"
+            tasks: ":core:support:testing:testDebugUnitTest :core:infrastructure:agent:testDebugUnitTest :detekt-rules:test"
+            fast: ":core:support:testing:testFastDebugUnitTest :core:infrastructure:agent:testFastDebugUnitTest :detekt-rules:testFast"
           - leg: features-a
             tasks: ":feature:chat:testDebugUnitTest :feature:download:testDebugUnitTest :feature:history:testDebugUnitTest :feature:settings:testDebugUnitTest"
             fast: ":feature:chat:testFastDebugUnitTest :feature:download:testFastDebugUnitTest :feature:history:testFastDebugUnitTest :feature:settings:testFastDebugUnitTest"
@@ -645,7 +640,6 @@ jobs:
                 ;;
               core-misc)
                 add_slow "${{ needs.changes.outputs.core_support_testing }}" ":core:support:testing:testSlowDebugUnitTest"
-                add_slow "${{ needs.changes.outputs.core_infrastructure_docgen }}" ":core:infrastructure:docgen:testSlowDebugUnitTest"
                 add_slow "${{ needs.changes.outputs.core_infrastructure_agent }}" ":core:infrastructure:agent:testSlowDebugUnitTest"
                 add_slow "${{ needs.changes.outputs.detekt_rules }}" ":detekt-rules:testSlow"
                 ;;
@@ -767,8 +761,8 @@ jobs:
   # rust-agent-core (stage check) —
   # cargo test for third_party/agent_core plus the Kotlin<->Rust tool
   # catalog parity checks (ENC-16 gating preserved).
-  # Toolchain floor: docgen_core is edition2024, so Cargo >= 1.85 is
-  # required (ENC-462); the pin lives in .github/actions/rust-toolchain.
+  # Toolchain floor: Cargo >= 1.85 is required (ENC-462); the pin
+  # lives in .github/actions/rust-toolchain.
   rust-agent-core:
     name: rust-agent-core
     runs-on: ubuntu-latest
@@ -786,7 +780,6 @@ jobs:
         with:
           whisper-android: "false"
           agent-core: "true"
-          docgen-core: "true"
       - name: Install Rust toolchain
         uses: ./.github/actions/rust-toolchain
       - name: Install parity-check tools
@@ -839,7 +832,6 @@ jobs:
       - uses: ./.github/actions/fetch-submodules
         with:
           agent-core: "true"
-          docgen-core: "true"
       - uses: ./.github/actions/android-setup
       - uses: ./.github/actions/gradle-cache
       - name: Install Rust toolchain + Android target

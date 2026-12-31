@@ -91,7 +91,7 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `docgen pdf and cac html with previews round trip across real SQLite wipe and restore as ciphertext`() =
+    fun `cac pdf and cac html with previews round trip across real SQLite wipe and restore as ciphertext`() =
         runTest {
             val sourceDir = Files.createTempDirectory("enc1087_src").toFile()
             val pdfPlain = "%PDF-1.7 Secret quarterly report".toByteArray()
@@ -113,10 +113,9 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
                         mimeType = "application/pdf",
                         sizeBytes = pdfPlain.size.toLong(),
                         segment = "DOCUMENTS",
-                        sourceKind = "DOCGEN",
+                        sourceKind = "CAC",
                         chatId = ChatId("chat-1"),
                         messageId = MessageId("msg-1"),
-                        documentJson = """{"title":"Q4"}""",
                         syncStatus = "PENDING_UPLOAD",
                         localUri = "file://${pdfFile.absolutePath}",
                         previewUri = "file://${pdfPrevFile.absolutePath}",

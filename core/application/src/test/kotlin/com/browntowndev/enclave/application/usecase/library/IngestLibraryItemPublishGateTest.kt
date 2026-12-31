@@ -112,19 +112,18 @@ class IngestLibraryItemPublishGateTest {
         }
 
     @Test
-    fun invokeWithOutcome_docgenReplaceOfLivingDocWithoutHtmlFailsClosed() =
+    fun invokeWithOutcome_replaceOfLivingDocWithoutHtmlFailsClosed() =
         runTest {
             seedV1()
             val outcome =
                 useCase.invokeWithOutcome(
                     LibraryIngestRequest(
-                        id = "docgen-1",
+                        id = "cac-1",
                         replacesItemId = V1_ID,
                         title = "Witcher Journal",
                         mimeType = "text/html",
                         segment = LibrarySegment.DOCUMENTS,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                        documentJson = """{"title":"Witcher Journal"}""",
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
                     ),
                 )
 

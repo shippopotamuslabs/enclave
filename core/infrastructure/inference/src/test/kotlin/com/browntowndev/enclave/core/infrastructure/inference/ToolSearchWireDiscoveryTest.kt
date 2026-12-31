@@ -79,7 +79,7 @@ class ToolSearchWireDiscoveryTest {
                                     AgentToolCall(
                                         callId = "call-search",
                                         name = "tool_discovery_tool",
-                                        argumentsJson = """{"capability":"append_blocks"}""",
+                                        argumentsJson = """{"capability":"search_chat_history"}""",
                                     ),
                                 ),
                             ).single()
@@ -109,7 +109,7 @@ class ToolSearchWireDiscoveryTest {
                 { assertEquals("ok", json["status"]?.jsonPrimitive?.content) },
                 {
                     assertEquals(
-                        listOf("append_blocks", "start_artifact", "search_current_artifact"),
+                        listOf("search_chat_history", "search_chat", "get_message_context", "manage_memories"),
                         result.activatedToolNames,
                     )
                 },
@@ -143,7 +143,7 @@ class ToolSearchWireDiscoveryTest {
                                     catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
                                     catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
                                     catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-                                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                                    catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                                 ),
                             activeTools =
                                 listOf(
@@ -160,7 +160,7 @@ class ToolSearchWireDiscoveryTest {
                     .map { it.name }
                     .sorted()
             assertEquals(listOf("tool_discovery_tool", "web_extract", "web_search"), registered)
-            assertFalse(registered.contains("append_blocks"))
+            assertFalse(registered.contains("search_chat_history"))
         }
 
     @Test
@@ -187,7 +187,7 @@ class ToolSearchWireDiscoveryTest {
                                 AgentToolCall(
                                     callId = "call-search",
                                     name = "tool_discovery_tool",
-                                    argumentsJson = """{"capability":"append_blocks"}""",
+                                    argumentsJson = """{"capability":"search_chat_history"}""",
                                 ),
                             ),
                         ).single()
@@ -199,7 +199,7 @@ class ToolSearchWireDiscoveryTest {
                                 "tool_discovery_tool",
                                 "web_search",
                                 "web_extract",
-                                "append_blocks",
+                                "search_chat_history",
                             ),
                         allowToolCall = true,
                     )
@@ -230,7 +230,7 @@ class ToolSearchWireDiscoveryTest {
             assertAll(
                 { assertEquals(firstWire, lastWire, "wire tools[] prefix must stay identical within the prompt") },
                 { assertTrue(lastWire.contains("web_search")) },
-                { assertFalse(lastWire.contains("append_blocks")) },
+                { assertFalse(lastWire.contains("search_chat_history")) },
             )
         }
 
@@ -250,7 +250,7 @@ class ToolSearchWireDiscoveryTest {
                                     AgentToolCall(
                                         callId = "call-search",
                                         name = "tool_discovery_tool",
-                                        argumentsJson = """{"capability":"append_blocks"}""",
+                                        argumentsJson = """{"capability":"search_chat_history"}""",
                                     ),
                                 ),
                             ).single()
@@ -288,7 +288,7 @@ class ToolSearchWireDiscoveryTest {
                         ),
                 ).toList()
 
-            assertTrue(monotonicStore.activatedNames(chatId).contains("append_blocks"))
+            assertTrue(monotonicStore.activatedNames(chatId).contains("search_chat_history"))
 
             service
                 .sendPrompt(
@@ -303,17 +303,17 @@ class ToolSearchWireDiscoveryTest {
                                     ToolDefinition.SEARCH_TOOLS,
                                     ToolDefinition.WEB_SEARCH,
                                     ToolDefinition.WEB_EXTRACT,
-                                    ToolDefinition.APPEND_BLOCKS,
+                                    ToolDefinition.SEARCH_CHAT_HISTORY,
                                 ),
                         ),
                 ).toList()
 
             val seededWire = inner.toolsPerInvocation.last().map { it.name }
-            assertTrue(seededWire.contains("append_blocks"))
+            assertTrue(seededWire.contains("search_chat_history"))
         }
 
     @Test
-    fun `MUT-02 wireToolsForRequest must not register deferred append_blocks`() =
+    fun `MUT-02 wireToolsForRequest must not register deferred search_chat_history`() =
         runTest {
             val inner = RecordingWireToolsService()
             val port =
@@ -340,7 +340,7 @@ class ToolSearchWireDiscoveryTest {
                                     catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
                                     catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
                                     catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-                                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                                    catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                                 ),
                             activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.WEB_SEARCH),
                         ),
@@ -351,7 +351,7 @@ class ToolSearchWireDiscoveryTest {
             assertAll(
                 { assertTrue(activeToolNames.contains("tool_discovery_tool")) },
                 { assertTrue(activeToolNames.contains("web_search")) },
-                { assertFalse(activeToolNames.contains("append_blocks")) },
+                { assertFalse(activeToolNames.contains("search_chat_history")) },
             )
         }
 
@@ -401,7 +401,7 @@ class ToolSearchWireDiscoveryTest {
             catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
             catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
             catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-            catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+            catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
         )
 
     private fun catalogEntry(

@@ -326,7 +326,6 @@ class ChatInferenceRequestPreparerTurnContextCharacterizationTest {
             monotonicToolActivation = FakeMonotonicToolActivationPort(),
             settingsRepository = settingsRepository,
             entitlementPort = FakeEntitlementPort(),
-            cacEffectiveEndpointPort = FakeCacEffectiveEndpointPort(),
             embeddingEnginePort = FakeEmbeddingEngine(),
             promptComposer = FakePromptComposer(),
             searchIntentClassifier = searchIntentClassifier,

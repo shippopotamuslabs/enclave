@@ -32,7 +32,6 @@ class EmbeddingRegenerationCoordinator
     ) {
         private val pendingMessageIds = mutableSetOf<String>()
         private val pendingMemoryIds = mutableSetOf<String>()
-        private val pendingDocumentIds = mutableSetOf<String>()
         private var fullScanPending = false
         private var workScheduled = false
         private var debounceJob: Job? = null
@@ -52,16 +51,6 @@ class EmbeddingRegenerationCoordinator
             externalScope.launch {
                 mutex.withLock {
                     pendingMemoryIds.add(memoryId)
-                    setPersistedPendingLocked(true)
-                    triggerWorker()
-                }
-            }
-        }
-
-        fun enqueueDocument(documentId: String) {
-            externalScope.launch {
-                mutex.withLock {
-                    pendingDocumentIds.add(documentId)
                     setPersistedPendingLocked(true)
                     triggerWorker()
                 }
@@ -128,22 +117,19 @@ class EmbeddingRegenerationCoordinator
         private fun hasPendingLocked(): Boolean =
             fullScanPending ||
                 pendingMessageIds.isNotEmpty() ||
-                pendingMemoryIds.isNotEmpty() ||
-                pendingDocumentIds.isNotEmpty()
+                pendingMemoryIds.isNotEmpty()
 
         suspend fun consumePending(includePersistedFallback: Boolean = true): PendingWork =
             mutex.withLock {
                 val messages = pendingMessageIds.toList()
                 val memories = pendingMemoryIds.toList()
-                val documents = pendingDocumentIds.toList()
                 val full = fullScanPending
 
                 pendingMessageIds.clear()
                 pendingMemoryIds.clear()
-                pendingDocumentIds.clear()
                 fullScanPending = false
 
-                val batch = PendingWork(messages, memories, documents, full)
+                val batch = PendingWork(messages, memories, full)
                 if (includePersistedFallback && batch.isEmpty() && isPersistedPending()) {
                     batch.copy(fullScanPending = true)
                 } else {
@@ -155,7 +141,6 @@ class EmbeddingRegenerationCoordinator
             mutex.withLock {
                 pendingMessageIds.addAll(work.messageIds)
                 pendingMemoryIds.addAll(work.memoryIds)
-                pendingDocumentIds.addAll(work.documentIds)
                 if (work.fullScanPending) fullScanPending = true
             }
         }
@@ -174,7 +159,6 @@ class EmbeddingRegenerationCoordinator
             mutex.withLock {
                 pendingMessageIds.clear()
                 pendingMemoryIds.clear()
-                pendingDocumentIds.clear()
                 fullScanPending = false
                 workScheduled = false
                 setPersistedPendingLocked(false)
@@ -225,8 +209,7 @@ class EmbeddingRegenerationCoordinator
 data class PendingWork(
     val messageIds: List<String>,
     val memoryIds: List<String>,
-    val documentIds: List<String>,
     val fullScanPending: Boolean = false,
 ) {
-    fun isEmpty() = messageIds.isEmpty() && memoryIds.isEmpty() && documentIds.isEmpty() && !fullScanPending
+    fun isEmpty() = messageIds.isEmpty() && memoryIds.isEmpty() && !fullScanPending
 }

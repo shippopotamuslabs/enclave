@@ -11,7 +11,6 @@ import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUr
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.application.port.repository.UiSelectionPort
 import com.browntowndev.enclave.application.telemetry.FakeInferenceTelemetryPort
-import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.chat.ChatUseCases
 import com.browntowndev.enclave.application.usecase.chat.GetModelDisplayNameUseCase
 import com.browntowndev.enclave.application.usecase.chat.StageImageAttachmentUseCase
@@ -22,7 +21,6 @@ import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUse
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
-import com.browntowndev.enclave.application.usecase.inference.ParseAppendBlocksArtifactIdUseCase
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase
@@ -44,7 +42,6 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.util.SystemClock
-import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatShareCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatTelemetryCoordinator
@@ -88,7 +85,6 @@ object ChatViewModelTestSupport {
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
         chatRepository: ChatPort,
-        exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
@@ -116,7 +112,6 @@ object ChatViewModelTestSupport {
             shareChatUseCase = shareChatUseCase,
             importSharedChatUseCase = importSharedChatUseCase,
             chatRepository = chatRepository,
-            exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
             stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             uiSelectionRepository = uiSelectionRepository,
             inferenceTelemetryRepositoryPort = inferenceTelemetryRepositoryPort,
@@ -141,7 +136,6 @@ object ChatViewModelTestSupport {
         shareChatUseCase: ShareChatUseCase,
         importSharedChatUseCase: ImportSharedChatUseCase = FakeImportSharedChatUseCase(),
         chatRepository: ChatPort,
-        exportArtifactDocumentsUseCase: ExportArtifactDocumentsUseCase,
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
@@ -270,20 +264,6 @@ object ChatViewModelTestSupport {
                     ),
                 errorHandler = errorHandler,
             )
-        val artifactExportCoordinator =
-            ArtifactExportCoordinator(
-                chatUseCases = chatUseCases,
-                updateArtifactExportPreferenceUseCase =
-                    com.browntowndev.enclave.application.usecase.chat
-                        .UpdateArtifactExportPreferenceUseCase(chatRepository),
-                exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
-                operationOutcomeEmitter =
-                    com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter(
-                        telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry(),
-                        clock = SystemClock(),
-                    ),
-                clock = SystemClock(),
-            )
         val chatShareCoordinator =
             ChatShareCoordinator(
                 shareChatUseCase = shareChatUseCase,
@@ -377,7 +357,6 @@ object ChatViewModelTestSupport {
                         ChatSessionDeps(
                             cacSessionCoordinator = cacSessionCoordinator,
                             providerAuthCoordinator = providerAuthCoordinator,
-                            artifactExportCoordinator = artifactExportCoordinator,
                             chatShareCoordinator = chatShareCoordinator,
                             chatTelemetryCoordinator = chatTelemetryCoordinator,
                         ),

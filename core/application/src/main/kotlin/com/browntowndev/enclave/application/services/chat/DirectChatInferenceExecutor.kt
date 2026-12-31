@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.application.services.chat
 
-import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
-import com.browntowndev.enclave.application.port.cac.NoopCacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.inference.ChatInferenceExecutorPort
 import com.browntowndev.enclave.application.port.inference.CommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
@@ -68,8 +66,6 @@ open class DirectChatInferenceExecutor
         private val messageRepository: MessagePort,
         private val settingsRepository: SettingsPort,
         private val entitlementPort: EntitlementPort,
-        private val cacEffectiveEndpointPort: CacEffectiveEndpointPort =
-            NoopCacEffectiveEndpointPort,
         private val memoriesRepository: MemoriesPort,
         private val embeddingEnginePort: EmbeddingEnginePort,
         private val promptComposer: PromptComposerPort,
@@ -113,7 +109,6 @@ open class DirectChatInferenceExecutor
                 turnContextDependencies = turnContextDependencies,
                 settingsRepository = settingsRepository,
                 entitlementPort = entitlementPort,
-                cacEffectiveEndpointPort = cacEffectiveEndpointPort,
                 embeddingEnginePort = embeddingEnginePort,
                 promptComposer = promptComposer,
                 searchIntentClassifier = searchIntentClassifier,

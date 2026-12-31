@@ -319,7 +319,7 @@ private fun MessageSnapshot.toMessage(
             Content(
                 text = content,
                 pipelineStep = pipelineStep,
-                artifacts = if (messageState.isTerminal) artifacts else emptyList(),
+                artifacts = emptyList(),
             ),
         thinkingRaw = thinkingRaw.ifBlank { null },
         thinkingDurationSeconds = thinkingDurationSeconds,

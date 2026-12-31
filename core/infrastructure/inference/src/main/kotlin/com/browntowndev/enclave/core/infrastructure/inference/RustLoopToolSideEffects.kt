@@ -2,19 +2,14 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import com.browntowndev.enclave.domain.util.AppendBlocksToolResultParser
 import com.browntowndev.enclave.domain.util.MediaResultParser
 import com.browntowndev.enclave.domain.util.WebSearchResultParser
 import com.browntowndev.enclave.domain.util.malformedReasonOrNull
 import com.browntowndev.enclave.domain.util.parsedOrNull
 import kotlinx.coroutines.CancellationException
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 private const val TAG = "RustLoopInferenceService"
 
@@ -30,7 +25,6 @@ internal class RustLoopToolSideEffects(
 ) {
 suspend fun emitToolSideEffects(
     toolName: String,
-    argumentsJson: String,
     resultJson: String,
     options: GenerationOptions,
     emit: suspend (InferenceEvent) -> Unit,
@@ -39,12 +33,6 @@ suspend fun emitToolSideEffects(
         toolName = toolName,
         resultJson = resultJson,
         options = options,
-        emit = emit,
-    )
-    emitAppendBlocksSideEffect(
-        toolName = toolName,
-        argumentsJson = argumentsJson,
-        resultJson = resultJson,
         emit = emit,
     )
     emitMediaSideEffect(
@@ -74,48 +62,6 @@ internal suspend fun emitWebSearchSideEffect(
         DebugLog.w(TAG, "web search result malformed reason=$reason")
     }
 }
-
-internal suspend fun emitAppendBlocksSideEffect(
-    toolName: String,
-    argumentsJson: String,
-    resultJson: String,
-    emit: suspend (InferenceEvent) -> Unit,
-) {
-    if (toolName != ToolDefinition.APPEND_BLOCKS.name) return
-    val appendBlocksOutcome = AppendBlocksToolResultParser.parseCompleteArtifact(resultJson)
-    appendBlocksOutcome.parsedOrNull()?.let { artifact ->
-        val artifactId = extractAppendBlocksArtifactId(argumentsJson)
-        if (artifactId != null) {
-            emit(
-                InferenceEvent.Artifacts(
-                    artifacts =
-                        listOf(
-                            ArtifactGenerationRequest(
-                                artifactId = artifactId,
-                                title = artifact.title,
-                                content = artifact.documentJson,
-                            ),
-                        ),
-                    modelType = modelType,
-                ),
-            )
-        }
-    }
-    appendBlocksOutcome.malformedReasonOrNull()?.let { reason ->
-        DebugLog.w(TAG, "append_blocks result malformed reason=$reason")
-    }
-}
-
-internal fun extractAppendBlocksArtifactId(argumentsJson: String): String? =
-    try {
-        val args = Json.parseToJsonElement(argumentsJson).jsonObject
-        args["artifactId"]?.jsonPrimitive?.content
-            ?: args["artifact_id"]?.jsonPrimitive?.content
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
-    }
 
 internal suspend fun emitMediaSideEffect(
     toolName: String,

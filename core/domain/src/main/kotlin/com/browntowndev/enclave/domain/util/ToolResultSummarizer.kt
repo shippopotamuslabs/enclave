@@ -19,8 +19,8 @@ data class ToolResultSummary(
 
 /**
  * Builds the display summary stored on a captured tool-call record (ENC-1195).
- * Sits beside the result parsers ([WebSearchResultParser], [MediaResultParser],
- * [AppendBlocksToolResultParser]) and reuses them where a family has one.
+ * Sits beside the result parsers ([WebSearchResultParser], [MediaResultParser])
+ * and reuses them where a family has one.
  * Every family falls back to [generic] on unrecognized payloads, and
  * [summarizeSafely] degrades any throwing summarizer to [generic] so a
  * summary failure can never fail the tool call itself.
@@ -28,13 +28,6 @@ data class ToolResultSummary(
 object ToolResultSummarizer {
 
     private val webSearchTools = setOf(ToolDefinition.WEB_SEARCH.name, ToolDefinition.X_SEARCH.name)
-    private val artifactTools =
-        setOf(
-            ToolDefinition.START_ARTIFACT.name,
-            ToolDefinition.APPEND_BLOCKS.name,
-            ToolDefinition.GENERATE_ARTIFACT.name,
-            ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
-        )
     private val mediaTools =
         setOf(
             ToolDefinition.GENERATE_IMAGE.name,
@@ -71,7 +64,6 @@ object ToolResultSummarizer {
             in webSearchTools -> summarizeWebSearch(argumentsJson, resultJson) ?: generic(toolName, argumentsJson)
             ToolDefinition.WEB_EXTRACT.name ->
                 summarizeWebExtract(argumentsJson, resultJson) ?: generic(toolName, argumentsJson)
-            in artifactTools -> summarizeArtifact(toolName, argumentsJson, resultJson)
             in mediaTools -> summarizeMedia(toolName, argumentsJson, resultJson)
             else -> generic(toolName, argumentsJson)
         }
@@ -177,41 +169,6 @@ object ToolResultSummarizer {
                 put("size", size)
             }.toString()
         return ToolResultSummary(summary = "Read $host ($size chars)", detailJson = detail)
-    }
-
-    private fun summarizeArtifact(
-        toolName: String,
-        argumentsJson: String,
-        resultJson: String,
-    ): ToolResultSummary {
-        val resultObj = parseObject(resultJson)
-        val argsObj = parseObject(argumentsJson)
-        val title =
-            firstFieldContent(resultObj, stringOnly = true, "title")
-                ?: firstFieldContent(argsObj, stringOnly = true, "title")
-                ?: displayName(toolName)
-        val id =
-            firstFieldContent(resultObj, stringOnly = true, "artifact_id", "artifactId", "id")
-                ?: firstFieldContent(argsObj, stringOnly = true, "artifact_id", "artifactId")
-        val blocks =
-            firstFieldContent(resultObj, stringOnly = false, "total_blocks", "block_count")?.toIntOrNull()
-                ?: listOf(resultObj, argsObj).firstNotNullOfOrNull { obj ->
-                    when (val element = obj?.get("blocks")) {
-                        is JsonArray -> element.size
-                        is JsonPrimitive -> element.content.toIntOrNull()
-                        else -> null
-                    }
-                }
-        val parts = mutableListOf("Document \"$title\"")
-        id?.let { parts += "id $it" }
-        blocks?.let { parts += "$it block${if (it == 1) "" else "s"}" }
-        val detail =
-            buildJsonObject {
-                put("title", title)
-                id?.let { put("artifactId", it) }
-                blocks?.let { put("blocks", it) }
-            }.toString()
-        return ToolResultSummary(summary = parts.joinToString(" - "), detailJson = detail)
     }
 
     private fun summarizeMedia(

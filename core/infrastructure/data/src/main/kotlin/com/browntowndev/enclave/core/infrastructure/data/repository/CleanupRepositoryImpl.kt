@@ -86,10 +86,4 @@ class CleanupRepositoryImpl
             apiKeyManager.clearAllPending()
         }
 
-        override suspend fun deleteAllArtifacts() {
-            val purgeCutoffMillis = System.currentTimeMillis()
-            database.cleanupDao().deleteLibraryItemsBySourceKind("DOCGEN")
-            // WorkManager enqueue is thread-safe and async internally.
-            syncTrigger.triggerCloudArtifactsPurge(purgeCutoffMillis)
-        }
     }

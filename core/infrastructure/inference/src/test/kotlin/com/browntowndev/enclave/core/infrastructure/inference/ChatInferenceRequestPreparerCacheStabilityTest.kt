@@ -198,7 +198,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
     // ---------------------------------------------------------------------------
 
     @Test
-    fun CSPC_04b_static_bundles_keep_catalog_and_prompt_identical_across_artifact_intent_turn() =
+    fun CSPC_04b_static_bundles_keep_catalog_and_prompt_identical_across_document_request_turn() =
         runTest {
             val store = FakeMonotonicToolActivationPort()
             val preparer =
@@ -218,9 +218,9 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             val result2 = invoke(preparer, "export this conversation as a markdown artifact")
             val result3 = invoke(preparer, "plain text again")
 
-            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result1, "start_artifact"))
-            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result2, "start_artifact"))
-            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "start_artifact"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result1, "search_chat_history"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result2, "search_chat_history"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "search_chat_history"))
             assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result1, "search_x_recent"))
             assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "search_x_recent"))
             assertEquals(result1.options.systemPrompt, result2.options.systemPrompt)
@@ -283,8 +283,8 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
             val result2 = invoke(preparer, "export this conversation as a markdown artifact")
             val result3 = invoke(preparer, "plain text")
 
-            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result2, "start_artifact"))
-            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "start_artifact"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result2, "search_chat_history"))
+            assertEquals(ToolDisclosureMode.PRELOADED, disclosureModeOf(result3, "search_chat_history"))
             assertEquals(result2.options.toolCatalog, result3.options.toolCatalog)
         }
 
@@ -323,7 +323,7 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
         )
 
     @Test
-    fun ENC974_compacted_chat_local_has_no_coding_hint_under_document_routing() =
+    fun ENC974_compacted_chat_local_shows_coding_hint_under_cac_access() =
         runTest {
             val preparer =
                 buildPreparer(
@@ -342,21 +342,20 @@ class ChatInferenceRequestPreparerCacheStabilityTest {
                     historyMessages = compactedHistory(),
                 )
 
-            // ENC-1092 supersedes the ENC-974 local expectation: a local
-            // model never gets CAC tools, so no coding hint renders and the
-            // docgen artifact tools are the document path instead.
+            // ENC-1429: no document-path verdict gates the coding tools;
+            // CAC access alone decides, in every model locality.
             val systemPrompt = result.options.systemPrompt
-            assertFalse(
+            assertTrue(
                 systemPrompt?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,
-                "ENC-1092: local model must not see the coding hint",
-            )
-            assertFalse(
-                systemPrompt?.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY) == true,
-                "ENC-1092: local model must not see the coding discovery query",
+                "ENC-1429: Live-access local model sees the coding hint",
             )
             assertTrue(
+                result.options.toolCatalog.any { it.name == "run_command" },
+                "ENC-1429: Live-access local catalog carries the coding family",
+            )
+            assertFalse(
                 result.options.toolCatalog.any { it.name == "start_artifact" },
-                "ENC-1092: local model catalog carries the fallback document path",
+                "ENC-1429: the removed artifact tools never appear",
             )
             assertFalse(
                 result.options.volatileTurnContext?.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT) == true,

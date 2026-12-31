@@ -11,7 +11,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.RoomFieldBindi
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
-import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class DocumentSyncHandler(
@@ -40,14 +39,11 @@ internal class DocumentSyncHandler(
         val resolvedChatId =
             local.chatId?.value
                 ?: messageId?.let { ctx.daos.messageDao.getMessageChatIdById(it)?.value }
-        val jsonValue = if (local.sourceKind == LibrarySourceKind.DOCGEN.name) (local.documentJson ?: "") else local.documentJson
         return buildMap {
             put("message_id", messageId?.value)
             put("chat_id", resolvedChatId)
-            put("json", jsonValue?.reencryptDocField(ctx, local.id, "documentJson", "json"))
             put("title", local.title.reencryptDocField(ctx, local.id, "title", "title"))
             put("author", local.author?.reencryptDocField(ctx, local.id, "author", "author"))
-            put("target_format", local.targetFormat?.name)
             put("source_kind", local.sourceKind)
             put("mime_type", local.mimeType)
             put("size_bytes", local.sizeBytes)
@@ -80,7 +76,7 @@ internal class DocumentSyncHandler(
         val existing = ctx.daos.libraryItemDao.getItemById(entity.id)
         val merged = mergedDocument(ctx, entity, existing, doc)
         when {
-            existing == null || entity.updatedAt > existing.updatedAt -> applyNewerDocument(ctx, existing, merged)
+            existing == null || entity.updatedAt > existing.updatedAt -> applyNewerDocument(ctx, merged)
             entity.updatedAt == existing.updatedAt -> applyEqualTimestampDocument(ctx, existing, merged)
             else ->
                 DebugLog.d(
@@ -123,16 +119,9 @@ private suspend fun missingDocumentParent(
 
 private suspend fun applyNewerDocument(
     ctx: FirestoreSyncContext,
-    existing: LibraryItemEntity?,
     merged: LibraryItemEntity,
 ) {
     ctx.daos.libraryItemDao.insertItem(merged)
-    val shouldEmbed =
-        merged.sourceKind == LibrarySourceKind.DOCGEN.name &&
-            (existing == null || decryptDocumentJson(ctx, existing) != decryptDocumentJson(ctx, merged))
-    if (shouldEmbed) {
-        ctx.embeddingCoordinator.enqueueDocument(merged.id)
-    }
 }
 
 private suspend fun applyEqualTimestampDocument(
@@ -144,9 +133,6 @@ private suspend fun applyEqualTimestampDocument(
     val existingPlain = SensitiveEntityFieldEncryptors.decrypt(existing, ctx.sensitiveSelfHealer, null)
     if (mergedPlain != existingPlain.copy(pendingSync = 0)) {
         ctx.daos.libraryItemDao.insertItem(merged)
-        if (merged.sourceKind == LibrarySourceKind.DOCGEN.name && existingPlain.documentJson != mergedPlain.documentJson) {
-            ctx.embeddingCoordinator.enqueueDocument(merged.id)
-        }
     }
 }
 
@@ -200,12 +186,3 @@ private fun mergedDocument(
     )
 }
 
-private fun decryptDocumentJson(
-    ctx: FirestoreSyncContext,
-    entity: LibraryItemEntity,
-): String? =
-    LibraryLegacyAadRegistry.decryptField(
-        healer = ctx.sensitiveSelfHealer,
-        binding = RoomFieldBinding(LibraryLegacyAadRegistry.ITEM_OWNER, "documentJson", entity.id),
-        value = entity.documentJson,
-    )

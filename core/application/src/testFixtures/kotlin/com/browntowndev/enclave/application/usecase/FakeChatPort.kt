@@ -1,6 +1,4 @@
 package com.browntowndev.enclave.application.usecase
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -224,7 +222,6 @@ class FakeChatPort : ChatPort {
                     messageState = MessageState.PROCESSING,
                     pipelineStep = null,
                     webSearchSources = emptyList(),
-                    artifacts = emptyList(),
                     generatedMediaUris = emptyList(),
                     generatedMediaAssetIds = emptyList(),
                     generatedMediaTypes = emptyList(),
@@ -246,7 +243,6 @@ class FakeChatPort : ChatPort {
         messageState: MessageState,
         pipelineStep: PipelineStep?,
         webSearchSources: List<WebSearchSource>,
-        artifacts: List<ArtifactGenerationRequest>,
         generatedMediaUris: List<String>,
         generatedMediaAssetIds: List<String>,
         generatedMediaTypes: List<String>,
@@ -267,7 +263,6 @@ class FakeChatPort : ChatPort {
                 messageState = messageState,
                 pipelineStep = pipelineStep,
                 webSearchSources = webSearchSources,
-                artifacts = artifacts,
                 generatedMediaUris = generatedMediaUris,
                 generatedMediaAssetIds = generatedMediaAssetIds,
                 generatedMediaTypes = generatedMediaTypes,
@@ -295,7 +290,6 @@ class FakeChatPort : ChatPort {
                 messageState = request.messageState,
                 pipelineStep = request.pipelineStep,
                 webSearchSources = request.webSearchSources,
-                artifacts = request.artifacts,
                 generatedMediaUris = request.generatedMediaUris,
                 generatedMediaAssetIds = request.generatedMediaAssetIds,
                 generatedMediaTypes = request.generatedMediaTypes,
@@ -305,13 +299,6 @@ class FakeChatPort : ChatPort {
                 failureKind = request.failureKind,
             )
         }
-    }
-
-    override suspend fun updateArtifactExportPreference(
-        artifactId: String,
-        format: MimeType,
-    ) {
-        // No-op for tests that do not assert on export preference
     }
 
     data class PersistedMessageData(
@@ -325,7 +312,6 @@ class FakeChatPort : ChatPort {
         val messageState: MessageState,
         val pipelineStep: PipelineStep?,
         val webSearchSources: List<WebSearchSource>,
-        val artifacts: List<ArtifactGenerationRequest>,
         val generatedMediaUris: List<String> = emptyList(),
         val generatedMediaAssetIds: List<String> = emptyList(),
         val generatedMediaTypes: List<String> = emptyList(),

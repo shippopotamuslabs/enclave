@@ -18,6 +18,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
@@ -126,7 +127,7 @@ class ToolFfiMappersTest {
 
         // greedy extension: derived from definitions.
         assertEquals(
-            listOf("append_blocks" to 20u),
+            emptyList<Pair<String, ULong>>(),
             generated.greedyExtensionTools.map { it.toolName to it.extraTurns },
         )
 
@@ -139,27 +140,9 @@ class ToolFfiMappersTest {
             discovery.gateExemptions.map { it.toolName to it.activates }.toSet(),
         )
 
-        // artifact + compaction squash globals.
-        val artifact = generated.artifact!!
-        assertEquals("start_artifact", artifact.startToolName)
-        assertEquals("append_blocks", artifact.appendToolName)
-        assertEquals("artifactId", artifact.idField)
-        assertEquals("blocks", artifact.appendBlocksField)
-        assertEquals("isComplete", artifact.completionField)
-        assertEquals("status", artifact.statusField)
-        assertEquals("success", artifact.successStatusValue)
-        assertEquals("auto-finalize-", artifact.syntheticCallIdPrefix)
-        assertEquals("[]", artifact.emptyAppendPayloadValueJson)
-        val squash = generated.compaction.artifactSquash!!
-        assertEquals("append_blocks", squash.appendToolName)
-        assertEquals("artifactId", squash.idField)
-        assertEquals("blocks", squash.blocksField)
-        assertEquals("totalBlocks", squash.totalBlocksResultField)
-        assertEquals("status", squash.statusField)
-        assertEquals("success", squash.successStatusValue)
-        assertTrue(squash.summaryTemplate.contains("{total}"))
-        assertEquals("Continue appending.", squash.continuationInstruction)
-        assertEquals(200uL, squash.snippetMaxChars)
+        // ENC-1429: artifact + compaction squash globals are gone.
+        assertNull(generated.artifact)
+        assertNull(generated.compaction.artifactSquash)
     }
 
     @Test
@@ -225,7 +208,6 @@ class ToolFfiMappersTest {
             )
         }
         // Pseudo-tool and profile registries are covered by full generation.
-        assertTrue("generate_artifact" in specs)
         assertTrue("list_conversations" in specs)
     }
 
@@ -274,7 +256,6 @@ class ToolFfiMappersTest {
         val dangling =
             AgentLoopToolSemanticsConfig(
                 discovery = null,
-                artifact = null,
                 greedyExtensionTools =
                     listOf(
                         com.browntowndev.enclave.domain.model.inference.AgentLoopToolGreedyExtensionSemantics(
@@ -299,7 +280,6 @@ class ToolFfiMappersTest {
                 AgentLoopToolSemanticsConfig.agnostic(),
             )
         assertTrue(generated.discovery == null)
-        assertTrue(generated.artifact == null)
         assertTrue(generated.greedyExtensionTools.isEmpty())
         // Per-tool repairs/policies still derive from definitions in scope.
         assertTrue(generated.canonicalShapes.any { it.toolName == "web_search" })
@@ -307,9 +287,7 @@ class ToolFfiMappersTest {
 
     @Test
     fun requiredFieldType_usesSharedHelperAndDefaultsWhenTypeIsAbsent() {
-        val previousProvider = ToolDefinition.schemaProvider
-        ToolDefinition.schemaProvider = null
-        try {
+        run {
             val tool =
                 ToolDefinition(
                     name = "type_probe",
@@ -340,8 +318,6 @@ class ToolFfiMappersTest {
 
             assertEquals("string" to "author", hints["author"])
             assertEquals("string" to "A title", hints["title"])
-        } finally {
-            ToolDefinition.schemaProvider = previousProvider
         }
     }
 

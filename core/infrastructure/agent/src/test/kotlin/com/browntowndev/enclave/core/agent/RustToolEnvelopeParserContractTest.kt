@@ -50,22 +50,22 @@ class RustToolEnvelopeParserContractTest {
         )
 
         val appendBlocksRaw =
-            """<tool_call>{"name":"append_blocks","arguments":{"artifactId":"artifact-1","blocks":[{"type":"heading","level":1,"text":"Research Document"}]}}</tool_call>"""
+            """<tool_call>{"name":"write_file","arguments":{"path":"notes.md","content":"Research Document"}}</tool_call>"""
         val appendBlocksBatch = parser.parse(appendBlocksRaw)
         assertTrue(appendBlocksBatch.failures.isEmpty())
         assertEquals(1, appendBlocksBatch.successes.size)
-        assertEquals("append_blocks", appendBlocksBatch.successes[0].toolName)
+        assertEquals("write_file", appendBlocksBatch.successes[0].toolName)
         assertTrue(
-            appendBlocksBatch.successes[0].argumentsJson.contains(""""isComplete":false"""),
-            "expected append_blocks default, got ${appendBlocksBatch.successes[0].argumentsJson}",
+            appendBlocksBatch.successes[0].argumentsJson.contains("\"path\""),
+            "expected write_file path, got ${appendBlocksBatch.successes[0].argumentsJson}",
         )
 
         val startArtifactBatch =
             parser.parse(
-                """<tool_call>{"name":"start_artifact","arguments":{"title":"Research Brief"}}</tool_call>""",
+                """<tool_call>{"name":"run_command","arguments":{"command":"ls"}}</tool_call>""",
             )
         assertTrue(startArtifactBatch.failures.isEmpty())
-        assertEquals("start_artifact", startArtifactBatch.successes.single().toolName)
+        assertEquals("run_command", startArtifactBatch.successes.single().toolName)
 
         val manageMemoriesBatch =
             parser.parse(
@@ -76,10 +76,10 @@ class RustToolEnvelopeParserContractTest {
 
         val searchArtifactBatch =
             parser.parse(
-                """<tool_call>{"name":"search_current_artifact","arguments":{"artifactId":"artifact-1","query":"summary"}}</tool_call>""",
+                """<tool_call>{"name":"search_library","arguments":{"query":"summary"}}</tool_call>""",
             )
         assertTrue(searchArtifactBatch.failures.isEmpty())
-        assertEquals("search_current_artifact", searchArtifactBatch.successes.single().toolName)
+        assertEquals("search_library", searchArtifactBatch.successes.single().toolName)
     }
 
     @Test

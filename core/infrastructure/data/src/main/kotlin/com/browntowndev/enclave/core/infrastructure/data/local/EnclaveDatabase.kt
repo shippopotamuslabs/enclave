@@ -37,7 +37,7 @@ import androidx.room.TypeConverters
         CacChatBindingEntity::class,
         ServerContentHashEntity::class,
     ],
-    version = 17,
+    version = 18,
 )
 @TypeConverters(ModelTypeConverters::class)
 @Suppress("TooManyFunctions")
@@ -86,7 +86,6 @@ abstract class EnclaveDatabase : RoomDatabase() {
 
     abstract fun libraryItemStateDao(): LibraryItemStateDao
 
-    abstract fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao
 
     abstract fun messageFileDao(): MessageFileDao
 

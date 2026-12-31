@@ -149,42 +149,16 @@ class FirestoreCloudPurgeClientTest {
         }
 
     @Test
-    fun `deleteAllArtifactsFromCloud preserves CAC documents`() =
-        runTest {
-            val docgen = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "DOCGEN"))
-            val legacyDoc = docWith(updatedAt = 100L, strings = emptyMap())
-            val cacStandalone = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
-            val cacWithChat = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC", "chat_id" to "chat-1"))
-            val (firestore, deletedRefs) =
-                firestoreWithCollections(
-                    mapOf(
-                        "users/alice/documents" to listOf(docgen.first, legacyDoc.first, cacStandalone.first, cacWithChat.first),
-                    ),
-                )
-            val dataSource =
-                createTestFirestoreDataSource(
-                    firestore = firestore,
-                    userIdProvider = { "alice" },
-                    externalScope = TestScope(UnconfinedTestDispatcher()),
-                )
-
-            val result = dataSource.deleteAllArtifactsFromCloud(cutoffMillis = 1_000L)
-
-            assertTrue(result.isSuccess)
-            assertEquals(listOf(docgen.second, legacyDoc.second), deletedRefs)
-        }
-
-    @Test
     fun `deleteAllChatsFromCloud preserves standalone CAC documents without chat_id`() =
         runTest {
-            val docgen = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "DOCGEN"))
+            val cacPreserved = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
             val legacyDoc = docWith(updatedAt = 100L, strings = emptyMap())
             val cacStandalone = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
             val cacWithChat = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC", "chat_id" to "chat-1"))
             val (firestore, deletedRefs) =
                 firestoreWithCollections(
                     mapOf(
-                        "users/alice/documents" to listOf(docgen.first, legacyDoc.first, cacStandalone.first, cacWithChat.first),
+                        "users/alice/documents" to listOf(cacPreserved.first, legacyDoc.first, cacStandalone.first, cacWithChat.first),
                     ),
                 )
             val dataSource =
@@ -197,7 +171,7 @@ class FirestoreCloudPurgeClientTest {
             val result = dataSource.deleteAllChatsFromCloud(cutoffMillis = 1_000L)
 
             assertTrue(result.isSuccess)
-            assertEquals(listOf(docgen.second, legacyDoc.second, cacWithChat.second), deletedRefs)
+            assertEquals(listOf(legacyDoc.second, cacWithChat.second), deletedRefs)
         }
 
     private fun docWith(

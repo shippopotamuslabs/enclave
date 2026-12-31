@@ -5,7 +5,6 @@ import androidx.room.InvalidationTracker
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ApiModelConfigurationsDao
-import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatSummaryDao
@@ -77,7 +76,6 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     private val fakeLibraryItemMutationDao = FakeLibraryItemMutationDao(libraryItemStore)
     private val fakeLibraryItemSyncDao = FakeLibraryItemSyncDao(libraryItemStore)
     private val fakeLibraryItemStateDao = FakeLibraryItemStateDao()
-    private val fakeArtifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao()
     private val fakeMessageFileDao = FakeMessageFileDao()
     private val fakeMessageTranscriptSegmentDao = FakeMessageTranscriptSegmentDao()
     private val fakeSteerSegmentDao = FakeSteerSegmentDao(fakeMessageTranscriptSegmentDao)
@@ -135,8 +133,6 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun libraryItemSyncDao(): LibraryItemSyncDao = fakeLibraryItemSyncDao
 
     override fun libraryItemStateDao(): LibraryItemStateDao = fakeLibraryItemStateDao
-
-    override fun artifactBlockEmbeddingDao(): ArtifactBlockEmbeddingDao = fakeArtifactBlockEmbeddingDao
 
     override fun messageFileDao(): MessageFileDao = fakeMessageFileDao
 

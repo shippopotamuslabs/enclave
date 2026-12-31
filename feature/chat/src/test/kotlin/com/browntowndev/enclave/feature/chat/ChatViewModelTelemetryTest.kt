@@ -93,7 +93,6 @@ class ChatViewModelTelemetryTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = FakeShareChatUseCase(),
                     chatRepository = FakeChatPort(),
-                    exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                     stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
                     inferenceTelemetryRepositoryPort = FakeInferenceTelemetryPort(messageRows = emptyMap()),
                 )

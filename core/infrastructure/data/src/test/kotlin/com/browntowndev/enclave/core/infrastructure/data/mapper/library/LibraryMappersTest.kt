@@ -89,9 +89,7 @@ class LibraryMappersTest {
                 isInteractiveHtml = true,
                 prompt = "Generate report",
                 mediaType = "IMAGE",
-                documentJson = """{"blocks":[]}""",
                 author = "Ada",
-                targetFormat = MimeType.PDF,
                 extractedText = "hello world",
                 stateSchemaJson = """{"version":1}""",
                 schemaVersion = 1,
@@ -138,7 +136,7 @@ class LibraryMappersTest {
 
         val domain = entity.toDomain()
         assertEquals(LibrarySegment.DOCUMENTS, domain.segment)
-        assertEquals(LibrarySourceKind.DOCGEN, domain.provenance.sourceKind)
+        assertEquals(LibrarySourceKind.CAC, domain.provenance.sourceKind)
         assertEquals(LibrarySyncState.LOCAL_ONLY, domain.syncState)
     }
 }

@@ -54,29 +54,13 @@ internal object SQLiteVecInstaller {
         )
     }
 
-    fun createArtifactBlockEmbeddingTable(db: SupportSQLiteDatabase) {
-        db.execSQL(
-            """
-            CREATE VIRTUAL TABLE IF NOT EXISTS artifact_block_embeddings
-            USING vec0(
-                id TEXT PRIMARY KEY,
-                vector float[384]
-            )
-            """.trimIndent(),
-        )
-    }
-
     /**
      * Deletes vec0 rows whose parent row is gone (ENC-649).
      *
      * `document_embeddings.id` is a message id (parent `message`) and
      * `memory_embeddings.id` is a memory id (parent `memories`); rows left
      * behind when a parent was deleted outside the embedding delete call
-     * sites would otherwise linger forever. `artifact_block_embeddings` is
-     * deliberately not pruned here: its ids have the form
-     * `<artifactId>_<block...>` (see the LIKE prefix search in
-     * SearchArtifactToolExecutor), so there is no single-row parent to
-     * check, and its existing delete call sites manage it.
+     * sites would otherwise linger forever.
      *
      * Failures are logged and swallowed per table: embeddings are
      * regenerable, so a prune bug must never brick database open.

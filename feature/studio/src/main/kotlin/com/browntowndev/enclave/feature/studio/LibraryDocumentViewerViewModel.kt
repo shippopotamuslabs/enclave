@@ -170,21 +170,17 @@ class LibraryDocumentViewerViewModel
             when (LibraryMimeResolver.documentFormatFor(item.mimeType, item.isInteractiveHtml)) {
                 LibraryDocumentFormat.HTML -> loadHtml(item, generation)
                 LibraryDocumentFormat.PDF -> loadPdf(item, generation)
-                LibraryDocumentFormat.OTHER ->
-                    if (!item.documentJson.isNullOrBlank()) {
-                        // Docgen Office twin (ENC-1278): render the PDF rendition pages.
-                        loadPdf(item, generation)
-                    } else {
-                        _uiState.value =
-                            LibraryDocumentViewerUiState(
-                                itemId = item.id,
-                                title = item.title,
-                                content =
-                                    LibraryDocumentContent.Error("This document type cannot be opened here."),
-                                pinnedToHistory = item.pinnedToHistory,
-                            )
-                        itemDeps.telemetry.recordOpenOutcome(OperationErrorType.VALIDATION_FAILED)
-                    }
+                LibraryDocumentFormat.OTHER -> {
+                    _uiState.value =
+                        LibraryDocumentViewerUiState(
+                            itemId = item.id,
+                            title = item.title,
+                            content =
+                                LibraryDocumentContent.Error("This document type cannot be opened here."),
+                            pinnedToHistory = item.pinnedToHistory,
+                        )
+                    itemDeps.telemetry.recordOpenOutcome(OperationErrorType.VALIDATION_FAILED)
+                }
             }
         }
 

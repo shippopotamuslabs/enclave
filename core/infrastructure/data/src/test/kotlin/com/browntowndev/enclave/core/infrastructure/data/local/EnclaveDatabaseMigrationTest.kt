@@ -405,7 +405,7 @@ class EnclaveDatabaseMigrationTest {
 
     @Test
     @org.junit.jupiter.api.DisplayName("LV-DB-VERSION-001")
-    fun lvDbVersion001_databaseVersionIsSeventeen() {
+    fun lvDbVersion001_databaseVersionIsEighteen() {
         val db =
             Room
                 .inMemoryDatabaseBuilder(
@@ -415,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(17, db.openHelper.writableDatabase.version)
+            assertEquals(18, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1493,6 +1493,55 @@ class EnclaveDatabaseMigrationTest {
             }
         }
         assertEquals(0, hashCount)
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-17-18-001")
+    fun migration17To18_dropsDocgenColumnsAndRowsAndKeepsLibraryRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-17-18",
+                17,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_17_18),
+                targetVersion = 18,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO library_items (id, title, mime_type, size_bytes, segment, " +
+                            "pinned_in_library, pinned_to_history, created_at, modified_at, source_kind, " +
+                            "sync_status, local_uri, is_interactive_html, document_json, target_format, " +
+                            "pending_sync, updated_at, deleted) VALUES " +
+                            "('docgen-1', 'Legacy Doc', 'application/pdf', 10, 'DOCUMENTS', 0, 0, 1, 1, " +
+                            "'DOCGEN', 'SYNCED', 'file:///legacy.pdf', 0, '{\"blocks\":[]}', 'WORD', 0, 1, 0), " +
+                            "('cac-1', 'Kept Doc', 'text/html', 20, 'DOCUMENTS', 0, 0, 1, 1, " +
+                            "'CAC', 'SYNCED', 'file:///kept.html', 1, NULL, NULL, 0, 1, 0)",
+                    )
+                },
+            )
+
+        assertEquals(18, migratedDb.version)
+
+        val columns = columnNames(migratedDb, "library_items")
+        assertFalse("document_json" in columns)
+        assertFalse("target_format" in columns)
+        assertTrue("extracted_text" in columns)
+        assertTrue("source_kind" in columns)
+
+        val ids =
+            buildList {
+                val cursor = migratedDb.query("SELECT id FROM library_items ORDER BY id")
+                cursor.use {
+                    while (it.moveToNext()) {
+                        add(it.getString(0))
+                    }
+                }
+            }
+        assertEquals(listOf("cac-1"), ids)
+
+        val vecTable =
+            migratedDb.query(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='artifact_block_embeddings'",
+            )
+        assertTrue(vecTable.use { it.count == 0 })
     }
 
     companion object {

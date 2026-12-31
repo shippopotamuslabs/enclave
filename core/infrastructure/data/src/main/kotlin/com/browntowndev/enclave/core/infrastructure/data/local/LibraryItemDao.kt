@@ -6,7 +6,6 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -28,13 +27,13 @@ interface LibraryItemDao {
         folderId: String?,
     ): Flow<List<LibraryItemEntity>>
 
-    // Chat documents for the card read model (ENC-1093): DOCGEN and CAC
-    // deliverables anchored by provenance. CAC joins DOCGEN here so CAC
-    // cards and attached documents render in chat; STUDIO_MEDIA stays out.
+    // Chat documents for the card read model (ENC-1093): CAC deliverables
+    // anchored by provenance, so CAC cards and attached documents render
+    // in chat; STUDIO_MEDIA stays out.
     @Query(
         """
         SELECT * FROM library_items
-        WHERE source_kind IN ('DOCGEN', 'CAC') AND deleted = 0
+        WHERE source_kind = 'CAC' AND deleted = 0
           AND (
               chat_id = :chatId
               OR message_id IN (SELECT id FROM message WHERE chat_id = :chatId AND deleted = 0)
@@ -42,16 +41,7 @@ interface LibraryItemDao {
         ORDER BY created_at ASC
         """,
     )
-    fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>>
-
-    @Query(
-        """
-        SELECT * FROM library_items
-        WHERE message_id = :messageId AND source_kind = 'DOCGEN' AND deleted = 0
-        ORDER BY created_at ASC
-        """,
-    )
-    fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>>
+    fun observeChatItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>>
 
     @Query("SELECT * FROM library_items WHERE id = :id AND deleted = 0")
     suspend fun getItemById(id: String): LibraryItemEntity?

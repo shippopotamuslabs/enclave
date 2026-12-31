@@ -23,14 +23,12 @@ class SettingsDataControlsDelegateTest {
     private val deleteAllChats = FakeDeleteAllChatsUseCase()
     private val deleteAllMedia = FakeDeleteAllMediaUseCase()
     private val deleteAllMemories = FakeDeleteAllMemoriesUseCase()
-    private val deleteAllArtifacts = FakeDeleteAllArtifactsUseCase()
     private val deleteAccount = FakeDeleteAccountUseCase()
     private val useCases =
         FakeSettingsDataControlsUseCases(
             deleteAllChats = deleteAllChats,
             deleteAllMedia = deleteAllMedia,
             deleteAllMemories = deleteAllMemories,
-            deleteAllArtifacts = deleteAllArtifacts,
             deleteAccount = deleteAccount,
         )
 

@@ -181,152 +181,12 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
-    fun `docgen json item renders preview from document json`() =
+    fun `sidecar beats primary bytes and pdf items keep stored bytes path`() =
         runTest {
-            insertRow(item(id = "docgen-1", mimeType = "application/pdf", localUri = ""))
-            var rendererInput: String? = null
-            adapter = adapterWith(documentJson = { json ->
-                rendererInput = json
-                PNG_BYTES
-            })
-
-            val outcome =
-                adapter.generatePreview(
-                    LibraryPreviewRequest(
-                        domainItem(id = "docgen-1", mimeType = "application/pdf", localUri = "", documentJson = "{\"title\":\"Plan\"}"),
-                    ),
-                )
-
-            assertEquals("{\"title\":\"Plan\"}", rendererInput)
-            assertTrue(outcome is LibraryPreviewOutcome.Asset)
-        }
-
-    @Test
-    fun `docgen office item renders preview from pdf twin`() =
-        runTest {
-            insertRow(item(id = "docx-1", mimeType = DOCX_MIME, localUri = "file:///ignored.docx"))
-            var rendererInput: String? = null
-            var pdfPageCalled = false
-            adapter = adapterWith(
-                pdfPage = { pdfPageCalled = true; PNG_BYTES },
-                documentJson = { json ->
-                    rendererInput = json
-                    PNG_BYTES
-                },
-            )
-
-            val outcome =
-                adapter.generatePreview(
-                    LibraryPreviewRequest(
-                        domainItem(
-                            id = "docx-1",
-                            mimeType = DOCX_MIME,
-                            localUri = "file:///ignored.docx",
-                            documentJson = "{\"title\":\"Contract\"}",
-                            sourceKind = LibrarySourceKind.DOCGEN,
-                        ),
-                    ),
-                )
-
-            assertEquals("{\"title\":\"Contract\"}", rendererInput)
-            assertTrue(!pdfPageCalled)
-            val asset = outcome as LibraryPreviewOutcome.Asset
-            assertEquals(asset.previewUri, decryptedRow("docx-1").previewUri)
-        }
-
-    @Test
-    fun `docgen xlsx and pptx items render preview from pdf twin`() =
-        runTest {
-            val inputs = mutableListOf<String>()
-            adapter = adapterWith(documentJson = { json ->
-                inputs += json
-                PNG_BYTES
-            })
-            val xlsxOutcome =
-                adapter.generatePreview(
-                    LibraryPreviewRequest(
-                        domainItem(
-                            id = "xlsx-1",
-                            mimeType = XLSX_MIME,
-                            localUri = "file:///sheet.xlsx",
-                            documentJson = "{\"title\":\"Forecast\"}",
-                            sourceKind = LibrarySourceKind.DOCGEN,
-                        ),
-                    ),
-                )
-            val pptxOutcome =
-                adapter.generatePreview(
-                    LibraryPreviewRequest(
-                        domainItem(
-                            id = "pptx-1",
-                            mimeType = PPTX_MIME,
-                            localUri = "file:///deck.pptx",
-                            documentJson = "{\"title\":\"Deck\"}",
-                            sourceKind = LibrarySourceKind.DOCGEN,
-                        ),
-                    ),
-                )
-
-            assertEquals(listOf("{\"title\":\"Forecast\"}", "{\"title\":\"Deck\"}"), inputs)
-            assertTrue(xlsxOutcome is LibraryPreviewOutcome.Asset)
-            assertTrue(pptxOutcome is LibraryPreviewOutcome.Asset)
-        }
-
-    @Test
-    fun `docgen office twin null or throw degrades to type tile without touching pdf renderer`() =
-        runTest {
-            var pdfPageCalled = false
-            adapter = adapterWith(
-                pdfPage = { pdfPageCalled = true; PNG_BYTES },
-                documentJson = { null },
-            )
-            val nullOutcome =
-                adapter.generatePreview(
-                    LibraryPreviewRequest(
-                        domainItem(
-                            id = "docx-null",
-                            mimeType = DOCX_MIME,
-                            localUri = "file:///a.docx",
-                            documentJson = "{}",
-                            sourceKind = LibrarySourceKind.DOCGEN,
-                        ),
-                    ),
-                )
-
-            adapter = adapterWith(
-                pdfPage = { pdfPageCalled = true; PNG_BYTES },
-                documentJson = { throw IllegalStateException("native rendition failed") },
-            )
-            val throwOutcome =
-                adapter.generatePreview(
-                    LibraryPreviewRequest(
-                        domainItem(
-                            id = "docx-throw",
-                            mimeType = DOCX_MIME,
-                            localUri = "file:///b.docx",
-                            documentJson = "{}",
-                            sourceKind = LibrarySourceKind.DOCGEN,
-                        ),
-                    ),
-                )
-
-            assertEquals(LibraryPreviewOutcome.TypeTile, nullOutcome)
-            assertEquals(LibraryPreviewOutcome.TypeTile, throwOutcome)
-            assertTrue(!pdfPageCalled)
-        }
-
-    @Test
-    fun `sidecar beats docgen twin and pdf items keep stored bytes path`() =
-        runTest {
-            var documentJsonCalled = false
             var pdfPageInput: ByteArray? = null
             adapter = adapterWith(
                 pdfPage = { bytes ->
                     pdfPageInput = bytes
-                    PNG_BYTES
-                },
-                documentJson = {
-                    documentJsonCalled = true
                     PNG_BYTES
                 },
             )
@@ -339,15 +199,13 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
                                 id = "docx-sidecar",
                                 mimeType = DOCX_MIME,
                                 localUri = "file:///a.docx",
-                                documentJson = "{}",
-                                sourceKind = LibrarySourceKind.DOCGEN,
+                                sourceKind = LibrarySourceKind.CAC,
                             ),
                         sidecarPreviewBytes = byteArrayOf(5, 5),
                     ),
                 )
             assertTrue(sidecarOutcome is LibraryPreviewOutcome.Asset)
             assertArrayEquals(byteArrayOf(5, 5), pdfPageInput)
-            assertTrue(!documentJsonCalled)
 
             val pdfSource = encryptedSourceFile("twin.pdf", byteArrayOf(7, 7))
             val pdfOutcome =
@@ -357,21 +215,18 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
                             id = "pdf-1",
                             mimeType = "application/pdf",
                             localUri = "file://${pdfSource.absolutePath}",
-                            documentJson = "{}",
-                            sourceKind = LibrarySourceKind.DOCGEN,
+                            sourceKind = LibrarySourceKind.CAC,
                         ),
                     ),
                 )
             assertTrue(pdfOutcome is LibraryPreviewOutcome.Asset)
             assertArrayEquals(byteArrayOf(7, 7), pdfPageInput)
-            assertTrue(!documentJsonCalled)
         }
 
     @Test
-    fun `cac office item with document json keeps type tile`() =
+    fun `cac office item without sidecar keeps type tile`() =
         runTest {
-            var documentJsonCalled = false
-            adapter = adapterWith(documentJson = { documentJsonCalled = true; PNG_BYTES })
+            adapter = adapterWith()
 
             val outcome =
                 adapter.generatePreview(
@@ -380,14 +235,12 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
                             id = "docx-cac",
                             mimeType = DOCX_MIME,
                             localUri = "file:///cac.docx",
-                            documentJson = "{}",
                             sourceKind = LibrarySourceKind.CAC,
                         ),
                     ),
                 )
 
             assertEquals(LibraryPreviewOutcome.TypeTile, outcome)
-            assertTrue(!documentJsonCalled)
         }
 
     @Test
@@ -427,7 +280,6 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
         videoFrame: (ByteArray) -> ByteArray? = { PNG_BYTES },
         pdfPage: (ByteArray) -> ByteArray? = { PNG_BYTES },
         htmlSnapshot: suspend (String) -> ByteArray? = { PNG_BYTES },
-        documentJson: suspend (String) -> ByteArray? = { PNG_BYTES },
     ): LibraryPreviewAdapter =
         LibraryPreviewAdapter(
             context = context,
@@ -441,7 +293,6 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
                     videoFrame = videoFrame,
                     pdfPage = pdfPage,
                     htmlSnapshot = htmlSnapshot,
-                    documentJson = documentJson,
                 ),
         )
 
@@ -469,7 +320,6 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
         id: String,
         mimeType: String,
         localUri: String = "",
-        documentJson: String? = null,
         sourceKind: LibrarySourceKind = LibrarySourceKind.CAC,
     ): LibraryItem =
         LibraryItem(
@@ -481,7 +331,6 @@ class LibraryPreviewAdapterTest : InMemoryEnclaveDatabaseTest() {
             modifiedAt = 1_000L,
             provenance = LibraryProvenance(sourceKind = sourceKind),
             localUri = localUri,
-            documentJson = documentJson,
         )
 
     private fun item(

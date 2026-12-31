@@ -23,13 +23,12 @@
 -keep class com.google.genai.** { *; }
 -dontwarn com.google.protobuf.**
 
-# JNA & UniFFI native bindings for agent_core / docgen_core.
+# JNA & UniFFI native bindings for agent_core.
 -keep class com.sun.jna.** { *; }
 -keep class * implements com.sun.jna.** { *; }
 -dontwarn java.awt.**
 -keep class uniffi.** { *; }
 -keep class com.browntowndev.enclave.core.agent.** { *; }
--keep class com.browntowndev.enclave.core.docgen.** { *; }
 
 # JNI native library wrappers.
 # The llama keeps ship via :core:infrastructure:inference consumer rules and

@@ -42,10 +42,8 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
                 title = "Doc",
                 mimeType = "text/plain",
                 segment = "DOCUMENTS",
-                sourceKind = "DOCGEN",
+                sourceKind = "CAC",
                 messageId = messageId,
-                documentJson = "{}",
-                targetFormat = MimeType.PLAIN_TEXT,
                 pendingSync = 1,
             ),
         )
@@ -64,13 +62,15 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
-    fun `format edit during upload stays pending after older upload acknowledges`() =
+    fun `edit during upload stays pending after older upload acknowledges`() =
         runTest {
             val documentId = insertPendingDocument()
 
             // Claim for upload, then a newer edit lands while the upload is in flight.
             libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")
-            libraryItemMutationDao.updateTargetFormat(documentId, MimeType.PDF, MimeType.PDF.value)
+            val claimed = libraryItemDao.getItemById(documentId)
+            assertNotNull(claimed)
+            libraryItemDao.insertItem(claimed!!.copy(title = "Doc v2", pendingSync = 1))
 
             // Acknowledging the older upload must not clear the newer edit.
             libraryItemSyncDao.markSynced(listOf(documentId))
@@ -78,7 +78,7 @@ class DocumentDaoSyncClaimTest : InMemoryEnclaveDatabaseTest() {
             val after = libraryItemDao.getItemById(documentId)
             assertNotNull(after)
             assertEquals(1, after?.pendingSync)
-            assertEquals(MimeType.PDF, after?.targetFormat)
+            assertEquals("Doc v2", after?.title)
 
             // The next pass claims and uploads the newest version, then clears.
             libraryItemSyncDao.claimPendingBySegment("DOCUMENTS")

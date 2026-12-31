@@ -218,7 +218,6 @@ dependencies {
     implementation(project(":core:infrastructure:inference"))
     implementation(project(":feature:studio"))
     implementation(project(":feature:studio-generation-service"))
-    implementation(project(":core:infrastructure:docgen"))
     // ENC-1115: applies the in-APK baseline profile on device (and is what
     // Macrobenchmark needs to capture/reset profiles on the target).
     implementation(libs.androidx.profileinstaller)

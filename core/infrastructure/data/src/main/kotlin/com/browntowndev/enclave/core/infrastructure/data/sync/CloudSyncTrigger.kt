@@ -135,7 +135,6 @@ open class CloudSyncTrigger
                 "cloud_purge_${CloudPurgeWorker.TYPE_CHATS}",
                 "cloud_purge_${CloudPurgeWorker.TYPE_MEDIA}",
                 "cloud_purge_${CloudPurgeWorker.TYPE_MEMORIES}",
-                "cloud_purge_${CloudPurgeWorker.TYPE_ARTIFACTS}",
             ).forEach { uniqueWorkName ->
                 workManager.cancelUniqueWork(uniqueWorkName)
             }
@@ -153,9 +152,6 @@ open class CloudSyncTrigger
             delegate.enqueuePurge(CloudPurgeWorker.TYPE_MEMORIES, cutoffMillis)
         }
 
-        open fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
-            delegate.enqueuePurge(CloudPurgeWorker.TYPE_ARTIFACTS, cutoffMillis)
-        }
     }
 
 internal const val ORIGIN_UID_MISMATCH_REASON = "origin_uid_mismatch"

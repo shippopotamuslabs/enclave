@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -36,7 +35,6 @@ internal class MessageAccumulator(
     failureErrorCategory: ChatInferenceErrorCategory? = null,
     completedButNotSaved: Boolean = false,
     webSearchSources: MutableList<WebSearchSource> = mutableListOf(),
-    artifacts: MutableList<ArtifactGenerationRequest> = mutableListOf(),
     generatedMediaUris: MutableList<String> = mutableListOf(),
     generatedMediaAssetIds: MutableList<String> = mutableListOf(),
     generatedMediaTypes: MutableList<String> = mutableListOf(),
@@ -54,13 +52,11 @@ internal class MessageAccumulator(
     },
 ) {
     private val webSearchSourcesList = SnapshotMutableList(webSearchSources)
-    private val artifactsList = SnapshotMutableList(artifacts)
     private val generatedMediaUrisList = SnapshotMutableList(generatedMediaUris)
     private val generatedMediaAssetIdsList = SnapshotMutableList(generatedMediaAssetIds)
     private val generatedMediaTypesList = SnapshotMutableList(generatedMediaTypes)
     private val generatedMediaPromptsList = SnapshotMutableList(generatedMediaPrompts)
     private val webSearchSourcesSnapshot = CachedListSnapshot(webSearchSourcesList)
-    private val artifactsSnapshot = CachedListSnapshot(artifactsList)
     private val generatedMediaUrisSnapshot = CachedListSnapshot(generatedMediaUrisList)
     private val generatedMediaAssetIdsSnapshot = CachedListSnapshot(generatedMediaAssetIdsList)
     private val generatedMediaTypesSnapshot = CachedListSnapshot(generatedMediaTypesList)
@@ -77,7 +73,6 @@ internal class MessageAccumulator(
     private var pendingAnswerStreamThinkingBoundary = false
 
     val webSearchSources: MutableList<WebSearchSource> = webSearchSourcesList
-    val artifacts: MutableList<ArtifactGenerationRequest> = artifactsList
     val generatedMediaUris: MutableList<String> = generatedMediaUrisList
     val generatedMediaAssetIds: MutableList<String> = generatedMediaAssetIdsList
     val generatedMediaTypes: MutableList<String> = generatedMediaTypesList
@@ -650,7 +645,6 @@ internal class MessageAccumulator(
             messageState = currentState,
             pipelineStep = pipelineStep,
             webSearchSources = webSearchSourcesSnapshot.value(),
-            artifacts = artifactsSnapshot.value(),
             generatedMediaUris = generatedMediaUrisSnapshot.value(),
             generatedMediaAssetIds = generatedMediaAssetIdsSnapshot.value(),
             generatedMediaTypes = generatedMediaTypesSnapshot.value(),
@@ -678,7 +672,6 @@ internal class MessageAccumulator(
     private fun snapshotVersion(): Long =
         scalarVersion.toLong() +
             webSearchSourcesList.version +
-            artifactsList.version +
             generatedMediaUrisList.version +
             generatedMediaAssetIdsList.version +
             generatedMediaTypesList.version +

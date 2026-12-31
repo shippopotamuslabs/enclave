@@ -668,7 +668,6 @@ private fun AttributesBuilder.putDecisionIdentity(outcome: DecisionTraceOutcome)
 
 private fun AttributesBuilder.putDecisionAccess(outcome: DecisionTraceOutcome) {
     outcome.cacAccess?.let { put(AttributeKey.stringKey("decision.cac_access"), it.name) }
-    outcome.probeResult?.let { put(AttributeKey.stringKey("decision.probe"), it.name) }
     outcome.configId?.let { put(AttributeKey.stringKey("decision.config_id"), TelemetryPiiScrubber.scrub(it.value).orEmpty()) }
     outcome.modelId?.let { put(AttributeKey.stringKey("model.id"), TelemetryPiiScrubber.scrub(it.value).orEmpty()) }
     outcome.isLocal?.let { put(AttributeKey.booleanKey("decision.is_local"), it) }
@@ -676,8 +675,6 @@ private fun AttributesBuilder.putDecisionAccess(outcome: DecisionTraceOutcome) {
 }
 
 private fun AttributesBuilder.putDecisionVerdict(outcome: DecisionTraceOutcome) {
-    outcome.pinning?.let { put(AttributeKey.stringKey("decision.pinning"), it.name) }
-    outcome.verdict?.let { put(AttributeKey.stringKey("decision.verdict"), it.name) }
     outcome.trigger?.let { put(AttributeKey.stringKey("decision.trigger"), it.name) }
     outcome.generation?.let { put(AttributeKey.longKey("decision.generation"), it) }
     outcome.retryAttempt?.let { put(AttributeKey.longKey("retry.attempt"), it.toLong()) }

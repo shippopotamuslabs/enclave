@@ -18,9 +18,7 @@ class ArtifactCardUiModelTest {
         val card =
             ArtifactGenerationRequest(
                 artifactId = "a1",
-                targetFormat = MimeType.PDF,
                 title = "Quarterly Plan",
-                content = "{}",
                 storedPreview =
                     StoredArtifactPreview(
                         mimeType = "application/pdf",
@@ -40,18 +38,16 @@ class ArtifactCardUiModelTest {
         val card =
             ArtifactGenerationRequest(
                 artifactId = "a2",
-                targetFormat = MimeType.WORD,
                 title = "Memo",
-                content = "{}",
             ).toArtifactCardUiModel(nowMillis = 1_700_000_000_000L)
 
-        assertEquals("DOCX", card.badgeLabel)
-        assertEquals("DOCX", card.metaLine)
+        assertEquals("FILE", card.badgeLabel)
+        assertEquals("FILE", card.metaLine)
         assertNull(card.libraryItemId)
     }
 
     @Test
-    fun `preview scale fits pages crops fills and office twins fit`() {
+    fun `preview scale fits pages crops fills and office tiles crop`() {
         val pdf =
             LibraryItem(
                 id = "p1",
@@ -64,7 +60,7 @@ class ArtifactCardUiModelTest {
             ).toArtifactCardUiModel(nowMillis = 1L)
         assertEquals(androidx.compose.ui.layout.ContentScale.Fit, pdf.previewContentScale)
 
-        val docgenOffice =
+        val cacOffice =
             LibraryItem(
                 id = "p2",
                 title = "Sheet",
@@ -72,10 +68,9 @@ class ArtifactCardUiModelTest {
                 segment = LibrarySegment.DOCUMENTS,
                 createdAt = 1L,
                 modifiedAt = 1L,
-                provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                documentJson = "{}",
+                provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
             ).toArtifactCardUiModel(nowMillis = 1L)
-        assertEquals(androidx.compose.ui.layout.ContentScale.Fit, docgenOffice.previewContentScale)
+        assertEquals(androidx.compose.ui.layout.ContentScale.Crop, cacOffice.previewContentScale)
 
         val image =
             LibraryItem(
@@ -95,9 +90,7 @@ class ArtifactCardUiModelTest {
         val card =
             ArtifactGenerationRequest(
                 artifactId = "a3",
-                targetFormat = MimeType.WORD,
                 title = "Memo",
-                content = "{}",
                 storedPreview =
                     StoredArtifactPreview(
                         mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -141,9 +134,7 @@ class ArtifactCardUiModelTest {
         val card =
             ArtifactGenerationRequest(
                 artifactId = "a-del",
-                targetFormat = MimeType.PDF,
                 title = "Quarterly Plan",
-                content = "{}",
                 storedPreview =
                     StoredArtifactPreview(
                         mimeType = "application/pdf",

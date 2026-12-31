@@ -100,12 +100,12 @@ class ConversationManagerImplToolsTest {
                     catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                    catalogEntry("search_chat_history", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                 )
             signatureCache.toolCallStrategy = ToolCallStrategy.LITE_RT_NATIVE
             val searchResult =
                 toolLoop.handleToolSearch(
-                    argumentsJson = """{"capability":"append_blocks","limit":"5"}""",
+                    argumentsJson = """{"capability":"search_chat_history","limit":"5"}""",
                     turnContext = createToolContext(),
                 )
             val toolsets =
@@ -115,23 +115,22 @@ class ConversationManagerImplToolsTest {
                 )
             val callableNames = toolsets.flatMap { toolset -> toolset.javaClass.methods.map { it.name } }
 
-            assertTrue(searchResult.contains("\"activated_tools\":[\"append_blocks\"]"))
+            assertTrue(searchResult.contains("\"activated_tools\":[\"search_chat_history\"]"))
             assertEquals(
                 listOf(
                     "tool_discovery_tool",
                     "web_search",
                     "web_extract",
-                    "append_blocks",
-                    "start_artifact",
-                    "search_current_artifact",
+                    "search_chat_history",
+                    "search_chat",
+                    "get_message_context",
+                    "manage_memories",
                 ),
                 signatureCache.activeToolNames,
             )
             assertEquals(
                 listOf(
-                    ToolDefinition.APPEND_BLOCKS.name,
-                    ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
-                    ToolDefinition.START_ARTIFACT.name,
+                    ToolDefinition.SEARCH_CHAT_HISTORY.name,
                     "tool_discovery_tool",
                     "tavily_extract",
                     "tavily_web_search",
@@ -143,9 +142,7 @@ class ConversationManagerImplToolsTest {
                                 "tool_discovery_tool",
                                 "tavily_web_search",
                                 "tavily_extract",
-                                ToolDefinition.APPEND_BLOCKS.name,
-                                ToolDefinition.START_ARTIFACT.name,
-                                ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
+                                ToolDefinition.SEARCH_CHAT_HISTORY.name,
                             )
                     },
             )
@@ -174,8 +171,8 @@ class ConversationManagerImplToolsTest {
     @Test
     fun `buildToolList order is deterministic across activation orderings for cache stability`() {
         val toolContext = createToolContext()
-        val orderA = listOf("web_search", "tool_discovery_tool", "append_blocks", "web_extract")
-        val orderB = listOf("append_blocks", "web_extract", "tool_discovery_tool", "web_search")
+        val orderA = listOf("web_search", "tool_discovery_tool", "search_chat_history", "web_extract")
+        val orderB = listOf("search_chat_history", "web_extract", "tool_discovery_tool", "web_search")
 
         val toolsetsA = LiteRtNativeToolsets.buildToolList(orderA, toolContext)
         val toolsetsB = LiteRtNativeToolsets.buildToolList(orderB, toolContext)
@@ -186,7 +183,7 @@ class ConversationManagerImplToolsTest {
         assertEquals(classNamesA, classNamesB)
         assertEquals(
             listOf(
-                "LocalAppendBlocksToolset",
+                "LocalSearchChatHistoryToolset",
                 "LocalSearchToolsToolset",
                 "LocalExtractToolset",
                 "LocalSearchToolset",
@@ -298,7 +295,7 @@ class ConversationManagerImplToolsTest {
             val request =
                 com.browntowndev.enclave.domain.model.inference.ToolCallRequest(
                     toolName = ToolDefinition.SEARCH_TOOLS.name,
-                    argumentsJson = """{"capability":"append_blocks","limit":"5"}""",
+                    argumentsJson = """{"capability":"search_chat_history","limit":"5"}""",
                     provider = "LITERT",
                     modelType = ModelType.DEFAULT,
                 )
@@ -356,7 +353,7 @@ class ConversationManagerImplToolsTest {
                     catalogEntry("tool_discovery_tool", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
                     catalogEntry("web_extract", ToolDisclosureMode.PRELOADED),
-                    catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                    catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                 )
 
             val searchResult =

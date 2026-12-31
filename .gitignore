@@ -49,7 +49,6 @@ llama-android/src/main/cpp/CMakeFiles/
 # Third-party dependencies
 third_party/*
 !third_party/whisper.cpp/
-!third_party/docgen_core/
 !third_party/agent_core/
 !third_party/classifier_core/
 !third_party/whisper-android/
@@ -69,7 +68,6 @@ golden-test-examples/
 *.so
 !core/infrastructure/agent/src/main/jniLibs/**/*.so
 !core/infrastructure/data/src/main/jniLibs/**/*.so
-!core/infrastructure/docgen/src/main/jniLibs/**/*.so
 !llama-android/src/main/jniLibs/**/*.so
 
 # Python (classifier training, eval scripts, tooling)

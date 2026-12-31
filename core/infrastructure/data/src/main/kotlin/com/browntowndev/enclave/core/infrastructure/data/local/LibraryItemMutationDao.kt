@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 
 import androidx.room.Dao
 import androidx.room.Query
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 
@@ -59,68 +58,9 @@ interface LibraryItemMutationDao {
         timestamp: Long = System.currentTimeMillis(),
     )
 
-    @Query(
-        """
-        UPDATE library_items
-        SET target_format = :targetFormat,
-            mime_type = :mimeType,
-            modified_at = :timestamp,
-            pending_sync = 1,
-            updated_at = :timestamp
-        WHERE id = :itemId
-        """,
-    )
-    suspend fun updateTargetFormat(
-        itemId: String,
-        targetFormat: MimeType,
-        mimeType: String,
-        timestamp: Long = System.currentTimeMillis(),
-    )
-
     @Query("UPDATE library_items SET deleted = 1, pending_sync = 1, updated_at = :timestamp WHERE id IN (:itemIds)")
     suspend fun softDeleteByIds(
         itemIds: List<String>,
-        timestamp: Long = System.currentTimeMillis(),
-    )
-
-    @Query(
-        """
-        UPDATE library_items
-        SET deleted = 1, pending_sync = 1, updated_at = :timestamp
-        WHERE message_id = :messageId AND source_kind = 'DOCGEN' AND deleted = 0
-        """,
-    )
-    suspend fun softDeleteDocgenByMessageId(
-        messageId: MessageId,
-        timestamp: Long = System.currentTimeMillis(),
-    )
-
-    @Query(
-        """
-        UPDATE library_items
-        SET deleted = 1, pending_sync = 1, updated_at = :timestamp
-        WHERE source_kind = 'DOCGEN'
-          AND deleted = 0
-          AND (
-              chat_id = :chatId
-              OR message_id IN (SELECT id FROM message WHERE chat_id = :chatId)
-          )
-        """,
-    )
-    suspend fun softDeleteDocgenByChatId(
-        chatId: ChatId,
-        timestamp: Long = System.currentTimeMillis(),
-    )
-
-    @Query(
-        """
-        UPDATE library_items
-        SET deleted = 1, pending_sync = 1, updated_at = :timestamp
-        WHERE source_kind = :sourceKind AND deleted = 0
-        """,
-    )
-    suspend fun softDeleteAllBySourceKind(
-        sourceKind: String,
         timestamp: Long = System.currentTimeMillis(),
     )
 

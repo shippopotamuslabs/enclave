@@ -12,7 +12,6 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatMessageProjector
 import com.browntowndev.enclave.feature.chat.ProjectedMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
@@ -58,7 +57,6 @@ class ChatUiStateReducer
             val shareState: ShareState,
             val isReadOnly: Boolean,
             val sharedMessages: List<Message>,
-            val artifactExportSheet: ArtifactExportSheetState,
             val chatId: ChatId?,
             val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
             val hasConfiguredChatModel: Boolean = true,

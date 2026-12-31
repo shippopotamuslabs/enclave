@@ -108,7 +108,6 @@ class ChatViewModelNoticeTest {
                 studioRepository = studioRepository,
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = chatRepository,
-                exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             )
         viewModel = harness.viewModel

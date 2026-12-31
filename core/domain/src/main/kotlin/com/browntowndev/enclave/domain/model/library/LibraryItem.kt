@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.domain.model.library
 
-import com.browntowndev.enclave.domain.model.artifact.MimeType
-
 data class LibraryItem(
     val id: String,
     val title: String,
@@ -24,9 +22,7 @@ data class LibraryItem(
     val isInteractiveHtml: Boolean = false,
     val prompt: String? = null,
     val mediaType: String? = null,
-    val documentJson: String? = null,
     val author: String? = null,
-    val targetFormat: MimeType? = null,
     val extractedText: String? = null,
     val stateSchemaJson: String? = null,
     val schemaVersion: Int? = null,

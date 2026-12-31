@@ -132,10 +132,6 @@ class EmbeddingRegenerationWorker
                     fullScanPending = pending.fullScanPending,
                     messageIds = pending.messageIds,
                     memoryIds = pending.memoryIds,
-                    documentIds = pending.documentIds,
-                    onDocumentParseFailed = { id, error ->
-                        DebugLog.e(TAG, "Failed to parse document JSON for re-embedding $id", error)
-                    },
                     onProgress = { current, total, fraction ->
                         setProgress(
                             workDataOf(

@@ -32,7 +32,6 @@ class LibraryPreviewRenderers(
     val videoFrame: (ByteArray) -> ByteArray?,
     val pdfPage: (ByteArray) -> ByteArray?,
     val htmlSnapshot: suspend (String) -> ByteArray?,
-    val documentJson: suspend (String) -> ByteArray?,
 )
 
 /**
@@ -80,16 +79,6 @@ class LibraryPreviewAdapter
             kind: LibraryPreviewKind,
         ): ByteArray? {
             val item = request.item
-            val documentJson = item.documentJson
-            // Docgen Office twin (ENC-1278): page 1 of the PDF rendition of
-            // `documentJson` is the preview source, never the Office bytes.
-            // A null or failed rendition stays a type tile for these items.
-            if (request.sidecarPreviewBytes == null && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)) {
-                return documentJsonPreviewPng(documentJson)
-            }
-            if (item.localUri.isBlank() && !documentJson.isNullOrBlank()) {
-                return renderers.documentJson(documentJson)
-            }
             if (kind == LibraryPreviewKind.TEXT_EXCERPT || kind == LibraryPreviewKind.TYPE_TILE) return null
             val sourceBytes = request.sidecarPreviewBytes ?: readLocalBytes(item.localUri) ?: return null
             return when (kind) {
@@ -104,19 +93,6 @@ class LibraryPreviewAdapter
 
                 LibraryPreviewKind.HTML_SNAPSHOT -> renderers.htmlSnapshot(sourceBytes.toString(Charsets.UTF_8))
                 else -> null
-            }
-        }
-
-        private suspend fun documentJsonPreviewPng(documentJson: String?): ByteArray? {
-            if (documentJson.isNullOrBlank()) return null
-            return try {
-                renderers.documentJson(documentJson)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Rendition failure degrades to the type tile; the message
-                // may embed document content, so it is not logged.
-                null
             }
         }
 

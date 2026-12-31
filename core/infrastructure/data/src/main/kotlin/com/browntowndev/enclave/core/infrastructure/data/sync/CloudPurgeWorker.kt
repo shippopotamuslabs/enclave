@@ -52,7 +52,6 @@ class CloudPurgeWorker
             const val TYPE_CHATS = "CHATS"
             const val TYPE_MEDIA = "MEDIA"
             const val TYPE_MEMORIES = "MEMORIES"
-            const val TYPE_ARTIFACTS = "ARTIFACTS"
         }
 
         override suspend fun runWork(recorder: WorkerFailureRecorder): WorkerRunResult {
@@ -72,7 +71,6 @@ class CloudPurgeWorker
                     TYPE_CHATS -> CloudPurgeType.CHATS
                     TYPE_MEDIA -> CloudPurgeType.MEDIA
                     TYPE_MEMORIES -> CloudPurgeType.MEMORIES
-                    TYPE_ARTIFACTS -> CloudPurgeType.ARTIFACTS
                     else -> {
                         DebugLog.e(TAG, "Unknown purge type: ${inputData.getString(KEY_PURGE_TYPE)}")
                         recorder.recordFailure(OperationErrorType.VALIDATION_FAILED, "unknown_purge_type")

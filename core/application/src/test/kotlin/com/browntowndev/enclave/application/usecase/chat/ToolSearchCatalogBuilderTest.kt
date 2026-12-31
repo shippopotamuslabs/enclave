@@ -22,7 +22,7 @@ class ToolSearchCatalogBuilderTest {
             assertEquals(3, snapshot.embeddingsByToolName.size)
             assertEquals(
                 ToolSearchThresholds.EMBEDDING_DIMENSION,
-                snapshot.embeddingsByToolName.getValue("append_blocks").size,
+                snapshot.embeddingsByToolName.getValue("append_sections").size,
             )
             assertEquals(3, embeddingEngine.queries.size)
         }

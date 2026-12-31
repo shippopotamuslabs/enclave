@@ -49,7 +49,6 @@ class ActiveChatTurnStorePublishTest {
                     content = "A",
                     isComplete = true,
                     messageState = MessageState.COMPLETE,
-                    artifacts = listOf(artifact()),
                     generatedMediaUris = listOf("content://media/1"),
                     generatedMediaAssetIds = listOf("media-1"),
                     generatedMediaTypes = listOf("image"),
@@ -163,14 +162,13 @@ class ActiveChatTurnStorePublishTest {
         }
 
     @Test
-    fun `publish with text change replaces artifact and media lists`() =
+    fun `publish with text change replaces media lists`() =
         runTest {
             val store = ActiveChatTurnStore()
             val existing =
                 snapshot(
                     id = MessageId("A"),
                     content = "A",
-                    artifacts = listOf(artifact()),
                     generatedMediaUris = listOf("content://media/1"),
                     generatedMediaAssetIds = listOf("media-1"),
                     generatedMediaTypes = listOf("image"),
@@ -189,7 +187,6 @@ class ActiveChatTurnStorePublishTest {
 
             assertNotSame(prior, current)
             assertEquals("A plus", current.content)
-            assertEquals(emptyList<ArtifactGenerationRequest>(), current.artifacts)
             assertEquals(emptyList<String>(), current.generatedMediaUris)
             assertEquals(emptyList<String>(), current.generatedMediaAssetIds)
             assertEquals(emptyList<String>(), current.generatedMediaTypes)
@@ -202,7 +199,6 @@ class ActiveChatTurnStorePublishTest {
         isComplete: Boolean = false,
         messageState: MessageState = MessageState.GENERATING,
         transcriptSegments: List<MessageTranscriptSegment> = emptyList(),
-        artifacts: List<ArtifactGenerationRequest> = emptyList(),
         generatedMediaUris: List<String> = emptyList(),
         generatedMediaAssetIds: List<String> = emptyList(),
         generatedMediaTypes: List<String> = emptyList(),
@@ -216,18 +212,10 @@ class ActiveChatTurnStorePublishTest {
             isComplete = isComplete,
             messageState = messageState,
             transcriptSegments = transcriptSegments,
-            artifacts = artifacts,
             generatedMediaUris = generatedMediaUris,
             generatedMediaAssetIds = generatedMediaAssetIds,
             generatedMediaTypes = generatedMediaTypes,
             generatedMediaPrompts = generatedMediaPrompts,
         )
 
-    private fun artifact(): ArtifactGenerationRequest =
-        ArtifactGenerationRequest(
-            artifactId = "artifact-1",
-            targetFormat = MimeType.PDF,
-            title = "Artifact",
-            content = "content",
-        )
 }

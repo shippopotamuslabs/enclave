@@ -83,7 +83,6 @@ dependencies {
     implementation(project(":core:infrastructure:toolsearch"))
     implementation(project(":core:domain"))
     implementation(project(":core:application"))
-    implementation(project(":core:infrastructure:docgen"))
     implementation(platform(libs.firebase.bom))
 
     // ONNX Runtime

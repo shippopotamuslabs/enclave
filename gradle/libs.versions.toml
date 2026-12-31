@@ -216,7 +216,7 @@ konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist"
 # ENC-951: migrated from inline literals in module build files
 # (declaration-site moves only; versions unchanged, so the weekly
 # catalog scan covers them). jna-android intentionally pins 5.18.1
-# (the @aar artifact the agent/docgen modules ship) and does NOT
+# (the @aar artifact the agent module ships) and does NOT
 # reuse versions.jna (5.19.1, the JVM-only testRuntimeOnly pin);
 # @aar semantics are preserved at the usage sites via
 # `artifact { type = "aar" }`.

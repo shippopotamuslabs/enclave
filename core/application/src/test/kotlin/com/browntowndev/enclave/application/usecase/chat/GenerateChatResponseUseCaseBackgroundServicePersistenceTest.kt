@@ -19,8 +19,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
@@ -244,13 +242,6 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
             val key = ActiveChatTurnKey(chatId, assistantMessageId)
             val chatRepository = FakeChatPort()
             val snapshotPort = FakeActiveChatTurnSnapshotPort()
-            val artifact =
-                ArtifactGenerationRequest(
-                    artifactId = "artifact-1",
-                    title = "Report",
-                    targetFormat = MimeType.PDF,
-                    content = "{}",
-                )
             snapshotPort.publish(
                 key,
                 AccumulatedMessages(
@@ -262,7 +253,6 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                                     modelType = ModelType.DEFAULT,
                                     content = "",
                                     thinkingRaw = "",
-                                    artifacts = listOf(artifact),
                                     generatedMediaUris = listOf("content://media-1"),
                                     generatedMediaAssetIds = listOf("asset-1"),
                                     generatedMediaTypes = listOf("image/png"),
@@ -303,10 +293,6 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 chatRepository.persistAllMessageDataCalls
                     .indexOfFirst { it.messageId == assistantMessageId }
             assertTrue(persistedIndex >= 0, "expected a persisted assistant row")
-            assertEquals(
-                listOf(artifact),
-                chatRepository.persistAllMessageDataArtifacts[persistedIndex],
-            )
             assertEquals(
                 listOf("content://media-1"),
                 chatRepository.persistAllMessageDataGeneratedMediaUris[persistedIndex],
@@ -490,12 +476,6 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
             urls: List<String>,
         ) = Unit
 
-
-        override suspend fun attachArtifact(
-            key: ActiveChatTurnKey,
-            assistantMessageId: MessageId,
-            artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
-        ) = Unit
 
         override suspend fun attachMedia(
             key: ActiveChatTurnKey,

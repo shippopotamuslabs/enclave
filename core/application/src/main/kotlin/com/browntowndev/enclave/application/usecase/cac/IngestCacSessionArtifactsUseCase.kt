@@ -291,10 +291,6 @@ class IngestCacSessionArtifactsUseCase
                 )
             return when (outcome) {
                 is LibraryIngestOutcome.GateFailed -> gateRefusedOutcome(work, candidate, outcome, acks)
-                is LibraryIngestOutcome.Skipped -> {
-                    fileStore.discard(candidate.localUri)
-                    OneOutcome.Failed(artifact.artifactId, work.sidecar?.artifactId)
-                }
                 is LibraryIngestOutcome.Kept -> {
                     ackConsumed(work, acks)
                     OneOutcome.Kept(outcome.item.id, acks.acked, acks.failed)

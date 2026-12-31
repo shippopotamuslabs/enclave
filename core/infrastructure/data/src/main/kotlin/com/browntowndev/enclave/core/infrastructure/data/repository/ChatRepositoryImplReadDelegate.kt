@@ -193,7 +193,7 @@ internal class ChatRepositoryImplReadDelegate(
         return combine(
             messageDao.getMessagesByChatIdFlow(chatId),
             webSearchSourceDao.getByChatIdFlow(chatId),
-            libraryItemDao.observeDocgenItemsByChatId(chatId),
+            libraryItemDao.observeChatItemsByChatId(chatId),
             messageTranscriptSegmentDao.observeSegmentsForChat(chatId),
         ) { messages, webSearchSources, documents, segmentRows ->
             ChatStreamFrame(messages, webSearchSources, documents, segmentRows)

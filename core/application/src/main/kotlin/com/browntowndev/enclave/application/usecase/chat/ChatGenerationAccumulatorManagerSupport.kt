@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationRequests
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 
 /**
@@ -22,17 +21,6 @@ internal fun addMediaIfAbsent(
             if (index < prompts.size) accumulator.generatedMediaPrompts.add(prompts[index])
         }
     }
-}
-
-/** Merges snapshot artifacts (port-attached placeholders upgrade when inference emits the full doc). */
-internal fun syncSnapshotArtifacts(
-    accumulator: MessageAccumulator,
-    snapshot: MessageSnapshot,
-) {
-    val mergedArtifacts =
-        mergeArtifactGenerationRequests(accumulator.artifacts.toList(), snapshot.artifacts)
-    accumulator.artifacts.clear()
-    accumulator.artifacts.addAll(mergedArtifacts)
 }
 
 /** Adds snapshot web search sources whose URLs are not already present. */

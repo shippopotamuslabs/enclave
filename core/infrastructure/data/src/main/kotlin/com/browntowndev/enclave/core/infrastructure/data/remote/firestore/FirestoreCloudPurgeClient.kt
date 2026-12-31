@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
-import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
+import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
@@ -46,7 +46,7 @@ internal class FirestoreCloudPurgeClient(
                         parentPath = "users/$userId",
                         segment = collection,
                         cutoffMillis = cutoffMillis,
-                        predicate = { doc -> doc.isDocgenOrChatBound() },
+                        predicate = { doc -> doc.isChatBoundDocument() || doc.isLegacyDocument() },
                     )
                 } else {
                     deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = collection, cutoffMillis = cutoffMillis)
@@ -72,18 +72,6 @@ internal class FirestoreCloudPurgeClient(
         withCloudPurge {
             val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
             deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = "memories", cutoffMillis = cutoffMillis)
-            Result.success(Unit)
-        }
-
-    suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> =
-        withCloudPurge {
-            val userId = ctx.userIdProvider() ?: return@withCloudPurge Result.failure(IllegalStateException("Not signed in"))
-            deleteDocumentsUpToCutoff(
-                parentPath = "users/$userId",
-                segment = "documents",
-                cutoffMillis = cutoffMillis,
-                predicate = { doc -> doc.isDocgenDocument() },
-            )
             Result.success(Unit)
         }
 
@@ -140,9 +128,15 @@ private fun DocumentSnapshot.isMediaFolder(): Boolean {
     return seg == null || seg == LibrarySegment.MEDIA.name
 }
 
-private fun DocumentSnapshot.isDocgenDocument(): Boolean {
-    val kind = getString("source_kind")
-    return kind == null || kind == LibrarySourceKind.DOCGEN.name
-}
+private fun DocumentSnapshot.isChatBoundDocument(): Boolean = !getString("chat_id").isNullOrBlank()
 
-private fun DocumentSnapshot.isDocgenOrChatBound(): Boolean = isDocgenDocument() || !getString("chat_id").isNullOrBlank()
+/**
+ * Documents from the removed on-device engine (ENC-1429) carry a
+ * missing or no-longer-existing source kind. Nothing local can read
+ * them anymore, so the chats purge is their only deletion path;
+ * standalone CAC documents stay preserved.
+ */
+private fun DocumentSnapshot.isLegacyDocument(): Boolean {
+    val kind = getString("source_kind")
+    return kind.isNullOrBlank() || runCatching { LibrarySourceKind.valueOf(kind) }.isFailure
+}

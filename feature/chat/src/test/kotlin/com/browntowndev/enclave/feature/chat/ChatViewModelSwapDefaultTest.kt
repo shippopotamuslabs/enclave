@@ -140,7 +140,6 @@ class ChatViewModelSwapDefaultTest {
             studioRepository = FakeStudioPort(),
             shareChatUseCase = FakeShareChatUseCase(),
             chatRepository = FakeChatPort(),
-            exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
             stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             setDefaultModelUseCase = setDefaultModel,
         )

@@ -2,13 +2,11 @@ package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.ExtractDepth
 import com.browntowndev.enclave.domain.model.inference.ExtractFormat
 import com.browntowndev.enclave.domain.model.inference.FindingCategory
-import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
@@ -21,7 +19,6 @@ import com.browntowndev.enclave.domain.model.inference.RecordFindingParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
-import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
@@ -179,25 +176,6 @@ class ToolArgumentsCodecTest {
     // Normalizer integration cases moved from ToolArgumentsJsonNormalizerTest.
 
     @Test
-    fun `coerces string false to boolean for append_blocks isComplete`() {
-        val json = """{"artifactId":"art-1","blocks":[],"isComplete":"false"}"""
-        val decoded =
-            ToolArgumentsCodec.decode(ToolDefinition.APPEND_BLOCKS.name, json) as AppendBlocksParams
-
-        assertFalse(decoded.isComplete)
-        assertEquals("art-1", decoded.artifactId)
-    }
-
-    @Test
-    fun `coerces string true to boolean for append_blocks isComplete`() {
-        val json = """{"artifactId":"art-1","blocks":[],"isComplete":"true"}"""
-        val decoded =
-            ToolArgumentsCodec.decode(ToolDefinition.APPEND_BLOCKS.name, json) as AppendBlocksParams
-
-        assertTrue(decoded.isComplete)
-    }
-
-    @Test
     fun `x_user_tweets defaults max_results to 10`() {
         val decoded =
             ToolArgumentsCodec.decode(
@@ -282,26 +260,6 @@ class ToolArgumentsCodecTest {
     }
 
     @Test
-    fun `append_blocks encode uses camelCase keys`() {
-        val params = AppendBlocksParams(artifactId = "test-uuid-123", blocks = emptyList(), isComplete = true)
-        val json = ToolArgumentsCodec.encode(params)
-        val obj = Json.parseToJsonElement(json).jsonObject
-
-        assertEquals("test-uuid-123", obj["artifactId"]?.jsonPrimitive?.content, "CL-TR-08 artifactId")
-        assertNull(obj["artifact_id"], "CL-TR-08 no artifact_id key")
-        assertEquals("true", obj["isComplete"]?.jsonPrimitive?.content)
-    }
-
-    @Test
-    fun `start_artifact encode omits null author`() {
-        val json = ToolArgumentsCodec.encode(StartArtifactParams(title = "Doc"))
-        val obj = Json.parseToJsonElement(json).jsonObject
-
-        assertEquals("Doc", obj["title"]!!.jsonPrimitive.content)
-        assertFalse(obj.containsKey("author"))
-    }
-
-    @Test
     fun `finding category wire spelling is enum name`() {
         val params = RecordFindingParams(content = "c", category = FindingCategory.SYNTHESIS)
         val json = ToolArgumentsCodec.encode(params)
@@ -344,41 +302,6 @@ class ToolArgumentsCodecTest {
                 ToolArgumentsCodec.encode(readContext),
             ),
         )
-    }
-
-    // GenerateArtifactParams: not registered in ALL_TOOLS; wire spelling of
-    // targetFormat is the MimeType enum name and content key stays "content".
-
-    @Test
-    fun `generate artifact decode preserves MimeType name spelling and content key`() {
-        val decoded =
-            ToolArgumentsCodec.decodeGenerateArtifactArguments(
-                """{"targetFormat":"WORD","title":"Report","content":"# Hi"}""",
-            )
-
-        assertEquals(MimeType.WORD, decoded.targetFormat)
-        assertEquals("Report", decoded.title)
-        assertEquals("# Hi", decoded.content)
-    }
-
-    @Test
-    fun `generate artifact decode defaults targetFormat to PDF`() {
-        val decoded =
-            ToolArgumentsCodec.decodeGenerateArtifactArguments("""{"title":"T","content":"C"}""")
-
-        assertEquals(MimeType.PDF, decoded.targetFormat)
-    }
-
-    @Test
-    fun `generate artifact encode uses enum name and content key`() {
-        val params =
-            GenerateArtifactParams(targetFormat = MimeType.WORD, title = "Report", content = "Body")
-        val json = ToolArgumentsCodec.encodeGenerateArtifactArguments(params)
-        val obj = Json.parseToJsonElement(json).jsonObject
-
-        assertEquals("WORD", obj["targetFormat"]!!.jsonPrimitive.content)
-        assertEquals("Body", obj["content"]!!.jsonPrimitive.content)
-        assertEquals(params, ToolArgumentsCodec.decode(ToolArgumentsCodec.GENERATE_ARTIFACT_TOOL_NAME, json))
     }
 
     @Test

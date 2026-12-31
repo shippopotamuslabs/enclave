@@ -2,17 +2,14 @@ package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.util.stringOrNull
 import com.browntowndev.enclave.domain.model.cac.CacAccess
-import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.telemetry.CheckTrigger
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionDenialKind
 import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
-import com.browntowndev.enclave.domain.model.telemetry.DecisionPinning
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.GateBlockReason
 import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
@@ -43,13 +40,10 @@ internal fun encodeDecisionTraceOutcome(outcome: DecisionTraceOutcome): String =
         putEnumIfPresent("previousStateKind", outcome.previousStateKind)
         putEnumIfPresent("transitionCause", outcome.transitionCause)
         putEnumIfPresent("cacAccess", outcome.cacAccess)
-        putEnumIfPresent("probeResult", outcome.probeResult)
         putStringIfPresent("configId", outcome.configId?.value)
         putStringIfPresent("modelId", outcome.modelId?.value)
         putBooleanIfPresent("isLocal", outcome.isLocal)
         putBooleanIfPresent("settled", outcome.settled)
-        putEnumIfPresent("pinning", outcome.pinning)
-        putEnumIfPresent("verdict", outcome.verdict)
         putEnumIfPresent("trigger", outcome.trigger)
         putLongIfPresent("generation", outcome.generation)
         putIntIfPresent("retryAttempt", outcome.retryAttempt)
@@ -92,13 +86,10 @@ internal fun decodeDecisionTraceOutcome(payloadJson: String): DecisionTraceOutco
         entitlementStateKind = json.enumOrNull<EntitlementStateKind>("entitlementStateKind"),
         previousStateKind = json.enumOrNull<EntitlementStateKind>("previousStateKind"),
         cacAccess = json.enumOrNull<CacAccess>("cacAccess"),
-        probeResult = json.enumOrNull<EndpointProbeResult>("probeResult"),
         configId = json.stringOrNull("configId")?.let(::DecisionConfigId),
         modelId = json.stringOrNull("modelId")?.let(::TelemetryModelId),
         isLocal = json.booleanOrNull("isLocal"),
         settled = json.booleanOrNull("settled"),
-        pinning = json.enumOrNull<DecisionPinning>("pinning"),
-        verdict = json.enumOrNull<DocumentPathVerdict>("verdict"),
         trigger = json.enumOrNull<CheckTrigger>("trigger"),
         generation = json.longOrNull("generation"),
         retryAttempt = json.intOrNull("retryAttempt"),

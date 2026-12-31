@@ -938,41 +938,6 @@ class ChatGenerationAccumulatorManagerTest {
             )
         }
 
-    @Test
-    fun `ArtifactsAttached upgrades placeholder with same title when final payload arrives`() =
-        runTest {
-            val manager =
-                ChatGenerationAccumulatorManager(
-                    mode = Mode.DEFAULT,
-                    chatId = ChatId("chat"),
-                    userMessageId = MessageId("user"),
-                    defaultAssistantMessageId = MessageId("assistant"),
-                    chatRepository = FakeChatPort(),
-                    clock = SystemClock(),)
-
-            val placeholder =
-                ArtifactGenerationRequest(
-                    artifactId = "artifact-covenant",
-                    title = "Covenant",
-                    content = "",
-                    targetFormat = MimeType.PDF,
-                )
-            val full =
-                ArtifactGenerationRequest(
-                    artifactId = "artifact-covenant",
-                    title = "Covenant",
-                    content = """{"version":"1.0"}""",
-                    targetFormat = MimeType.PDF,
-                )
-
-            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(placeholder), ModelType.DEFAULT))
-            manager.reduce(MessageGenerationState.ArtifactsAttached(listOf(full), ModelType.DEFAULT))
-
-            val snapshot = manager.toMessagesState().messages.getValue(MessageId("assistant"))
-            assertEquals(1, snapshot.artifacts.size)
-            assertEquals(full.content, snapshot.artifacts.first().content)
-        }
-
     private fun toolCallManager() =
         ChatGenerationAccumulatorManager(
             mode = Mode.DEFAULT,

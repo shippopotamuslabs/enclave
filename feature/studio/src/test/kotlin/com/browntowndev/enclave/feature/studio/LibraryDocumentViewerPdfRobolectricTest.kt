@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdf
 import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
-import com.browntowndev.enclave.core.testing.FakeDocumentGeneratorPort
 import com.browntowndev.enclave.core.testing.FakeLibraryBlobUploadSyncPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
@@ -47,7 +46,6 @@ class LibraryDocumentViewerPdfRobolectricTest {
     private val uploadPort = FakeLibraryBlobUploadSyncPort()
     private val statePort = FakeLibraryItemStatePort()
     private val pdfRenderPort = FakeLibraryPdfRenderPort()
-    private val documentGenerator = FakeDocumentGeneratorPort()
     private val telemetry = FakeTelemetry()
     private val sharePort = FakeShareMediaPort()
 
@@ -64,7 +62,7 @@ class LibraryDocumentViewerPdfRobolectricTest {
                     LibraryDocumentViewerItemDeps(
                         getLibraryItemById = GetLibraryItemByIdUseCase(itemPort),
                         readLibraryItemBytes = ReadLibraryItemBytesUseCase(itemPort, uploadPort),
-                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, uploadPort, documentGenerator, pdfRenderPort),
+                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, uploadPort, pdfRenderPort),
                         shareStudioMedia = ShareStudioMediaUseCase(sharePort),
                         telemetry = telemetry,
                     ),
@@ -122,48 +120,4 @@ class LibraryDocumentViewerPdfRobolectricTest {
             assertTrue(requireNotNull(itemPort.getItemById("doc-1")).pinnedToHistory)
         }
 
-    @Test
-    fun `docgen Office item renders its PDF rendition pages`() =
-        runTest(testDispatcher.scheduler) {
-            uploadPort.localFiles["file:///spec.docx"] = byteArrayOf(80, 75, 3, 4)
-            itemPort.seed(
-                sampleItem(
-                    id = "docx-2",
-                    mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    localUri = "",
-                    documentJson = "{\"title\":\"Spec\"}",
-                ),
-            )
-            viewModel.load("docx-2")
-            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
-
-            assertEquals(listOf("{\"title\":\"Spec\"}"), documentGenerator.pdfRequests)
-            assertEquals(3, (requireNotNull(viewModel.uiState.value).content as? LibraryDocumentContent.Pdf)?.pageCount)
-        }
-
-    @Test
-    fun `legacy docgen PDF without a local file renders from its stored document JSON`() =
-        runTest(testDispatcher.scheduler) {
-            // Shape written by Migration13To14 for pre-Library `documents` rows:
-            // localUri blank, previewUri null, bytes only in documentJson (ENC-1314).
-            val fixturePdf =
-                requireNotNull(javaClass.getResourceAsStream("/library/fixture.pdf")).readBytes()
-            documentGenerator.pdfBytes = fixturePdf
-            pdfRenderPort.pageCount = 1
-            itemPort.seed(
-                sampleItem(
-                    id = "legacy-1",
-                    mimeType = "application/pdf",
-                    localUri = "",
-                    documentJson = "{\"title\":\"AI Model Releases: Week of June 22, 2026\"}",
-                ),
-            )
-
-            viewModel.load("legacy-1")
-            awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
-
-            assertEquals(listOf("{\"title\":\"AI Model Releases: Week of June 22, 2026\"}"), documentGenerator.pdfRequests)
-            assertTrue(pdfRenderPort.requests.single().pdfBytes.contentEquals(fixturePdf))
-            assertEquals(1, (requireNotNull(viewModel.uiState.value).content as? LibraryDocumentContent.Pdf)?.pageCount)
-        }
 }

@@ -11,7 +11,7 @@ inputs:
   toolchain:
     description: "Rust toolchain version to install (the repo pin)"
     required: false
-    # docgen_core is edition2024, so Cargo >= 1.85 is required (ENC-462);
+    # Cargo >= 1.85 is required (ENC-462);
     # 1.99 matches the locally proven stable toolchain.
     default: "1.99"
   targets:

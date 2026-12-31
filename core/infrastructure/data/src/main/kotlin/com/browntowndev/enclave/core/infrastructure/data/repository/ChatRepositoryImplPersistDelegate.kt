@@ -1,8 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 import com.browntowndev.enclave.application.port.repository.PersistMessageDataRequest
-import com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase
-import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
-import com.browntowndev.enclave.application.usecase.library.LibraryIngestRequest
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageInferenceTelemetryDao
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageTranscriptSegmentDao
@@ -23,7 +20,6 @@ import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import java.util.UUID
 
@@ -33,9 +29,7 @@ import java.util.UUID
  */
 internal typealias PersistAllMessageDataParams = PersistMessageDataRequest
 
-private const val TAG: String = "ChatRepositoryImplPersistDelegate"
-
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
@@ -45,8 +39,6 @@ internal class ChatRepositoryImplPersistDelegate(
     private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
-    private val ingestLibraryItem: IngestLibraryItemUseCase,
-    private val getAttachedLibraryDocument: GetAttachedLibraryDocumentUseCase,
 ) {
     // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
     @Suppress("LongParameterList")
@@ -176,7 +168,6 @@ internal class ChatRepositoryImplPersistDelegate(
             persistMessagePayload(params, mediaUrisJson, mediaAssetIdsJson, mediaTypesJson, mediaPromptsJson)
             replaceSegmentsAndTelemetry(params)
         }
-        ingestArtifacts(params.messageId, params.artifacts)
         triggerSync()
     }
 
@@ -209,60 +200,7 @@ internal class ChatRepositoryImplPersistDelegate(
                 replaceSegmentsAndTelemetry(preparedParams.params)
             }
         }
-        prepared.forEach { ingestArtifacts(it.params.messageId, it.params.artifacts) }
         triggerSync()
-    }
-
-    /**
-     * Kept-document ingest (ENC-1090) runs after the message transaction
-     * commits: preview rendering must not hold it open, and item creation
-     * is owned by [IngestLibraryItemUseCase] alone. Best-effort per
-     * artifact: one bad artifact never fails the persisted message.
-     */
-    private suspend fun ingestArtifacts(
-        messageId: com.browntowndev.enclave.domain.model.chat.MessageId,
-        artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
-    ) {
-        // ENC-1093: a document generated in a chat with an attached Library
-        // document replaces that item in place (same id, folder/pins/state
-        // carry over); ingest owns the identity decision.
-        val chatId = messageDao.getMessageChatIdById(messageId)
-        var pendingReplacesId = chatId?.let { getAttachedLibraryDocument(it)?.id }
-        artifacts.forEach { artifact ->
-            try {
-                val ingested =
-                    ingestLibraryItem(
-                        LibraryIngestRequest(
-                            id = artifact.artifactId,
-                            replacesItemId = pendingReplacesId,
-                            title = artifact.title,
-                            mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(artifact.targetFormat),
-                            segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
-                            provenance =
-                                com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                                    sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
-                                    chatId = if (pendingReplacesId != null) chatId else null,
-                                    messageId = messageId,
-                                ),
-                            documentJson = artifact.content,
-                            targetFormat = artifact.targetFormat,
-                        ),
-                    )
-                // ENC-1093: only the first written artifact replaces the
-                // attached item; later artifacts mint their own items.
-                if (ingested != null && artifact.content.isNotBlank()) pendingReplacesId = null
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (failure: Throwable) {
-                // The message already committed: record the lost kept file at
-                // this boundary instead of failing the saved turn (ENC-1090).
-                DebugLog.e(
-                    TAG,
-                    "Kept-document ingest failed for artifact ${artifact.artifactId}; message stays saved without its Library row",
-                    failure,
-                )
-            }
-        }
     }
 
     private data class PreparedPersist(

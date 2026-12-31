@@ -13,7 +13,6 @@ import com.browntowndev.enclave.application.port.repository.MessageFileCloudSync
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationEnqueueAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationStoreAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.FirebaseCloudStorageAdapter
-import com.browntowndev.enclave.core.docgen.generatePdf
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryBlobDownloadSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryBlobUploadSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.sync.LibraryPreviewAdapter
@@ -28,9 +27,6 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.InstallIn
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 
@@ -40,9 +36,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object DataSyncProvidesModule {
-    private const val MAX_DOCUMENT_JSON_PREVIEW_BYTES: Int = 4 * 1024 * 1024
-    private const val DOCUMENT_JSON_PREVIEW_TIMEOUT_MS: Long = 15_000L
-
     // Mirrors ShippopotamusTokens surfaceBase (dark BgBase / light BgBase);
     // the data layer cannot depend on presentation theme types (ENC-1280).
     private const val HTML_SNAPSHOT_BG_DARK_ARGB: Int = 0xFF0D0E11.toInt()
@@ -91,19 +84,6 @@ object DataSyncProvidesModule {
             pdfPage = pdfPage,
             htmlSnapshot = { html ->
                 htmlSnapshotPreviewPng(context, html, backgroundArgb = htmlSnapshotBackgroundArgb(context))
-            },
-            documentJson = { documentJson ->
-                // Bounded rendition (ENC-1278): oversized or slow documents
-                // degrade to the type tile instead of parsing unbounded input.
-                if (documentJson.toByteArray(Charsets.UTF_8).size > MAX_DOCUMENT_JSON_PREVIEW_BYTES) {
-                    null
-                } else {
-                    withContext(Dispatchers.IO) {
-                        withTimeoutOrNull(DOCUMENT_JSON_PREVIEW_TIMEOUT_MS) {
-                            pdfPage(generatePdf(documentJson))
-                        }
-                    }
-                }
             },
         )
     }

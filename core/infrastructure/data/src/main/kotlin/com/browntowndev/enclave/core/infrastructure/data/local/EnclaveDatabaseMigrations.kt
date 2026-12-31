@@ -242,16 +242,6 @@ object EnclaveDatabaseMigrations {
                 db.execSQL("UPDATE `api_credentials` SET `pending_sync` = 1")
             }
 
-            private fun supportsDropColumn(db: SupportSQLiteDatabase): Boolean {
-                val cursor = db.query("SELECT sqlite_version()")
-                cursor.use {
-                    if (!it.moveToFirst()) return false
-                    val parts = it.getString(0).split(".").mapNotNull { part -> part.toIntOrNull() }
-                    val major = parts.getOrNull(0) ?: return false
-                    val minor = parts.getOrNull(1) ?: 0
-                    return major > 3 || (major == 3 && minor >= 35)
-                }
-            }
         }
 
     // ENC-1194 slice G (developer-authorized schema v13): durable terminal
@@ -315,6 +305,15 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1429 (schema v18): drop the docgen library columns, DOCGEN rows,
+    // and the artifact block embeddings virtual table.
+    val MIGRATION_17_18 =
+        object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Migration17To18.migrate(db)
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -334,6 +333,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_14_15,
             MIGRATION_15_16,
             MIGRATION_16_17,
+            MIGRATION_17_18,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

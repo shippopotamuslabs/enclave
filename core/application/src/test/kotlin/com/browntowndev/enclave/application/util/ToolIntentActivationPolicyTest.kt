@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test
 
 class ToolIntentActivationPolicyTest {
     @Test
-    fun `IGTA-08 ToolIntentActivationPolicy skips classifier on pure docgen`() {
+    fun `IGTA-08 ToolIntentActivationPolicy skips classifier on pure document request`() {
         val classifier = FakeSearchIntentClassifier()
         classifier.requiresSearchResult = true
 
@@ -120,7 +120,6 @@ class ToolIntentActivationPolicyTest {
                 classifier = classifier,
             )
 
-        assertTrue(decision.activateArtifactTools)
         assertTrue(decision.runWebPreRetrieval)
         assertTrue(decision.activateSearchX)
     }

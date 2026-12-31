@@ -80,9 +80,9 @@
 # repos' problems, not this repo's scan surface):
 #   third_party/whisper.cpp/**, third_party/whisper-android/**
 #   (incl. its own gradle/libs.versions.toml), contracts/gospel/**.
-# agent_core/docgen_core ARE scanned: they are workspace members
-# whose crates ship in this app (root Cargo.toml), and the
-# agent_core submodule pin is a first-class PR path below.
+# agent_core IS scanned: it is a workspace member whose crates ship
+# in this app (root Cargo.toml), and the agent_core submodule pin
+# is a first-class PR path below.
 
 name: "Security — Dependency Scanning"
 
@@ -95,16 +95,14 @@ name: "Security — Dependency Scanning"
     paths:
       # Rust (crates.io): workspace lock + manifests, the agent_core
       # submodule gitlink (a pin bump shows in a superproject PR as
-      # the gitlink path itself, not as files inside it), the
-      # in-tree classifier_core lock/manifest, and the docgen_core
-      # gitlink (its crates resolve into the root lock).
+      # the gitlink path itself, not as files inside it), and the
+      # in-tree classifier_core lock/manifest.
       - "Cargo.lock"
       - "Cargo.toml"
       - "desktop/**/Cargo.toml"
       - "third_party/agent_core"
       - "third_party/classifier_core/Cargo.lock"
       - "third_party/classifier_core/Cargo.toml"
-      - "third_party/docgen_core"
       # Gradle: version catalog + any future lockfiles.
       - "gradle/libs.versions.toml"
       - "**/*.lockfile"
@@ -161,14 +159,12 @@ jobs:
       exec_failed: ${{ steps.scan.outputs.exec_failed }}
     steps:
       - uses: actions/checkout@v7
-      # agent_core's own Cargo.lock lives in the submodule; docgen_core's
-      # manifest keeps the workspace shape the root lock was resolved
-      # against. Whisper submodules are not scanned (see header).
+      # agent_core's own Cargo.lock lives in the submodule. Whisper
+      # submodules are not scanned (see header).
       - uses: ./.github/actions/fetch-submodules
         with:
           whisper-android: "false"
           agent-core: "true"
-          docgen-core: "true"
       - uses: ./.github/actions/rust-toolchain
       - name: Install cargo-audit (pinned)
         run: |

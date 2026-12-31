@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.domain.model.library
 
 import com.browntowndev.enclave.domain.model.artifact.MimeType
+
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -13,14 +14,6 @@ class LibraryMimeResolverTest {
         assertEquals("audio/mpeg", LibraryMimeResolver.mimeTypeForMediaType("audio"))
         assertEquals("image/png", LibraryMimeResolver.mimeTypeForMediaType("IMAGE"))
         assertEquals("image/png", LibraryMimeResolver.mimeTypeForMediaType("unknown"))
-    }
-
-    @Test
-    fun mimeTypeForArtifactFormat_mapsAllFormatsAndDefaultsNullToPdf() {
-        MimeType.entries.forEach { format ->
-            assertEquals(format.value, LibraryMimeResolver.mimeTypeForArtifactFormat(format))
-        }
-        assertEquals(MimeType.PDF.value, LibraryMimeResolver.mimeTypeForArtifactFormat(null))
     }
 
     @Test

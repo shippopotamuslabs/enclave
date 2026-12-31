@@ -11,7 +11,6 @@ import com.browntowndev.enclave.application.usecase.media.ResolveAssignedImageGe
 import com.browntowndev.enclave.application.usecase.media.ResolveAssignedMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.media.ResolveMediaModelTypeUseCase
 import com.browntowndev.enclave.application.usecase.media.SelectLocalImageGenerationBackendUseCase
-import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
@@ -305,16 +304,13 @@ class FakeLibraryItemDao(
 
     val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
 
-    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
+    override fun observeChatItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
         flowOf(
             entities.values.filter {
-                (it.sourceKind == "DOCGEN" || it.sourceKind == "CAC") && !it.deleted &&
+                it.sourceKind == "CAC" && !it.deleted &&
                     (it.chatId == chatId || chatIdsByMessageId[it.messageId] == chatId)
             },
         )
-
-    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
-        flowOf(entities.values.filter { !it.deleted && it.sourceKind == "DOCGEN" && it.messageId == messageId })
 
     override suspend fun getItemById(id: String): LibraryItemEntity? = getItemByIdOverride ?: entities[id]?.takeIf { !it.deleted }
 
@@ -360,11 +356,7 @@ class FakeLibraryItemMutationDao(
     val clearFolderCalls = mutableListOf<Pair<String, Long>>()
     val setPinnedCalls = mutableListOf<Triple<String, String, Pair<Boolean, Long>>>()
     val updateLastOpenedAtCalls = mutableListOf<Pair<String, Long>>()
-    val updateTargetFormatCalls = mutableListOf<Triple<String, MimeType, String>>()
     val softDeleteByIdsCalls = mutableListOf<Pair<List<String>, Long>>()
-    val softDeleteDocgenByMessageIdCalls = mutableListOf<Pair<MessageId, Long>>()
-    val softDeleteDocgenByChatIdCalls = mutableListOf<Pair<ChatId, Long>>()
-    val softDeleteAllBySourceKindCalls = mutableListOf<Pair<String, Long>>()
     val purgeDeletedCalls = mutableListOf<List<String>>()
 
     override suspend fun updateFolderForItems(
@@ -405,46 +397,12 @@ class FakeLibraryItemMutationDao(
         updateLastOpenedAtCalls += itemId to openedAt
     }
 
-    override suspend fun updateTargetFormat(
-        itemId: String,
-        targetFormat: MimeType,
-        mimeType: String,
-        timestamp: Long,
-    ) {
-        callLog += "updateTargetFormat"
-        updateTargetFormatCalls += Triple(itemId, targetFormat, mimeType)
-    }
-
     override suspend fun softDeleteByIds(
         itemIds: List<String>,
         timestamp: Long,
     ) {
         callLog += "softDeleteByIds"
         softDeleteByIdsCalls += itemIds to timestamp
-    }
-
-    override suspend fun softDeleteDocgenByMessageId(
-        messageId: MessageId,
-        timestamp: Long,
-    ) {
-        callLog += "softDeleteDocgenByMessageId"
-        softDeleteDocgenByMessageIdCalls += messageId to timestamp
-    }
-
-    override suspend fun softDeleteDocgenByChatId(
-        chatId: ChatId,
-        timestamp: Long,
-    ) {
-        callLog += "softDeleteDocgenByChatId"
-        softDeleteDocgenByChatIdCalls += chatId to timestamp
-    }
-
-    override suspend fun softDeleteAllBySourceKind(
-        sourceKind: String,
-        timestamp: Long,
-    ) {
-        callLog += "softDeleteAllBySourceKind"
-        softDeleteAllBySourceKindCalls += sourceKind to timestamp
     }
 
     override suspend fun purgeDeleted(ids: List<String>) {
@@ -620,30 +578,6 @@ class FakeLibraryFolderDao(
     override suspend fun markSynced(ids: List<String>) = Unit
 }
 
-/** Recording [ArtifactBlockEmbeddingDao] fake: captures raw queries instead of executing them. */
-class FakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
-    val deleteBlockEmbeddingQueries = mutableListOf<String>()
-    val insertBlockEmbeddingQueries = mutableListOf<String>()
-    val searchSimilarBlocksQueries = mutableListOf<String>()
-    var searchSimilarBlocksResult: List<String> = emptyList()
-
-    override suspend fun deleteBlockEmbedding(query: SupportSQLiteQuery): Int {
-        deleteBlockEmbeddingQueries += query.sql
-        return 0
-    }
-
-    override suspend fun insertBlockEmbedding(query: SupportSQLiteQuery): Long {
-        insertBlockEmbeddingQueries += query.sql
-        return 0L
-    }
-
-    override suspend fun searchSimilarBlocks(query: SupportSQLiteQuery): List<String> {
-        searchSimilarBlocksQueries += query.sql
-        return searchSimilarBlocksResult
-    }
-}
-
-/** Recording in-memory [MediaProviderDao] fake. */
 class FakeMediaProviderDao : MediaProviderDao {
     val entities = linkedMapOf<String, MediaProviderEntity>()
     val upsertCalls = mutableListOf<MediaProviderEntity>()

@@ -78,7 +78,6 @@ internal fun ChatViewModel.buildChatUiCombineInputsFlow(): Flow<ChatUiCombineInp
         chatShareCoordinator.shareState,
         chatShareCoordinator.isReadOnly,
         chatShareCoordinator.sharedMessages,
-        artifactExportCoordinator.artifactExportSheet,
         modelDisplayNamesFlow,
         activeChatIdFlow,
         hasLiveVoiceProviderAssignedFlow,
@@ -95,12 +94,11 @@ internal fun ChatViewModel.buildChatUiCombineInputsFlow(): Flow<ChatUiCombineInp
             shareState = args[6] as ShareState,
             isReadOnly = args[7] as Boolean,
             sharedMessages = args[8] as List<Message>,
-            artifactExportSheet = args[9] as ArtifactExportSheetState,
-            modelDisplayNames = args[10] as Map<ModelType, ModelDisplayNameResult>,
-            chatId = args[11] as ChatId?,
-            hasLiveVoiceProviderAssigned = args[12] as Boolean,
-            liveVoiceState = args[13] as LiveVoiceUiState,
-            hasConfiguredChatModel = args[14] as Boolean,
+            modelDisplayNames = args[9] as Map<ModelType, ModelDisplayNameResult>,
+            chatId = args[10] as ChatId?,
+            hasLiveVoiceProviderAssigned = args[11] as Boolean,
+            liveVoiceState = args[12] as LiveVoiceUiState,
+            hasConfiguredChatModel = args[13] as Boolean,
         )
     }
 }

@@ -5,7 +5,6 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 
@@ -75,11 +74,7 @@ data class LibraryItemEntity(
     val prompt: String? = null,
     @ColumnInfo(name = "media_type")
     val mediaType: String? = null,
-    @ColumnInfo(name = "document_json")
-    val documentJson: String? = null,
     val author: String? = null,
-    @ColumnInfo(name = "target_format")
-    val targetFormat: MimeType? = null,
     @ColumnInfo(name = "extracted_text")
     val extractedText: String? = null,
     @ColumnInfo(name = "state_schema_json")

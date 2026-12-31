@@ -9,7 +9,6 @@ enum class CloudPurgeType {
     CHATS,
     MEDIA,
     MEMORIES,
-    ARTIFACTS,
 }
 
 /**
@@ -40,7 +39,6 @@ class PurgeCloudDataUseCase
                         CloudPurgeType.CHATS -> cloudSyncPort.deleteAllChatsFromCloud(cutoffMillis)
                         CloudPurgeType.MEDIA -> cloudSyncPort.deleteAllMediaFromCloud(cutoffMillis)
                         CloudPurgeType.MEMORIES -> cloudSyncPort.deleteAllMemoriesFromCloud(cutoffMillis)
-                        CloudPurgeType.ARTIFACTS -> cloudSyncPort.deleteAllArtifactsFromCloud(cutoffMillis)
                     }
                 if (result.isSuccess) Outcome.Success else Outcome.Failed(result.exceptionOrNull())
             } catch (e: CancellationException) {

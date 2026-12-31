@@ -172,7 +172,6 @@ internal class RoomServerContentHashCache
                 "documents", "studio_gallery" ->
                     LibraryLegacyAadRegistry.ITEM_OWNER to
                         when (serverField) {
-                            "json" -> "documentJson"
                             "mediaUri" -> "localUri"
                             "remoteThumbnailUrl" -> "remotePreviewUrl"
                             else -> serverField
@@ -448,7 +447,6 @@ private fun documentsServerContentHashReaders(
         "documents" to { entityId, serverField ->
             database.libraryItemDao().getItemById(entityId)?.let { item ->
                 when (serverField) {
-                    "json" -> item.documentJson
                     "title" -> item.title
                     "author" -> item.author
                     "remoteUrl" -> item.remoteUrl
