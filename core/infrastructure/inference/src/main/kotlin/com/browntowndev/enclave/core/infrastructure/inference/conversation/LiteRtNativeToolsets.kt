@@ -37,9 +37,6 @@ import kotlinx.serialization.json.jsonArray
  */
 // ENC-780: sanctioned per the rule's contract record - LiteRT native tool callbacks are synchronous; runBlocking bridges
 // the suspend tool loop at these sites only.
-// ENC-1059: FunctionNaming does not apply to the nested ToolSet classes below; their @Tool method names are the
-// snake_case native tool contract names the LiteRT runtime dispatches on, so they must not be renamed to camelCase.
-@Suppress("FunctionNaming")
 internal object LiteRtNativeToolsets {
     private const val TAG = "ConversationManagerPort"
 
