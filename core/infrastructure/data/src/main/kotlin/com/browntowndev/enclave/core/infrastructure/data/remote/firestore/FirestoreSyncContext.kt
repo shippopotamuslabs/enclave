@@ -21,7 +21,7 @@ import com.browntowndev.enclave.domain.model.chat.Role
 import com.google.firebase.firestore.FirebaseFirestore
 import java.util.concurrent.atomic.AtomicBoolean
 
-// ENC-943 (LongParameterList, 15 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: sync context holder assembled by FirestoreDataSource wiring; each parameter is a collaborator the sync delegates read through ctx.
 @Suppress("LongParameterList")
 internal class FirestoreSyncContext(
     private val firestoreProvider: () -> FirebaseFirestore,
@@ -43,7 +43,7 @@ internal class FirestoreSyncContext(
     // ENC-1387: per-batch owner re-verification in the pending sync path (required).
     val localDataOwner: LocalDataOwner,
 ) {
-    // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1433: secondary constructor mirrors the primary constructor list with a FirebaseFirestore instance instead of a provider lambda.
     @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,

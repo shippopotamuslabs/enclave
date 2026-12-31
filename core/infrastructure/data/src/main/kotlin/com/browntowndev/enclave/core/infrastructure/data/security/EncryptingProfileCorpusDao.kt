@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusMess
  * Search cannot use SQL LIKE once those columns are ciphertext, so it filters after a single
  * batch decrypt and keeps the selected-conversation ordering.
  */
+// ENC-1433: implements ProfileCorpusDao in full and adds decrypt-on-read over the delegate; the count mirrors that DAO surface.
 @Suppress("TooManyFunctions")
 class EncryptingProfileCorpusDao(
     private val delegate: ProfileCorpusDao,

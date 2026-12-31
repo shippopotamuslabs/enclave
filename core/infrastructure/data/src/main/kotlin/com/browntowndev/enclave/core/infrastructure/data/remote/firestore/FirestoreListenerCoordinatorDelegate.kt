@@ -20,7 +20,7 @@ internal sealed interface ContiguousWalkStep {
     data object Stop : ContiguousWalkStep
 }
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: internal delegate assembled by FirestoreListenerCoordinator from its own injected collaborators; grouping would hide that single wiring site.
 @Suppress("LongParameterList")
 internal class FirestoreListenerCoordinatorDelegate(
     private val ctx: FirestoreSyncContext,

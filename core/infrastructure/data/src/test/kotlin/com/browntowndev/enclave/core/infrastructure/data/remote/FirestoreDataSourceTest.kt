@@ -1277,12 +1277,15 @@ class FirestoreDataSourceTest {
                 completedReplayPageResult(
                     syncStateStore = stateStore,
                     userId = "alice",
-                    lastApplied = 4L,
-                    retriedAfterRecovery = true,
-                    pageIsNotEmpty = true,
+                    cursor =
+                        ReplayPageCursor(
+                            lastApplied = 4L,
+                            outcomeLastApplied = 5L,
+                            retriedAfterRecovery = true,
+                            pageIsNotEmpty = true,
+                            hasMore = false,
+                        ),
                     eventsApplied = 0,
-                    outcomeLastApplied = 5L,
-                    hasMore = false,
                 )
 
             assertEquals(5L, stateStore.sequence)
@@ -1311,12 +1314,15 @@ class FirestoreDataSourceTest {
                 completedReplayPageResult(
                     syncStateStore = stateStore,
                     userId = "alice",
-                    lastApplied = 4L,
-                    retriedAfterRecovery = true,
-                    pageIsNotEmpty = true,
+                    cursor =
+                        ReplayPageCursor(
+                            lastApplied = 4L,
+                            outcomeLastApplied = 4L,
+                            retriedAfterRecovery = true,
+                            pageIsNotEmpty = true,
+                            hasMore = false,
+                        ),
                     eventsApplied = 0,
-                    outcomeLastApplied = 4L,
-                    hasMore = false,
                 )
 
             org.junit.jupiter.api.Assertions.assertNull(result)

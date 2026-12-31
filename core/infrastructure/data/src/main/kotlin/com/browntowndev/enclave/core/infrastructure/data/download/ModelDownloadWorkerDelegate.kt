@@ -35,7 +35,7 @@ internal const val MODEL_DOWNLOAD_WORKER_TAG = "ModelDownloadWorker"
 
 internal val modelDownloadWorkerJson = Json { ignoreUnknownKeys = true }
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: internal delegate assembled by ModelDownloadWorker from its own injected collaborators; grouping would hide that single wiring site.
 @Suppress("LongParameterList")
 internal class ModelDownloadWorkerDelegate(
     private val notificationManager: DownloadNotificationManager,

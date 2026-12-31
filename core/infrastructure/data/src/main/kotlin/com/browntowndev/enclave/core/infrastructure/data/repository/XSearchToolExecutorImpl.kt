@@ -65,9 +65,12 @@ open class XSearchToolExecutorImpl
             val outcome =
                 executeProvidedSearchCall(
                     toolName = request.toolName,
-                    tag = TAG,
-                    proxyLogPrefix = "Provided X search",
-                    networkLogPrefix = "X Search",
+                    logging =
+                        ProvidedSearchCallLogging(
+                            tag = TAG,
+                            proxyLogPrefix = "Provided X search",
+                            networkLogPrefix = "X Search",
+                        ),
                 ) {
                     inputs.repository.xSearch(query, params.sort_order.name, inputs.byokCredentialId)
                 }

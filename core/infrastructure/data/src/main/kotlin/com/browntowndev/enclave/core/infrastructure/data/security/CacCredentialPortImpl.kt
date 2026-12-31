@@ -20,6 +20,7 @@ import javax.inject.Singleton
 
 /** CAC password owner: local copy, vault backup, restore, and wipe. */
 // ENC-943: cohesive port surface; delegates would scatter it.
+// ENC-1433: implements CacCredentialPort in full; the function count mirrors that port surface while delegates own the internal logic.
 @Suppress("TooManyFunctions")
 @Singleton
 class CacCredentialPortImpl

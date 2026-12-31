@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.map
 private const val TAG = "ChatRepositoryImplReadDelegate"
 
 // ENC-1195 (LongParameterList, 8 params): Cohesive read-delegate inputs; grouping rejected: the delegate is constructed once by ChatRepositoryImpl with named ports.
+// ENC-1433: internal delegate assembled by ChatRepositoryImpl from its own injected collaborators; grouping would hide that single wiring site.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplReadDelegate(
     private val messageDao: MessageDao,

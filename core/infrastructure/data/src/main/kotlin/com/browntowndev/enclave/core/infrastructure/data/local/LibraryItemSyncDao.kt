@@ -3,7 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 import androidx.room.Dao
 import androidx.room.Query
 
-// ENC-943 (TooManyFunctions, 14 functions): Cohesive Room sync DAO covering claim, upload, download, and deletion transitions.
+// ENC-1433: Room @Dao surface mirrors the entity queries EnclaveDatabase registers; splitting it would rewire database access with no behavior change.
 @Suppress("TooManyFunctions")
 @Dao
 interface LibraryItemSyncDao {

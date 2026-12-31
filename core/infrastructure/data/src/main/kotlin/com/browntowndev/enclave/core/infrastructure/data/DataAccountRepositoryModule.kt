@@ -41,7 +41,7 @@ import javax.inject.Singleton
  */
 @Module
 @InstallIn(SingletonComponent::class)
-// ENC-943 (TooManyFunctions, 12 functions): Hilt binding module: one bind per port in this cohesive account/settings group.; grouping rejected: splitting would scatter one DI provision site across modules.
+// ENC-1433: Hilt module; each function is a required @Provides/@Binds registration in the singleton graph, not added logic.
 @Suppress("TooManyFunctions")
 abstract class DataAccountRepositoryModule {
     @Binds

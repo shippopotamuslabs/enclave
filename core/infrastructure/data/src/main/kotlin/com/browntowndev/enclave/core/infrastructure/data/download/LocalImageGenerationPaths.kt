@@ -8,7 +8,7 @@ import java.io.File
  * Resolves on-disk directories for QNN / MNN packages relative to the catalog download folder
  * (parent of the verified GGUF sentinel file).
  */
-// ENC-943 (TooManyFunctions, 17 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1433: public path and artifact-check surface used by download and inference modules; callers address it as one object.
 @Suppress("TooManyFunctions")
 object LocalImageGenerationPaths {
     const val SD15_QNN_SUBDIR = "sd15-qnn"

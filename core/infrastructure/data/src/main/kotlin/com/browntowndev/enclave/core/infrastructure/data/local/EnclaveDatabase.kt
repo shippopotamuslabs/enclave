@@ -40,6 +40,7 @@ import androidx.room.TypeConverters
     version = 18,
 )
 @TypeConverters(ModelTypeConverters::class)
+// ENC-1433: RoomDatabase accessor list mirrors the registered DAO set for this schema.
 @Suppress("TooManyFunctions")
 abstract class EnclaveDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao

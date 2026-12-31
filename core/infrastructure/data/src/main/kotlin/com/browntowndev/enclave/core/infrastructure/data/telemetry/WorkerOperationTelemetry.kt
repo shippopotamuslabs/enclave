@@ -65,6 +65,20 @@ internal data class WorkerFailureContext(
  * fallback), driving `enclave.operation.outcomes{enclave.failure.class="exceptional"}`
  * without calling `CrashBoundary` from `:core:infrastructure:data` (ENC-1288).
  */
+internal class WorkerOperationContext(
+    val tag: String,
+    val operationName: String,
+    val retryFallbackMessage: String,
+    val failureFallbackMessage: String,
+)
+
+internal class WorkerRunTiming(
+    val startedMs: Long,
+    val nowMs: Long,
+    val retryAttempt: Int,
+    val pendingFailure: WorkerFailureContext?,
+)
+
 internal object WorkerOperationTelemetry {
     suspend fun emit(
         telemetry: Telemetry,
@@ -105,79 +119,63 @@ internal object WorkerOperationTelemetry {
         }
     }
 
-    // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     suspend fun emitForResult(
         telemetry: Telemetry,
-        tag: String,
-        operationName: String,
+        context: WorkerOperationContext,
         resultKind: WorkerResultKind,
-        startedMs: Long,
-        nowMs: Long,
-        retryAttempt: Int,
-        pendingFailure: WorkerFailureContext?,
-        retryFallbackMessage: String,
-        failureFallbackMessage: String,
+        timing: WorkerRunTiming,
     ) {
-        val latencyMs = (nowMs - startedMs).coerceAtLeast(0L)
+        val latencyMs = (timing.nowMs - timing.startedMs).coerceAtLeast(0L)
         val outcome =
             when (resultKind) {
                 WorkerResultKind.SUCCESS ->
-                    if (pendingFailure == null) {
+                    if (timing.pendingFailure == null) {
                         OperationOutcome(
                             eventId = TelemetryEventId(UUID.randomUUID().toString()),
-                            timestampMs = nowMs,
-                            operationName = OperationName(operationName),
+                            timestampMs = timing.nowMs,
+                            operationName = OperationName(context.operationName),
                             outcome = OperationOutcomeKind.SUCCESS,
                             latencyMs = latencyMs,
-                            retryAttempt = retryAttempt,
+                            retryAttempt = timing.retryAttempt,
                         )
                     } else {
-                        expectedFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, pendingFailure)
+                        expectedFailureOutcome(context.operationName, timing.nowMs, latencyMs, timing.retryAttempt, timing.pendingFailure)
                     }
                 WorkerResultKind.RETRY ->
                     retryFailureOutcome(
-                        operationName = operationName,
-                        nowMs = nowMs,
+                        context = context,
+                        timing = timing,
                         latencyMs = latencyMs,
-                        retryAttempt = retryAttempt,
-                        pendingFailure = pendingFailure,
-                        retryFallbackMessage = retryFallbackMessage,
                     )
                 WorkerResultKind.FAILURE -> {
                     val failure =
-                        pendingFailure
-                            ?: WorkerFailureContext(OperationErrorType.UNKNOWN, failureFallbackMessage)
-                    logTerminalFailureSafely(tag, failure.boundedMessage, failure.throwable)
-                    exceptionalFailureOutcome(operationName, nowMs, latencyMs, retryAttempt, failure)
+                        timing.pendingFailure
+                            ?: WorkerFailureContext(OperationErrorType.UNKNOWN, context.failureFallbackMessage)
+                    logTerminalFailureSafely(context.tag, failure.boundedMessage, failure.throwable)
+                    exceptionalFailureOutcome(context.operationName, timing.nowMs, latencyMs, timing.retryAttempt, failure)
                 }
             }
         emit(
             telemetry = telemetry,
-            tag = tag,
+            tag = context.tag,
             outcome = outcome,
         )
     }
 
-    // ENC-1283 (LongParameterList, 6 params): keeps retry fallback normalization separate from emitForResult.
-    @Suppress("LongParameterList")
     private fun retryFailureOutcome(
-        operationName: String,
-        nowMs: Long,
+        context: WorkerOperationContext,
+        timing: WorkerRunTiming,
         latencyMs: Long,
-        retryAttempt: Int,
-        pendingFailure: WorkerFailureContext?,
-        retryFallbackMessage: String,
     ): OperationOutcome {
         val failure =
-            pendingFailure
-                ?: WorkerFailureContext(OperationErrorType.TRANSIENT_RETRY, retryFallbackMessage)
+            timing.pendingFailure
+                ?: WorkerFailureContext(OperationErrorType.TRANSIENT_RETRY, context.retryFallbackMessage)
         val expectedErrorType = failure.errorType.expectedOrTransientRetry()
         return expectedFailureOutcome(
-            operationName,
-            nowMs,
+            context.operationName,
+            timing.nowMs,
             latencyMs,
-            retryAttempt,
+            timing.retryAttempt,
             failure.copy(errorType = expectedErrorType),
         )
     }
