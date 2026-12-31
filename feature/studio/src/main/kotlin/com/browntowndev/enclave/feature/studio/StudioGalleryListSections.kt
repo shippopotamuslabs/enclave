@@ -1,15 +1,8 @@
 package com.browntowndev.enclave.feature.studio
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntOffset
-import com.browntowndev.enclave.feature.studio.components.PromptHeaderDivider
 
 private const val PLACEHOLDER_ROW_KEY_PREFIX = "studio_placeholder_row_"
 private const val GALLERY_ROW_CONTENT_TYPE = "gallery_row"
@@ -133,24 +126,4 @@ internal fun androidx.compose.foundation.lazy.LazyListScope.studioTrailingGenera
             ),
         )
     }
-}
-
-@Composable
-internal fun StudioStickyHeaderOverlay(
-    headerLayout: StudioStickyHeaderLayout,
-    expandedPromptHeaderKeys: List<String>,
-    onExpandedChange: (String, Boolean) -> Unit,
-    onHeaderHeightChanged: (Int) -> Unit,
-) {
-    PromptHeaderDivider(
-        prompt = headerLayout.prompt,
-        isExpanded = headerLayout.key in expandedPromptHeaderKeys,
-        onExpandedChange = { isExpanded -> onExpandedChange(headerLayout.key, isExpanded) },
-        omitTopBorder = true,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .offset { IntOffset(x = 0, y = headerLayout.yOffset) }
-                .onSizeChanged { size -> onHeaderHeightChanged(size.height) },
-    )
 }

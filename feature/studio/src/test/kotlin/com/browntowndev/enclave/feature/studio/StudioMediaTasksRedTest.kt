@@ -148,7 +148,7 @@ class StudioMediaTasksRedTest {
 
             viewModel.uiState.test {
                 awaitItem()
-                viewModel.onUpdateReferenceImage("file://reference.png")
+                viewModel.promptSettingsActions.onUpdateReferenceImage("file://reference.png")
                 advanceUntilIdle()
 
                 assertEquals("image-edit", seenCapabilityProviderIds.last())
@@ -218,7 +218,7 @@ class StudioMediaTasksRedTest {
                 val initialState = awaitItem()
                 assertEquals(VideoGenerationState.Idle, initialState.videoGenerationState)
 
-                viewModel.onAnimateMedia(
+                viewModel.mediaAlbumActions.onAnimateMedia(
                     assetId = "asset-1",
                     autoAnimate = true,
                 )

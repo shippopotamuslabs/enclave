@@ -38,7 +38,7 @@ class StudioRouteArgumentsTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onPromptChange("leftover draft")
+            viewModel.promptSettingsActions.onPromptChange("leftover draft")
             advanceUntilIdle()
             assertEquals("leftover draft", viewModel.uiState.value.prompt)
 
@@ -47,7 +47,7 @@ class StudioRouteArgumentsTest {
             assertEquals("", viewModel.uiState.value.prompt)
 
             // A later plain argument change does not clear again.
-            viewModel.onPromptChange("new draft")
+            viewModel.promptSettingsActions.onPromptChange("new draft")
             advanceUntilIdle()
             viewModel.onStudioRouteArguments(StudioRouteArguments())
             advanceUntilIdle()
