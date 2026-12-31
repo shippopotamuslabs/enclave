@@ -27,9 +27,18 @@ import javax.inject.Singleton
  *
  * The proxy holds the Grafana key server-side; the only credential on the
  * wire is the signed-in user's Firebase ID token, supplied per export from
- * [FirebaseIdTokenCache] (non-blocking cached read, as the supplier
- * contract requires). Disk buffering is the SDK-side delivery buffer
- * behind the app's Room outbox.
+ * [FirebaseIdTokenCache]. The fast path is a non-blocking cached read.
+ * Only an export that may carry the header waits: a signed-in user with
+ * a missing token, a token expiring within the skew window, or a
+ * Checking/Error entitlement state joins the cache's one in-flight
+ * forced refresh, bounded by a timeout inside the cache (ENC-1334).
+ * Gate and entitlement are re-read after that wait, so an opt-out or
+ * entitlement flip during the wait withholds the header. On refresh
+ * failure or timeout the previous cached header (possibly expired),
+ * or no header when the cache is empty, is all the supplier can
+ * return: headers only, then the proxy answers 401 and the SDK disk
+ * buffer retries on a later export. Disk buffering is the SDK-side
+ * delivery buffer behind the app's Room outbox.
  *
  * The cloudfunctions.net alias is used because the canonical Gen 2
  * *.a.run.app host contains a deploy-assigned hash suffix that cannot be
@@ -72,27 +81,7 @@ class OtelSdkInitializer
                         configureServiceNameAndSampling()
                         httpExport {
                             baseUrl = otlpProxyBaseUrl(projectId)
-                            headerSupplier {
-                                val gateEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled()
-                                val entitlement = observeEntitlementStateUseCase().value
-                                val authHeader = tokenCache.authorizationHeader()
-                                val decision =
-                                    resolveExportHeaders(
-                                        gateEnabled = gateEnabled,
-                                        entitlement = entitlement,
-                                        authorizationHeader = authHeader,
-                                    )
-                                val formatted = decision.formatForLog()
-                                if (formatted != lastHeaderDecision) {
-                                    lastHeaderDecision = formatted
-                                    if (decision.headers.isEmpty()) {
-                                        DebugLog.w(TAG, "OTLP export header decision=$formatted")
-                                    } else {
-                                        DebugLog.i(TAG, "OTLP export header decision=$formatted")
-                                    }
-                                }
-                                decision.headers
-                            }
+                            headerSupplier { exportHeaders() }
                         }
                         diskBuffering {
                             enabled(true)
@@ -122,6 +111,40 @@ class OtelSdkInitializer
                     "OpenTelemetry SDK init failed: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
                 )
             }
+        }
+
+        private fun exportHeaders(): Map<String, String> {
+            val gateEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled()
+            val entitlement = observeEntitlementStateUseCase().value
+            // Only an export that will actually carry the header may
+            // wait on a forced refresh (ENC-1334); withheld exports
+            // keep the cached-read diagnostic.
+            val authHeader =
+                if (willAttachExportHeader(gateEnabled, entitlement)) {
+                    tokenCache.authorizationHeaderForExport()
+                } else {
+                    tokenCache.authorizationHeader()
+                }
+            // Re-read after the possible wait: an opt-out or entitlement
+            // flip during a forced refresh must withhold the header.
+            val freshGateEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled()
+            val freshEntitlement = observeEntitlementStateUseCase().value
+            val decision =
+                resolveExportHeaders(
+                    gateEnabled = freshGateEnabled,
+                    entitlement = freshEntitlement,
+                    authorizationHeader = authHeader,
+                )
+            val formatted = decision.formatForLog()
+            if (formatted != lastHeaderDecision) {
+                lastHeaderDecision = formatted
+                if (decision.headers.isEmpty()) {
+                    DebugLog.w(TAG, "OTLP export header decision=$formatted")
+                } else {
+                    DebugLog.i(TAG, "OTLP export header decision=$formatted")
+                }
+            }
+            return decision.headers
         }
 
         companion object {
@@ -172,6 +195,12 @@ private fun entitlementLabelOf(entitlement: EntitlementState): String =
         EntitlementState.SignedOut -> "SignedOut"
     }
 
+/** True when an export may carry the Authorization header at all. */
+internal fun willAttachExportHeader(
+    gateEnabled: Boolean,
+    entitlement: EntitlementState,
+): Boolean = gateEnabled && entitlement !is EntitlementState.NotEntitled
+
 /**
  * Pure consent/entitlement/token decision for the OTLP header supplier.
  * Returns the headers map alongside a structured, token-free diagnostic decision.
@@ -184,10 +213,12 @@ internal fun resolveExportHeaders(
     val label = entitlementLabelOf(entitlement)
     val tokenCached = authorizationHeader != null
     return when {
-        !gateEnabled ->
-            OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.GATE_OFF, label, tokenCached)
-        entitlement is EntitlementState.NotEntitled ->
-            OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.NOT_ENTITLED, label, tokenCached)
+        !willAttachExportHeader(gateEnabled, entitlement) ->
+            if (!gateEnabled) {
+                OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.GATE_OFF, label, tokenCached)
+            } else {
+                OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.NOT_ENTITLED, label, tokenCached)
+            }
         authorizationHeader == null ->
             OtelExportHeaderDecision(emptyMap(), OtelExportHeaderReason.CACHE_EMPTY, label, false)
         else ->
