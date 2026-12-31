@@ -5,10 +5,6 @@ package com.browntowndev.enclave.application.usecase.sync
 internal fun isUnuploadable(file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload): Boolean =
     file.content.isBlank() && !file.hasRemoteUrl && file.stagingRemoteUrl == null
 
-/** Whether the file ended with neither local content uploaded nor a remote URL. */
-internal fun isNothingToUpload(file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload): Boolean =
-    file.content.isBlank() && !file.hasRemoteUrl
-
 /** Decodes `BASE64:`-prefixed content, or takes the raw UTF-8 bytes otherwise. */
 internal fun decodeContent(content: String): ByteArray =
     if (content.startsWith("BASE64:")) {

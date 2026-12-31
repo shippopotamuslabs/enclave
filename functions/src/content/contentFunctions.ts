@@ -528,6 +528,13 @@ export async function handleUserContentEncryptChunk(
             );
             return { envelope: sealed.envelope, chunkHashSha3Hex: sealed.contentHashSha3Hex };
         });
+        // ENC-1388 (stored chunk retention): retain the sealed chunk beside its
+        // hash, mirroring single encrypt, so decrypt-by-index needs no
+        // caller-held envelope in the manifest. A putField failure surfaces
+        // through runContentHandler as a 500, exactly like single encrypt.
+        await deps.docStore.putField(
+            uid, CHUNK_COLLECTION, entityIdRaw, field, envelope, chunkHashSha3Hex, deps.nowMs(),
+        );
         res.status(200).json({ envelope, chunkHashSha3Hex });
     });
 }
@@ -546,24 +553,40 @@ export async function handleUserContentDecryptChunk(
             sendError(res, 400, 'invalid_request', 'Invalid user content chunk decrypt request.');
             return;
         }
+        // Envelope is optional (ENC-1388 stored-chunk retention): absent or
+        // empty means decrypt the server-retained chunk for this index. The
+        // encoded-length pre-check above applies only to supplied envelopes.
+        const suppliedEnvelope =
+            typeof envelopeRaw === 'string' && envelopeRaw.length > 0 ? envelopeRaw : undefined;
         if (
             !body || body.collection !== CHUNK_COLLECTION ||
             !isValidEntityId(entityIdRaw) || index === undefined ||
-            typeof envelopeRaw !== 'string' || envelopeRaw.length === 0
+            (envelopeRaw !== undefined && typeof envelopeRaw !== 'string')
         ) {
             sendError(res, 400, 'invalid_request', 'Invalid user content chunk decrypt request.');
             return;
         }
+        const field = `chunk:${index}`;
+        let effectiveEnvelope = suppliedEnvelope;
+        if (effectiveEnvelope === undefined) {
+            const stored = await deps.docStore.getField(uid, CHUNK_COLLECTION, entityIdRaw, field);
+            if (!stored) {
+                logger.warn('user content: chunk not found',
+                    { uid, collection: CHUNK_COLLECTION, entityId: entityIdRaw, field });
+                sendError(res, 404, 'chunk_not_found', 'User content chunk not found.');
+                return;
+            }
+            effectiveEnvelope = stored.envelope;
+        }
         const wrapped = await requireWrapped(deps, uid, res);
         if (!wrapped) return;
-        const field = `chunk:${index}`;
         let stage: 'unwrap' | 'decrypt' = 'unwrap';
         let dataB64: string;
         try {
             dataB64 = await withUserDek(deps.kms, wrapped, (dek) => {
                 stage = 'decrypt';
                 return decryptUserContent(
-                    dek, { uid, collection: CHUNK_COLLECTION, field, entityId: entityIdRaw }, envelopeRaw,
+                    dek, { uid, collection: CHUNK_COLLECTION, field, entityId: entityIdRaw }, effectiveEnvelope,
                 ).toString('base64');
             });
         } catch {

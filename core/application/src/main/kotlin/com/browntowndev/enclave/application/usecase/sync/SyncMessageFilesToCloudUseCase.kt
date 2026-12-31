@@ -1,9 +1,12 @@
 package com.browntowndev.enclave.application.usecase.sync
 
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
+import com.browntowndev.enclave.application.port.content.UserContentPort
+import com.browntowndev.enclave.application.port.content.messageFileEntityId
+import com.browntowndev.enclave.application.port.content.encryptBlobToManifest
 import com.browntowndev.enclave.application.port.repository.MessageFileCloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
-import com.browntowndev.enclave.domain.model.security.VaultAadContexts
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -11,6 +14,12 @@ import javax.inject.Inject
  * Uploads pending message files and deletes pending cloud deletions
  * (ENC-522). Storage/DAO internals live behind ports; the driving
  * worker owns origin verification and WorkManager mapping.
+ *
+ * ENC-1388: new uploads seal through the chunked user-content endpoints
+ * and record a blob manifest in the existing `remote_url` metadata slot
+ * (the same slot Firestore metadata sync already carries). Legacy staged
+ * Storage URLs are no longer reused; a pending row re-seals as chunks.
+ * CloudStoragePort remains only for legacy-object deletion (ENC-1389).
  */
 class SyncMessageFilesToCloudUseCase
     @Inject
@@ -18,6 +27,8 @@ class SyncMessageFilesToCloudUseCase
         private val syncPort: MessageFileCloudSyncPort,
         private val cloudStoragePort: CloudStoragePort,
         private val cryptoManager: CryptoManagerPort,
+        private val userContentPort: UserContentPort,
+        private val localDataOwner: LocalDataOwner,
         private val userIdProvider: () -> String?,
     ) {
         sealed interface Outcome {
@@ -35,6 +46,12 @@ class SyncMessageFilesToCloudUseCase
         suspend operator fun invoke(expectedUid: String): Outcome {
             if (!cryptoManager.isDeviceKeyAvailable()) {
                 return Outcome.Locked
+            }
+            // ENC-1387 pattern: verify the signed-in uid against the persisted
+            // local-data owner BEFORE any server chunk-encrypt side effect.
+            // A mismatch aborts fail-closed; the worker records the outcome.
+            if (!isSessionValid(expectedUid) || localDataOwner.isAccountSwitch(expectedUid)) {
+                return Outcome.Aborted
             }
             val pendingUploads = syncPort.pendingUploads()
             val pendingDeletions = syncPort.pendingDeletionIds()
@@ -61,7 +78,6 @@ class SyncMessageFilesToCloudUseCase
                 try {
                     uploadOneFile(
                         file = file,
-                        userId = userId,
                         failures = failures,
                     )
                 } catch (e: CancellationException) {
@@ -73,87 +89,43 @@ class SyncMessageFilesToCloudUseCase
             return true
         }
 
-        /** Uploads one pending file (or reuses its staged blob) and records the outcome. */
+        /** Seals one pending file as chunks and records the manifest, or finalizes an already-recorded remote. */
         private suspend fun uploadOneFile(
             file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
-            userId: String,
             failures: MutableList<Throwable>,
         ) {
             if (isUnuploadable(file)) {
                 syncPort.markFailed(file.id)
                 return
             }
-
-            val path = "users/$userId/files/${file.id}"
-            var downloadUrl = stagedDownloadUrl(file = file, path = path)
-            if (downloadUrl == null) {
-                downloadUrl =
-                    uploadAndStage(
-                        file = file,
-                        path = path,
-                        failures = failures,
-                    )
+            val existingRemote = file.remoteUrl?.takeIf { it.isNotBlank() }
+            if (existingRemote != null && file.content.isBlank()) {
+                // Already uploaded (manifest or legacy URL recorded); finalize the row.
+                syncPort.markUploaded(file.id, existingRemote)
+                return
             }
-
-            when {
-                downloadUrl != null -> syncPort.markUploaded(file.id, downloadUrl)
-                isNothingToUpload(file) ->
-                    failures += IllegalStateException("Nothing to upload and no staging URL for file ${file.id}")
-
-                else -> Unit
-            }
-        }
-
-        /** The staged blob URL when the staged object still exists in cloud storage. */
-        private suspend fun stagedDownloadUrl(
-            file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
-            path: String,
-        ): String? =
-            file.stagingRemoteUrl
-                ?.takeIf { it.isNotBlank() }
-                ?.takeIf { cloudStoragePort.exists(path) }
-
-        /**
-         * Encrypts and uploads the file content, stages the resulting URL, and returns it;
-         * returns null for blank content or after recording an encryption failure.
-         */
-        private suspend fun uploadAndStage(
-            file: com.browntowndev.enclave.application.port.repository.PendingMessageFileUpload,
-            path: String,
-            failures: MutableList<Throwable>,
-        ): String? {
             if (file.content.isBlank()) {
-                return null
+                // Staging-only row (a legacy staging URL but no content and
+                // no remote): nothing can seal, so fail the row terminally
+                // instead of re-failing it as pending on every run.
+                failures +=
+                    IllegalStateException(
+                        "Nothing to upload for file ${file.id}: blank content with only a staging URL",
+                    )
+                syncPort.markFailed(file.id)
+                return
             }
-            val encrypted =
-                encryptOrNull(
-                    fileBytes = decodeContent(file.content),
-                    fileId = file.id,
-                    failures = failures,
-                ) ?: return null
-            cloudStoragePort.uploadBytes(path, encrypted)
-            val downloadUrl = cloudStoragePort.downloadUrl(path)
-            syncPort.updateStagingUrl(file.id, downloadUrl)
-            return downloadUrl
-        }
-
-        /** Encrypts [fileBytes], recording (and returning null on) an encryption failure. */
-        private fun encryptOrNull(
-            fileBytes: ByteArray,
-            fileId: String,
-            failures: MutableList<Throwable>,
-        ): ByteArray? {
-            val encryptionResult =
-                cryptoManager.encryptBytes(
-                    fileBytes,
-                    VaultAadContexts.cloudBlob("MessageFileEntity", fileId),
-                )
-            val failure = encryptionResult.exceptionOrNull()
-            if (failure != null) {
-                failures += failure
-                return null
-            }
-            return encryptionResult.getOrThrow()
+            val manifest =
+                try {
+                    userContentPort.encryptBlobToManifest(messageFileEntityId(file.id), decodeContent(file.content))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // No manifest is persisted on chunk failure: retriable.
+                    failures += e
+                    return
+                }
+            syncPort.markUploaded(file.id, manifest.encode())
         }
 
         private suspend fun deletePendingFiles(
@@ -164,6 +136,8 @@ class SyncMessageFilesToCloudUseCase
             for (id in pendingDeletions) {
                 if (!isSessionValid(userId)) return false
                 try {
+                    // Legacy Storage object only; chunk envelopes have no
+                    // delete endpoint (ENC-1389 owns their lifecycle).
                     cloudStoragePort.delete("users/$userId/files/$id")
                     syncPort.markCloudDeleted(id)
                 } catch (e: CancellationException) {

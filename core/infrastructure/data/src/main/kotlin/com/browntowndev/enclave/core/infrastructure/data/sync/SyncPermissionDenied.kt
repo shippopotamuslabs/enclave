@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import com.browntowndev.enclave.application.port.content.BlobIntegrityException
+import com.browntowndev.enclave.application.port.content.UserContentException
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.causeChain
@@ -34,23 +36,46 @@ internal fun Throwable?.isPermissionDenied(): Boolean {
 }
 
 /**
+ * True when this failure must stop terminally instead of retrying:
+ * a chunked-blob integrity failure ([BlobIntegrityException]; retrying
+ * re-downloads the same tampered bytes), a user-content entitlement
+ * denial ([UserContentException] with AUTH_NOT_ENTITLED or HTTP 403),
+ * or a subscription permission denial ([isPermissionDenied]).
+ */
+internal fun Throwable?.isTerminalSyncFailure(): Boolean {
+    for (current in causeChain()) {
+        when (current) {
+            is BlobIntegrityException -> return true
+            is UserContentException ->
+                if (current.errorType == OperationErrorType.AUTH_NOT_ENTITLED || current.httpStatus == HTTP_FORBIDDEN) {
+                    return true
+                }
+        }
+    }
+    return isPermissionDenied()
+}
+
+private const val HTTP_FORBIDDEN: Int = 403
+
+/**
  * Maps collected worker failures to a [WorkerRunResult]: no failures
- * succeeds, any subscription denial stops terminally instead of retrying
- * forever, and anything else keeps the existing retry behavior.
+ * succeeds, any terminal failure (subscription denial, blob-integrity
+ * failure, or user-content entitlement denial) stops terminally instead
+ * of retrying forever, and anything else keeps the existing retry behavior.
  */
 internal fun List<Throwable>.toWorkerResult(): WorkerRunResult =
     when {
         isEmpty() -> WorkerRunResult.success()
-        any { it.isPermissionDenied() } -> WorkerRunResult.failure()
+        any { it.isTerminalSyncFailure() } -> WorkerRunResult.failure()
         else -> WorkerRunResult.retry()
     }
 
 /**
  * The failure that represents a collected sync failure list for telemetry:
- * the first subscription denial when present (it decides the terminal
+ * the first terminal failure when present (it decides the terminal
  * mapping in [toWorkerResult]), else the first failure.
  */
-internal fun List<Throwable>.primarySyncFailure(): Throwable? = firstOrNull { it.isPermissionDenied() } ?: firstOrNull()
+internal fun List<Throwable>.primarySyncFailure(): Throwable? = firstOrNull { it.isTerminalSyncFailure() } ?: firstOrNull()
 
 /**
  * Bounded failure context for a collected sync failure list (ENC-842):
@@ -80,9 +105,11 @@ internal fun Throwable?.syncOperationErrorType(): OperationErrorType {
     return genericOperationErrorType()
 }
 
-/** The typed Firebase signal carried by [current], or null when it carries none. */
+/** The typed signal carried by [current], or null when it carries none. */
 private fun typedSyncErrorType(current: Throwable): OperationErrorType? =
     when (current) {
+        is BlobIntegrityException -> OperationErrorType.SHA256_MISMATCH
+        is UserContentException -> current.errorType
         is FirebaseFirestoreException -> nameSyncErrorType(current.code.name)
         is FirebaseFunctionsException -> nameSyncErrorType(current.code.name)
         is StorageException -> storageSyncErrorType(current.errorCode)

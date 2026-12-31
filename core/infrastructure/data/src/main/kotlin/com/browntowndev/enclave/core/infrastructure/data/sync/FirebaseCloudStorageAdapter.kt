@@ -26,37 +26,6 @@ class FirebaseCloudStorageAdapter
                 .getBytes(maxBytes)
                 .await()
 
-        override suspend fun uploadBytes(
-            path: String,
-            bytes: ByteArray,
-        ) {
-            storage.reference
-                .child(path)
-                .putBytes(bytes)
-                .await()
-        }
-
-        override suspend fun downloadUrl(path: String): String =
-            storage.reference
-                .child(path)
-                .downloadUrl
-                .await()
-                .toString()
-
-        override suspend fun exists(path: String): Boolean =
-            try {
-                storage.reference
-                    .child(path)
-                    .metadata
-                    .await()
-                true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                DebugLog.d(TAG, "Storage metadata lookup failed for $path: ${e.message}")
-                false
-            }
-
         override suspend fun delete(path: String) {
             try {
                 storage.reference

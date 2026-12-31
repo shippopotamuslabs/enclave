@@ -399,7 +399,62 @@ describe('userContent batch + chunk functions (ENC-1385)', () => {
             .to.equal(Buffer.from('edge').toString('base64'));
     });
 
-    it('chunk decrypt validation: collection, entityId, empty envelope, index reject 400', async () => {
+    it('chunk stored-mode: decrypt by index only round-trips the retained chunk', async () => {
+        const { deps, docStore } = makeDeps();
+        await enroll(deps);
+        const enc = await call(handleUserContentEncryptChunk, deps, {
+            collection: 'blobs', entityId: 'blob-1', index: 0,
+            dataB64: Buffer.from('stored-zero').toString('base64'),
+        });
+        expect(enc.statusCode).to.equal(200);
+        const { envelope, chunkHashSha3Hex } = enc.jsonBody as { envelope: string; chunkHashSha3Hex: string };
+        expect(chunkHashSha3Hex).to.equal(sha3('stored-zero'));
+        // Encrypt retained the envelope server-side beside its hash.
+        const stored = await docStore.getField('user-a', 'blobs', 'blob-1', 'chunk:0');
+        expect(stored?.envelope).to.equal(envelope);
+        expect(stored?.contentHashSha3Hex).to.equal(chunkHashSha3Hex);
+        // No envelope supplied: stored mode decrypts by index.
+        const decRes = await call(handleUserContentDecryptChunk, deps, {
+            collection: 'blobs', entityId: 'blob-1', index: 0,
+        });
+        expect(decRes.statusCode).to.equal(200);
+        expect(Buffer.from((decRes.jsonBody as { dataB64: string }).dataB64, 'base64').toString('utf8'))
+            .to.equal('stored-zero');
+        // Empty envelope also selects stored mode.
+        const decEmpty = await call(handleUserContentDecryptChunk, deps, {
+            collection: 'blobs', entityId: 'blob-1', index: 0, envelope: '',
+        });
+        expect(decEmpty.statusCode).to.equal(200);
+    });
+
+    it('chunk stored-mode: missing stored chunk is 404 chunk_not_found', async () => {
+        const { deps } = makeDeps();
+        await enroll(deps);
+        expectError(await call(handleUserContentDecryptChunk, deps, {
+            collection: 'blobs', entityId: 'blob-1', index: 3,
+        }), 404, 'chunk_not_found');
+        expectError(await call(handleUserContentDecryptChunk, deps, {
+            collection: 'blobs', entityId: 'blob-1', index: 3, envelope: '',
+        }), 404, 'chunk_not_found');
+    });
+
+    it('chunk stored-mode: envelope retained at the wrong index fails GCM as decrypt_failed', async () => {
+        const { deps, docStore } = makeDeps();
+        await enroll(deps);
+        const enc = await call(handleUserContentEncryptChunk, deps, {
+            collection: 'blobs', entityId: 'blob-1', index: 0,
+            dataB64: Buffer.from('zero only').toString('base64'),
+        });
+        const { envelope, chunkHashSha3Hex } = enc.jsonBody as { envelope: string; chunkHashSha3Hex: string };
+        // Plant the index-0 envelope under chunk:1; the AAD binds the index,
+        // so stored-mode decrypt at index 1 must fail authentication.
+        await docStore.putField('user-a', 'blobs', 'blob-1', 'chunk:1', envelope, chunkHashSha3Hex, 0);
+        expectError(await call(handleUserContentDecryptChunk, deps, {
+            collection: 'blobs', entityId: 'blob-1', index: 1,
+        }), 400, 'decrypt_failed');
+    });
+
+    it('chunk decrypt validation: collection, entityId, and index reject 400', async () => {
         const { deps } = makeDeps();
         await enroll(deps);
         const env = 'PCENC:v2:kms:AAAA';
@@ -409,9 +464,11 @@ describe('userContent batch + chunk functions (ENC-1385)', () => {
         expectError(await call(handleUserContentDecryptChunk, deps, {
             collection: 'blobs', entityId: 'bad/id', index: 0, envelope: env,
         }), 400, 'invalid_request');
+        // Empty envelope now selects stored mode: nothing retained at
+        // blob-1/chunk:0 in this fresh store, so 404 chunk_not_found.
         expectError(await call(handleUserContentDecryptChunk, deps, {
             collection: 'blobs', entityId: 'blob-1', index: 0, envelope: '',
-        }), 400, 'invalid_request');
+        }), 404, 'chunk_not_found');
         expectError(await call(handleUserContentDecryptChunk, deps, {
             collection: 'blobs', entityId: 'blob-1', index: 1.5, envelope: env,
         }), 400, 'invalid_request');

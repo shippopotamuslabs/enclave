@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.telemetry
 
+import com.browntowndev.enclave.application.port.content.BlobIntegrityException
+import com.browntowndev.enclave.application.port.content.UserContentException
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -187,8 +189,15 @@ internal object WorkerOperationTelemetry {
         retryAttempt: Int,
         failure: WorkerFailureContext,
     ): OperationOutcome {
+        // Typed chunked-blob failures (integrity mismatch, user-content
+        // entitlement denial) keep their bounded error type in the terminal
+        // outcome; their terminal classification is decided by the sync
+        // helpers (SyncPermissionDenied). Everything else collapses to
+        // UNEXPECTED_FAILURE as before.
+        val carriesTypedContentFailure =
+            failure.throwable.causeChain().any { it is BlobIntegrityException || it is UserContentException }
         val exceptionalErrorType =
-            if (failure.errorType.failureClass == FailureClassification.EXCEPTIONAL) {
+            if (failure.errorType.failureClass == FailureClassification.EXCEPTIONAL || carriesTypedContentFailure) {
                 failure.errorType
             } else {
                 OperationErrorType.UNEXPECTED_FAILURE

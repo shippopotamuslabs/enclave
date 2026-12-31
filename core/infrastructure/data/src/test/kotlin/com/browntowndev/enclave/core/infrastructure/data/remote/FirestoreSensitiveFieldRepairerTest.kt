@@ -636,7 +636,7 @@ class FirestoreSensitiveFieldRepairerTest {
         override suspend fun decryptChunk(
             entityId: String,
             index: Int,
-            envelope: String,
+            envelope: String?,
         ): ByteArray = error("unused")
     }
 

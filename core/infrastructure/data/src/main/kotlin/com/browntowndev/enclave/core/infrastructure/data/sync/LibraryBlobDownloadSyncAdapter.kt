@@ -45,6 +45,8 @@ class LibraryBlobDownloadSyncAdapter
                             sourceKind = parseLibrarySourceKind(item.sourceKind, item.id),
                             needsPrimaryBlob = needsPrimary,
                             needsPreviewBlob = needsPreview,
+                            remoteUrl = item.remoteUrl,
+                            remotePreviewUrl = item.remotePreviewUrl,
                         )
                     }
                 }

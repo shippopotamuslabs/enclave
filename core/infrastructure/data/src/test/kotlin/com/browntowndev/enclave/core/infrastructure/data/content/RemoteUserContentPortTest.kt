@@ -190,7 +190,16 @@ private class FakeContentTransport : Interceptor {
                     decryptChunkDataB64
                         ?: run {
                             val envelope = body.stringField("envelope").orEmpty()
-                            val key = envelope.substringAfter("fake:")
+                            // Stored mode (no envelope): resolve by (entityId, index), mirroring server retention.
+                            val key =
+                                if (envelope.isEmpty()) {
+                                    chunkKey(
+                                        body.stringField("entityId").orEmpty(),
+                                        body["index"]?.jsonPrimitive?.int ?: 0,
+                                    )
+                                } else {
+                                    envelope.substringAfter("fake:")
+                                }
                             val bytes = chunkBytesByKey[key] ?: ByteArray(0)
                             Base64.getEncoder().encodeToString(bytes)
                         }
@@ -535,6 +544,24 @@ class RemoteUserContentPortTest {
 
             val restored = port.decryptBlobChunks("blob1", chunks.map { it.envelope })
             assertTrue(original.contentEquals(restored))
+        }
+
+    @Test
+    fun `decryptChunk without envelope omits envelope in stored mode and supplied mode sends it`() =
+        runTest {
+            val transport = FakeContentTransport()
+            val port = makePort(transport)
+            val original = "stored bytes".toByteArray()
+            port.encryptChunk("blob1", 0, original)
+
+            val restored = port.decryptChunk("blob1", 0)
+            assertTrue(original.contentEquals(restored))
+            val storedBody = transport.requests.last { it.functionName == USER_CONTENT_DECRYPT_CHUNK_FUNCTION }.body
+            assertEquals(null, storedBody["envelope"])
+
+            transport.forcedCode = 404
+            val thrown = captureUserContentException { port.decryptChunk("blob1", 9) }
+            assertEquals(404, thrown?.httpStatus)
         }
 
     private suspend fun captureUserContentException(block: suspend () -> Unit): UserContentException? =

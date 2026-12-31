@@ -11,6 +11,8 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
@@ -21,7 +23,9 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageFileEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -62,6 +66,9 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
+    private val userContent = FakeUserContentPort()
+    private val localDataOwner =
+        LocalDataOwner(FakeSettingsPort(initial = SettingsData(localDataOwnerUid = "user123")))
     private val userIdProvider: () -> String? = { "user123" }
     private val localEncryption = FakeLocalDataEncryptionService()
     private lateinit var syncTrigger: CloudSyncTrigger
@@ -99,7 +106,7 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `doWork recovers from stagingRemoteUrl if present`() =
+    fun `doWork re-seals chunks when only a legacy stagingRemoteUrl is present`() =
         runTest {
             // Arrange
             val fileId = "file1"
@@ -123,11 +130,7 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             )
             database.messageFileDao().insert(file)
 
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            val metadata = StorageMetadata.Builder().build()
-
-            every { storage.reference.child(any()) } returns storageRef
-            every { storageRef.metadata } returns Tasks.forResult(metadata)
+            // ENC-1388: legacy staging URL no longer skips the upload.
 
             // Act
             val result = worker.doWork()
@@ -137,9 +140,11 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("messagefile.cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            // It was marked uploaded with the recovered URL and the staging URL cleared
+            // It was marked uploaded with a chunk manifest and the staging URL cleared
+            io.mockk.verify(exactly = 0) { storage.reference }
+            assertEquals(listOf(Triple("message-file-$fileId", 0, "test content".toByteArray().size)), userContent.encryptChunkCalls)
             val stored = database.messageFileDao().getById(fileId)
-            assertEquals("PCENC:v1:aes-gcm:$stagingUrl", stored?.remoteUrl)
+            assertTrue(stored?.remoteUrl?.contains("blobmanifest:v2") == true)
             assertEquals("UPLOADED", stored?.syncStatus)
             assertNull(stored?.stagingRemoteUrl)
         }
@@ -147,11 +152,10 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `doWork returns failure when upload is not authorized`() =
         runTest {
-            // Arrange: a pending upload whose putBytes hits the subscription gate.
+            // Arrange: a pending upload whose chunk encrypt hits the subscription gate (ENC-1388).
             seedPendingFile("file-denied", "msg-denied")
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/files/file-denied") } returns storageRef
-            every { storageRef.putBytes(any()) } throws storageNotAuthorized()
+            userContent.encryptChunkFailureAtIndex = 0
+            userContent.encryptChunkFailure = storageNotAuthorized()
 
             // Act
             val result = worker.doWork()
@@ -168,11 +172,10 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun `doWork returns retry when upload fails transiently`() =
         runTest {
-            // Arrange: a pending upload whose putBytes fails with a transient error.
+            // Arrange: a pending upload whose chunk encrypt fails transiently (ENC-1388).
             seedPendingFile("file-transient", "msg-transient")
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/files/file-transient") } returns storageRef
-            every { storageRef.putBytes(any()) } throws RuntimeException("connection reset")
+            userContent.encryptChunkFailureAtIndex = 0
+            userContent.encryptChunkFailure = RuntimeException("connection reset")
 
             // Act
             val result = worker.doWork()
@@ -270,6 +273,8 @@ class MessageFileCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     MessageFileCloudSyncAdapter(database.messageFileDao(), localEncryption),
                     FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
+                    userContent,
+                    localDataOwner,
                     userIdProvider,
                 ),
                 userIdProvider,

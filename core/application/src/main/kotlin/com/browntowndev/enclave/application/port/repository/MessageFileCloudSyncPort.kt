@@ -1,11 +1,16 @@
 package com.browntowndev.enclave.application.port.repository
 
-/** One pending message-file upload row, with content/staging URL already decrypted by the adapter. */
+/**
+ * One pending message-file upload row, with content/staging/remote URL already decrypted by the adapter.
+ * [remoteUrl] is the decrypted metadata-slot value: a chunked-blob manifest
+ * (ENC-1388) or a legacy Firebase Storage URL, when present.
+ */
 data class PendingMessageFileUpload(
     val id: String,
     val content: String,
     val stagingRemoteUrl: String?,
     val hasRemoteUrl: Boolean,
+    val remoteUrl: String? = null,
 )
 
 /**
@@ -18,11 +23,6 @@ interface MessageFileCloudSyncPort {
     suspend fun pendingDeletionIds(): List<String>
 
     suspend fun markFailed(id: String)
-
-    suspend fun updateStagingUrl(
-        id: String,
-        plainUrl: String,
-    )
 
     suspend fun markUploaded(
         id: String,
