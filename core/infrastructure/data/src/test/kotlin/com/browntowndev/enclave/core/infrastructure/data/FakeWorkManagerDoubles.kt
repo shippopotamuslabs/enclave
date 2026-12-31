@@ -110,7 +110,6 @@ class FakeCloudSyncTrigger(
     var triggerCloudChatsPurgeCallCount = 0
     var triggerCloudMediaPurgeCallCount = 0
     var triggerCloudMemoriesPurgeCallCount = 0
-    var triggerCloudArtifactsPurgeCallCount = 0
 
     override fun trigger() {
         triggerCallCount++
@@ -144,7 +143,4 @@ class FakeCloudSyncTrigger(
         triggerCloudMemoriesPurgeCallCount++
     }
 
-    override fun triggerCloudArtifactsPurge(cutoffMillis: Long) {
-        triggerCloudArtifactsPurgeCallCount++
-    }
 }

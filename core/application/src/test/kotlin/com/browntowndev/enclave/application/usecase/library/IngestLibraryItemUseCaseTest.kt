@@ -55,7 +55,7 @@ class IngestLibraryItemUseCaseTest {
         }
 
     @Test
-    fun invoke_docgenCreatesLocalOnlyItemWithMessageProvenance() =
+    fun invoke_cacCreatesItemWithMessageProvenance() =
         runTest {
             val item =
                 useCase(
@@ -66,64 +66,13 @@ class IngestLibraryItemUseCaseTest {
                         segment = LibrarySegment.DOCUMENTS,
                         provenance =
                             LibraryProvenance(
-                                sourceKind = LibrarySourceKind.DOCGEN,
+                                sourceKind = LibrarySourceKind.CAC,
                             ),
-                        documentJson = "{\"title\":\"Quarterly Plan\"}",
                     ),
                 )
 
             assertEquals("artifact-1", item?.id)
-            assertEquals(LibrarySyncState.LOCAL_ONLY, item?.syncState)
-            assertEquals("{\"title\":\"Quarterly Plan\"}", item?.documentJson)
-        }
-
-    @Test
-    fun invoke_blankDocgenReturnsExistingWithoutWrite() =
-        runTest {
-            val created =
-                useCase(
-                    LibraryIngestRequest(
-                        id = "artifact-2",
-                        title = "Kept",
-                        mimeType = "application/pdf",
-                        segment = LibrarySegment.DOCUMENTS,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                        documentJson = "{\"title\":\"Kept\"}",
-                    ),
-                )
-            val afterBlank =
-                useCase(
-                    LibraryIngestRequest(
-                        id = "artifact-2",
-                        title = "Kept",
-                        mimeType = "application/pdf",
-                        segment = LibrarySegment.DOCUMENTS,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                        documentJson = "",
-                    ),
-                )
-
-            assertEquals(created, afterBlank)
-            assertEquals(1, fakePort.allItems().size)
-        }
-
-    @Test
-    fun invoke_blankDocgenWithoutExistingReturnsNull() =
-        runTest {
-            val item =
-                useCase(
-                    LibraryIngestRequest(
-                        id = "artifact-3",
-                        title = "Nothing",
-                        mimeType = "application/pdf",
-                        segment = LibrarySegment.DOCUMENTS,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                        documentJson = "  ",
-                    ),
-                )
-
-            assertNull(item)
-            assertEquals(0, fakePort.allItems().size)
+            assertEquals(LibrarySyncState.PENDING_UPLOAD, item?.syncState)
         }
 
     @Test
@@ -148,7 +97,7 @@ class IngestLibraryItemUseCaseTest {
                         mimeType = "text/html",
                         segment = LibrarySegment.DOCUMENTS,
                         provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "s-1"),
-                        documentJson = "<html>v2</html>",
+                        localUri = "file:///v2.html",
                     ),
                 )
 
@@ -271,7 +220,6 @@ class IngestLibraryItemUseCaseTest {
         runTest {
             fakePort.upsertItem(
                 storedItem(id = "same-doc").copy(
-                    documentJson = "{\"v\":1}",
                     previewUri = "file:///previews/same.png",
                     extractedText = "same excerpt",
                 ),
@@ -284,8 +232,7 @@ class IngestLibraryItemUseCaseTest {
                         title = "Same",
                         mimeType = "application/pdf",
                         segment = LibrarySegment.DOCUMENTS,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                        documentJson = "{\"v\":1}",
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
                     ),
                 )
 
@@ -294,7 +241,7 @@ class IngestLibraryItemUseCaseTest {
         }
 
     @Test
-    fun invoke_docgenReplaceOfCacDocKeepsKindAndSession() =
+    fun invoke_replaceOfCacDocKeepsKindAndSession() =
         runTest {
             fakePort.upsertItem(
                 storedItem(id = "living-doc").copy(
@@ -317,11 +264,10 @@ class IngestLibraryItemUseCaseTest {
                         segment = LibrarySegment.DOCUMENTS,
                         provenance =
                             LibraryProvenance(
-                                sourceKind = LibrarySourceKind.DOCGEN,
+                                sourceKind = LibrarySourceKind.CAC,
                                 chatId = com.browntowndev.enclave.domain.model.chat.ChatId("chat-9"),
                                 messageId = com.browntowndev.enclave.domain.model.chat.MessageId("msg-9"),
                             ),
-                        documentJson = "<html>v2</html>",
                     ),
                 )
 
@@ -356,8 +302,7 @@ class IngestLibraryItemUseCaseTest {
                         title = "New Doc",
                         mimeType = "application/pdf",
                         segment = LibrarySegment.DOCUMENTS,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                        documentJson = "{\"v\":1}",
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
                     ),
                 )
 
@@ -385,7 +330,6 @@ class IngestLibraryItemUseCaseTest {
                         mimeType = "text/html",
                         segment = LibrarySegment.DOCUMENTS,
                         provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "s-2"),
-                        documentJson = "<html>v2</html>",
                     ),
                 )
 
@@ -405,7 +349,7 @@ class IngestLibraryItemUseCaseTest {
             segment = LibrarySegment.DOCUMENTS,
             createdAt = 10L,
             modifiedAt = 20L,
-            provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
+            provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
         )
 
     private companion object {

@@ -6,7 +6,6 @@ import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ChatModelSourceUi
 import com.browntowndev.enclave.feature.chat.ShareState
@@ -54,7 +53,6 @@ class ChatUiStateReducerOverrideTest {
                     shareState = ShareState.Idle,
                     isReadOnly = false,
                     sharedMessages = emptyList(),
-                    artifactExportSheet = ArtifactExportSheetState.Hidden,
                     chatId = null,
                     modelDisplayNames = emptyMap(),
                     selectedModelOverride = override,
@@ -96,7 +94,6 @@ class ChatUiStateReducerOverrideTest {
                     shareState = ShareState.Idle,
                     isReadOnly = false,
                     sharedMessages = emptyList(),
-                    artifactExportSheet = ArtifactExportSheetState.Hidden,
                     chatId = null,
                     modelDisplayNames = modelDisplayNames,
                 ),

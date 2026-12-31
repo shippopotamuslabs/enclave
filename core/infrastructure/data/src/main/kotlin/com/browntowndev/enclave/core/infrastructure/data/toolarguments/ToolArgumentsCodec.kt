@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 
-import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.inference.ToolArgumentsJsonNormalizer
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
-import com.browntowndev.enclave.domain.model.inference.ToolSchema
-import com.browntowndev.enclave.domain.model.inference.ToolSchemaGenerator
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -29,8 +26,6 @@ import kotlinx.serialization.json.Json
  * depend on this module), and feature code consumes already-decoded params.
  */
 object ToolArgumentsCodec {
-    const val GENERATE_ARTIFACT_TOOL_NAME = "generate_artifact"
-
     private val json =
         Json {
             ignoreUnknownKeys = true
@@ -40,10 +35,6 @@ object ToolArgumentsCodec {
         }
 
     private val delegate = ToolArgumentsCodecDelegate(json = json)
-
-    private val generateArtifactSchema: ToolSchema by lazy {
-        ToolSchemaGenerator.generateSchema(GenerateArtifactParams::class)
-    }
 
     fun decode(request: ToolCallRequest): ToolParameters = request.parameters ?: decode(request.toolName, request.argumentsJson)
 
@@ -55,10 +46,10 @@ object ToolArgumentsCodec {
     ): ToolParameters {
         val definition =
             ToolDefinition.fromName(toolName) ?: ProfileAnalysisTools.fromName(toolName)
-        require(definition != null || toolName == GENERATE_ARTIFACT_TOOL_NAME) { "Unknown tool: $toolName" }
+        require(definition != null) { "Unknown tool: $toolName" }
         val normalized =
             ToolArgumentsJsonNormalizer.normalize(
-                definition?.schema ?: generateArtifactSchema,
+                definition.schema,
                 argumentsJson,
             )
         return when (toolName) {
@@ -72,10 +63,6 @@ object ToolArgumentsCodec {
             ToolDefinition.GET_MESSAGE_CONTEXT.name ->
                 json.decodeFromString<GetMessageContextParamsDto>(normalized).toDomain()
             ToolDefinition.MANAGE_MEMORIES.name -> json.decodeFromString<ManageMemoriesParamsDto>(normalized).toDomain()
-            ToolDefinition.START_ARTIFACT.name -> json.decodeFromString<StartArtifactParamsDto>(normalized).toDomain()
-            ToolDefinition.APPEND_BLOCKS.name -> json.decodeFromString<AppendBlocksParamsDto>(normalized).toDomain()
-            ToolDefinition.SEARCH_CURRENT_ARTIFACT.name ->
-                json.decodeFromString<SearchArtifactParamsDto>(normalized).toDomain()
             ToolDefinition.SEARCH_LIBRARY.name -> json.decodeFromString<SearchLibraryParamsDto>(normalized).toDomain()
             ToolDefinition.LIST_LIBRARY_DOCUMENTS.name ->
                 json.decodeFromString<ListLibraryDocumentsParamsDto>(normalized).toDomain()
@@ -84,14 +71,6 @@ object ToolArgumentsCodec {
             else -> delegate.decodeSecondToolGroup(toolName, normalized)
         }
     }
-
-    fun decodeGenerateArtifactArguments(argumentsJson: String): GenerateArtifactParams {
-        val normalized = ToolArgumentsJsonNormalizer.normalize(generateArtifactSchema, argumentsJson)
-        return json.decodeFromString<GenerateArtifactParamsDto>(normalized).toDomain()
-    }
-
-    fun encodeGenerateArtifactArguments(params: GenerateArtifactParams): String =
-        json.encodeToString(GenerateArtifactParamsDto.fromDomain(params))
 
     @Suppress("CyclomaticComplexMethod")
     fun encode(params: ToolParameters): String = delegate.encodeCoreParams(params)

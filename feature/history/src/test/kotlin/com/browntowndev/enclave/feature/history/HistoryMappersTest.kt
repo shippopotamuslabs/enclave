@@ -105,7 +105,7 @@ class HistoryDocumentMapperTest {
                 modifiedAt = now - 3_600_000L,
                 provenance =
                     com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                        sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                        sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC,
                     ),
             )
 

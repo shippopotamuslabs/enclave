@@ -58,14 +58,11 @@ internal fun mapLifecycleEvent(
         else -> null
     }
 
-/** Attached-content events (sources, artifacts, media, retry, telemetry); null otherwise. */
+/** Attached-content events (sources, media, retry, telemetry); null otherwise. */
 internal fun mapContentEvent(event: InferenceEvent): MessageGenerationState? =
     when (event) {
         is InferenceEvent.WebSearchResults ->
             MessageGenerationState.WebSearchSourcesAttached(event.sources, event.modelType)
-
-        is InferenceEvent.Artifacts ->
-            MessageGenerationState.ArtifactsAttached(event.artifacts, event.modelType)
 
         is InferenceEvent.Media ->
             MessageGenerationState.MediaAttached(

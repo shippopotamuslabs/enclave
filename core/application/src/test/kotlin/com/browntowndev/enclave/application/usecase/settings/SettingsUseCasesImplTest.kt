@@ -145,7 +145,6 @@ private class StubSettingsDataControlsUseCases : SettingsDataControlsUseCases {
     override val deleteAllChats: DeleteAllChatsUseCase get() = unused()
     override val deleteAllMedia: DeleteAllMediaUseCase get() = unused()
     override val deleteAllMemories: DeleteAllMemoriesUseCase get() = unused()
-    override val deleteAllArtifacts: DeleteAllArtifactsUseCase get() = unused()
     override val deleteAccount: DeleteAccountUseCase get() = unused()
 }
 

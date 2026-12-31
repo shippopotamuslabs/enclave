@@ -3,7 +3,6 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -60,7 +59,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
                         activeNames.containsAll(
                             listOf("read_context_reference", "web_search", "web_extract") +
                                 ToolDefinition.MEMORY_TOOL_NAME_SET +
-                                ToolDefinition.ARTIFACT_TOOL_NAME_SET +
                                 ToolDefinition.LIBRARY_TOOL_NAME_SET,
                         ),
                         "expected static built-in bundles active from turn 1: $activeNames",
@@ -87,7 +85,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     assertEquals(
                         ToolDisclosureMode.PRELOADED,
                         request.options.toolCatalog
-                            .single { it.name == "append_blocks" }
+                            .single { it.name == "search_library" }
                             .disclosureMode,
                     )
                 },
@@ -241,7 +239,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
         }
 
     @Test
-    fun `TSD-14 artifact intent adds trio to activeTools without search_tools call`() =
+    fun `ENC-1429 document intent adds no artifact tools to activeTools`() =
         runTest {
             val request =
                 preparer(searchEnabled = true, imageTarget = null)(
@@ -254,17 +252,10 @@ class ChatInferenceRequestPreparerToolSearchTest {
             val activeNames = request.options.activeTools.map { it.name }
 
             assertAll(
-                { assertTrue(activeNames.contains("start_artifact")) },
-                { assertTrue(activeNames.contains("append_blocks")) },
-                { assertTrue(activeNames.contains("search_current_artifact")) },
-                {
-                    assertEquals(
-                        ToolDisclosureMode.PRELOADED,
-                        request.options.toolCatalog
-                            .single { it.name == "start_artifact" }
-                            .disclosureMode,
-                    )
-                },
+                { assertFalse(activeNames.contains("start_artifact")) },
+                { assertFalse(activeNames.contains("append_blocks")) },
+                { assertFalse(activeNames.contains("search_current_artifact")) },
+                { assertFalse(request.options.toolCatalog.map { it.name }.contains("start_artifact")) },
             )
         }
 
@@ -307,11 +298,13 @@ class ChatInferenceRequestPreparerToolSearchTest {
     fun `TSD-29 preparer rehydrates search_tools activations from monotonic store on next turn`() =
         runTest {
             val monotonicStore = FakeMonotonicToolActivationPort()
-            monotonicStore.recordActivation(ChatId("chat-search-rehydrate"), setOf("append_blocks"))
+            monotonicStore.recordActivation(ChatId("chat-search-rehydrate"), setOf("run_command"))
             val preparer =
                 preparer(
                     searchEnabled = true,
                     imageTarget = null,
+                    cacConfigured = true,
+                    isLocalModel = false,
                     monotonicToolActivation = monotonicStore,
                 )
 
@@ -325,7 +318,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 )
 
             assertTrue(
-                request.options.activeTools.any { it.name == "append_blocks" },
+                request.options.activeTools.any { it.name == "run_command" },
                 "Preparer should merge monotonic search_tools activations into activeTools",
             )
         }
@@ -392,7 +385,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
         }
 
     @Test
-    fun `ENC-1092 entitled with null endpoint falls back to artifact tools`() =
+    fun `ENC-1429 entitled Live turn shows coding tools with no endpoint probe`() =
         runTest {
             val preparer =
                 preparer(
@@ -400,7 +393,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     imageTarget = null,
                     cacConfigured = true,
                     isLocalModel = false,
-                    noEndpoint = true,
                 )
 
             val request =
@@ -413,15 +405,15 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
-            assertTrue("start_artifact" in catalogNames, "fallback catalog carries start_artifact: $catalogNames")
-            assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
+            assertTrue(codingToolNames.all { it in catalogNames }, "Live catalog carries coding family: $catalogNames")
+            assertTrue("start_artifact" !in catalogNames, "Live catalog excludes removed artifact tools: $catalogNames")
         }
 
-    // ENC-1356: an unconfirmed probe failure no longer reroutes a Live
-    // turn to docgen; the coding family stays and a real tool call
-    // surfaces any real error. (Was: ENC-1092 docgen fallback.)
+    // ENC-1429: no probe decides document tool visibility; a Live turn
+    // always carries the coding family and tool execution surfaces any
+    // real CAC error.
     @Test
-    fun `ENC-1356 entitled with unconfirmed unreachable endpoint fails open to coding tools`() =
+    fun `ENC-1429 entitled Live turn fails open to coding tools`() =
         runTest {
             val preparer =
                 preparer(
@@ -429,7 +421,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
                     imageTarget = null,
                     cacConfigured = true,
                     isLocalModel = false,
-                    endpointUnreachable = true,
                 )
 
             val request =
@@ -490,7 +481,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
                             xSearchConfigured = true,
                             hasDeferredExtensions = false,
                         ),
-                    cacDocumentPathActive = false,
+                    cacAccess = com.browntowndev.enclave.domain.model.cac.CacAccess.Live,
                     imageHandling = ChatImageHandling.TOOL,
                     mediaTools = MediaToolSelection(null, null, null),
                 )
@@ -526,9 +517,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
         imageTarget: ResolvedImageTarget?,
         cacConfigured: Boolean = false,
         isLocalModel: Boolean = true,
-        endpointUrl: String? = null,
-        noEndpoint: Boolean = false,
-        endpointUnreachable: Boolean = false,
         visionConfig: ActiveModelConfiguration? = null,
         monotonicToolActivation: FakeMonotonicToolActivationPort = FakeMonotonicToolActivationPort(),
     ): ChatInferenceRequestPreparer {
@@ -597,16 +585,6 @@ class ChatInferenceRequestPreparerToolSearchTest {
                                 ),
                             cacPasswordPresent = cacConfigured,
                         ),
-                ),
-            cacEffectiveEndpointPort =
-                FakeCacEffectiveEndpointPort(
-                    endpointUrl =
-                        if (noEndpoint) {
-                            null
-                        } else {
-                            endpointUrl ?: if (cacConfigured) "https://daemon.example.com/mcp" else null
-                        },
-                    reachableOverride = if (endpointUnreachable) false else null,
                 ),
             entitlementPort =
                 FakeEntitlementPort(

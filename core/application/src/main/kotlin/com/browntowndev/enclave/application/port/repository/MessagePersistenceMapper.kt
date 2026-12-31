@@ -2,7 +2,6 @@ package com.browntowndev.enclave.application.port.repository
 
 import com.browntowndev.enclave.application.usecase.chat.MessageAccumulator
 import com.browntowndev.enclave.application.usecase.chat.getPipelineStepForModelType
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -32,7 +31,6 @@ data class PersistMessageDataRequest(
     val messageState: MessageState,
     val pipelineStep: PipelineStep?,
     val webSearchSources: List<WebSearchSource>,
-    val artifacts: List<ArtifactGenerationRequest>,
     val generatedMediaUris: List<String>,
     val generatedMediaAssetIds: List<String>,
     val generatedMediaTypes: List<String>,
@@ -63,7 +61,6 @@ object MessagePersistenceMapper {
             messageState = snapshot.persistedMessageState(),
             pipelineStep = snapshot.pipelineStep,
             webSearchSources = snapshot.webSearchSources,
-            artifacts = snapshot.artifacts,
             generatedMediaUris = snapshot.generatedMediaUris,
             generatedMediaAssetIds = snapshot.generatedMediaAssetIds,
             generatedMediaTypes = snapshot.generatedMediaTypes,
@@ -95,7 +92,6 @@ object MessagePersistenceMapper {
             messageState = persistedState,
             pipelineStep = getPipelineStepForModelType(accumulator.modelType),
             webSearchSources = accumulator.webSearchSources.toList(),
-            artifacts = accumulator.artifacts.toList(),
             generatedMediaUris = accumulator.generatedMediaUris.toList(),
             generatedMediaAssetIds = accumulator.generatedMediaAssetIds.toList(),
             generatedMediaTypes = accumulator.generatedMediaTypes.toList(),
@@ -138,7 +134,6 @@ object MessagePersistenceMapper {
         messageState: MessageState,
         pipelineStep: PipelineStep?,
         webSearchSources: List<WebSearchSource>,
-        artifacts: List<ArtifactGenerationRequest>,
         generatedMediaUris: List<String>,
         generatedMediaAssetIds: List<String>,
         generatedMediaTypes: List<String>,
@@ -158,7 +153,6 @@ object MessagePersistenceMapper {
             messageState = messageState,
             pipelineStep = pipelineStep,
             webSearchSources = webSearchSources,
-            artifacts = artifacts,
             generatedMediaUris = generatedMediaUris,
             generatedMediaAssetIds = generatedMediaAssetIds,
             generatedMediaTypes = generatedMediaTypes,
@@ -185,7 +179,6 @@ internal suspend fun ChatPort.persistMessageData(request: PersistMessageDataRequ
         messageState = request.messageState,
         pipelineStep = request.pipelineStep,
         webSearchSources = request.webSearchSources,
-        artifacts = request.artifacts,
         generatedMediaUris = request.generatedMediaUris,
         generatedMediaAssetIds = request.generatedMediaAssetIds,
         generatedMediaTypes = request.generatedMediaTypes,

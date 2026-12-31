@@ -82,15 +82,16 @@ class ToolPrerequisiteGraphTest {
     }
 
     @Test
-    fun `artifact and library prerequisites resolve cleanly and closure is idempotent`() {
-        assertEquals(setOf(ToolDefinition.START_ARTIFACT.name), ToolDefinition.APPEND_BLOCKS.prerequisites)
-        assertEquals(setOf(ToolDefinition.START_ARTIFACT.name), ToolDefinition.SEARCH_CURRENT_ARTIFACT.prerequisites)
+    fun `library prerequisites resolve cleanly and closure is idempotent`() {
         assertEquals(
             setOf(ToolDefinition.SEARCH_LIBRARY.name, ToolDefinition.LIST_LIBRARY_DOCUMENTS.name),
             ToolDefinition.ATTACH_LIBRARY_DOCUMENT.prerequisites,
         )
 
-        val once = ToolDefinition.prerequisiteClosure(listOf(ToolDefinition.APPEND_BLOCKS.name))
+        val once = ToolDefinition.prerequisiteClosure(listOf(ToolDefinition.ATTACH_LIBRARY_DOCUMENT.name))
+        assertTrue(
+            once.containsAll(listOf(ToolDefinition.SEARCH_LIBRARY.name, ToolDefinition.LIST_LIBRARY_DOCUMENTS.name)),
+        )
         assertEquals(once, ToolDefinition.prerequisiteClosure(once))
         assertEquals(listOf("unknown_ext_tool"), ToolDefinition.prerequisiteClosure(listOf("unknown_ext_tool")))
     }

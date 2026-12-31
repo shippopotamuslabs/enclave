@@ -29,12 +29,11 @@ class ToolDefinitionTest {
 
     @Test
     fun `nullable schema types are rendered safely for LiteRT native examples`() {
-        withSchemaProviderCleared {
             val tool =
                 ToolDefinition(
                     name = "nullable_tool",
                     description = "Tool used to verify nullable schema handling",
-                    parametersClass = StartArtifactParams::class,
+                    parametersClass = WebSearchParams::class,
                     schemaOverride = ToolSchema.fromFullSchema(nullableSchemaJson),
                 )
 
@@ -42,17 +41,15 @@ class ToolDefinitionTest {
                 """call:nullable_tool{title: <|"|>...<|"|>, author: <|"|>...<|"|>}""",
                 tool.toExample(ToolCallStrategy.LITE_RT_NATIVE),
             )
-        }
     }
 
     @Test
     fun `nullable schema types are rendered safely for JSON envelope examples`() {
-        withSchemaProviderCleared {
             val tool =
                 ToolDefinition(
                     name = "nullable_tool",
                     description = "Tool used to verify nullable schema handling",
-                    parametersClass = StartArtifactParams::class,
+                    parametersClass = WebSearchParams::class,
                     schemaOverride = ToolSchema.fromFullSchema(nullableSchemaJson),
                 )
 
@@ -60,7 +57,6 @@ class ToolDefinitionTest {
                 """<tool_call>{"name":"nullable_tool","arguments":{"title":"...","author":"..."}}</tool_call>""",
                 tool.toExample(ToolCallStrategy.JSON_XML_ENVELOPE),
             )
-        }
     }
 
     @Test
@@ -89,15 +85,11 @@ class ToolDefinitionTest {
 
     @Test
     fun `catalogEntry marks deferred tools as disclose on demand`() {
-        val entry = ToolDefinition.APPEND_BLOCKS.catalogEntry()
+        val entry = ToolDefinition.READ_CONTEXT_REFERENCE.catalogEntry()
 
-        assertEquals("append_blocks", entry.name)
-        assertEquals(ToolDefinition.APPEND_BLOCKS.description, entry.description)
+        assertEquals("read_context_reference", entry.name)
+        assertEquals(ToolDefinition.READ_CONTEXT_REFERENCE.description, entry.description)
         assertEquals(ToolDisclosureMode.DISCLOSE_ON_DEMAND, entry.disclosureMode)
-        assertTrue(
-            entry.requiredArguments.any { it.name == "artifactId" } ||
-                entry.optionalArguments.isNotEmpty(),
-        )
     }
 
     @Test
@@ -131,9 +123,6 @@ class ToolDefinitionTest {
                 "get_message_context" to listOf("memory"),
                 "manage_memories" to listOf("memory"),
                 "read_context_reference" to listOf("context"),
-                "start_artifact" to listOf("artifact"),
-                "append_blocks" to listOf("artifact"),
-                "search_current_artifact" to listOf("artifact"),
                 "search_x_recent" to listOf("x"),
                 "x_get_thread" to listOf("x", "x_companion"),
                 "x_trending" to listOf("x", "x_companion"),
@@ -326,38 +315,6 @@ class ToolDefinitionTest {
         assertTrue(requiredList.contains("message_id"), "message_id should be in required list")
     }
 
-    @Test
-    fun `append_blocks schema and examples use camelCase artifact keys`() {
-        val schema = Json.parseToJsonElement(ToolDefinition.APPEND_BLOCKS.parametersJson).jsonObject
-        val properties = schema["properties"]!!.jsonObject
-        assertTrue(properties.containsKey("artifactId"), "Schema should have 'artifactId' property")
-        assertTrue(properties.containsKey("isComplete"), "Schema should have 'isComplete' property")
-        assertTrue(!properties.containsKey("artifact_id"), "Schema should not advertise 'artifact_id'")
-        assertTrue(!properties.containsKey("is_complete"), "Schema should not advertise 'is_complete'")
-
-        val required = schema["required"]!!.jsonArray.map { it.jsonPrimitive.content }
-        assertTrue(required.contains("artifactId"), "artifactId should be in required list")
-
-        assertTrue(
-            ToolDefinition.APPEND_BLOCKS.toExample(ToolCallStrategy.JSON_XML_ENVELOPE).contains("artifactId"),
-            "JSON envelope example should steer artifactId",
-        )
-        assertTrue(
-            ToolDefinition.APPEND_BLOCKS.toExample(ToolCallStrategy.LITE_RT_NATIVE).contains("artifactId"),
-            "LiteRT native example should steer artifactId",
-        )
-    }
-
     // Argument encode/decode round-trips moved to the infrastructure codec
     // tests (ToolArgumentsCodecTest, ENC-686); domain keeps schema tests.
-
-    private inline fun <T> withSchemaProviderCleared(block: () -> T): T {
-        val previousProvider = ToolDefinition.schemaProvider
-        ToolDefinition.schemaProvider = null
-        return try {
-            block()
-        } finally {
-            ToolDefinition.schemaProvider = previousProvider
-        }
-    }
 }

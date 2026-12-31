@@ -63,7 +63,6 @@ class ChatViewModelShareTest {
                 shareChatUseCase = shareChatUseCase,
                 importSharedChatUseCase = importSharedChatUseCase,
                 chatRepository = FakeChatPort(),
-                exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             )
     }

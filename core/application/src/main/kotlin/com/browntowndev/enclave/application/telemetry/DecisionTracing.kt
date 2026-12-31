@@ -1,17 +1,14 @@
 package com.browntowndev.enclave.application.telemetry
 
 import com.browntowndev.enclave.domain.model.cac.CacAccess
-import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.telemetry.CheckTrigger
 import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionDenialKind
 import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
-import com.browntowndev.enclave.domain.model.telemetry.DecisionPinning
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.GateBlockReason
 import com.browntowndev.enclave.domain.model.telemetry.GraceOutcome
@@ -57,13 +54,10 @@ fun decisionTrace(
     entitlementStateKind: EntitlementStateKind? = null,
     previousStateKind: EntitlementStateKind? = null,
     cacAccess: CacAccess? = null,
-    probeResult: EndpointProbeResult? = null,
     configId: DecisionConfigId? = null,
     modelId: TelemetryModelId? = null,
     isLocal: Boolean? = null,
     settled: Boolean? = null,
-    pinning: DecisionPinning? = null,
-    verdict: DocumentPathVerdict? = null,
     trigger: CheckTrigger? = null,
     generation: Long? = null,
     retryAttempt: Int? = null,
@@ -84,13 +78,10 @@ fun decisionTrace(
         entitlementStateKind = entitlementStateKind,
         previousStateKind = previousStateKind,
         cacAccess = cacAccess,
-        probeResult = probeResult,
         configId = configId,
         modelId = modelId,
         isLocal = isLocal,
         settled = settled,
-        pinning = pinning,
-        verdict = verdict,
         trigger = trigger,
         generation = generation,
         retryAttempt = retryAttempt,

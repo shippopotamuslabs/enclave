@@ -847,7 +847,7 @@ class HistoryViewModelTest {
             modifiedAt = modifiedAt,
             provenance =
                 com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                    sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                    sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC,
                 ),
         )
 

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.agent
 
-import com.browntowndev.enclave.domain.model.inference.AgentLoopArtifactToolSemantics
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolDiscoverySemantics
 import com.browntowndev.enclave.domain.model.inference.AgentLoopToolSemanticsConfig
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogAliases
@@ -29,8 +28,8 @@ object ToolCatalogFfiMapper {
     fun resolveDefinition(name: String): ToolDefinition =
         ToolDefinition.fromNameInGenerationScope(name)
             ?: throw IllegalArgumentException(
-                "Unknown tool '$name' in catalog generation: not in ALL_TOOLS, " +
-                    "ProfileAnalysisTools, or the generate_artifact pseudo-tool",
+                "Unknown tool '$name' in catalog generation: not in ALL_TOOLS " +
+                    "or ProfileAnalysisTools",
             )
 
     /**
@@ -157,10 +156,7 @@ object ToolSemanticsFfiMapper {
         return FfiToolSemantics(
             discovery =
                 config.discovery?.takeIf { it.toolName in byName }?.let { discoveryFor(it, byName) },
-            artifact =
-                config.artifact
-                    ?.takeIf { it.startToolName in byName && it.appendToolName in byName }
-                    ?.let { artifactFor(it, byName) },
+            artifact = null,
             argumentRepairs = definitions.mapNotNull { repairRuleFor(it) },
             canonicalShapes = definitions.map { canonicalShapeFor(it) },
             resultPolicies =
@@ -174,26 +170,7 @@ object ToolSemanticsFfiMapper {
                         )
                     }
                 },
-            compaction =
-                FfiToolCompactionSemantics(
-                    artifactSquash =
-                        config.compaction?.artifactSquash?.takeIf { it.appendToolName in byName }?.let { squash ->
-                            val appendDef = byName.getValue(squash.appendToolName)
-                            requireSchemaField(appendDef, squash.idField, "compaction.artifact_squash.id_field")
-                            requireSchemaField(appendDef, squash.blocksField, "compaction.artifact_squash.blocks_field")
-                            FfiArtifactSquashSemantics(
-                                appendToolName = squash.appendToolName,
-                                idField = squash.idField,
-                                blocksField = squash.blocksField,
-                                totalBlocksResultField = squash.totalBlocksResultField,
-                                statusField = squash.statusField,
-                                successStatusValue = squash.successStatusValue,
-                                summaryTemplate = squash.summaryTemplate,
-                                continuationInstruction = squash.continuationInstruction,
-                                snippetMaxChars = squash.snippetMaxChars.toULong(),
-                            )
-                        },
-                ),
+            compaction = FfiToolCompactionSemantics(artifactSquash = null),
             greedyExtensionTools =
                 config.greedyExtensionTools.filter { it.toolName in byName }.map { greedy ->
                     FfiToolGreedyExtensionSemantics(toolName = greedy.toolName, extraTurns = greedy.extraTurns)
@@ -212,11 +189,6 @@ object ToolSemanticsFfiMapper {
             resolve("discovery.tool_name", discovery.toolName)
             discovery.gateExemptions.forEach { resolve("discovery.gate_exemptions.tool_name", it.toolName) }
         }
-        config.artifact?.let { artifact ->
-            resolve("artifact.start_tool_name", artifact.startToolName)
-            resolve("artifact.append_tool_name", artifact.appendToolName)
-        }
-        config.compaction?.artifactSquash?.let { resolve("compaction.artifact_squash.append_tool_name", it.appendToolName) }
         config.greedyExtensionTools.forEach { resolve("greedy_extension_tools.tool_name", it.toolName) }
     }
 
@@ -240,27 +212,6 @@ object ToolSemanticsFfiMapper {
                         reason = exemption.reason,
                     )
                 },
-        )
-    }
-
-    private fun artifactFor(
-        artifact: AgentLoopArtifactToolSemantics,
-        byName: Map<String, ToolDefinition>,
-    ): FfiArtifactToolSemantics {
-        val appendDef = byName.getValue(artifact.appendToolName)
-        requireSchemaField(appendDef, artifact.idField, "artifact.id_field")
-        requireSchemaField(appendDef, artifact.appendBlocksField, "artifact.append_blocks_field")
-        requireSchemaField(appendDef, artifact.completionField, "artifact.completion_field")
-        return FfiArtifactToolSemantics(
-            startToolName = artifact.startToolName,
-            appendToolName = artifact.appendToolName,
-            idField = artifact.idField,
-            appendBlocksField = artifact.appendBlocksField,
-            completionField = artifact.completionField,
-            statusField = artifact.statusField,
-            successStatusValue = artifact.successStatusValue,
-            syntheticCallIdPrefix = artifact.syntheticCallIdPrefix,
-            emptyAppendPayloadValueJson = encodeDefaultValue(artifact.emptyAppendPayload),
         )
     }
 

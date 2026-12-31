@@ -315,6 +315,15 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1429 (schema v18): drop the docgen library columns, DOCGEN rows,
+    // and the artifact block embeddings virtual table.
+    val MIGRATION_17_18 =
+        object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Migration17To18.migrate(db)
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -334,6 +343,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_14_15,
             MIGRATION_15_16,
             MIGRATION_16_17,
+            MIGRATION_17_18,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

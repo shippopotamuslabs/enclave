@@ -8,7 +8,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntit
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.google.firebase.firestore.DocumentSnapshot
@@ -19,20 +18,14 @@ internal object DocumentFirestoreMapper {
         doc: DocumentSnapshot,
     ): LibraryItemEntity? {
         val decrypted = decryptFields(ctx, doc) ?: return null
-        val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: LibrarySourceKind.DOCGEN.name
+        val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: LibrarySourceKind.CAC.name
+        // Legacy cloud documents from the removed on-device engine
+        // (ENC-1429) carry a source kind that no longer exists; skip
+        // them instead of hydrating unreadable rows.
+        if (runCatching { LibrarySourceKind.valueOf(sourceKind) }.isFailure) return null
         val messageIdStr = doc.getString("message_id")
-        if (!hasRequiredDocgenFields(sourceKind, decrypted, messageIdStr)) return null
         val plain = buildPlainEntity(doc, decrypted, sourceKind, messageIdStr)
         return SensitiveEntityFieldEncryptors.encrypt(plain, ctx.sensitiveSelfHealer)
-    }
-
-    private fun hasRequiredDocgenFields(
-        sourceKind: String,
-        decrypted: DecryptedDocumentFields,
-        messageIdStr: String?,
-    ): Boolean {
-        val isLegacyDocgenJsonOnly = sourceKind == LibrarySourceKind.DOCGEN.name && decrypted.remoteUrl.isNullOrBlank()
-        return !isLegacyDocgenJsonOnly || (decrypted.json != null && messageIdStr != null)
     }
 
     private fun buildPlainEntity(
@@ -41,10 +34,8 @@ internal object DocumentFirestoreMapper {
         sourceKind: String,
         messageIdStr: String?,
     ): LibraryItemEntity {
-        val targetFormat = parseTargetFormat(doc)
         val mimeType =
-            doc.getString("mime_type")?.takeIf { it.isNotBlank() }
-                ?: LibraryMimeResolver.mimeTypeForArtifactFormat(targetFormat)
+            doc.getString("mime_type")?.takeIf { it.isNotBlank() } ?: MimeType.PDF.value
         val updatedAt = doc.getLong("updated_at") ?: 0L
         return LibraryItemEntity(
             id = doc.id,
@@ -67,9 +58,7 @@ internal object DocumentFirestoreMapper {
             remoteUrl = decrypted.remoteUrl,
             remotePreviewUrl = decrypted.remotePreviewUrl,
             isInteractiveHtml = doc.getBoolean("is_interactive_html") ?: false,
-            documentJson = decrypted.json,
             author = decrypted.author,
-            targetFormat = targetFormat,
             extractedText = decrypted.extractedText,
             stateSchemaJson = doc.getString("state_schema_json"),
             schemaVersion = doc.getLong("schema_version")?.toInt(),
@@ -85,18 +74,16 @@ internal object DocumentFirestoreMapper {
         doc: DocumentSnapshot,
     ): DecryptedDocumentFields? {
         val title = doc.getDecryptedFirestoreField(ctx, "title").valueOrNull() ?: return null
-        val json = doc.getDecryptedFirestoreField(ctx, "json")
         val author = doc.getDecryptedFirestoreField(ctx, "author")
         val remoteUrl = doc.getDecryptedFirestoreField(ctx, "remote_url")
         val remotePreview = doc.getDecryptedFirestoreField(ctx, "remote_preview_url")
         val extracted = doc.getDecryptedFirestoreField(ctx, "extracted_text")
-        val anyFailed = listOf(json, author, remoteUrl, remotePreview, extracted).any { it is DecryptedFirestoreField.Failed }
+        val anyFailed = listOf(author, remoteUrl, remotePreview, extracted).any { it is DecryptedFirestoreField.Failed }
         return if (anyFailed) {
             null
         } else {
             DecryptedDocumentFields(
                 title = title,
-                json = json.valueOrNull(),
                 author = author.valueOrNull(),
                 remoteUrl = remoteUrl.valueOrNull(),
                 remotePreviewUrl = remotePreview.valueOrNull(),
@@ -105,16 +92,10 @@ internal object DocumentFirestoreMapper {
         }
     }
 
-    private fun parseTargetFormat(doc: DocumentSnapshot): MimeType? =
-        doc.getString("target_format")?.let {
-            runCatching { MimeType.valueOf(it) }.getOrNull()
-        }
-
     private fun DecryptedFirestoreField.valueOrNull(): String? = (this as? DecryptedFirestoreField.Value)?.plaintext
 
     private data class DecryptedDocumentFields(
         val title: String,
-        val json: String?,
         val author: String?,
         val remoteUrl: String?,
         val remotePreviewUrl: String?,

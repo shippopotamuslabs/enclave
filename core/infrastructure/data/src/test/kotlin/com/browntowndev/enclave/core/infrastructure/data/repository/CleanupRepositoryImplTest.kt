@@ -342,62 +342,6 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             mediaFiles.forEach { assertFalse(it.exists(), "Expected ${it.absolutePath} to be deleted") }
         }
 
-    @Test
-    fun `deleteAllArtifacts deletes documents and triggers cloud purge`() =
-        runTest {
-            seedChat()
-            database.messageDao().upsert(
-                MessageEntity(
-                    id = MessageId("msg-1"),
-                    chatId = ChatId("chat-1"),
-                    role = Role.USER,
-                    messageState = MessageState.COMPLETE,
-                    content = "hi",
-                    createdAt = 1000L,
-                ),
-            )
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = "doc-1",
-                    title = "Doc",
-                    mimeType = "application/json",
-                    segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    syncStatus = "UPLOADED",
-                    messageId = MessageId("msg-1"),
-                    documentJson = "{}",
-                ),
-            )
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = "cac-1",
-                    title = "CAC Doc",
-                    mimeType = "text/html",
-                    segment = "DOCUMENTS",
-                    sourceKind = "CAC",
-                    sessionId = "sess-1",
-                ),
-            )
-
-            cleanupRepository.deleteAllArtifacts()
-
-            assertNull(database.libraryItemDao().getItemById("doc-1"))
-            // Hard-delete leaves no tombstone row in SQLite that sync could re-upload.
-            assertTrue(
-                database.libraryItemSyncDao().getAllPendingDeletions().isEmpty(),
-            )
-            assertEquals("cac-1", database.libraryItemDao().getItemById("cac-1")?.id)
-            assertEquals(1, syncTrigger.triggerCloudArtifactsPurgeCalls)
-            // Neither clearUserData nor clearUserContent ran: the chat survives.
-            assertEquals(
-                1,
-                database
-                    .chatDao()
-                    .getAllChats()
-                    .first()
-                    .size,
-            )
-        }
 
     // Characterization pins (ENC-785 slice 2): behavior below predates the
     // DAO-dispatcher unwrap and must survive it unchanged.
@@ -407,7 +351,7 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
     fun `clearAllData clears pending embedding regeneration`() =
         runTest {
             embeddingCoordinator.markFailed(
-                PendingWork(messageIds = listOf("msg-1"), memoryIds = emptyList(), documentIds = emptyList()),
+                PendingWork(messageIds = listOf("msg-1"), memoryIds = emptyList()),
             )
             assertTrue(embeddingCoordinator.hasPendingWork())
 
@@ -436,61 +380,4 @@ class CleanupRepositoryImplTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("user-1", syncStateStore.activeOwnerUid())
         }
 
-    @Tag("characterization")
-    @Test
-    fun `deleteAllArtifacts passes now as purge cutoff after deleting documents and leaves other state`() =
-        runTest {
-            seedChat()
-            database.messageDao().upsert(
-                MessageEntity(
-                    id = MessageId("msg-1"),
-                    chatId = ChatId("chat-1"),
-                    role = Role.USER,
-                    messageState = MessageState.COMPLETE,
-                    content = "hi",
-                    createdAt = 1000L,
-                ),
-            )
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = "doc-1",
-                    title = "Doc",
-                    mimeType = "application/json",
-                    segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    messageId = MessageId("msg-1"),
-                    documentJson = "{}",
-                ),
-            )
-            val mediaFiles = seedLocalMediaFiles()
-            var documentPresentAtPurge: Boolean? = null
-            syncTrigger.onCloudArtifactsPurge = {
-                documentPresentAtPurge =
-                    runBlocking { database.libraryItemDao().getItemById("doc-1") } != null
-            }
-
-            val before = System.currentTimeMillis()
-            cleanupRepository.deleteAllArtifacts()
-            val after = System.currentTimeMillis()
-
-            assertEquals(1, syncTrigger.purgeCutoffs.size)
-            assertTrue(
-                syncTrigger.purgeCutoffs.single() in before..after,
-                "Expected purge cutoff within [$before, $after], was ${syncTrigger.purgeCutoffs.single()}",
-            )
-            // Ordering pin: the local documents are already deleted when the
-            // cloud purge is triggered.
-            assertEquals(false, documentPresentAtPurge)
-            // Nothing else is touched: chats, media files, studio caches survive.
-            assertEquals(
-                1,
-                database
-                    .chatDao()
-                    .getAllChats()
-                    .first()
-                    .size,
-            )
-            mediaFiles.forEach { assertTrue(it.exists(), "Expected ${it.absolutePath} to survive") }
-            assertEquals(0, studioRepository.clearInMemoryCachesCallCount)
-        }
 }

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.testing
 
-import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
 import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
 import com.browntowndev.enclave.application.port.media.FileAttachmentPort
 
@@ -20,26 +19,5 @@ class FakeFileAttachmentPort : FileAttachmentPort {
     override suspend fun readBytes(uri: String): ByteArray {
         readBytesCalls += uri
         return bytesByUri[uri] ?: ByteArray(0)
-    }
-}
-
-/** Recording [CloudDocumentExtractorPort] fake (ENC-28): per-(uri, mimeType) canned metadata. */
-class FakeCloudDocumentExtractor : CloudDocumentExtractorPort {
-    data class ExtractCall(
-        val uri: String,
-        val mimeType: String,
-    )
-
-    val extractCalls = mutableListOf<ExtractCall>()
-
-    var extractedByCall = mutableMapOf<ExtractCall, FileAttachmentMetadata>()
-
-    override suspend fun extractText(
-        uri: String,
-        mimeType: String,
-    ): FileAttachmentMetadata {
-        val call = ExtractCall(uri, mimeType)
-        extractCalls += call
-        return extractedByCall[call] ?: error("FakeCloudDocumentExtractor: no metadata stubbed for $call")
     }
 }

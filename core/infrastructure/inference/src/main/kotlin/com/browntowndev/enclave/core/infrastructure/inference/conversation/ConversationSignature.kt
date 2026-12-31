@@ -19,7 +19,6 @@ internal data class ConversationSignature(
     val hasImageTool: Boolean,
     val hasMemoryTools: Boolean,
     val hasGetMessageContextTool: Boolean,
-    val hasArtifactTools: Boolean,
     /** Sorted active-tool names (options ∪ session cache); drives LiteRT tool-provider rebuild. */
     val activeToolNamesKey: String,
 )
@@ -64,7 +63,6 @@ internal fun buildConversationSignature(
             ToolDefinition.SEARCH_CHAT_HISTORY in activeTools ||
                 ToolDefinition.SEARCH_CHAT in activeTools,
         hasGetMessageContextTool = ToolDefinition.GET_MESSAGE_CONTEXT in activeTools,
-        hasArtifactTools = ToolDefinition.START_ARTIFACT in activeTools,
         activeToolNamesKey = activeToolNames.sorted().joinToString(","),
     )
 }

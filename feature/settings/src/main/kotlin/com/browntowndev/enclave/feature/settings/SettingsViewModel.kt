@@ -116,8 +116,6 @@ internal class SettingsViewModel
 
         fun onRequestDeleteAllMemories() = dataControlsDelegate.onRequestDeleteAllMemories(transientState.dataControlsState)
 
-        fun onRequestDeleteAllArtifacts() = dataControlsDelegate.onRequestDeleteAllArtifacts(transientState.dataControlsState)
-
         fun onRequestDeleteAccount() = dataControlsDelegate.onRequestDeleteAccount(transientState.dataControlsState)
 
         fun onDismissDataControlsConfirmation() = dataControlsDelegate.onDismissDataControlsConfirmation(transientState.dataControlsState)
@@ -139,10 +137,6 @@ internal class SettingsViewModel
                 byokState.snackbarChannel.trySend(it)
             }
 
-        fun onConfirmDeleteAllArtifacts() =
-            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, transientState.dataControlsState) {
-                byokState.snackbarChannel.trySend(it)
-            }
 
         fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, transientState.dataControlsState)
 

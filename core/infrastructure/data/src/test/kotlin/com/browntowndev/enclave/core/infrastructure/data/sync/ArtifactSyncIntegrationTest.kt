@@ -184,7 +184,6 @@ class ArtifactSyncIntegrationTest {
                 messageTranscriptSegmentDao = database.messageTranscriptSegmentDao(),
                 webSearchSourceDao = database.webSearchSourceDao(),
                 libraryItemDao = database.libraryItemDao(),
-                libraryItemMutationDao = database.libraryItemMutationDao(),
                 transactionProvider = transactionProvider,
                 cleanupDao = database.cleanupDao(),
                 messageInferenceTelemetryDao = database.messageInferenceTelemetryDao(),
@@ -192,11 +191,6 @@ class ArtifactSyncIntegrationTest {
                 healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
                 readRepairApplier = readRepairApplier(),
                 activeChatTurnSnapshotPort = com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort(),
-                ingestLibraryItem = database.testIngestLibraryItemUseCase(previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
-                getAttachedLibraryDocument =
-                    com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
-                        database.testLibraryItemPort(previewPort = com.browntowndev.enclave.core.testing.FakeLibraryPreviewPort()),
-                    ),
             )
 
         dataSource =
@@ -215,7 +209,6 @@ class ArtifactSyncIntegrationTest {
                 localModelConfigurationsDao = database.localModelConfigurationsDao(),
                 defaultModelsDao = database.defaultModelsDao(),
                 libraryItemDao = database.libraryItemDao(),
-                libraryItemMutationDao = database.libraryItemMutationDao(),
                 libraryItemSyncDao = database.libraryItemSyncDao(),
                 libraryFolderDao = database.libraryFolderDao(),
                 messageFileDao = database.messageFileDao(),
@@ -245,54 +238,6 @@ class ArtifactSyncIntegrationTest {
     fun tearDown() {
         database.close()
     }
-
-    @Test
-    fun `artifact generation flow - from repo to storage upload`() =
-        runTest {
-            val messageId = MessageId("msg1")
-            val artifact =
-                ArtifactGenerationRequest(
-                    artifactId = "artifact-sync-1",
-                    title = "Report",
-                    content = "# Markdown",
-                )
-
-            // Seed the owning chat + message rows (documents carry an FK to message).
-            database.chatDao().insertIfAbsent(
-                ChatEntity(id = ChatId("chat1"), name = "Chat", created = Date(0), lastModified = Date(0), pinned = false),
-            )
-            database.messageCommandDao().insertIfAbsent(
-                MessageEntity(id = messageId, chatId = ChatId("chat1"), content = "seed", role = Role.ASSISTANT),
-            )
-
-            // 1. Persist artifact via repository -> documents table.
-            repository.persistAllMessageData(
-                messageId = messageId,
-                modelType = ModelType.DEFAULT,
-                thinkingStartTime = 0L,
-                thinkingEndTime = 0L,
-                thinkingDuration = 0,
-                thinkingRaw = null,
-                content = "Here is the report",
-                messageState = MessageState.COMPLETE,
-                pipelineStep = null,
-                webSearchSources = emptyList(),
-                artifacts = listOf(artifact),
-                generatedMediaUris = emptyList(),
-                generatedMediaAssetIds = emptyList(),
-                generatedMediaTypes = emptyList(),
-                generatedMediaPrompts = emptyList(),
-                transcriptSegments = emptyList(),
-            )
-
-            val savedDocument = database.libraryItemDao().getItemById("artifact-sync-1")
-            assertEquals("artifact-sync-1", savedDocument?.id)
-            assertEquals("PCENC:v1:aes-gcm:Report", savedDocument?.title)
-            assertEquals("PCENC:v1:aes-gcm:# Markdown", savedDocument?.documentJson)
-            assertEquals(null, savedDocument?.targetFormat)
-            assertEquals(messageId, savedDocument?.messageId)
-            assertEquals(1, savedDocument?.pendingSync)
-        }
 
     @Test
     fun `sync VisionAnalysis to firestore`() =

@@ -156,7 +156,7 @@ class ToolsPrefixStabilityTest {
                                     AgentToolCall(
                                         callId = "call-1",
                                         name = ToolDefinition.SEARCH_TOOLS.name,
-                                        argumentsJson = """{"capability":"append_blocks"}""",
+                                        argumentsJson = """{"capability":"search_chat_history"}""",
                                     ),
                                 ),
                             )
@@ -168,7 +168,7 @@ class ToolsPrefixStabilityTest {
                                         "tool_discovery_tool",
                                         "web_search",
                                         "web_extract",
-                                        "append_blocks",
+                                        "search_chat_history",
                                     ),
                                 allowToolCall = true,
                             )
@@ -218,7 +218,7 @@ class ToolsPrefixStabilityTest {
                                     ToolDefinition.SEARCH_TOOLS.catalogEntry().copy(disclosureMode = ToolDisclosureMode.PRELOADED),
                                     ToolDefinition.WEB_SEARCH.catalogEntry().copy(disclosureMode = ToolDisclosureMode.PRELOADED),
                                     ToolDefinition.WEB_EXTRACT.catalogEntry().copy(disclosureMode = ToolDisclosureMode.PRELOADED),
-                                    ToolDefinition.APPEND_BLOCKS.catalogEntry().copy(disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                                    ToolDefinition.SEARCH_CHAT_HISTORY.catalogEntry().copy(disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                                 ),
                             activeTools =
                                 listOf(
@@ -253,7 +253,6 @@ class ToolsPrefixStabilityTest {
                 hasImageTool = false,
                 hasMemoryTools = true,
                 hasGetMessageContextTool = true,
-                hasArtifactTools = true,
                 activeToolNamesKey = LiteRtNativeToolNames.CALLABLE.sorted().joinToString(","),
             )
         val signedNames = signature.activeToolNamesKey.split(',').toSet()

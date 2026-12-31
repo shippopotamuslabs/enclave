@@ -114,7 +114,6 @@ object ToolVisuals {
             ToolCategory.X, ToolCategory.X_COMPANION ->
                 ToolIconToken.ALTERNATE_EMAIL to ToolTintToken.SLATE
             ToolCategory.CODING -> ToolIconToken.TERMINAL to ToolTintToken.GREEN
-            ToolCategory.ARTIFACT -> ToolIconToken.DESCRIPTION to ToolTintToken.AMBER
             ToolCategory.MEMORY -> ToolIconToken.HISTORY to ToolTintToken.INDIGO
             ToolCategory.VISION -> ToolIconToken.IMAGE_SEARCH to ToolTintToken.SKY
             ToolCategory.CONTEXT -> ToolIconToken.LINK to ToolTintToken.VIOLET
@@ -147,10 +146,6 @@ object ToolVisuals {
             ToolDefinition.SEARCH_CHAT.name to "Chat messages",
             ToolDefinition.GET_MESSAGE_CONTEXT.name to "Message context",
             ToolDefinition.MANAGE_MEMORIES.name to "Memories",
-            ToolDefinition.START_ARTIFACT.name to "New document",
-            ToolDefinition.APPEND_BLOCKS.name to "Document content",
-            ToolDefinition.SEARCH_CURRENT_ARTIFACT.name to "Document search",
-            ToolDefinition.GENERATE_ARTIFACT.name to "Document",
             ToolDefinition.X_SEARCH.name to "X search",
             ToolDefinition.X_GET_THREAD.name to "X thread",
             ToolDefinition.X_TRENDING.name to "X trends",

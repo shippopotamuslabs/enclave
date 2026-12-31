@@ -70,7 +70,6 @@ fun ChatRoute(
     ChatSheetsHost(
         viewModel = viewModel,
         uiState = uiState,
-        sheet = uiState.artifactExportSheet as? ArtifactExportSheetState.Visible,
     )
 
     ChatScreenRouteContent(
@@ -97,7 +96,6 @@ fun ChatRoute(
 private fun ChatSheetsHost(
     viewModel: ChatViewModel,
     uiState: ChatUiState,
-    sheet: ArtifactExportSheetState.Visible?,
 ) {
     ResponseStatsBottomSheet(
         state = uiState.responseStatsSheet,
@@ -106,17 +104,6 @@ private fun ChatSheetsHost(
     ChatStatsBottomSheet(
         state = uiState.chatStatsSheet,
         onDismiss = viewModel.chatStatsActions::dismissChatStatsSheet,
-    )
-    ArtifactExportSheetIfVisible(
-        artifactExportSheetIfVisibleArgs = ArtifactExportSheetIfVisibleArgs(
-            sheet = sheet,
-            onDismiss = viewModel.artifactExportActions::dismissArtifactExportSheet,
-            onSelectFormat = viewModel.artifactExportActions::onArtifactExportSelectFormat,
-            onSelectDestination = viewModel.artifactExportActions::onArtifactExportSelectDestination,
-            onBack = viewModel.artifactExportActions::onArtifactExportWizardBack,
-            onNext = viewModel.artifactExportActions::onArtifactExportWizardNext,
-            onConfirmExport = viewModel.artifactExportActions::onConfirmArtifactExport,
-        ),
     )
 }
 
@@ -200,7 +187,7 @@ private fun ChatScreenContent(
                 onShieldTap = shieldTapHandler(uiState.isGlobalInferenceBlocked, nav.onShowSnackbar),
                 onMicClick = chatVoiceActions::onMicClick, onStartLiveVoice = chatVoiceActions::onStartLiveVoice,
                 onEndLiveVoice = chatVoiceActions::onEndLiveVoice, onToggleLiveVoiceMute = chatVoiceActions::onToggleMute,
-                onArtifactCardClick = artifactCardClickHandler(nav = nav, viewModel = viewModel),
+                onArtifactCardClick = artifactCardClickHandler(nav = nav),
                 onNavigateToStudio = nav.onNavigateToStudio,
                 onShareClick = { chatShareActions.onShareClick(MessageId(it)) },
                 onShareTurn = chatShareActions::onShareTurn, onShareFullChat = chatShareActions::onShareFullChat,
@@ -239,19 +226,12 @@ private fun shieldTapHandler(
     }
 }
 
-// ENC-1089: a Library-linked card deep-links to its Library item; unlinked
-// artifacts keep the export wizard flow.
+// ENC-1089: a Library-linked card deep-links to its Library item.
 private fun artifactCardClickHandler(
     nav: ChatRouteNavCallbacks,
-    viewModel: ChatViewModel,
 ): (String, ArtifactCardUiModel) -> Unit =
-    { id, card ->
-        val libraryItemId = card.libraryItemId
-        if (libraryItemId != null) {
-            nav.onNavigateToLibraryItem(libraryItemId)
-        } else {
-            viewModel.artifactExportActions.onArtifactCardClick(MessageId(id), card)
-        }
+    { _, card ->
+        card.libraryItemId?.let { nav.onNavigateToLibraryItem(it) }
     }
 
 private fun handleTurnErrorAction(

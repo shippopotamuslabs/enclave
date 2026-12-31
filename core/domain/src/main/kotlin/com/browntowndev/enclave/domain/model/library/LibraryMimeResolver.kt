@@ -18,8 +18,6 @@ object LibraryMimeResolver {
             else -> "image/png"
         }
 
-    fun mimeTypeForArtifactFormat(format: MimeType?): String = (format ?: MimeType.PDF).value
-
     fun segmentForMimeType(mimeType: String): LibrarySegment {
         val normalized = mimeType.lowercase().substringBefore(';').trim()
         return when {

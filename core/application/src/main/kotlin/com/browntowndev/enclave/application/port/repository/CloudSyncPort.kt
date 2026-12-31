@@ -87,11 +87,6 @@ interface CloudSyncPort {
     suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit>
 
     /**
-     * Purges artifact/document Firestore documents at or before [cutoffMillis] (ENC-632).
-     */
-    suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit>
-
-    /**
      * Retrieves the count of sync events that are remaining to be applied.
      */
     suspend fun getRemainingEventsCount(): Result<Long> = Result.success(0L)

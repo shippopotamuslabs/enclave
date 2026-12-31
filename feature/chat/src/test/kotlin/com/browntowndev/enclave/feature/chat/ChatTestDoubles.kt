@@ -48,10 +48,6 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionEvent
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
-import com.browntowndev.enclave.domain.model.artifact.ExportArtifactDocumentsCommand
-import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
-import com.browntowndev.enclave.application.port.docgen.DocumentGeneratorPort
 import com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort
 import com.browntowndev.enclave.application.port.inference.PipelineExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
@@ -69,7 +65,6 @@ import com.browntowndev.enclave.application.port.media.StreamingAudioPlayerPort
 import com.browntowndev.enclave.application.port.media.VoiceChatAudioRoutePort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SharePort
-import com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.byok.ByokEnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.LocalEnabledModelsGuard
@@ -213,12 +208,6 @@ object FakeFileAttachmentPort : FileAttachmentPort {
         FileAttachmentMetadata(name = "file", mimeType = null, content = "")
 
     override suspend fun readBytes(uri: String): ByteArray = ByteArray(0)
-}
-
-/** Dummy [CloudDocumentExtractorPort] (ENC-28). */
-object FakeCloudDocumentExtractorPort : CloudDocumentExtractorPort {
-    override suspend fun extractText(uri: String, mimeType: String): FileAttachmentMetadata =
-        FileAttachmentMetadata(name = "file", mimeType = mimeType, content = "")
 }
 
 /** Dummy [ImageAttachmentStoragePort] (ENC-28). */
@@ -505,7 +494,7 @@ class FakeGenerateChatTitleUseCase :
 
 /** Recording [ProcessFileAttachmentUseCase] fake (ENC-28). */
 class FakeProcessFileAttachmentUseCase :
-    ProcessFileAttachmentUseCase(FakeFileAttachmentPort, FakeCloudDocumentExtractorPort) {
+    ProcessFileAttachmentUseCase(FakeFileAttachmentPort) {
     val calls = mutableListOf<String>()
     var result: FileAttachmentMetadata = FileAttachmentMetadata(name = "file", mimeType = null, content = "")
 
@@ -662,13 +651,6 @@ class FakeShareChatUseCase :
     }
 }
 
-/** Dummy [DocumentGeneratorPort] (ENC-28). */
-object FakeDocumentGeneratorPort : DocumentGeneratorPort {
-    override suspend fun generateWordDocument(json: String): Result<ByteArray> = Result.success(ByteArray(0))
-
-    override suspend fun generatePdfDocument(json: String): Result<ByteArray> = Result.success(ByteArray(0))
-}
-
 /** Dummy [SaveBinaryToDownloadsPort] (ENC-28). */
 class FakeSaveBinaryToDownloadsPort : SaveBinaryToDownloadsPort {
     val savedFiles = mutableListOf<String>()
@@ -680,23 +662,6 @@ class FakeSaveBinaryToDownloadsPort : SaveBinaryToDownloadsPort {
     ): Result<Unit> {
         savedFiles += displayName
         return Result.success(Unit)
-    }
-}
-
-/** Recording [ExportArtifactDocumentsUseCase] fake (ENC-28). */
-class FakeExportArtifactDocumentsUseCase :
-    ExportArtifactDocumentsUseCase(
-        FakeDocumentGeneratorPort,
-        FakeShareMediaPort(),
-        FakeSaveBinaryToDownloadsPort(),
-        ioDispatcher = Dispatchers.IO,
-    ) {
-    val calls = mutableListOf<ExportArtifactDocumentsCommand>()
-    var result: Result<ArtifactExportOutcome> = Result.success(ArtifactExportOutcome.Shared(fileCount = 0))
-
-    override suspend fun invoke(command: ExportArtifactDocumentsCommand): Result<ArtifactExportOutcome> {
-        calls += command
-        return result
     }
 }
 
@@ -718,16 +683,6 @@ class FakeImportSharedChatUseCase : ImportSharedChatUseCase(FakeChatPort(), Fake
         return result
     }
 }
-
-/** Real [com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase] over dummy ports (ENC-28). */
-fun fakeExportArtifactDocumentsUseCase(): com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase =
-    com.browntowndev.enclave.application.usecase.artifact.ExportArtifactDocumentsUseCase(
-        documentGeneratorPort = FakeDocumentGeneratorPort,
-        shareMediaPort = com.browntowndev.enclave.core.testing.FakeShareMediaPort(),
-        saveBinaryToDownloadsPort =
-            com.browntowndev.enclave.application.port.media.SaveBinaryToDownloadsPort { _, _, _ -> Result.success(Unit) },
-        ioDispatcher = Dispatchers.IO,
-    )
 
 // ---------- Settings-side fakes used by chat tests ----------
 

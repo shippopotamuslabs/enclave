@@ -21,7 +21,6 @@ import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.GlobalErrorHandler
 import com.browntowndev.enclave.core.ui.error.UncaughtExceptionBoundary
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.inference.DynamicToolSchemaProvider
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -71,8 +70,6 @@ class EnclaveApplication :
 
         fun toolEnvelopeParserFacadeInstaller(): ToolEnvelopeParserFacadeInstaller
 
-        fun dynamicToolSchemaProvider(): DynamicToolSchemaProvider
-
         fun otelSdkInitializer(): OtelSdkInitializer
 
         fun crashBoundary(): CrashBoundary
@@ -110,11 +107,6 @@ class EnclaveApplication :
         val crashBoundary = entryPoint.crashBoundary()
         val applicationScope = entryPoint.applicationScope()
         val scheduleTelemetryUploadUseCase = entryPoint.scheduleTelemetryUploadUseCase()
-        // ENC-786: resolving the provider forces its construction (and thus
-        // ToolDefinition.schemaProvider registration in DocGenModule) at the
-        // same point in startup ordering the field injection occupied.
-        entryPoint.dynamicToolSchemaProvider()
-
         // ENC-311 / ENC-1288: last-resort unexpected-failure boundary. Installed
         // first so failures during startup still record exactly once; chains to
         // the previously registered handler (Crashlytics fatal capture).

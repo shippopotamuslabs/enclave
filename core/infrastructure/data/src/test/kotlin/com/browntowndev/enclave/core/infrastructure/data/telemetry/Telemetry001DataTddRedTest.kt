@@ -29,8 +29,6 @@ import com.browntowndev.enclave.core.infrastructure.data.DataMessageDaoModule
 import com.browntowndev.enclave.core.infrastructure.data.DataModule
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.TelemetryBindingModule
-import com.browntowndev.enclave.core.infrastructure.data.artifact.ArtifactToolExecutor
-import com.browntowndev.enclave.core.infrastructure.data.artifact.SearchArtifactToolExecutor
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseTest
@@ -76,7 +74,6 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
-import com.browntowndev.enclave.core.testing.FakeDocumentValidationPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
@@ -1100,23 +1097,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     memoriesRepository = FakeMemoriesPort(),
                     embeddingEnginePort = FakeEmbeddingEngine(),
                 ),
-            artifactToolExecutor =
-                ArtifactToolExecutor(
-                    libraryItemDao = database.libraryItemDao(),
-                    artifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao(),
-                    embeddingDao = database.embeddingDao(),
-                    embeddingEngine = FakeEmbeddingEngine(),
-                    documentValidation = FakeDocumentValidationPort(),
-                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
-                    externalScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-                ),
-            searchArtifactToolExecutor =
-                SearchArtifactToolExecutor(
-                    libraryItemDao = database.libraryItemDao(),
-                    artifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao(),
-                    embeddingEngine = FakeEmbeddingEngine(),
-                    healer = testSensitiveSelfHealer(FakeLocalDataEncryptionService()),
-                ),
             xSearchToolExecutor =
                 XSearchToolExecutorImpl(
                     settingsRepository = deps.settingsRepository,
@@ -1149,7 +1129,6 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
                     attachLibraryDocument =
                         com.browntowndev.enclave.application.usecase.library.AttachLibraryDocumentUseCase(
                             com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
-                            com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor(),
                             com.browntowndev.enclave.core.testing.TestClock(1L),
                         ),
                 ),
@@ -1311,7 +1290,7 @@ class Telemetry001DataTddRedTest : InMemoryEnclaveDatabaseTest() {
         DecisionTraceOutcome(
             eventId = TelemetryEventId("evt-decision-1"),
             timestampMs = 1_717_000_000_000L,
-            point = DecisionTracePoint.TURN_VERDICT,
+            point = DecisionTracePoint.TURN_INPUTS,
             surface = DecisionSurface.CHAT_TURN,
         )
 

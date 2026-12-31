@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
-import com.browntowndev.enclave.application.port.cac.NoopCacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
@@ -18,7 +16,6 @@ import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
 import com.browntowndev.enclave.domain.model.cac.CacAccess
-import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -36,17 +33,14 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.memory.Memory
-import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.util.Clock
 
-// ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 class ChatInferenceRequestPreparer(
     private val turnContextDependencies: TurnContextDependencies,
     private val settingsRepository: SettingsPort,
     private val entitlementPort: EntitlementPort,
-    private val cacEffectiveEndpointPort: CacEffectiveEndpointPort =
-        NoopCacEffectiveEndpointPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val promptComposer: PromptComposerPort,
     private val searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
@@ -63,7 +57,6 @@ class ChatInferenceRequestPreparer(
             turnContextDependencies = turnContextDependencies,
             settingsRepository = settingsRepository,
             entitlementPort = entitlementPort,
-            cacEffectiveEndpointPort = cacEffectiveEndpointPort,
             allowedExtractUrlStore = allowedExtractUrlStore,
             searchIntentClassifier = searchIntentClassifier,
             embeddingEnginePort = embeddingEnginePort,
@@ -78,7 +71,6 @@ class ChatInferenceRequestPreparer(
             clock = clock,
             embeddingEnginePort = embeddingEnginePort,
             toolSearchEmbeddingCache = toolSearchEmbeddingCache,
-            telemetry = telemetry,
         )
 
     // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -234,20 +226,13 @@ internal class SearchConfiguration(
     val webSearchConfigured: Boolean,
     val xSearchConfigured: Boolean,
     val cacAccess: CacAccess,
-    // ENC-1356: the probe verdict for this turn; null means no probe ran
-    // (non-Live access). The tool plan builder derives reachability,
-    // confirmed-down, and endpoint resolution from this one value.
-    val cacProbeResult: EndpointProbeResult? = null,
     val userMessage: Message?,
     val reasoningBudget: Int,
-    // ENC-1342: true only when cacAccess/cacProbeResult were computed from a
-    // settled (non-Checking) entitlement state. Required (no default) so
-    // every construction states it explicitly. The tool plan builder may pin
-    // a document route only when this holds.
+    // ENC-1342: true only when cacAccess was computed from a settled
+    // (non-Checking) entitlement state. Required (no default) so every
+    // construction states it explicitly. The tool plan builder records
+    // intent activations only when this holds.
     val entitlementSettled: Boolean,
-    // ENC-1354 decision-trace correlation for the turn verdict; default
-    // keeps non-resolver constructions (tests) compiling.
-    val correlationId: CorrelationId? = null,
 )
 
 internal class ToolActivationPlan(

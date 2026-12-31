@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.util
 /**
  * Host-side heuristic for CAC remote-coding tool activation (ENC-971).
  *
- * Mirrors [ArtifactIntentPolicy]: explicit coding-environment statements and
+ * Explicit coding-environment statements and
  * action+artifact near-combinations fire; everyday near-misses (building a
  * spreadsheet, testing a theory, running to the store, a bare "test" or
  * "project") do not.

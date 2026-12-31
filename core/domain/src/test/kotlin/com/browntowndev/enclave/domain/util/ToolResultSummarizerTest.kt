@@ -40,21 +40,6 @@ class ToolResultSummarizerTest {
     }
 
     @Test
-    fun `artifact summarizes title id and blocks`() {
-        val result =
-            ToolResultSummarizer.summarize(
-                toolName = "start_artifact",
-                argumentsJson = """{"title":"Plan"}""",
-                resultJson = """{"artifact_id":"art-1","title":"Plan","total_blocks":3}""",
-            )
-
-        assertTrue(result.summary.contains("Plan"), result.summary)
-        assertTrue(result.summary.contains("art-1"), result.summary)
-        assertTrue(result.summary.contains("3 blocks"), result.summary)
-        assertTrue(result.detailJson?.contains("\"artifactId\":\"art-1\"") == true, result.detailJson)
-    }
-
-    @Test
     fun `media summarizes type count and prompt`() {
         val result =
             ToolResultSummarizer.summarize(
@@ -158,22 +143,6 @@ class ToolResultSummarizerTest {
             )
 
         assertEquals("some_tool", result.summary)
-    }
-
-    @Test
-    fun `artifact ignores non-string title and id but keeps numeric block count`() {
-        val result =
-            ToolResultSummarizer.summarize(
-                toolName = "start_artifact",
-                argumentsJson = """{"title":"Plan"}""",
-                resultJson = """{"artifact_id":123,"title":42,"total_blocks":3}""",
-            )
-
-        assertTrue(result.summary.contains("Plan"), result.summary)
-        assertTrue(result.summary.contains("3 blocks"), result.summary)
-        assertTrue(!result.summary.contains("42"), result.summary)
-        assertTrue(!result.summary.contains("123"), result.summary)
-        assertTrue(result.detailJson?.contains("123") != true, result.detailJson)
     }
 
     @Test

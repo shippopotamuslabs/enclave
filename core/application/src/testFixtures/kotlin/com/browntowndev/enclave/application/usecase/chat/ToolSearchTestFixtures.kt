@@ -12,9 +12,9 @@ object ToolSearchTestFixtures {
     val bm25Catalog: List<ToolCatalogEntry> =
         listOf(
             catalogEntry(
-                name = "append_blocks",
-                description = "Add content to the in-progress PDF/Word document",
-                tags = listOf("artifact"),
+                name = "append_sections",
+                description = "Add sections to the in-progress PDF/Word document",
+                tags = listOf("document"),
             ),
             catalogEntry(
                 name = "search_chat_history",
@@ -43,7 +43,7 @@ object ToolSearchTestFixtures {
 
     fun controlledEmbeddingMap(): Map<String, FloatArray> =
         mapOf(
-            "append_blocks" to unitVector(dim = 0),
+            "append_sections" to unitVector(dim = 0),
             "search_chat_history" to unitVector(dim = 1),
             "read_context_reference" to unitVector(dim = 2),
         )

@@ -23,12 +23,12 @@ class ToolSearchResolverCoreTest {
     private val resolver = ToolSearchResolverCore()
 
     @Test
-    fun `TSD-04 resolver BM25 ranks append_blocks for name-like query without embedding`() =
+    fun `TSD-04 resolver BM25 ranks append_sections for name-like query without embedding`() =
         runTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "append_sections",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
@@ -43,7 +43,7 @@ class ToolSearchResolverCoreTest {
                 { assertEquals("ok", json["status"]?.jsonPrimitive?.content) },
                 {
                     assertEquals(
-                        "append_blocks",
+                        "append_sections",
                         matches
                             .first()
                             .jsonObject["name"]
@@ -89,7 +89,7 @@ class ToolSearchResolverCoreTest {
                 { assertEquals(listOf("document writing"), embeddingEngine.queries) },
                 {
                     assertEquals(
-                        "append_blocks",
+                        "append_sections",
                         matches
                             .first()
                             .jsonObject["name"]
@@ -107,7 +107,7 @@ class ToolSearchResolverCoreTest {
                             ?.content,
                     )
                 },
-                { assertEquals(listOf("append_blocks"), result.activatedToolNames) },
+                { assertEquals(listOf("append_sections"), result.activatedToolNames) },
             )
         }
 
@@ -117,7 +117,7 @@ class ToolSearchResolverCoreTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "append_sections",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activeTools =
@@ -134,10 +134,10 @@ class ToolSearchResolverCoreTest {
 
             assertAll(
                 { assertEquals("ok", json["status"]?.jsonPrimitive?.content) },
-                { assertEquals(listOf("append_blocks"), result.activatedToolNames) },
+                { assertEquals(listOf("append_sections"), result.activatedToolNames) },
                 {
                     assertEquals(
-                        listOf("append_blocks"),
+                        listOf("append_sections"),
                         json["activated_tools"]?.jsonArray?.map { it.jsonPrimitive.content },
                     )
                 },
@@ -150,7 +150,7 @@ class ToolSearchResolverCoreTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "append_sections",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
@@ -163,7 +163,7 @@ class ToolSearchResolverCoreTest {
             val tool = json["tools"]?.jsonArray?.first()?.jsonObject
 
             assertAll(
-                { assertEquals("append_blocks", match?.get("name")?.jsonPrimitive?.content) },
+                { assertEquals("append_sections", match?.get("name")?.jsonPrimitive?.content) },
                 { assertEquals("bm25", match?.get("match_method")?.jsonPrimitive?.content) },
                 {
                     assertTrue(
@@ -176,14 +176,13 @@ class ToolSearchResolverCoreTest {
                         ) > 0.0,
                     )
                 },
-                { assertEquals("append_blocks", tool?.get("name")?.jsonPrimitive?.content) },
+                { assertEquals("append_sections", tool?.get("name")?.jsonPrimitive?.content) },
                 {
                     assertTrue(
                         tool
-                            ?.get("call_example")
-                            ?.jsonPrimitive
-                            ?.content
-                            ?.contains("append_blocks") == true,
+                            ?.get("parameters")
+                            ?.jsonObject
+                            ?.isEmpty() == true,
                     )
                 },
             )
@@ -195,10 +194,10 @@ class ToolSearchResolverCoreTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "read_context_reference",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
-                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.APPEND_BLOCKS),
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.READ_CONTEXT_REFERENCE),
                     searchIndex = ToolSearchTestFixtures.searchIndex(),
                     embeddingEngine = embeddingEngine,
                     strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
@@ -209,7 +208,7 @@ class ToolSearchResolverCoreTest {
                 { assertEquals(emptyList<String>(), result.activatedToolNames) },
                 {
                     assertEquals(
-                        listOf("append_blocks"),
+                        listOf("read_context_reference"),
                         json["already_active_tools"]?.jsonArray?.map { it.jsonPrimitive.content },
                     )
                 },
@@ -378,7 +377,7 @@ class ToolSearchResolverCoreTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks append_blocks",
+                    query = "append_sections append_sections",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
@@ -387,7 +386,7 @@ class ToolSearchResolverCoreTest {
                     strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
                 )
 
-            assertEquals(listOf("append_blocks"), result.activatedToolNames)
+            assertEquals(listOf("append_sections"), result.activatedToolNames)
         }
 
     @Test
@@ -420,7 +419,7 @@ class ToolSearchResolverCoreTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "append_sections",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
@@ -497,12 +496,12 @@ class ToolSearchResolverCoreTest {
         }
 
     @Test
-    fun `exact payload - BM25 match with envelope call example`() =
+    fun `exact payload - BM25 match for synthetic deferred tool`() =
         runTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "append_sections",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
@@ -512,7 +511,7 @@ class ToolSearchResolverCoreTest {
                 )
 
             assertEquals(
-                """{"status":"ok","query":"append_blocks","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":2.025394702970063,"match_method":"bm25"}],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","parameters":{"type":"object","properties":{"artifactId":{"description":"The ID of the artifact to append blocks to.","type":"string"},"blocks":{"description":"A list of document blocks to append. Each block must follow the Document JSON Schema.","type":"array","items":{"type":"object"}},"isComplete":{"description":"Set to true if this is the final set of blocks for the document.","type":"boolean"}},"required":["artifactId","blocks","isComplete"]},"call_example":"<tool_call>{\"name\":\"append_blocks\",\"arguments\":{\"artifactId\":\"...\",\"blocks\":[{\"type\":\"paragraph\",\"text\":\"...\"}],\"isComplete\":false}}</tool_call>"}]}""",
+                """{"status":"ok","query":"append_sections","matches":[{"name":"append_sections","description":"Add sections to the in-progress PDF/Word document","score":2.3911600854474577,"match_method":"bm25"}],"activated_tools":["append_sections"],"already_active_tools":[],"tools":[{"name":"append_sections","description":"Add sections to the in-progress PDF/Word document","parameters":{}}]}""",
                 result.resultJson,
             )
         }
@@ -535,7 +534,7 @@ class ToolSearchResolverCoreTest {
                 )
 
             assertEquals(
-                """{"status":"ok","query":"document writing","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":1.0,"match_method":"embedding"}],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","parameters":{"type":"object","properties":{"artifactId":{"description":"The ID of the artifact to append blocks to.","type":"string"},"blocks":{"description":"A list of document blocks to append. Each block must follow the Document JSON Schema.","type":"array","items":{"type":"object"}},"isComplete":{"description":"Set to true if this is the final set of blocks for the document.","type":"boolean"}},"required":["artifactId","blocks","isComplete"]},"call_example":"<tool_call>{\"name\":\"append_blocks\",\"arguments\":{\"artifactId\":\"...\",\"blocks\":[{\"type\":\"paragraph\",\"text\":\"...\"}],\"isComplete\":false}}</tool_call>"}]}""",
+                """{"status":"ok","query":"document writing","matches":[{"name":"append_sections","description":"Add sections to the in-progress PDF/Word document","score":1.0,"match_method":"embedding"}],"activated_tools":["append_sections"],"already_active_tools":[],"tools":[{"name":"append_sections","description":"Add sections to the in-progress PDF/Word document","parameters":{}}]}""",
                 result.resultJson,
             )
         }
@@ -546,17 +545,17 @@ class ToolSearchResolverCoreTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "read_context_reference",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
-                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.APPEND_BLOCKS),
+                    activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.READ_CONTEXT_REFERENCE),
                     searchIndex = ToolSearchTestFixtures.searchIndex(),
                     embeddingEngine = embeddingEngine,
                     strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
                 )
 
             assertEquals(
-                """{"status":"ok","query":"append_blocks","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":2.025394702970063,"match_method":"bm25"}],"activated_tools":[],"already_active_tools":["append_blocks"],"tools":[]}""",
+                """{"status":"ok","query":"read_context_reference","matches":[{"name":"read_context_reference","description":"Retrieve the full content of a context reference","score":3.958295093052786,"match_method":"bm25"}],"activated_tools":[],"already_active_tools":["read_context_reference"],"tools":[]}""",
                 result.resultJson,
             )
         }
@@ -611,7 +610,7 @@ class ToolSearchResolverCoreTest {
             val embeddingEngine = FakeEmbeddingEngine()
             val result =
                 resolver.resolve(
-                    query = "append_blocks",
+                    query = "search_chat_history",
                     limit = 5,
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activeTools = listOf(ToolDefinition.SEARCH_TOOLS),
@@ -621,7 +620,7 @@ class ToolSearchResolverCoreTest {
                 )
 
             assertEquals(
-                """{"status":"ok","query":"append_blocks","matches":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","score":2.025394702970063,"match_method":"bm25"}],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[{"name":"append_blocks","description":"Add content to the in-progress PDF/Word document","parameters":{"type":"object","properties":{"artifactId":{"description":"The ID of the artifact to append blocks to.","type":"string"},"blocks":{"description":"A list of document blocks to append. Each block must follow the Document JSON Schema.","type":"array","items":{"type":"object"}},"isComplete":{"description":"Set to true if this is the final set of blocks for the document.","type":"boolean"}},"required":["artifactId","blocks","isComplete"]},"call_example":"call:append_blocks{artifactId: <|\"|>...<|\"|>, blocks: <|\"|>[{\"type\":\"paragraph\",\"text\":\"...\"}]<|\"|>, isComplete: false}"}]}""",
+                """{"status":"ok","query":"search_chat_history","matches":[{"name":"search_chat_history","description":"Search and search through the user's past conversation search history","score":3.8322733114519254,"match_method":"bm25"}],"activated_tools":["search_chat_history"],"already_active_tools":[],"tools":[{"name":"search_chat_history","description":"Search and search through the user's past conversation search history","parameters":{"type":"object","properties":{"queries":{"description":"Search queries to find relevant messages across all past conversations. Provide multiple variants (e.g. synonyms, alternate phrasings, related terms) to maximize recall. Any match across any query is returned.","type":"array","items":{"type":"string"}},"query":{"description":"Deprecated: Use queries array instead. Single search query to find relevant messages.","type":"string"}},"required":["queries"]},"call_example":"call:search_chat_history{queries: <|\"|>...<|\"|>, query: <|\"|>...<|\"|>}"}]}""",
                 result.resultJson,
             )
         }

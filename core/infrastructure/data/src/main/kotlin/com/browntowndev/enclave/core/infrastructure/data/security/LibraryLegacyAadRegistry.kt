@@ -19,7 +19,6 @@ internal object LibraryLegacyAadRegistry {
             (ITEM_OWNER to "remotePreviewUrl") to listOf(roomRef("StudioMediaEntity", "remoteThumbnailUrl")),
             (ITEM_OWNER to "stagingRemoteUrl") to listOf(roomRef("StudioMediaEntity", "stagingRemoteUrl")),
             (ITEM_OWNER to "prompt") to listOf(roomRef("StudioMediaEntity", "prompt")),
-            (ITEM_OWNER to "documentJson") to listOf(roomRef("DocumentEntity", "json")),
             (ITEM_OWNER to "author") to listOf(roomRef("DocumentEntity", "author")),
         )
 

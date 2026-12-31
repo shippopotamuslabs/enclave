@@ -94,8 +94,6 @@ disclose_tool
 displaylimits
 displaystyle
 div
-docgen
-docgen_core
 docx_impl
 dolore
 dot
@@ -197,7 +195,6 @@ leftarrow
 Leftrightarrow
 leftrightarrow
 leq
-libdocgen
 lim
 liminf
 limsup

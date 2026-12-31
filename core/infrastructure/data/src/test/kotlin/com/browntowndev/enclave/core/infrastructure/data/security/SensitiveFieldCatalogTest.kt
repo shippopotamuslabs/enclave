@@ -118,7 +118,6 @@ class SensitiveFieldCatalogTest {
                 "remotePreviewUrl",
                 "stagingRemoteUrl",
                 "prompt",
-                "documentJson",
                 "author",
                 "extractedText",
             )

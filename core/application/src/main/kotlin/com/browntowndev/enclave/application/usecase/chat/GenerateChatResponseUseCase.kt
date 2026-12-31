@@ -231,7 +231,7 @@ open class GenerateChatResponseUseCase
                 // the local accumulator may not have them; reconcile degrades
                 // on ordinary failure (Error propagates).
                 reconcileDegraded {
-                    reconcileArtifactAndMedia(accumulatorManager, activeTurnKey)
+                    reconcileMedia(accumulatorManager, activeTurnKey)
                 }
                 reconcileDegraded {
                     reconcileSnapshot(accumulatorManager, activeTurnKey)
@@ -253,20 +253,12 @@ open class GenerateChatResponseUseCase
             }
         }
 
-        private suspend fun reconcileArtifactAndMedia(
+        private suspend fun reconcileMedia(
             accumulatorManager: ChatGenerationAccumulatorManager,
             activeTurnKey: ActiveChatTurnKey,
         ) {
             val finalSnapshot = activeChatTurnSnapshotPort.getSnapshot(activeTurnKey)
             finalSnapshot?.messages?.forEach { (_, snapshot) ->
-                if (snapshot.artifacts.isNotEmpty()) {
-                    accumulatorManager.reduce(
-                        MessageGenerationState.ArtifactsAttached(
-                            artifacts = snapshot.artifacts,
-                            modelType = snapshot.modelType,
-                        ),
-                    )
-                }
                 if (snapshot.generatedMediaUris.isNotEmpty()) {
                     accumulatorManager.reduce(
                         MessageGenerationState.MediaAttached(
@@ -333,12 +325,6 @@ private object NoOpActiveChatTurnSnapshotPort : ActiveChatTurnSnapshotPort {
     override suspend fun markWebSearchSourcesExtracted(
         key: ActiveChatTurnKey,
         urls: List<String>,
-    ) = Unit
-
-    override suspend fun attachArtifact(
-        key: ActiveChatTurnKey,
-        assistantMessageId: MessageId,
-        artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
     ) = Unit
 
     override suspend fun attachMedia(

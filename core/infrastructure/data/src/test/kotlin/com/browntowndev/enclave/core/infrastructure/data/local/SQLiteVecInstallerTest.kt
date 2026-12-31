@@ -79,7 +79,7 @@ class SQLiteVecInstallerTest {
             db.execSQL("CREATE TABLE memories (id TEXT PRIMARY KEY)")
             db.execSQL("CREATE TABLE document_embeddings (id TEXT PRIMARY KEY, vector BLOB)")
             db.execSQL("CREATE TABLE memory_embeddings (id TEXT PRIMARY KEY, vector BLOB)")
-            db.execSQL("CREATE TABLE artifact_block_embeddings (id TEXT PRIMARY KEY, vector BLOB)")
+            db.execSQL("CREATE TABLE orphan_embeddings (id TEXT PRIMARY KEY, vector BLOB)")
 
             db.execSQL("INSERT INTO message (id) VALUES ('msg-1')")
             db.execSQL("INSERT INTO memories (id) VALUES ('mem-1')")
@@ -87,14 +87,14 @@ class SQLiteVecInstallerTest {
             db.execSQL("INSERT INTO document_embeddings (id, vector) VALUES ('orphan-msg', X'00')")
             db.execSQL("INSERT INTO memory_embeddings (id, vector) VALUES ('mem-1', X'00')")
             db.execSQL("INSERT INTO memory_embeddings (id, vector) VALUES ('orphan-mem', X'00')")
-            db.execSQL("INSERT INTO artifact_block_embeddings (id, vector) VALUES ('orphan-artifact_0', X'00')")
+            db.execSQL("INSERT INTO orphan_embeddings (id, vector) VALUES ('orphan-0', X'00')")
 
             SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
 
             assertEquals(listOf("msg-1"), idsIn(db, "document_embeddings"))
             assertEquals(listOf("mem-1"), idsIn(db, "memory_embeddings"))
-            // artifact_block_embeddings has no single-row parent and is not pruned.
-            assertEquals(listOf("orphan-artifact_0"), idsIn(db, "artifact_block_embeddings"))
+            // orphan_embeddings has no single-row parent and is not pruned.
+            assertEquals(listOf("orphan-0"), idsIn(db, "orphan_embeddings"))
         } finally {
             helper.close()
             context.deleteDatabase("sqlite-vec-prune-test.db")

@@ -315,9 +315,8 @@ class ChatMappersTest {
                     title = "Doc",
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
+                    sourceKind = "CAC",
                     messageId = messageId,
-                    documentJson = "{}",
                     updatedAt = 40L,
                 ),
             )

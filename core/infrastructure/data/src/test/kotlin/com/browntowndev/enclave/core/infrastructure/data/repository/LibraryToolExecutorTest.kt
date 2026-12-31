@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.media.FileAttachmentMetadata
 import com.browntowndev.enclave.application.usecase.library.AttachLibraryDocumentUseCase
 import com.browntowndev.enclave.application.usecase.library.ListRecentLibraryDocumentsUseCase
 import com.browntowndev.enclave.application.usecase.library.SearchLibraryItemsUseCase
-import com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -29,12 +28,11 @@ import org.junit.jupiter.api.Test
 
 class LibraryToolExecutorTest {
     private val itemPort = FakeLibraryItemPort()
-    private val extractor = FakeCloudDocumentExtractor()
     private val executor =
         LibraryToolExecutor(
             searchLibraryItems = SearchLibraryItemsUseCase(itemPort),
             listRecentLibraryDocuments = ListRecentLibraryDocumentsUseCase(itemPort),
-            attachLibraryDocument = AttachLibraryDocumentUseCase(itemPort, extractor, com.browntowndev.enclave.core.testing.TestClock(10_000L)),
+            attachLibraryDocument = AttachLibraryDocumentUseCase(itemPort, com.browntowndev.enclave.core.testing.TestClock(10_000L)),
         )
 
     @Test
@@ -116,7 +114,7 @@ class LibraryToolExecutorTest {
         }
 
     @Test
-    fun attach_fallsBackToExtractorForKeptFileText() =
+    fun attach_usesStoredExtractedTextForKeptFile() =
         runTest {
             itemPort.seed(
                 document(
@@ -125,10 +123,9 @@ class LibraryToolExecutorTest {
                     modifiedAt = 100L,
                     localUri = "file:///files/report.pdf",
                     mimeType = "application/pdf",
+                    extractedText = "Extracted report body.",
                 ),
             )
-            extractor.extractedByCall[FakeCloudDocumentExtractor.ExtractCall("file:///files/report.pdf", "application/pdf")] =
-                FileAttachmentMetadata(name = "report.pdf", mimeType = "application/pdf", content = "Extracted report body.")
 
             val result =
                 executor.execute(

@@ -17,8 +17,8 @@ import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
 /**
- * (Re-)embeds messages, memories, and document blocks whose content
- * hash changed (ENC-522). Storage/vector writes live behind
+ * (Re-)embeds messages and memories whose content hash changed
+ * (ENC-522). Storage/vector writes live behind
  * [EmbeddingRegenerationStorePort]; progress is reported through
  * [onProgress] so driving workers own WorkManager progress mapping.
  */
@@ -30,27 +30,23 @@ class RegenerateEmbeddingsUseCase
         private val memoriesRepository: MemoriesPort,
         private val embeddingEngine: EmbeddingEnginePort,
     ) {
-        // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
         @Suppress("LongParameterList")
         suspend operator fun invoke(
             fullScanPending: Boolean,
             messageIds: List<String>,
             memoryIds: List<String>,
-            documentIds: List<String>,
             onProgress: suspend (
                 current: Int,
                 total: Int,
                 fraction: Float,
             ) -> Unit = { _, _, _ -> },
-            onDocumentParseFailed: (documentId: String, error: Throwable) -> Unit = { _, _ -> },
         ) {
             val tasks =
                 buildTasks(
                     fullScanPending = fullScanPending,
                     messageIds = messageIds,
                     memoryIds = memoryIds,
-                    documentIds = documentIds,
-                    onDocumentParseFailed = onDocumentParseFailed,
                 )
 
             val actualTotal = tasks.size
@@ -82,18 +78,14 @@ class RegenerateEmbeddingsUseCase
             fullScanPending: Boolean,
             messageIds: List<String>,
             memoryIds: List<String>,
-            documentIds: List<String>,
-            onDocumentParseFailed: (documentId: String, error: Throwable) -> Unit,
         ): List<suspend () -> Unit> {
             val tasks = mutableListOf<suspend () -> Unit>()
             if (fullScanPending) {
                 storePort.allMessageIds().forEach { id -> tasks.add { processMessage(id) } }
                 storePort.allMemoryIds().forEach { id -> tasks.add { processMemory(id) } }
-                storePort.allDocumentIds().forEach { id -> tasks.add { processDocument(id, onDocumentParseFailed) } }
             } else {
                 messageIds.forEach { id -> tasks.add { processMessage(id) } }
                 memoryIds.forEach { id -> tasks.add { processMemory(id) } }
-                documentIds.forEach { id -> tasks.add { processDocument(id, onDocumentParseFailed) } }
             }
             return tasks
         }
@@ -167,35 +159,4 @@ class RegenerateEmbeddingsUseCase
                 storePort.recordMemoryEmbedding(id, embedding, hash)
             }
         }
-
-        private suspend fun processDocument(
-            id: String,
-            onDocumentParseFailed: (documentId: String, error: Throwable) -> Unit,
-        ) {
-            val blockTexts =
-                try {
-                    storePort.documentBlockTexts(id) ?: return
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    onDocumentParseFailed(id, e)
-                    return
-                }
-            blockTexts.forEachIndexed { index, blockText ->
-                if (blockText.isBlank()) return@forEachIndexed
-                val compositeId = "${id}_$index"
-                val hash = blockText.sha256Hex()
-                if (storePort.embeddingHash(compositeId) != hash) {
-                    try {
-                        val embedding = embeddingEngine.getEmbedding(blockText)
-                        storePort.recordDocumentBlockEmbedding(compositeId, embedding, hash)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (ignored: Exception) {
-                        // Per-block failures are isolated between blocks.
-                    }
-                }
-            }
-        }
-
     }

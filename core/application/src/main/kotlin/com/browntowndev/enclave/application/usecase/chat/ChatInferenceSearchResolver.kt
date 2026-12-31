@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.application.port.cac.CacEffectiveEndpointPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.repository.AllowedExtractUrlStorePort
@@ -12,7 +11,6 @@ import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
-import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -44,13 +42,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 // (internal there, so this module keeps its own bound with the same value).
 private const val ENTITLEMENT_SETTLE_TIMEOUT_MS = 10_000L
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
 @Suppress("LongParameterList")
 internal class ChatInferenceSearchResolver(
     private val turnContextDependencies: TurnContextDependencies,
     private val settingsRepository: SettingsPort,
     private val entitlementPort: EntitlementPort,
-    private val cacEffectiveEndpointPort: CacEffectiveEndpointPort,
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort,
     private val searchIntentClassifier: SearchIntentClassifierPort,
     private val embeddingEnginePort: EmbeddingEnginePort,
@@ -84,32 +81,17 @@ internal class ChatInferenceSearchResolver(
             settings.isWebSearchSkillConfigured || (settings.searchEnabled && providedAssignment)
         val xSearchConfigured =
             settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
-        // ENC-1342: never decide a document route from a transient Checking
-        // read. Suspend until the entitlement machine settles (bounded), then
-        // compute cacAccess/cacProbeResult once. A timeout treats the state as
-        // Checking: Hidden access, docgen this turn, and nothing pins.
+        // ENC-1342: suspend until the entitlement machine settles
+        // (bounded), then compute cacAccess once. A timeout treats the
+        // state as Checking: Hidden access for this turn.
         val settledEntitlementState = awaitSettledEntitlementState(correlationId)
         val settledState = settledEntitlementState ?: EntitlementState.Checking
         val cacAccess = settledState.toCacAccess()
-        // ENC-1092 availability switch input: "configured and reachable" is
-        // an entitled user whose daemon gateway answers a probe at turn
-        // start. The local-model half of the switch is applied when tools
-        // are assembled (eligibleTools), where the active config is known.
-        // ENC-1354: probeEndpoint keeps the live/cached distinction for
-        // tracing. Probe only for Live access (correction): restoring the
-        // pre-change short-circuit means non-Live turns pay no network probe.
-        // ENC-1356: the tool plan builder derives reachability,
-        // confirmed-down, and NO_ENDPOINT from this one verdict. Only a
-        // confirmed-down verdict (retries exhausted, no recent success)
-        // may fail the turn; an unconfirmed failure fails open there.
-        val probeResult =
-            if (cacAccess == CacAccess.Live) cacEffectiveEndpointPort.probeEndpoint() else null
         emitTurnInputsTrace(
             correlationId = correlationId,
             settledState = settledState,
             settled = settledEntitlementState != null,
             cacAccess = cacAccess,
-            probeResult = probeResult,
             config = config,
         )
         // Turn-local history snapshot (ENC-641): the executor loads the conversation
@@ -141,11 +123,9 @@ internal class ChatInferenceSearchResolver(
             webSearchConfigured = webSearchConfigured,
             xSearchConfigured = xSearchConfigured,
             cacAccess = cacAccess,
-            cacProbeResult = probeResult,
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
             entitlementSettled = settledEntitlementState != null,
-            correlationId = correlationId,
         )
     }
 
@@ -154,7 +134,6 @@ internal class ChatInferenceSearchResolver(
         settledState: EntitlementState,
         settled: Boolean,
         cacAccess: CacAccess,
-        probeResult: EndpointProbeResult?,
         config: ActiveModelConfiguration?,
     ) {
         telemetry.emitDecisionTraceSafely(
@@ -165,7 +144,6 @@ internal class ChatInferenceSearchResolver(
                 correlationId = correlationId,
                 entitlementStateKind = settledState.toTraceKind(),
                 cacAccess = cacAccess,
-                probeResult = probeResult,
                 configId = config?.id?.value?.let(::DecisionConfigId),
                 modelId = config?.modelId?.let(::TelemetryModelId),
                 isLocal = config?.isLocal,

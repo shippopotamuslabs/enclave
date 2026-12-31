@@ -21,12 +21,11 @@ graph and local decisions. Telemetry also enforces `TELEMETRY_POLICY.md`.
 :core:crash-boundary              -> core:domain
 :core:support:debuglog            -> core:domain
 :core:infrastructure:data         -> core:application, core:domain,
-                                     core:infrastructure:docgen, core:support:debuglog,
+                                     core:support:debuglog,
                                      core:support:notifications, core:infrastructure:toolsearch
 :core:infrastructure:inference    -> core:application, core:domain, core:support:debuglog,
                                      llama-android, local-image-gen-android
 :core:infrastructure:agent        -> core:application, core:domain, core:support:debuglog
-:core:infrastructure:docgen       -> core:application, core:domain
 :core:presentation:ui             -> core:application, core:domain, core:support:debuglog,
                                      core:crash-boundary
 :core:support:testing             -> core:domain, core:application, core:presentation:ui,

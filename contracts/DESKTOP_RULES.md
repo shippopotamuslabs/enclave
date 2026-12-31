@@ -14,7 +14,7 @@ data layer, inference transports, and visual tokens. Copy rules: gospel
 | `enclave-desktop-inference` (`desktop/inference`) | `InferenceService` implementation (below) | domain, `agent_core` |
 | `enclave-desktop` (`desktop`) | Iced shell, MVU presentation | domain, data, inference |
 
-The workspace also builds `third_party/agent_core`, `docgen_core`, and
+The workspace also builds `third_party/agent_core` and
 `classifier_core`. Dependencies point inward only; UI never instantiates
 concrete storage/cloud clients — it talks to domain ports.
 

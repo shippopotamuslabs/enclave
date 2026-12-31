@@ -83,14 +83,12 @@ object DataModule {
                         super.onCreate(db)
                         SQLiteVecInstaller.createEmbeddingTable(db)
                         SQLiteVecInstaller.createMemoryEmbeddingTable(db)
-                        SQLiteVecInstaller.createArtifactBlockEmbeddingTable(db)
                     }
 
                     override fun onOpen(db: SupportSQLiteDatabase) {
                         super.onOpen(db)
                         SQLiteVecInstaller.createEmbeddingTable(db)
                         SQLiteVecInstaller.createMemoryEmbeddingTable(db)
-                        SQLiteVecInstaller.createArtifactBlockEmbeddingTable(db)
                         SQLiteVecInstaller.pruneOrphanedEmbeddings(db)
                     }
                 },

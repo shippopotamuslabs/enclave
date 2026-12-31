@@ -24,8 +24,6 @@ fun PreviewDataControlsBottomSheetDark() {
                     onConfirmDeleteAllMedia = {},
                     onRequestDeleteAllMemories = {},
                     onConfirmDeleteAllMemories = {},
-                    onRequestDeleteAllArtifacts = {},
-                    onConfirmDeleteAllArtifacts = {},
                     onRequestDeleteAccount = {},
                     onConfirmDeleteAccount = {},
                     onDismissConfirmation = {},

@@ -21,7 +21,7 @@ class FakeLibraryItemStore {
     val updatedItems = mutableListOf<LibraryItemEntity>()
     var claimedForSyncResult: List<LibraryItemEntity> = emptyList()
 
-    /** Message-to-chat linkage for `observeDocgenItemsByChatId` / `softDeleteDocgenByChatId` joins. */
+    /** Message-to-chat linkage for `observeChatItemsByChatId` joins. */
     val chatIdsByMessageId = mutableMapOf<MessageId, ChatId>()
 
     val itemsFlow = MutableStateFlow<List<LibraryItemEntity>>(emptyList())
@@ -59,20 +59,13 @@ open class FakeLibraryItemDao(
                 }.sortedByDescending { it.createdAt }
         }
 
-    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
+    override fun observeChatItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> =
         store.itemsFlow.map { stored ->
             stored
                 .filter {
-                    (it.sourceKind == "DOCGEN" || it.sourceKind == "CAC") && !it.deleted &&
+                    it.sourceKind == "CAC" && !it.deleted &&
                         (it.chatId == chatId || store.chatIdsByMessageId[it.messageId] == chatId)
                 }.sortedBy { it.createdAt }
-        }
-
-    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
-        store.itemsFlow.map { stored ->
-            stored
-                .filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted }
-                .sortedBy { it.createdAt }
         }
 
     override suspend fun getItemById(id: String): LibraryItemEntity? = store.itemsById[id]?.takeUnless { it.deleted }
@@ -173,25 +166,6 @@ class FakeLibraryItemMutationDao(
         }
     }
 
-    override suspend fun updateTargetFormat(
-        itemId: String,
-        targetFormat: MimeType,
-        mimeType: String,
-        timestamp: Long,
-    ) {
-        store.itemsById[itemId]?.let {
-            store.put(
-                it.copy(
-                    targetFormat = targetFormat,
-                    mimeType = mimeType,
-                    modifiedAt = timestamp,
-                    pendingSync = 1,
-                    updatedAt = timestamp,
-                ),
-            )
-        }
-    }
-
     override suspend fun softDeleteByIds(
         itemIds: List<String>,
         timestamp: Long,
@@ -201,36 +175,6 @@ class FakeLibraryItemMutationDao(
                 store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp))
             }
         }
-    }
-
-    override suspend fun softDeleteDocgenByMessageId(
-        messageId: MessageId,
-        timestamp: Long,
-    ) {
-        store.itemsById.values
-            .filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted }
-            .forEach { store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
-    }
-
-    override suspend fun softDeleteDocgenByChatId(
-        chatId: ChatId,
-        timestamp: Long,
-    ) {
-        store.itemsById.values
-            .filter {
-                it.sourceKind == "DOCGEN" &&
-                    !it.deleted &&
-                    (it.chatId == chatId || store.chatIdsByMessageId[it.messageId] == chatId)
-            }.forEach { store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
-    }
-
-    override suspend fun softDeleteAllBySourceKind(
-        sourceKind: String,
-        timestamp: Long,
-    ) {
-        store.itemsById.values
-            .filter { it.sourceKind == sourceKind && !it.deleted }
-            .forEach { store.put(it.copy(deleted = true, pendingSync = 1, updatedAt = timestamp)) }
     }
 
     override suspend fun purgeDeleted(ids: List<String>) {

@@ -67,7 +67,6 @@ class ChatViewModelNavigationTest {
             studioRepository = studioRepository,
             shareChatUseCase = shareChatUseCase,
             chatRepository = FakeChatPort(),
-            exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
             stageImageAttachmentUseCase = stageImageAttachmentUseCase,
         )
     }

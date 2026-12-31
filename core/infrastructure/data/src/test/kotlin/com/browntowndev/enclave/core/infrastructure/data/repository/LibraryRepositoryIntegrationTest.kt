@@ -103,7 +103,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
     @Test
     fun upsertItem_generatesIngestPreview() =
         runTest {
-            itemRepository.upsertItem(sampleItem("doc-preview", LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN))
+            itemRepository.upsertItem(sampleItem("doc-preview", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC))
 
             assertEquals(listOf("doc-preview"), previewPort.requests.map { request -> request.item.id })
         }
@@ -156,7 +156,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
     fun folderRename_preservesChildItemFolderIdFk() =
         runTest {
             val folder = folderRepository.createFolder("Drafts", LibrarySegment.DOCUMENTS)
-            itemRepository.upsertItem(sampleItem("doc-1", LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN, folderId = folder.id))
+            itemRepository.upsertItem(sampleItem("doc-1", LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC, folderId = folder.id))
 
             nowMillis = 20_000L
             folderRepository.renameFolder(folder.id, "Final")
@@ -254,8 +254,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     title = encryption.encryptString("Plan", AadContext("DocumentEntity", "title", docId).toBytes()),
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    documentJson = encryption.encryptString("""{"blocks":[]}""", AadContext("DocumentEntity", "json", docId).toBytes()),
+                    sourceKind = "CAC",
                     author = encryption.encryptString("Alice", AadContext("DocumentEntity", "author", docId).toBytes()),
                     createdAt = 1_000L,
                     modifiedAt = 1_000L,
@@ -270,22 +269,21 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
             assertEquals("file:///sunset.png", media?.localUri)
             val doc = itemRepository.getItemById(docId)
             assertEquals("Plan", doc?.title)
-            assertEquals("""{"blocks":[]}""", doc?.documentJson)
             assertEquals("Alice", doc?.author)
 
             assertTrue(recordedRepairs.any { it.ref.owner == "LibraryFolderEntity" && it.ref.field == "name" && it.entityId == folderId })
             assertTrue(recordedRepairs.any { it.ref.owner == "LibraryItemEntity" && it.ref.field == "localUri" && it.entityId == mediaId })
-            assertTrue(recordedRepairs.any { it.ref.owner == "LibraryItemEntity" && it.ref.field == "documentJson" && it.entityId == docId })
+            assertTrue(recordedRepairs.any { it.ref.owner == "LibraryItemEntity" && it.ref.field == "title" && it.entityId == docId })
             assertTrue(recordedRepairs.all { !it.markForSync }, "Expected legacy AAD repairs not to re-mark rows for sync")
 
             // Verify repaired envelopes now decrypt strictly under the new primary AAD.
-            val repairedDocJson =
-                recordedRepairs.first { it.ref.owner == "LibraryItemEntity" && it.ref.field == "documentJson" && it.entityId == docId }
+            val repairedDocTitle =
+                recordedRepairs.first { it.ref.owner == "LibraryItemEntity" && it.ref.field == "title" && it.entityId == docId }
             assertEquals(
-                """{"blocks":[]}""",
+                "Plan",
                 encryption.decryptString(
-                    repairedDocJson.encryptedValue,
-                    AadContext("LibraryItemEntity", "documentJson", docId).toBytes(),
+                    repairedDocTitle.encryptedValue,
+                    AadContext("LibraryItemEntity", "title", docId).toBytes(),
                 ),
             )
 
@@ -315,7 +313,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     title = encryption.encryptString("Initial", AadContext("LibraryItemEntity", "title", docId).toBytes()),
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
+                    sourceKind = "CAC",
                     stagingRemoteUrl = stagingCipher,
                     createdAt = 1_000L,
                     modifiedAt = 1_000L,
@@ -324,7 +322,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
             )
 
             itemRepository.upsertItem(
-                sampleItem(docId, LibrarySegment.DOCUMENTS, LibrarySourceKind.DOCGEN, folderId = null),
+                sampleItem(docId, LibrarySegment.DOCUMENTS, LibrarySourceKind.CAC, folderId = null),
             )
             assertEquals(stagingCipher, database.libraryItemDao().getItemById(docId)?.stagingRemoteUrl)
 
@@ -374,7 +372,7 @@ class LibraryRepositoryIntegrationTest : InMemoryEnclaveDatabaseTest() {
                     title = "Plaintext Title",
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
+                    sourceKind = "CAC",
                     createdAt = 1_000L,
                     modifiedAt = 1_000L,
                     updatedAt = 1_000L,

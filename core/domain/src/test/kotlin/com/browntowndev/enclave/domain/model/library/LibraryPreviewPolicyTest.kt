@@ -9,7 +9,6 @@ class LibraryPreviewPolicyTest {
     private fun item(
         mimeType: String,
         sourceKind: LibrarySourceKind = LibrarySourceKind.CAC,
-        documentJson: String? = null,
     ): LibraryItem =
         LibraryItem(
             id = "item-1",
@@ -19,7 +18,6 @@ class LibraryPreviewPolicyTest {
             createdAt = 1_000L,
             modifiedAt = 1_000L,
             provenance = LibraryProvenance(sourceKind = sourceKind),
-            documentJson = documentJson,
         )
 
     @Test
@@ -41,43 +39,9 @@ class LibraryPreviewPolicyTest {
         val xlsx = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         val pptx = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         assertEquals(LibraryPreviewKind.TYPE_TILE, LibraryPreviewPolicy.kindFor(item(docx), hasSidecarPreview = false))
-        // Docgen Office twin (ENC-1278): docgen provenance + documentJson routes to PDF_PAGE.
-        assertEquals(
-            LibraryPreviewKind.PDF_PAGE,
-            LibraryPreviewPolicy.kindFor(item(docx, LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
-        )
-        assertEquals(
-            LibraryPreviewKind.PDF_PAGE,
-            LibraryPreviewPolicy.kindFor(item(xlsx, LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
-        )
-        assertEquals(
-            LibraryPreviewKind.PDF_PAGE,
-            LibraryPreviewPolicy.kindFor(item(pptx, LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
-        )
-        assertEquals(
-            LibraryPreviewKind.PDF_PAGE,
-            LibraryPreviewPolicy.kindFor(item("application/vnd.ms-powerpoint", LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
-        )
-        assertEquals(
-            LibraryPreviewKind.PDF_PAGE,
-            LibraryPreviewPolicy.kindFor(item("application/vnd.ms-excel", LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
-        )
-        assertEquals(
-            LibraryPreviewKind.PDF_PAGE,
-            LibraryPreviewPolicy.kindFor(item("application/msword", LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
-        )
-        assertEquals(
-            LibraryPreviewKind.PDF_PAGE,
-            LibraryPreviewPolicy.kindFor(item(docx.uppercase(), LibrarySourceKind.DOCGEN, "{}"), hasSidecarPreview = false),
-        )
-        // Foreign Office items keep the tile even with documentJson present.
         assertEquals(
             LibraryPreviewKind.TYPE_TILE,
-            LibraryPreviewPolicy.kindFor(item(docx, LibrarySourceKind.CAC, "{}"), hasSidecarPreview = false),
-        )
-        assertEquals(
-            LibraryPreviewKind.TYPE_TILE,
-            LibraryPreviewPolicy.kindFor(item(docx, LibrarySourceKind.DOCGEN), hasSidecarPreview = false),
+            LibraryPreviewPolicy.kindFor(item(docx, LibrarySourceKind.CAC), hasSidecarPreview = false),
         )
         assertEquals(LibraryPreviewKind.PDF_PAGE, LibraryPreviewPolicy.kindFor(item(docx), hasSidecarPreview = true))
         assertEquals(

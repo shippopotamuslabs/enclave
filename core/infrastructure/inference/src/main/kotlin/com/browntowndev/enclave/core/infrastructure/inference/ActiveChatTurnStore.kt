@@ -117,33 +117,6 @@ class ActiveChatTurnStore
             }
         }
 
-        override suspend fun attachArtifact(
-            key: ActiveChatTurnKey,
-            assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId,
-            artifact: com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest,
-        ) {
-            val entry = entryFor(key)
-            entry.mutex.withLock {
-                if (isTerminalFor(entry.flow.value, assistantMessageId)) {
-                    logDrop("attachArtifact", key, assistantMessageId)
-                    return@withLock
-                }
-                entry.flow.update { current ->
-                    val activeSnapshot = current ?: emptySnapshot(assistantMessageId)
-                    activeSnapshot.copy(
-                        messages =
-                            activeSnapshot.messages.mapValues { (id, snapshot) ->
-                                if (id == assistantMessageId) {
-                                    snapshot.copy(artifacts = snapshot.artifacts + artifact)
-                                } else {
-                                    snapshot
-                                }
-                            },
-                    )
-                }
-            }
-        }
-
         override suspend fun attachMedia(
             key: ActiveChatTurnKey,
             assistantMessageId: com.browntowndev.enclave.domain.model.chat.MessageId,

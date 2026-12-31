@@ -7,7 +7,6 @@ enum class ToolCategory(
     WEB("web"),
     DISCOVERY("discovery"),
     CONTEXT("context"),
-    ARTIFACT("artifact"),
     X("x"),
     X_COMPANION("x_companion"),
     VISION("vision"),

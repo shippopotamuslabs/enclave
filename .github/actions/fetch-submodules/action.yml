@@ -6,23 +6,15 @@
 # whisper.cpp, the gitlink recorded inside whisper-android at its
 # pinned commit). GitHub serves reachable commits by SHA, so
 # `git fetch --depth 1 origin <sha>` lands the pinned tree without
-# cloning full history. Verified locally for all four pins.
+# cloning full history. Verified locally for all three pins.
 #
 # Repos (all public, anonymous HTTPS — no app token is minted for
 # fetching anymore; sibling repos are public on GitHub):
 #   https://github.com/shippopotamuslabs/whisper-android.git
 #   https://github.com/shippopotamuslabs/agent_core.git
-#   https://github.com/shippopotamuslabs/docgen_core.git
 #   https://github.com/ggml-org/whisper.cpp (public upstream)
-#
-# third_party/docgen_core is fetched ONLY by the Rust jobs
-# (docgen-core input): no Gradle build compiles it, but the root
-# Cargo.toml workspace lists it as a member, and cargo workspace
-# resolution fails (exit 101) when any member's manifest is missing.
-# Any job that runs cargo against the workspace therefore needs
-# docgen_core's manifest on disk.
 name: fetch-submodules
-description: Shallow-fetch whisper-android / agent_core / whisper.cpp / docgen_core at recorded pins
+description: Shallow-fetch whisper-android / agent_core / whisper.cpp at recorded pins
 
 inputs:
   whisper-android:
@@ -33,11 +25,6 @@ inputs:
     description: Fetch third_party/agent_core
     required: false
     default: "false"
-  docgen-core:
-    description: Fetch third_party/docgen_core (manifest only needed for cargo workspace resolution; Rust jobs only)
-    required: false
-    default: "false"
-
 runs:
   using: composite
   steps:
@@ -46,7 +33,6 @@ runs:
       env:
         FETCH_WHISPER: ${{ inputs.whisper-android }}
         FETCH_AGENT_CORE: ${{ inputs.agent-core }}
-        FETCH_DOCGEN_CORE: ${{ inputs.docgen-core }}
       run: |
         set -euo pipefail
         pin_of() { git ls-tree HEAD "$1" | awk '{print $3}'; }
@@ -72,8 +58,4 @@ runs:
         if [ "$FETCH_AGENT_CORE" = "true" ]; then
           fetch_pinned "https://github.com/shippopotamuslabs/agent_core.git" \
             third_party/agent_core "$(pin_of third_party/agent_core)"
-        fi
-        if [ "$FETCH_DOCGEN_CORE" = "true" ]; then
-          fetch_pinned "https://github.com/shippopotamuslabs/docgen_core.git" \
-            third_party/docgen_core "$(pin_of third_party/docgen_core)"
         fi

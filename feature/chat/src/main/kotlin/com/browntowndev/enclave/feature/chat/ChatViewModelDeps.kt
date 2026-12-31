@@ -14,7 +14,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapp
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackCoordinator
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatShareCoordinator
@@ -60,7 +59,6 @@ class ChatSessionDeps
     constructor(
         val cacSessionCoordinator: CacSessionCoordinator,
         val providerAuthCoordinator: ProviderAuthCoordinator,
-        val artifactExportCoordinator: ArtifactExportCoordinator,
         val chatShareCoordinator: ChatShareCoordinator,
         val chatTelemetryCoordinator: ChatTelemetryCoordinator,
     )

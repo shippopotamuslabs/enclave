@@ -34,7 +34,6 @@ class ArtifactCardClickTest {
                         ArtifactCardUiModel(
                             artifactId = "a1",
                             title = "Quarterly Plan",
-                            documentJson = "{}",
                             badgeLabel = "PDF",
                             metaLine = "PDF \u00B7 212 KB \u00B7 Edited 2h ago",
                             libraryItemId = "a1",

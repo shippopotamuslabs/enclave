@@ -8,11 +8,9 @@ import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionConfigId
 import com.browntowndev.enclave.domain.model.telemetry.DecisionDenialKind
 import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
-import com.browntowndev.enclave.domain.model.telemetry.DecisionPinning
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.GateBlockReason
@@ -137,13 +135,10 @@ class TelemetryOutcomeCodecTest {
                 entitlementStateKind = EntitlementStateKind.ENTITLED,
                 previousStateKind = EntitlementStateKind.CHECKING,
                 cacAccess = CacAccess.Live,
-                probeResult = EndpointProbeResult.REACHABLE_LIVE,
                 configId = DecisionConfigId("cfg-1"),
                 modelId = TelemetryModelId("test-model"),
                 isLocal = false,
                 settled = true,
-                pinning = DecisionPinning.NONE,
-                verdict = DocumentPathVerdict.CAC_DOCUMENT_PATH,
                 trigger = CheckTrigger.AUTH_STATE,
                 generation = 3L,
                 retryAttempt = 1,

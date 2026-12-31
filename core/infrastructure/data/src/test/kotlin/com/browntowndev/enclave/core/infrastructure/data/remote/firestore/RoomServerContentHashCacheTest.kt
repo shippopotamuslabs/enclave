@@ -157,26 +157,25 @@ class RoomServerContentHashCacheTest : InMemoryEnclaveDatabaseTest() {
             val stored =
                 encryptWith(
                     LibraryLegacyItemOwner,
-                    "documentJson",
+                    "title",
                     "doc-1",
-                    "{\"blocks\":[]}",
+                    "Report",
                 )
             database.libraryItemDao().insertItem(
                 LibraryItemEntity(
                     id = "doc-1",
-                    title = "Report",
+                    title = stored,
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
-                    documentJson = stored,
+                    sourceKind = "CAC",
                 ),
             )
-            seedSidecar("documents", "doc-1", "json", "{\"blocks\":[]}")
+            seedSidecar("documents", "doc-1", "title", "Report")
 
             val plaintext =
-                cache.localPlaintext("documents", "doc-1", "json", "json", sha3Hex("{\"blocks\":[]}"))
+                cache.localPlaintext("documents", "doc-1", "title", "title", sha3Hex("Report"))
 
-            assertEquals("{\"blocks\":[]}", plaintext)
+            assertEquals("Report", plaintext)
         }
 
     @Test
@@ -290,18 +289,16 @@ class RoomServerContentHashCacheTest : InMemoryEnclaveDatabaseTest() {
                     title = encryptWith(LibraryLegacyItemOwner, "title", id, "Full Report"),
                     mimeType = "application/pdf",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
+                    sourceKind = "CAC",
                     remoteUrl = encryptWith(LibraryLegacyItemOwner, "remoteUrl", id, "https://cdn/doc.pdf"),
                     remotePreviewUrl =
                         encryptWith(LibraryLegacyItemOwner, "remotePreviewUrl", id, "https://cdn/doc.png"),
-                    documentJson = encryptWith(LibraryLegacyItemOwner, "documentJson", id, "{\"doc\":true}"),
                     author = encryptWith("DocumentEntity", "author", id, "Sean"),
                     extractedText = encryptWith("DocumentEntity", "extractedText", id, "Extracted body"),
                 ),
             )
             val cases =
                 listOf(
-                    Triple("json", "json", "{\"doc\":true}"),
                     Triple("title", "title", "Full Report"),
                     Triple("author", "author", "Sean"),
                     Triple("remote_url", "remoteUrl", "https://cdn/doc.pdf"),

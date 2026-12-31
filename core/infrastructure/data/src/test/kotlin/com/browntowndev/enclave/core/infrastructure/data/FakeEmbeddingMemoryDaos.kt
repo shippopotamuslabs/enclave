@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MemoriesDao
@@ -10,28 +9,6 @@ import com.browntowndev.enclave.domain.model.memory.MemoryCategory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
-
-class FakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
-    val deleteBlockEmbeddingQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
-    val insertBlockEmbeddingQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
-    val searchSimilarBlocksQueries = mutableListOf<androidx.sqlite.db.SupportSQLiteQuery>()
-    var searchSimilarBlocksResult: List<String> = emptyList()
-
-    override suspend fun deleteBlockEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Int {
-        deleteBlockEmbeddingQueries += query
-        return 0
-    }
-
-    override suspend fun insertBlockEmbedding(query: androidx.sqlite.db.SupportSQLiteQuery): Long {
-        insertBlockEmbeddingQueries += query
-        return 0L
-    }
-
-    override suspend fun searchSimilarBlocks(query: androidx.sqlite.db.SupportSQLiteQuery): List<String> {
-        searchSimilarBlocksQueries += query
-        return searchSimilarBlocksResult
-    }
-}
 
 class FakeEmbeddingDao : EmbeddingDao {
     val embeddingsByMessageId = LinkedHashMap<String, EmbeddingEntity>()

@@ -312,8 +312,6 @@ class FirestoreDataSource
         override suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit> =
             cloudPurgeClient.deleteAllMemoriesFromCloud(cutoffMillis)
 
-        override suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> =
-            cloudPurgeClient.deleteAllArtifactsFromCloud(cutoffMillis)
 
         override fun enqueueEmbeddingRegeneration() {
             syncContext.embeddingCoordinator.enqueueFullRegeneration()

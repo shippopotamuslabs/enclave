@@ -15,7 +15,6 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionFailureReason
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -544,12 +543,10 @@ class OtelTelemetryEmitterTest {
                     correlationId = CorrelationId("AB3D-EFGH"),
                     entitlementStateKind = EntitlementStateKind.ENTITLED,
                     cacAccess = CacAccess.Live,
-                    probeResult = EndpointProbeResult.REACHABLE_LIVE,
                     configId = DecisionConfigId("cfg-1"),
                     modelId = TelemetryModelId("test-model"),
                     isLocal = false,
                     settled = true,
-                    verdict = DocumentPathVerdict.CAC_DOCUMENT_PATH,
                     failureReason = DecisionFailureReason("failed user@example.com glc_eyJvIjoiMTIzNDU2In0="),
                     transitionCause = StateTransitionCause.VERDICT_ENTITLED,
                 )
@@ -563,8 +560,6 @@ class OtelTelemetryEmitterTest {
             assertEquals("CHAT_TURN", stringAttr(log.attributes, "decision.surface"))
             assertEquals("ENTITLED", stringAttr(log.attributes, "decision.state"))
             assertEquals("Live", stringAttr(log.attributes, "decision.cac_access"))
-            assertEquals("REACHABLE_LIVE", stringAttr(log.attributes, "decision.probe"))
-            assertEquals("CAC_DOCUMENT_PATH", stringAttr(log.attributes, "decision.verdict"))
             val allValues = log.attributes.asMap().values.joinToString(" ")
             assertFalse(allValues.contains("user@example.com"))
             assertFalse(allValues.contains("glc_eyJvIjoiMTIzNDU2In0="))

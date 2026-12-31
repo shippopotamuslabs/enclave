@@ -51,7 +51,6 @@ class ChatViewModelTranscriptMappingTest {
                 studioRepository = FakeStudioPort(),
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = FakeChatPort(),
-                exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             )
     }

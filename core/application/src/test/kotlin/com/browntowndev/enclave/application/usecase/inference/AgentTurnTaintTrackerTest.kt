@@ -78,7 +78,7 @@ class AgentTurnTaintTrackerTest {
         }
 
         assertFalse(tracker.requiresOutboundConfirmation(ToolDefinition.SEARCH_CHAT.name))
-        assertFalse(tracker.requiresOutboundConfirmation(ToolDefinition.START_ARTIFACT.name))
+        assertFalse(tracker.requiresOutboundConfirmation(ToolDefinition.SEARCH_LIBRARY.name))
     }
 
     @Test

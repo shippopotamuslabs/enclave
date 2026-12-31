@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -81,11 +82,6 @@ internal fun localToolCallStrategy(format: ModelFileFormat?): ToolCallStrategy =
 /** Tool names the intent decision activates for this turn (before monotonic recording). */
 internal fun rawIntentActivatedNames(intentDecision: ToolIntentActivationDecision): Set<String> =
     buildSet {
-        if (intentDecision.activateArtifactTools) {
-            add(ToolDefinition.START_ARTIFACT.name)
-            add(ToolDefinition.APPEND_BLOCKS.name)
-            add(ToolDefinition.SEARCH_CURRENT_ARTIFACT.name)
-        }
         if (intentDecision.activateCodingTools) {
             addAll(ToolDefinition.CODING_TOOL_NAMES)
         }
@@ -107,14 +103,13 @@ internal data class MediaToolSelection(
     val musicTool: ToolDefinition?,
 )
 
-/** Tools eligible for this turn given the configured skills, CAC access, and media tools. */
 /**
  * Tools eligible for this turn given the configured skills and media tools.
  *
- * Document creation routing (ENC-1092): exactly one document path per turn.
- * [cacDocumentPathActive] (CAC configured+reachable, non-local model) →
- * coding tools only, the docgen artifact tools stay out. Otherwise → the
- * docgen artifact tools are the document path and coding tools stay out.
+ * Documents are created through CAC only (ENC-1429): the coding tools are
+ * the document path and are shown exactly when CAC access is live, the
+ * same gate every other CAC feature uses. No reachability probe, pin, or
+ * verdict decides document tool visibility.
  *
  * Built-in catalog tools are exposed statically in prefix-stable, atomic
  * family bundles (ENC-1318). `tool_discovery_tool` is only added when
@@ -122,7 +117,7 @@ internal data class MediaToolSelection(
  */
 internal fun eligibleTools(
     skillFlags: ToolSkillFlags,
-    cacDocumentPathActive: Boolean,
+    cacAccess: CacAccess,
     imageHandling: ChatImageHandling,
     mediaTools: MediaToolSelection,
 ): List<ToolDefinition> =
@@ -140,11 +135,6 @@ internal fun eligibleTools(
         add(ToolDefinition.SEARCH_CHAT)
         add(ToolDefinition.GET_MESSAGE_CONTEXT)
         add(ToolDefinition.MANAGE_MEMORIES)
-        if (!cacDocumentPathActive) {
-            add(ToolDefinition.START_ARTIFACT)
-            add(ToolDefinition.APPEND_BLOCKS)
-            add(ToolDefinition.SEARCH_CURRENT_ARTIFACT)
-        }
         if (skillFlags.xSearchConfigured) {
             add(ToolDefinition.X_SEARCH)
             // X companions from the domain tool family anchor list (ENC-975);
@@ -153,7 +143,7 @@ internal fun eligibleTools(
                 ToolDefinition.fromName(companionName)?.let { add(it) }
             }
         }
-        if (cacDocumentPathActive) {
+        if (cacAccess == CacAccess.Live) {
             addAll(ToolDefinition.CODING_TOOLS)
         }
         // Media eligibility anchors from the domain tool family (ENC-975);
@@ -161,8 +151,8 @@ internal fun eligibleTools(
         mediaTools.imageTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
         mediaTools.videoTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
         mediaTools.musicTool?.takeIf { it.name in ToolFamily.MEDIA.anchorToolNames }?.let { add(it) }
-        // Library documents (ENC-1093): always eligible on both document
-        // paths, since both replace an attached document in place.
+        // Library documents (ENC-1093): always eligible, since they
+        // replace an attached document in place.
         ToolFamily.LIBRARY.anchorToolNames.forEach { libraryName ->
             ToolDefinition.fromName(libraryName)?.let { add(it) }
         }

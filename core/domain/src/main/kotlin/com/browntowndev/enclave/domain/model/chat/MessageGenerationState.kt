@@ -88,10 +88,6 @@ sealed interface MessageGenerationState {
         override val modelType: ModelType,
     ) : MessageGenerationState
 
-    data class ArtifactsAttached(
-        val artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
-        override val modelType: ModelType,
-    ) : MessageGenerationState
 
     data class MediaAttached(
         val mediaUris: List<String>,

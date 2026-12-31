@@ -23,7 +23,7 @@ class SearchToolPromptComposerTest {
                 toolCatalog =
                     listOf(
                         catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
-                        catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                        catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                     ),
                 activeTools =
                     listOf(
@@ -39,8 +39,8 @@ class SearchToolPromptComposerTest {
         assertFalse(prompt.contains("# SCHEMA DISCLOSURE:"))
         assertTrue(prompt.contains("<tool_call>{\"name\":\"web_search\""))
         assertTrue(prompt.contains("<tool_call>{\"name\":\"tool_discovery_tool\""))
-        assertFalse(prompt.contains("<tool_call>{\"name\":\"append_blocks\""))
-        assertFalse(prompt.contains("<tool_call>{\"name\":\"search_current_artifact\""))
+        assertFalse(prompt.contains("<tool_call>{\"name\":\"append_sections\""))
+        assertFalse(prompt.contains("<tool_call>{\"name\":\"search_library\""))
         assertFalse(prompt.contains("ActionResult"))
         assertFalse(prompt.contains("ipsis"))
     }
@@ -75,7 +75,7 @@ class SearchToolPromptComposerTest {
                 toolCatalog =
                     listOf(
                         catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
-                        catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                        catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                     ),
                 activeTools =
                     listOf(
@@ -92,8 +92,8 @@ class SearchToolPromptComposerTest {
                 "call:tool_discovery_tool{capability: <|\"|>describe the executable action, e.g. generate an image<|\"|>}",
             ),
         )
-        assertFalse(prompt.contains("call:append_blocks{"))
-        assertFalse(prompt.contains("call:search_current_artifact{"))
+        assertFalse(prompt.contains("call:append_sections{"))
+        assertFalse(prompt.contains("call:search_library{"))
     }
 
     @Test
@@ -123,7 +123,7 @@ class SearchToolPromptComposerTest {
         val prompt =
             composer.compose(
                 baseSystemPrompt = "Be concise.",
-                toolCatalog = listOf(catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND)),
+                toolCatalog = listOf(catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND)),
                 activeTools =
                     listOf(
                         ToolDefinition.SEARCH_TOOLS,
@@ -132,8 +132,8 @@ class SearchToolPromptComposerTest {
                     ),
             )
 
-        assertFalse(prompt.contains("<tool_call>{\"name\":\"append_blocks\""))
-        assertFalse(prompt.contains("call:append_blocks{"))
+        assertFalse(prompt.contains("<tool_call>{\"name\":\"append_sections\""))
+        assertFalse(prompt.contains("call:append_sections{"))
     }
 
     @Test
@@ -216,25 +216,25 @@ class SearchToolPromptComposerTest {
     }
 
     @Test
-    fun `IGTA-11 JSON XML prompt includes start_artifact example when intent-activated`() {
+    fun `IGTA-11 JSON XML prompt includes intent-activated example`() {
         val prompt =
             composer.compose(
                 baseSystemPrompt = "Be concise.",
                 toolCatalog =
                     listOf(
-                        catalogEntry("start_artifact", ToolDisclosureMode.INTENT_ACTIVATED),
-                        catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                        catalogEntry("search_chat_history", ToolDisclosureMode.INTENT_ACTIVATED),
+                        catalogEntry("search_library", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                     ),
                 activeTools =
                     listOf(
                         ToolDefinition.SEARCH_TOOLS,
-                        ToolDefinition.START_ARTIFACT,
+                        ToolDefinition.SEARCH_CHAT_HISTORY,
                     ),
                 strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
             )
 
-        assertTrue(prompt.contains("<tool_call>{\"name\":\"start_artifact\""))
-        assertFalse(prompt.contains("tool_names\":[\"start_artifact\"]"))
+        assertTrue(prompt.contains("<tool_call>{\"name\":\"search_chat_history\""))
+        assertFalse(prompt.contains("tool_names\":[\"search_chat_history\"]"))
     }
 
     @Test
@@ -316,7 +316,7 @@ class SearchToolPromptComposerTest {
                 toolCatalog =
                     listOf(
                         catalogEntry("web_search", ToolDisclosureMode.PRELOADED),
-                        catalogEntry("append_blocks", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                        catalogEntry("append_sections", ToolDisclosureMode.DISCLOSE_ON_DEMAND),
                     ),
                 activeTools =
                     listOf(

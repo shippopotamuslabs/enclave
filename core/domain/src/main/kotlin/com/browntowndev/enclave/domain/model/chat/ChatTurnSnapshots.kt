@@ -21,7 +21,6 @@ data class MessageSnapshot(
     val messageState: MessageState = if (isComplete) MessageState.COMPLETE else MessageState.GENERATING,
     val pipelineStep: PipelineStep? = null,
     val webSearchSources: List<WebSearchSource> = emptyList(),
-    val artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest> = emptyList(),
     val generatedMediaUris: List<String> = emptyList(),
     val generatedMediaAssetIds: List<String> = emptyList(),
     val generatedMediaTypes: List<String> = emptyList(),

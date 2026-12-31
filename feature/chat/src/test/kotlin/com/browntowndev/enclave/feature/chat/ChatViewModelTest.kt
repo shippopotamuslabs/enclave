@@ -16,9 +16,6 @@ import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
-import com.browntowndev.enclave.domain.model.artifact.ArtifactExportDestination
-import com.browntowndev.enclave.domain.model.artifact.ArtifactExportFormat
-import com.browntowndev.enclave.domain.model.artifact.ArtifactExportOutcome
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -75,7 +72,6 @@ class ChatViewModelTest {
     private val studioRepository = FakeStudioPort()
     private val shareChatUseCase = FakeShareChatUseCase()
     private val chatRepository = FakeChatPort()
-    private val exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase()
     private val activeModelProvider = FakeActiveModelProvider()
     private lateinit var chatViewModel: ChatViewModel
     private lateinit var savedStateHandle: SavedStateHandle
@@ -132,7 +128,6 @@ class ChatViewModelTest {
                 studioRepository = studioRepository,
                 shareChatUseCase = shareChatUseCase,
                 chatRepository = chatRepository,
-                exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                 stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             )
     }
@@ -153,7 +148,6 @@ class ChatViewModelTest {
             studioRepository = studioRepository,
             shareChatUseCase = shareChatUseCase,
             chatRepository = chatRepository,
-            exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
             stageImageAttachmentUseCase = stageImageAttachmentUseCase,
             uiSelectionRepository = uiSelectionRepository,
         )
@@ -186,192 +180,6 @@ class ChatViewModelTest {
     fun `initial speech state is Idle`() =
         runTest {
             assertEquals(ChatSpeechStateUi.Idle, chatViewModel.uiState.value.speechState)
-        }
-
-    @Test
-    fun `onConfirmArtifactExport uses selected card document json`() =
-        runTest {
-            val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
-            val documentJson = """{"id":"artifact-1","metadata":{"title":"Doc"},"blocks":[]}"""
-            exportArtifactDocumentsUseCase.result =
-                Result.success(ArtifactExportOutcome.Downloaded(listOf("Doc.pdf")))
-
-            chatViewModel.artifactExportActions.onArtifactCardClick(
-                messageId = MessageId("message-1"),
-                card =
-                    ArtifactCardUiModel(
-                        artifactId = "artifact-1",
-                        title = "Doc",
-                        documentJson = documentJson,
-                        badgeLabel = "Doc",
-                        metaLine = "DOC",
-                    ),
-            )
-            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.PDF)
-            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
-            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
-
-            chatViewModel.artifactExportMessages.test {
-                chatViewModel.artifactExportActions.onConfirmArtifactExport()
-                runCurrent()
-
-                assertEquals("Saved to Downloads: Doc.pdf", awaitItem())
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            val exportCommands = exportArtifactDocumentsUseCase.calls
-            assertEquals(1, exportCommands.size)
-            assertEquals(documentJson, exportCommands.single().documentJson)
-            assertEquals("Doc", exportCommands.single().baseTitle)
-            assertEquals(ArtifactExportFormat.PDF, exportCommands.single().format)
-            assertEquals(ArtifactExportDestination.DOWNLOAD, exportCommands.single().destination)
-            assertTrue(chatRepository.getMessagesForChatCalls.isEmpty())
-            assertEquals(ArtifactExportSheetState.Hidden, chatViewModel.uiState.value.artifactExportSheet)
-            collectJob.cancel()
-        }
-
-    @Test
-    fun `onConfirmArtifactExport keeps sheet visible with error when document is blank`() =
-        runTest {
-            val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
-            val chatId = ChatId("chat-blank-export")
-            savedStateHandle["chatId"] = chatId.value
-            exportArtifactDocumentsUseCase.result =
-                Result.success(ArtifactExportOutcome.Downloaded(emptyList()))
-            chatViewModel.artifactExportActions.onArtifactCardClick(
-                messageId = MessageId("message-1"),
-                card =
-                    ArtifactCardUiModel(
-                        artifactId = "artifact-1",
-                        title = "Doc",
-                        documentJson = "",
-                        badgeLabel = "Doc",
-                        metaLine = "DOC",
-                    ),
-            )
-            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.WORD)
-            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
-            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.SHARE)
-
-            chatViewModel.artifactExportMessages.test {
-                chatViewModel.artifactExportActions.onConfirmArtifactExport()
-                runCurrent()
-
-                assertEquals(
-                    "Document is still generating. Try again in a moment.",
-                    awaitItem(),
-                )
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            assertTrue(exportArtifactDocumentsUseCase.calls.isEmpty())
-            val sheet = chatViewModel.uiState.value.artifactExportSheet as ArtifactExportSheetState.Visible
-            assertFalse(sheet.isExporting)
-            assertEquals("Document is still generating. Try again in a moment.", sheet.errorMessage)
-            collectJob.cancel()
-        }
-
-    @Test
-    fun `FAAL-AR-05 onConfirmArtifactExport hydrates blank card from repository`() =
-        runTest {
-            val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
-            val chatId = ChatId("chat-hydrate-1")
-            savedStateHandle["chatId"] = chatId.value
-            val hydratedJson =
-                """{"version":"1.0","metadata":{"title":"Doc"},"blocks":[{"type":"paragraph","text":"Body"}]}"""
-            exportArtifactDocumentsUseCase.result =
-                Result.success(ArtifactExportOutcome.Downloaded(listOf("Doc.pdf")))
-            chatRepository.seedMessages(
-                listOf(
-                    Message(
-                        id = MessageId("message-1"),
-                        chatId = chatId,
-                        role = Role.ASSISTANT,
-                        content =
-                            Content(
-                                text = "artifact",
-                                artifacts =
-                                    listOf(
-                                        ArtifactGenerationRequest(
-                                            artifactId = "doc-export-1",
-                                            title = "Doc",
-                                            content = hydratedJson,
-                                        ),
-                                    ),
-                            ),
-                    ),
-                ),
-            )
-            // ENC-525: artifact hydration now reads via ChatUseCases; serve the seeded repository flow.
-            chatUseCases.getChatUseCase.flowsByChatId[chatId] = chatRepository.getMessagesForChat(chatId)
-
-            chatViewModel.artifactExportActions.onArtifactCardClick(
-                messageId = MessageId("message-1"),
-                card =
-                    ArtifactCardUiModel(
-                        artifactId = "doc-export-1",
-                        title = "Doc",
-                        documentJson = "",
-                        badgeLabel = "Doc",
-                        metaLine = "DOC",
-                    ),
-            )
-            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.PDF)
-            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
-            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
-
-            chatViewModel.artifactExportMessages.test {
-                chatViewModel.artifactExportActions.onConfirmArtifactExport()
-                runCurrent()
-
-                assertEquals("Saved to Downloads: Doc.pdf", awaitItem())
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            val exportCommands = exportArtifactDocumentsUseCase.calls
-            assertEquals(1, exportCommands.size)
-            assertTrue(exportCommands.single().documentJson.contains("Body"))
-            assertEquals("Doc", exportCommands.single().baseTitle)
-            assertEquals(ArtifactExportFormat.PDF, exportCommands.single().format)
-            assertEquals(ArtifactExportDestination.DOWNLOAD, exportCommands.single().destination)
-            assertEquals(1, chatRepository.getMessagesForChatCalls.count { it == chatId })
-            collectJob.cancel()
-        }
-
-    @Test
-    fun `onConfirmArtifactExport shows error when chat id missing for hydration`() =
-        runTest {
-            val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
-            savedStateHandle["chatId"] = null
-            exportArtifactDocumentsUseCase.result =
-                Result.success(ArtifactExportOutcome.Downloaded(emptyList()))
-
-            chatViewModel.artifactExportActions.onArtifactCardClick(
-                messageId = MessageId("message-1"),
-                card =
-                    ArtifactCardUiModel(
-                        artifactId = "doc-export-1",
-                        title = "Doc",
-                        documentJson = "",
-                        badgeLabel = "Doc",
-                        metaLine = "DOC",
-                    ),
-            )
-            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.PDF)
-            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
-            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
-
-            chatViewModel.artifactExportMessages.test {
-                chatViewModel.artifactExportActions.onConfirmArtifactExport()
-                runCurrent()
-
-                assertEquals("Chat is not ready. Try again in a moment.", awaitItem())
-                cancelAndIgnoreRemainingEvents()
-            }
-
-            assertTrue(chatRepository.getMessagesForChatCalls.isEmpty())
-            assertTrue(exportArtifactDocumentsUseCase.calls.isEmpty())
-            collectJob.cancel()
         }
 
     @Test
@@ -800,7 +608,6 @@ class ChatViewModelTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
@@ -868,7 +675,6 @@ class ChatViewModelTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect() }
@@ -924,7 +730,6 @@ class ChatViewModelTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
@@ -963,7 +768,6 @@ class ChatViewModelTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
@@ -1013,7 +817,6 @@ class ChatViewModelTest {
                     studioRepository = studioRepository,
                     shareChatUseCase = shareChatUseCase,
                     chatRepository = chatRepository,
-                    exportArtifactDocumentsUseCase = exportArtifactDocumentsUseCase,
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect() }

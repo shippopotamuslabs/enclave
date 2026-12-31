@@ -154,7 +154,7 @@ class LibraryCloudSyncAdapterTest : InMemoryEnclaveDatabaseTest() {
         }
 
     @Test
-    fun `materializeDownloadedFile routes STUDIO_MEDIA and DOCGEN CAC to encrypted targets and preserves pendingSync`() =
+    fun `materializeDownloadedFile routes STUDIO_MEDIA and CAC to encrypted targets and preserves pendingSync`() =
         runTest {
             val mediaPlain = "PNG-MEDIA-BYTES".toByteArray()
             val cacPlain = "<html>cac</html>".toByteArray()

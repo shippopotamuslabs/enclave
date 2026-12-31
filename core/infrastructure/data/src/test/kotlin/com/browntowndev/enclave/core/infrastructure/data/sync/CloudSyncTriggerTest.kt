@@ -194,12 +194,10 @@ class CloudSyncTriggerTest {
             trigger.triggerCloudChatsPurge(1_700_000_000_000L)
             trigger.triggerCloudMediaPurge(1_700_000_000_000L)
             trigger.triggerCloudMemoriesPurge(1_700_000_000_000L)
-            trigger.triggerCloudArtifactsPurge(1_700_000_000_000L)
 
             assertEquals(1, uniqueWork("cloud_purge_CHATS").size)
             assertEquals(1, uniqueWork("cloud_purge_MEDIA").size)
             assertEquals(1, uniqueWork("cloud_purge_MEMORIES").size)
-            assertEquals(1, uniqueWork("cloud_purge_ARTIFACTS").size)
         }
     }
 

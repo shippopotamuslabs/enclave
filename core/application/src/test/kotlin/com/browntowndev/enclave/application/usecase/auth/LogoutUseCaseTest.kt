@@ -180,7 +180,6 @@ class LogoutUseCaseTest {
 
                     override suspend fun clearUserContent() = Unit
 
-                    override suspend fun deleteAllArtifacts() = Unit
                 }
             val useCase =
                 LogoutUseCase(

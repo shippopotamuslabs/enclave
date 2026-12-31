@@ -124,7 +124,6 @@ class ChatCancelUiRegressionTest {
             shareState = ShareState.Idle,
             isReadOnly = false,
             sharedMessages = emptyList(),
-            artifactExportSheet = ArtifactExportSheetState.Hidden,
             chatId = chatId,
             modelDisplayNames = emptyMap(),
         ),

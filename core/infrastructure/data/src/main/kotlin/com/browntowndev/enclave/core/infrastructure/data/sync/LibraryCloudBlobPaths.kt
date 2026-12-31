@@ -19,9 +19,7 @@ internal object LibraryCloudBlobPaths {
     ): String =
         when (sourceKind) {
             LibrarySourceKind.STUDIO_MEDIA -> "users/$userId/media/$itemId"
-            LibrarySourceKind.DOCGEN,
-            LibrarySourceKind.CAC,
-            -> "users/$userId/library/$itemId"
+            LibrarySourceKind.CAC -> "users/$userId/library/$itemId"
         }
 
     fun previewBlobPath(
@@ -35,9 +33,7 @@ internal object LibraryCloudBlobPaths {
     ): ByteArray =
         when (sourceKind) {
             LibrarySourceKind.STUDIO_MEDIA -> VaultAadContexts.cloudBlob("StudioMediaEntity", itemId)
-            LibrarySourceKind.DOCGEN,
-            LibrarySourceKind.CAC,
-            -> VaultAadContexts.cloudBlob("LibraryItemEntity", itemId)
+            LibrarySourceKind.CAC -> VaultAadContexts.cloudBlob("LibraryItemEntity", itemId)
         }
 
     fun previewBlobAad(itemId: String): ByteArray = VaultAadContexts.cloudBlob("LibraryItemPreview", itemId)

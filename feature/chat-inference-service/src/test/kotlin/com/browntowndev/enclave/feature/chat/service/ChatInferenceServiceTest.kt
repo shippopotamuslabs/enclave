@@ -149,7 +149,6 @@ class ChatInferenceServiceTest {
                 messageRepository,
                 settingsRepository,
                 entitlementPort,
-                com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort(),
                 memoriesRepository,
                 embeddingEnginePort,
                 promptComposer,

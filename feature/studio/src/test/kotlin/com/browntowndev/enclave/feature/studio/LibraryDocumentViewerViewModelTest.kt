@@ -7,7 +7,6 @@ import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdf
 import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
-import com.browntowndev.enclave.core.testing.FakeDocumentGeneratorPort
 import com.browntowndev.enclave.core.testing.FakeLibraryBlobUploadSyncPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
@@ -44,7 +43,6 @@ class LibraryDocumentViewerViewModelTest {
     private val uploadPort = FakeLibraryBlobUploadSyncPort()
     private val statePort = FakeLibraryItemStatePort()
     private val pdfRenderPort = FakeLibraryPdfRenderPort()
-    private val documentGenerator = FakeDocumentGeneratorPort()
     private val telemetry = FakeTelemetry()
     private val sharePort = FakeShareMediaPort()
 
@@ -59,7 +57,7 @@ class LibraryDocumentViewerViewModelTest {
                     LibraryDocumentViewerItemDeps(
                         getLibraryItemById = GetLibraryItemByIdUseCase(itemPort),
                         readLibraryItemBytes = ReadLibraryItemBytesUseCase(itemPort, uploadPort),
-                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, uploadPort, documentGenerator, pdfRenderPort),
+                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, uploadPort, pdfRenderPort),
                         shareStudioMedia = ShareStudioMediaUseCase(sharePort),
                         telemetry = telemetry,
                     ),
@@ -257,7 +255,6 @@ internal fun sampleItem(
         modifiedAt = 200L,
         provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "session-1"),
         localUri = localUri,
-        documentJson = documentJson,
         isInteractiveHtml = mimeType == "text/html",
     )
 

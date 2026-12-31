@@ -27,9 +27,7 @@ enum class LibraryPreviewKind {
  * type label cards show, and the text excerpt extraction. The Android
  * renderers live behind `LibraryPreviewPort`; this policy only decides.
  * Office types take [LibraryPreviewKind.TYPE_TILE] unless a paired
- * `*.preview.pdf` sidecar is present or the item is a docgen-generated
- * Office document, whose stored `documentJson` PDF rendition is the
- * preview source (ENC-1278).
+ * `*.preview.pdf` sidecar is present (ENC-1278).
  */
 object LibraryPreviewPolicy {
     const val LEGACY_EXCERPT_REGEN_MIN_CHARS: Int = 120
@@ -66,32 +64,13 @@ object LibraryPreviewPolicy {
             "application/vnd.ms-powerpoint" to "PPTX",
         )
 
-    private val officeMimeTypes: Set<String> = officeBadgeLabels.keys
-
-    /**
-     * True when [item] is a docgen-generated Office document whose stored
-     * `documentJson` can render the PDF-twin preview (ENC-1278). Foreign
-     * Office files (CAC, imports) keep the type tile without a sidecar.
-     */
-    fun needsDocumentJsonPdfPreview(item: LibraryItem): Boolean {
-        if (item.provenance.sourceKind != LibrarySourceKind.DOCGEN) return false
-        if (item.documentJson.isNullOrBlank()) return false
-        return item.mimeType.lowercase(Locale.ROOT) in officeMimeTypes
-    }
-
     /**
      * True when this preview kind letterboxes whole in a square card
      * (ENC-1277): PDF and HTML page previews fit; fills center-crop.
      */
-    fun hasFitPreviewKind(
-        mimeType: String,
-        sourceKind: LibrarySourceKind,
-        hasDocumentJson: Boolean,
-    ): Boolean {
+    fun hasFitPreviewKind(mimeType: String): Boolean {
         val kind = kindForMimeType(mimeType)
-        if (kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT) return true
-        return sourceKind == LibrarySourceKind.DOCGEN && hasDocumentJson &&
-            mimeType.lowercase(Locale.ROOT) in officeMimeTypes
+        return kind == LibraryPreviewKind.PDF_PAGE || kind == LibraryPreviewKind.HTML_SNAPSHOT
     }
 
     fun kindFor(
@@ -101,11 +80,10 @@ object LibraryPreviewPolicy {
         // A paired `*.preview.pdf` sidecar renders page 1 whatever the primary
         // type is (the Office CAC path ships one beside every Office file).
         if (hasSidecarPreview) return LibraryPreviewKind.PDF_PAGE
-        if (needsDocumentJsonPdfPreview(item)) return LibraryPreviewKind.PDF_PAGE
         return kindForMimeType(item.mimeType)
     }
 
-    /** MIME-only preview kind (tile icons); sidecar and docgen twins excluded. */
+    /** MIME-only preview kind (tile icons); sidecar twins excluded. */
     /** Typed text family for [mimeType] (ENC-1281); OTHER for non-text types. */
     fun textFamilyForMimeType(mimeType: String): LibraryTextFamily {
         val normalized = mimeType.lowercase(Locale.ROOT)

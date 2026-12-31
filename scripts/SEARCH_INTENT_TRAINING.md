@@ -37,7 +37,7 @@ CRAG is downloaded once to `scripts/.cache/crag_task_1_and_2_dev_v4.jsonl.bz2` f
 ### Synthetic supplement (optional)
 
 `--synthetic-per-class 500` (default) adds procedural templates for Enclave-specific phrases
-(docgen, artifacts). Use `--no-synthetic` for routing-only training.
+(document requests). Use `--no-synthetic` for routing-only training.
 
 ```bash
 python3 scripts/train_search_classifier.py --cap 2000 --synthetic-per-class 500
@@ -89,7 +89,7 @@ See `scripts/search_intent_train/finetune_minilm_onnx.py`.
 User prompt
   → MiniLMEmbeddingEngine (ONNX utility model, 384-d)
   → classifier_core (linear or MLP head)
-  → SearchIntentPolicy heuristics (safety net for docgen/artifact/tool phrases)
+  → SearchIntentPolicy heuristics (safety net for document/tool phrases)
   → optional pre-retrieval WEB_SEARCH tool
 ```
 

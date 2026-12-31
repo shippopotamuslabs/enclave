@@ -166,8 +166,6 @@ sealed interface DataControlsPendingAction {
 
     data object DeleteMemories : DataControlsPendingAction
 
-    data object DeleteArtifacts : DataControlsPendingAction
-
     data object DeleteAccount : DataControlsPendingAction
 }
 
@@ -192,8 +190,6 @@ data class DataControlsActions(
     val onConfirmDeleteAllMedia: () -> Unit,
     val onRequestDeleteAllMemories: () -> Unit,
     val onConfirmDeleteAllMemories: () -> Unit,
-    val onRequestDeleteAllArtifacts: () -> Unit,
-    val onConfirmDeleteAllArtifacts: () -> Unit,
     val onRequestDeleteAccount: () -> Unit,
     val onConfirmDeleteAccount: () -> Unit,
     val onDismissConfirmation: () -> Unit,

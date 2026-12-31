@@ -16,7 +16,6 @@ internal class SensitiveEntityFieldEncryptorsDelegate5 {
             remotePreviewUrl = healer.repairNullable(LIBRARY_ITEM_OWNER, "remotePreviewUrl", entity.id, entity.remotePreviewUrl),
             stagingRemoteUrl = healer.repairNullable(LIBRARY_ITEM_OWNER, "stagingRemoteUrl", entity.id, entity.stagingRemoteUrl),
             prompt = healer.repairNullable(LIBRARY_ITEM_OWNER, "prompt", entity.id, entity.prompt),
-            documentJson = healer.repairNullable(LIBRARY_ITEM_OWNER, "documentJson", entity.id, entity.documentJson),
             author = healer.repairNullable(LIBRARY_ITEM_OWNER, "author", entity.id, entity.author),
             extractedText = healer.repairNullable(LIBRARY_ITEM_OWNER, "extractedText", entity.id, entity.extractedText),
         )
@@ -70,7 +69,6 @@ internal class SensitiveEntityFieldEncryptorsDelegate5 {
             )
         }
         return entity.copy(
-            documentJson = d("documentJson", entity.documentJson),
             author = d("author", entity.author),
             extractedText = healer.decryptNullable(LIBRARY_ITEM_OWNER, "extractedText", entity.id, entity.extractedText, readRepairs),
         )

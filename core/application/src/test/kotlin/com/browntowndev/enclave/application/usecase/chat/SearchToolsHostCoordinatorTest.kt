@@ -27,7 +27,7 @@ class SearchToolsHostCoordinatorTest {
 
             val result =
                 coordinator.executeFromArguments(
-                    argumentsJson = """{"capability":"append_blocks","limit":"3"}""",
+                    argumentsJson = """{"capability":"append_sections","limit":"3"}""",
                     toolCatalog = ToolSearchTestFixtures.bm25Catalog,
                     activationRegistry = registry,
                     providedIndex = ToolSearchTestFixtures.searchIndex(),
@@ -37,9 +37,9 @@ class SearchToolsHostCoordinatorTest {
 
             val json = Json.parseToJsonElement(result.resultJson).jsonObject
             assertEquals("ok", json["status"]?.jsonPrimitive?.content)
-            assertTrue(result.activatedToolNames.contains("append_blocks"))
+            assertTrue(result.activatedToolNames.contains("append_sections"))
             assertEquals(
-                listOf("tool_discovery_tool", "append_blocks", "start_artifact", "search_current_artifact"),
+                listOf("tool_discovery_tool", "append_sections"),
                 registry.orderedActiveNames(),
             )
         }
@@ -59,8 +59,8 @@ class SearchToolsHostCoordinatorTest {
                     resultOverride =
                         ToolSearchResult(
                             resultJson =
-                                """{"status":"ok","query":"document writing","matches":[],"activated_tools":["append_blocks"],"already_active_tools":[],"tools":[]}""",
-                            activatedToolNames = listOf("append_blocks"),
+                                """{"status":"ok","query":"document writing","matches":[],"activated_tools":["append_sections"],"already_active_tools":[],"tools":[]}""",
+                            activatedToolNames = listOf("append_sections"),
                         )
                 }
             val coordinator = SearchToolsHostCoordinator(embeddingEngine, toolSearchResolver)
@@ -77,9 +77,9 @@ class SearchToolsHostCoordinatorTest {
                 ),
             )
 
-            assertEquals(
-                ToolDefinition.ARTIFACT_TOOL_NAME_SET,
-                monotonic.activatedNames(ChatId("chat-coordinator")),
+            assertTrue(
+                "append_sections" in monotonic.activatedNames(ChatId("chat-coordinator")),
+                monotonic.activatedNames(ChatId("chat-coordinator")).toString(),
             )
         }
 

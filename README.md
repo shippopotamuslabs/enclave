@@ -40,7 +40,7 @@ Module map, by layer:
 | Layer | Modules | Notes |
 | --- | --- | --- |
 | App shell | `:app` | applicationId `com.browntowndev.enclave` |
-| Core | `:core:domain`, `:core:application`, `:core:infrastructure:data`, `:core:infrastructure:inference`, `:core:infrastructure:agent`, `:core:infrastructure:docgen`, `:core:infrastructure:toolsearch`, `:core:crash-boundary`, `:core:support:debuglog`, `:core:support:notifications`, `:core:presentation:ui`, `:core:support:testing`, `:detekt-rules` | `:core:infrastructure:data` carries the Room database; `:core:infrastructure:inference` carries provider/engine adapters; `:core:infrastructure:toolsearch` carries the tool-search resolver core. `:core:crash-boundary` carries the crash-boundary wrapper, `:core:support:notifications` carries shared notification helpers. `:detekt-rules` carries custom detekt rules |
+| Core | `:core:domain`, `:core:application`, `:core:infrastructure:data`, `:core:infrastructure:inference`, `:core:infrastructure:agent`, `:core:infrastructure:toolsearch`, `:core:crash-boundary`, `:core:support:debuglog`, `:core:support:notifications`, `:core:presentation:ui`, `:core:support:testing`, `:detekt-rules` | `:core:infrastructure:data` carries the Room database; `:core:infrastructure:inference` carries provider/engine adapters; `:core:infrastructure:toolsearch` carries the tool-search resolver core. `:core:crash-boundary` carries the crash-boundary wrapper, `:core:support:notifications` carries shared notification helpers. `:detekt-rules` carries custom detekt rules |
 | Features | `:feature:chat`, `:feature:chat-inference-service`, `:feature:studio`, `:feature:studio-generation-service`, `:feature:moa-pipeline-worker`, `:feature:download`, `:feature:history`, `:feature:settings`, `:feature:onboarding` | One module per feature area, including the three foreground-service modules |
 | Native | `:llama-android`, `:local-image-gen-android` | llama.cpp JNI bridge, and the QNN and MNN image generation engines |
 | Benchmark | `:macrobenchmark` | AndroidX macrobenchmark variants for the app shell |
@@ -50,11 +50,10 @@ Three Rust codebases sit under the Kotlin:
 
 | Crate | Job |
 | --- | --- |
-| `agent_core` | The agent loop: the turn state machine, context compaction at 80 percent full (Micro, then FIFO, then ArtifactSquash, then an LLM summary), tool-call repair with fuzzy name matching, guardrails, and session accounting. The plan in `plans/FEAT-agent-core-rust/` states the goal plainly: one agent loop implementation, Android first, with plain Rust traits exposed so a desktop host can run the same loop later |
-| `docgen_core` | Document generation, extraction, and schema validation. `:core:infrastructure:docgen` wraps it |
+| `agent_core` | The agent loop: the turn state machine, context compaction at 80 percent full (Micro, then FIFO, then an LLM summary), tool-call repair with fuzzy name matching, guardrails, and session accounting. The plan in `plans/FEAT-agent-core-rust/` states the goal plainly: one agent loop implementation, Android first, with plain Rust traits exposed so a desktop host can run the same loop later |
 | `classifier_core` | Classifies search intent from an embedding vector. Its source lives in this repo at `third_party/classifier_core` |
 
-A fourth Rust codebase sits beside the Android app: the desktop companion in `desktop/`, a four-crate Cargo workspace (presentation, domain, data, inference) under the root `Cargo.toml`. It consumes `agent_core` directly, with no UniFFI boundary in between. See Status and distribution for its state.
+Another Rust codebase sits beside the Android app: the desktop companion in `desktop/`, a four-crate Cargo workspace (presentation, domain, data, inference) under the root `Cargo.toml`. It consumes `agent_core` directly, with no UniFFI boundary in between. See Status and distribution for its state.
 
 Kotlin reaches the Rust through UniFFI-generated bindings. The generated Kotlin bindings and the compiled libraries for `agent_core` and `classifier_core` are checked into `:core:infrastructure:agent`, so a normal app build never runs Cargo. The binding policy is written down in `core/infrastructure/agent/README.md`.
 
@@ -129,12 +128,11 @@ CI proves the cold-clone build path from a fresh checkout. A manual local build 
 
 ### A manual local build still needs
 
-- Submodule pins checked out. `.gitmodules` points every submodule at a public HTTPS URL. `third_party/agent_core`, `third_party/docgen_core`, and `third_party/whisper-android` use `https://github.com/shippopotamuslabs/{repo}.git`; `third_party/whisper.cpp` uses the public ggml-org upstream; `contracts/gospel` uses `https://github.com/shippopotamuslabs/gospels.git`. A public `git clone --recursive` needs no private credentials for those pins. The whisper-android composite build is wired into `settings.gradle.kts` without a condition, and `:app` depends on its artifacts, so Gradle still needs that submodule checked out at the recorded gitlink.
+- Submodule pins checked out. `.gitmodules` points every submodule at a public HTTPS URL. `third_party/agent_core` and `third_party/whisper-android` use `https://github.com/shippopotamuslabs/{repo}.git`; `third_party/whisper.cpp` uses the public ggml-org upstream; `contracts/gospel` uses `https://github.com/shippopotamuslabs/gospels.git`. A public `git clone --recursive` needs no private credentials for those pins. The whisper-android composite build is wired into `settings.gradle.kts` without a condition, and `:app` depends on its artifacts, so Gradle still needs that submodule checked out at the recorded gitlink.
 - `third_party/llama.cpp` and `third_party/kleidiai-1.22.0` are absent from the repo and are not submodules. `scripts/fetch-native-deps.sh` fetches both at pinned revisions (llama.cpp `b8241`, KleidiAI `v1.22.0`) and applies the tracked I8MM runtime patch from `llama-android/patches/`. `:llama-android` skips its CMake build when llama.cpp is missing, so a clone that has not run the fetch script builds an APK without the llama JNI library and llama inference fails to load at runtime.
 - `build-kleidiai.sh` refreshes `libc++_shared.so` in `llama-android/src/main/jniLibs/` from the pinned NDK and builds the debug APK; the llama JNI library itself comes from the CMake build (single NEON variant). Its header calls the script optional for development builds. It reads the SDK location from `ANDROID_HOME` or `local.properties` and wants the same NDK version the module pins.
 - The Qualcomm QAIRT SDK for the QNN engine. The diffusion engine in `:local-image-gen-android` reads `QNN_SDK_ROOT`, or `qnn.sdk.dir` in `local.properties`. If neither source sets a path, the build falls back to `/opt/qcom/aistack/qairt/2.47.0.260601`. That path is Qualcomm's default Linux install path for the SDK version the build files name. The Qualcomm SDK section above covers the account, the download, and the sync script that fills `src/main/assets/qnnlibs/`. The sync script does not use that /opt fallback, so set QNN_SDK_ROOT or qnn.sdk.dir in local.properties before running scripts/sync-qnn-jniLibs.sh. That directory holds only a `.gitkeep` in this repo, so the QNN runtime libraries stay absent until you run the sync script. The MNN CPU backend carries no SDK dependency; it needs its model package in app-private storage.
 - Model packages for on-device inference and generation. The app offers the on-device model packs on first launch. A cold clone has no model packages until you download them.
-- `:core:infrastructure:docgen` ships its UniFFI bindings as source, and the compiled library is checked in at `core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/libdocgen_core.so`, so a clone receives it and docgen calls load at runtime. `scripts/build-docgen-bindings.sh` rebuilds the library from `third_party/docgen_core`.
 
 ## Tests
 
@@ -157,7 +155,6 @@ All changes land through a pull request (see `contracts/WORKFLOW.md`): a PR merg
 Skip this section unless you changed a Rust crate's public UniFFI types. The checked-in bindings cover normal development.
 
 - `scripts/build-agent-bindings.sh` regenerates the `agent_core` bindings and library.
-- `scripts/build-docgen-bindings.sh` does the same for `docgen_core`. The compiled library is checked into `core/infrastructure/docgen/src/main/jniLibs/arm64-v8a/`, so a clone builds `:core:infrastructure:docgen` without running Cargo. Run the script after changing docgen_core's UniFFI types, and commit the library with the generated bindings.
 - `scripts/build-classifier-bindings.sh` does the same for `classifier_core`.
 
 `core/infrastructure/agent/README.md` gives the requirements and the order of operations: the pinned NDK, `sdk.dir` set, `cargo test` in the crate, then the module build, with the Rust source change, the generated Kotlin, and the generated libraries committed together.
@@ -167,11 +164,11 @@ Skip this section unless you changed a Rust crate's public UniFFI types. The che
 | Path | Holds |
 | --- | --- |
 | `app/` | The application module and the manifest that declares the foreground services |
-| `core/` | The domain and application layers, the infrastructure modules (data, inference, agent, docgen, logging), presentation UI, and support testing modules |
+| `core/` | The domain and application layers, the infrastructure modules (data, inference, agent, logging), presentation UI, and support testing modules |
 | `feature/` | One module per feature area, including the three service modules |
 | `desktop/` | The Rust desktop companion: four crates (presentation, domain, data, inference) in the Cargo workspace rooted at the repo's `Cargo.toml`. Unfinished; local inference does not run yet |
 | `llama-android/`, `local-image-gen-android/` | The two native inference engines and their JNI bridges |
-| `third_party/` | The Rust crates and the submodule pointers: `agent_core`, `classifier_core`, `docgen_core`, `whisper-android`, `whisper.cpp` |
+| `third_party/` | The Rust crates and the submodule pointers: `agent_core`, `classifier_core`, `whisper-android`, `whisper.cpp` |
 | `contracts/` | Enclave's local contracts (data layer, inference, desktop, Enclave UI specs, worked testing examples); the shared Shippopotamus gospels live in the pinned `gospel/` submodule and are canon for architecture, code style, testing, palette, Compose, button shape, glass bars, and voice (Wumbo) |
 | `functions/` | The TypeScript Firebase functions, with `firebase.json` and the Firestore and Storage rules beside it at the root |
 | `scripts/` | The binding generators, the image and classifier tooling, and the QNN sync scripts |

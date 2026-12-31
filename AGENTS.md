@@ -47,7 +47,7 @@ verify against authoritative docs or resolved dependencies.
 
 - `app/` shell (DI, navigation host, entrypoints); `core/domain/` models+rules;
   `core/application/` use cases + `*Port` interfaces.
-- `core/infrastructure/data|inference|agent|docgen|toolsearch`
+- `core/infrastructure/data|inference|agent|toolsearch`
   implement ports (Room/sync/WorkManager; inference engines; UniFFI bridges;
   the tool-search resolver core, bound directly as its port and
   delegated to by the testing fake).

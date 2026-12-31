@@ -154,7 +154,6 @@ class SettingsDataControlsUseCasesImpl
         override val deleteAllChats: DeleteAllChatsUseCase,
         override val deleteAllMedia: DeleteAllMediaUseCase,
         override val deleteAllMemories: DeleteAllMemoriesUseCase,
-        override val deleteAllArtifacts: DeleteAllArtifactsUseCase,
         override val deleteAccount: DeleteAccountUseCase,
     ) : SettingsDataControlsUseCases
 

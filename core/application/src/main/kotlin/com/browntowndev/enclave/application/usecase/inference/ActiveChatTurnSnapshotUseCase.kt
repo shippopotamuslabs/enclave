@@ -2,7 +2,6 @@ package com.browntowndev.enclave.application.usecase.inference
 
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.flow.Flow
@@ -21,9 +20,4 @@ open class ActiveChatTurnSnapshotUseCase
 
         open suspend fun clear(key: ActiveChatTurnKey) = activeChatTurnSnapshotPort.clear(key)
 
-        open suspend fun attachArtifact(
-            key: ActiveChatTurnKey,
-            assistantMessageId: MessageId,
-            artifact: ArtifactGenerationRequest,
-        ) = activeChatTurnSnapshotPort.attachArtifact(key, assistantMessageId, artifact)
     }

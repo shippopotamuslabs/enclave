@@ -65,9 +65,8 @@ class MessageChildParentGuardTest {
                     title = "t",
                     mimeType = "application/json",
                     segment = "DOCUMENTS",
-                    sourceKind = "DOCGEN",
+                    sourceKind = "CAC",
                     messageId = MessageId("message-1"),
-                    documentJson = "{}",
                 )
             val outcome = handler.upsertLocal(entity, mockk<DocumentSnapshot>(relaxed = true), overwrite = false)
             assertTrue(outcome is UpsertLocalOutcome.Skipped && dao.getItemById("doc-1") == null, "was $outcome")

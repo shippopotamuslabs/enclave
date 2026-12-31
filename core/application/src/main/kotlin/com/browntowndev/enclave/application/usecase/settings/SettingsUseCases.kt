@@ -141,7 +141,6 @@ interface SettingsDataControlsUseCases {
     val deleteAllChats: DeleteAllChatsUseCase
     val deleteAllMedia: DeleteAllMediaUseCase
     val deleteAllMemories: DeleteAllMemoriesUseCase
-    val deleteAllArtifacts: DeleteAllArtifactsUseCase
     val deleteAccount: DeleteAccountUseCase
 }
 

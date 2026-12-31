@@ -139,14 +139,6 @@ private fun dataControlRows(actions: DataControlsActions): List<DataControlRow> 
             onRequest = actions.onRequestDeleteAllMemories,
             onConfirm = actions.onConfirmDeleteAllMemories,
         ),
-        DataControlRow(
-            title = "Delete all artifacts",
-            subtitle = "Permanently removes all generated documents and code files.",
-            alertBody = "All generated artifacts and attachments will be permanently deleted. This cannot be undone.",
-            pending = DataControlsPendingAction.DeleteArtifacts,
-            onRequest = actions.onRequestDeleteAllArtifacts,
-            onConfirm = actions.onConfirmDeleteAllArtifacts,
-        ),
     )
 
 private fun accountControlRow(actions: DataControlsActions): DataControlRow =
@@ -306,8 +298,6 @@ fun PreviewDataControlsBottomSheetLight() {
                     onConfirmDeleteAllMedia = {},
                     onRequestDeleteAllMemories = {},
                     onConfirmDeleteAllMemories = {},
-                    onRequestDeleteAllArtifacts = {},
-                    onConfirmDeleteAllArtifacts = {},
                     onRequestDeleteAccount = {},
                     onConfirmDeleteAccount = {},
                     onDismissConfirmation = {},

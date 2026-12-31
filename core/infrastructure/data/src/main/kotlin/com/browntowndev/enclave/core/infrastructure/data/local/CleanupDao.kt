@@ -51,9 +51,6 @@ interface CleanupDao {
         suspendRunCatching {
             deleteDocumentEmbeddings(SimpleSQLiteQuery("DELETE FROM document_embeddings"))
         }
-        suspendRunCatching {
-            deleteArtifactBlockEmbeddings(SimpleSQLiteQuery("DELETE FROM artifact_block_embeddings"))
-        }
         deleteWebSearchSources()
         deleteProfileCorpusMessages()
         deleteProfileCorpusConversations()
@@ -139,9 +136,6 @@ interface CleanupDao {
 
     @RawQuery
     suspend fun deleteDocumentEmbeddings(query: SupportSQLiteQuery): Long
-
-    @RawQuery
-    suspend fun deleteArtifactBlockEmbeddings(query: SupportSQLiteQuery): Long
 
     @Query("DELETE FROM web_search_source")
     suspend fun deleteWebSearchSources()

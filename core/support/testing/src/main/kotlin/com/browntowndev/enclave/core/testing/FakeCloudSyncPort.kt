@@ -107,7 +107,6 @@ class FakeCloudSyncPort : CloudSyncPort {
     var deleteAllChatsResult: Result<Unit> = Result.success(Unit)
     var deleteAllMediaResult: Result<Unit> = Result.success(Unit)
     var deleteAllMemoriesResult: Result<Unit> = Result.success(Unit)
-    var deleteAllArtifactsResult: Result<Unit> = Result.success(Unit)
 
     override suspend fun deleteAllChatsFromCloud(cutoffMillis: Long): Result<Unit> {
         record("deleteAllChats")
@@ -122,11 +121,6 @@ class FakeCloudSyncPort : CloudSyncPort {
     override suspend fun deleteAllMemoriesFromCloud(cutoffMillis: Long): Result<Unit> {
         record("deleteAllMemories")
         return deleteAllMemoriesResult
-    }
-
-    override suspend fun deleteAllArtifactsFromCloud(cutoffMillis: Long): Result<Unit> {
-        record("deleteAllArtifacts")
-        return deleteAllArtifactsResult
     }
 
     override suspend fun bootstrapFeatureSettings(): Result<Unit> {

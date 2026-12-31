@@ -211,7 +211,6 @@ class PortToFakeKonsistTest {
                 "com.browntowndev.enclave.application.port.download.ModelUrlProviderPort",
                 "com.browntowndev.enclave.application.port.inference.AgentLoopPort",
                 "com.browntowndev.enclave.application.port.inference.AgentPolicyPort",
-                "com.browntowndev.enclave.application.port.inference.ArtifactToolExecutorPort",
                 "com.browntowndev.enclave.application.port.inference.ChatTitleGeneratorPort",
                 "com.browntowndev.enclave.application.port.inference.ConversationManagerPort",
                 "com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort",

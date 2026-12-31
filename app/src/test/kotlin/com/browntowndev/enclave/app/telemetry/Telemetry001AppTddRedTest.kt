@@ -77,7 +77,6 @@ class Telemetry001AppTddRedTest {
                 "core/infrastructure/data/src/main",
                 "core/presentation/ui/src/main",
                 "core/infrastructure/agent/src/main",
-                "core/infrastructure/docgen/src/main",
                 "feature/chat/src/main",
                 "core/infrastructure/inference/src/main",
                 "feature/history/src/main",

@@ -40,7 +40,6 @@ import com.browntowndev.enclave.application.usecase.settings.ClearExaApiKeyUseCa
 import com.browntowndev.enclave.application.usecase.settings.ClearTavilyApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.ClearXApiKeyUseCase
 import com.browntowndev.enclave.application.usecase.settings.DeleteAccountUseCase
-import com.browntowndev.enclave.application.usecase.settings.DeleteAllArtifactsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DeleteAllChatsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DeleteAllMediaUseCase
 import com.browntowndev.enclave.application.usecase.settings.DeleteAllMemoriesUseCase
@@ -1228,15 +1227,6 @@ class FakeDeleteAllMemoriesUseCase : DeleteAllMemoriesUseCase(FakeMemoriesPort()
     }
 }
 
-/** Recording [DeleteAllArtifactsUseCase] fake (ENC-28). */
-class FakeDeleteAllArtifactsUseCase : DeleteAllArtifactsUseCase(FakeCleanupRepository()) {
-    var callCount = 0
-
-    override suspend fun invoke() {
-        callCount++
-    }
-}
-
 /** Recording [DeleteAccountUseCase] fake (ENC-28). */
 class FakeDeleteAccountUseCase :
     DeleteAccountUseCase(
@@ -1534,7 +1524,6 @@ class FakeSettingsDataControlsUseCases(
     override val deleteAllChats: FakeDeleteAllChatsUseCase = FakeDeleteAllChatsUseCase(),
     override val deleteAllMedia: FakeDeleteAllMediaUseCase = FakeDeleteAllMediaUseCase(),
     override val deleteAllMemories: FakeDeleteAllMemoriesUseCase = FakeDeleteAllMemoriesUseCase(),
-    override val deleteAllArtifacts: FakeDeleteAllArtifactsUseCase = FakeDeleteAllArtifactsUseCase(),
     override val deleteAccount: FakeDeleteAccountUseCase = FakeDeleteAccountUseCase(),
 ) : com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
 

@@ -70,12 +70,10 @@ class SensitiveEntityFieldEncryptorsTest {
                 title = "Report",
                 mimeType = "text/markdown",
                 segment = "DOCUMENTS",
-                sourceKind = "DOCGEN",
+                sourceKind = "CAC",
                 messageId = MessageId("msg-1"),
-                documentJson = "{\"blocks\":[]}",
                 author = "Sean",
                 extractedText = "extracted body",
-                targetFormat = MimeType.MARKDOWN,
             )
 
         val encryptedFolder = SensitiveEntityFieldEncryptors.encrypt(folder, healer)
@@ -83,7 +81,6 @@ class SensitiveEntityFieldEncryptorsTest {
 
         assertEncrypted(encryptedFolder.name)
         assertEquals("DOCUMENTS", encryptedFolder.segment)
-        assertEncrypted(encrypted.documentJson)
         assertEncrypted(encrypted.title)
         assertEncrypted(encrypted.author)
         assertEncrypted(encrypted.extractedText)

@@ -48,12 +48,6 @@ internal class SettingsDataControlsDelegate
             }
         }
 
-        fun onRequestDeleteAllArtifacts(dataControlsState: MutableStateFlow<DataControlsTransientState>) {
-            dataControlsState.update {
-                it.copy(pendingAction = DataControlsPendingAction.DeleteArtifacts, isDeleting = false)
-            }
-        }
-
         fun onRequestDeleteAccount(dataControlsState: MutableStateFlow<DataControlsTransientState>) {
             dataControlsState.update {
                 it.copy(pendingAction = DataControlsPendingAction.DeleteAccount, isDeleting = false)
@@ -177,32 +171,6 @@ internal class SettingsDataControlsDelegate
                                 "settings.data.delete.memories",
                                 "Failed to delete all memories",
                                 "Couldn't delete memories",
-                                e,
-                                dataControlsState,
-                            )
-                        },
-                    )
-            }
-        }
-
-        fun onConfirmDeleteAllArtifacts(
-            scope: CoroutineScope,
-            dataControlsState: MutableStateFlow<DataControlsTransientState>,
-            onSuccess: (String) -> Unit = {},
-        ) {
-            dataControlsState.update { it.copy(isDeleting = true, deleteError = null) }
-            scope.launch {
-                suspendRunCatching { dataControlsUseCases.deleteAllArtifacts.invoke() }
-                    .fold(
-                        onSuccess = {
-                            dataControlsState.update { DataControlsTransientState() }
-                            onSuccess("All artifacts deleted locally. Cloud data scheduled for deletion.")
-                        },
-                        onFailure = { e ->
-                            reportDeleteFailure(
-                                "settings.data.delete.artifacts",
-                                "Failed to delete all artifacts",
-                                "Couldn't delete artifacts",
                                 e,
                                 dataControlsState,
                             )

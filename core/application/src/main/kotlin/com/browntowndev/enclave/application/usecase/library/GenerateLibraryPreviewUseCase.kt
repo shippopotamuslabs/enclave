@@ -23,12 +23,11 @@ class GenerateLibraryPreviewUseCase
     ) {
         /**
          * True when [item] still lacks the preview a detail open should backfill
-         * (ENC-1278 twin, or a stale-stamp asset from older renderers, ENC-1280).
+         * (a stale-stamp asset from older renderers, ENC-1280).
          */
         fun needsPreviewBackfill(item: LibraryItem): Boolean =
-            (!LibraryPreviewPolicy.hasCurrentPreviewAsset(item) && LibraryPreviewPolicy.needsDocumentJsonPdfPreview(item)) ||
-                (LibraryPreviewPolicy.kindForMimeType(item.mimeType) == LibraryPreviewKind.TEXT_EXCERPT &&
-                    LibraryPreviewPolicy.excerptNeedsRegeneration(item.extractedText))
+            LibraryPreviewPolicy.kindForMimeType(item.mimeType) == LibraryPreviewKind.TEXT_EXCERPT &&
+                LibraryPreviewPolicy.excerptNeedsRegeneration(item.extractedText)
 
         suspend operator fun invoke(
             item: LibraryItem,

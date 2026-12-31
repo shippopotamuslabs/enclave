@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.library
 
-import com.browntowndev.enclave.core.testing.FakeCloudDocumentExtractor
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
 import com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort
@@ -25,7 +24,6 @@ import org.junit.jupiter.api.Test
 class LibraryToolUseCasesTest {
     private val itemPort = FakeLibraryItemPort()
     private val statePort = FakeLibraryItemStatePort()
-    private val extractor = FakeCloudDocumentExtractor()
     private var nowMillis: Long = NOW
     private val clock =
         object : Clock {
@@ -33,7 +31,7 @@ class LibraryToolUseCasesTest {
         }
     private val search = SearchLibraryItemsUseCase(itemPort)
     private val listRecent = ListRecentLibraryDocumentsUseCase(itemPort)
-    private val attach = AttachLibraryDocumentUseCase(itemPort, extractor, clock)
+    private val attach = AttachLibraryDocumentUseCase(itemPort, clock)
     private val getAttached = GetAttachedLibraryDocumentUseCase(itemPort)
     private val ingest = IngestLibraryItemUseCase(itemPort, clock, FakeLivingPublishGatePort(), statePort)
 
@@ -144,8 +142,7 @@ class LibraryToolUseCasesTest {
                         title = "Household Budget Plan",
                         mimeType = "application/pdf",
                         segment = LibrarySegment.DOCUMENTS,
-                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
-                        documentJson = "{\"title\":\"Household Budget Plan\"}",
+                        provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
                         folderId = "folder-home",
                     ),
                 )
@@ -169,11 +166,10 @@ class LibraryToolUseCasesTest {
                         segment = LibrarySegment.DOCUMENTS,
                         provenance =
                             LibraryProvenance(
-                                sourceKind = LibrarySourceKind.DOCGEN,
+                                sourceKind = LibrarySourceKind.CAC,
                                 chatId = ChatId("chat-new"),
                                 messageId = MessageId("msg-gen"),
                             ),
-                        documentJson = "{\"title\":\"Household Budget Plan v2\"}",
                     ),
                 )
 

@@ -40,7 +40,6 @@ internal object RustLoopLifecycleEventMapper {
             is InferenceEvent.Thinking,
             is InferenceEvent.PartialResponse,
             is InferenceEvent.WebSearchResults,
-            is InferenceEvent.Artifacts,
             is InferenceEvent.Media,
             is InferenceEvent.CompactionApplied,
             is InferenceEvent.PreCompact,

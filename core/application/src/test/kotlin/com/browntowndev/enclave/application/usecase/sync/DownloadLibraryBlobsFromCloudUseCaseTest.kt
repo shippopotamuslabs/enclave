@@ -47,7 +47,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
                         remoteUrl = "https://storage.test/users/uid-1/library/doc-1",
@@ -97,7 +97,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
                         remoteUrl = primaryManifest,
@@ -141,7 +141,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = tampered.encode(),
@@ -165,7 +165,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = manifest.copy(sha3Hex = corruptedSha).encode(),
@@ -188,7 +188,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = manifest.encode(),
@@ -209,7 +209,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = "blobmanifest:v1|not-a-real-manifest",
@@ -230,7 +230,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = null,
@@ -282,7 +282,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = "https://storage.test/users/uid-1/library/doc-1",
@@ -300,7 +300,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = manifestForDoc2,
@@ -324,7 +324,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
                         remoteUrl = previewManifest,

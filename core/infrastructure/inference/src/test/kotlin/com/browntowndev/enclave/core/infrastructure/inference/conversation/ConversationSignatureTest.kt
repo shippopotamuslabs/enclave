@@ -33,7 +33,7 @@ class ConversationSignatureTest {
                             listOf(
                                 ToolDefinition.WEB_SEARCH,
                                 ToolDefinition.SEARCH_CHAT,
-                                ToolDefinition.START_ARTIFACT,
+                                ToolDefinition.SEARCH_CHAT_HISTORY,
                             ),
                     ),
             )
@@ -41,7 +41,6 @@ class ConversationSignatureTest {
         assertTrue(signature.hasSearchTool)
         assertFalse(signature.hasExtractTool)
         assertTrue(signature.hasMemoryTools)
-        assertTrue(signature.hasArtifactTools)
         assertEquals("prompt", signature.systemPrompt)
     }
 
@@ -65,14 +64,14 @@ class ConversationSignatureTest {
                         reasoningBudget = 0,
                         activeTools = listOf(ToolDefinition.SEARCH_TOOLS, ToolDefinition.WEB_SEARCH),
                     ),
-                cachedActiveToolNames = listOf("append_blocks"),
+                cachedActiveToolNames = listOf("append_sections"),
             )
 
-        assertEquals("append_blocks,tool_discovery_tool,web_search", signature.activeToolNamesKey)
+        assertEquals("append_sections,tool_discovery_tool,web_search", signature.activeToolNamesKey)
     }
 
     @Test
-    fun buildConversationSignature_usesActiveToolsForArtifactFlags() {
+    fun buildConversationSignature_usesActiveToolsForSearchFlags() {
         val signature =
             buildConversationSignature(
                 model =
@@ -98,6 +97,5 @@ class ConversationSignatureTest {
             )
 
         assertTrue(signature.hasSearchTool)
-        assertFalse(signature.hasArtifactTools)
     }
 }

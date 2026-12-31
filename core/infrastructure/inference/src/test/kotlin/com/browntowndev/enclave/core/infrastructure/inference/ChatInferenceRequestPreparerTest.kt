@@ -105,9 +105,6 @@ class ChatInferenceRequestPreparerTest {
                             "search_chat",
                             "get_message_context",
                             "manage_memories",
-                            "start_artifact",
-                            "append_blocks",
-                            "search_current_artifact",
                             "search_library",
                             "list_library_documents",
                             "attach_library_document",
@@ -127,7 +124,7 @@ class ChatInferenceRequestPreparerTest {
                         request
                             .options
                             .toolCatalog
-                            .single { it.name == "append_blocks" }
+                            .single { it.name == "search_chat_history" }
                             .disclosureMode
                             .name,
                     )

@@ -1,10 +1,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.toolarguments
-import com.browntowndev.enclave.domain.model.inference.AppendBlocksParams
 import com.browntowndev.enclave.domain.model.inference.AttachLibraryDocumentParams
 import com.browntowndev.enclave.domain.model.inference.AttachedImageInspectParams
 import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
-import com.browntowndev.enclave.domain.model.inference.GenerateArtifactParams
 import com.browntowndev.enclave.domain.model.inference.GenerateImageToolParams
 import com.browntowndev.enclave.domain.model.inference.GenerateMusicToolParams
 import com.browntowndev.enclave.domain.model.inference.GenerateVideoToolParams
@@ -23,14 +21,12 @@ import com.browntowndev.enclave.domain.model.inference.ReadFindingsParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RecordFindingParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
-import com.browntowndev.enclave.domain.model.inference.SearchArtifactParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatHistoryParams
 import com.browntowndev.enclave.domain.model.inference.SearchChatParams
 import com.browntowndev.enclave.domain.model.inference.SearchConversationsParams
 import com.browntowndev.enclave.domain.model.inference.SearchLibraryParams
 import com.browntowndev.enclave.domain.model.inference.SearchToolsParams
 import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
-import com.browntowndev.enclave.domain.model.inference.StartArtifactParams
 import com.browntowndev.enclave.domain.model.inference.StartCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.StopCodingSessionParams
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
@@ -114,7 +110,6 @@ internal class ToolArgumentsCodecDelegate(
                 json.decodeFromString<SearchConversationsParamsDto>(normalized).toDomain()
             ProfileAnalysisTools.RECORD_FINDING.name -> json.decodeFromString<RecordFindingParamsDto>(normalized).toDomain()
             ProfileAnalysisTools.READ_FINDINGS.name -> json.decodeFromString<ReadFindingsParamsDto>(normalized).toDomain()
-            ToolArgumentsCodec.GENERATE_ARTIFACT_TOOL_NAME -> ToolArgumentsCodec.decodeGenerateArtifactArguments(normalized)
             else -> throw IllegalArgumentException("Unknown tool: $toolName")
         }
 
@@ -160,12 +155,6 @@ internal class ToolArgumentsCodecDelegate(
                 json.encodeToString(XUserTweetsParamsDto.fromDomain(params))
             is XMentionSearchParams ->
                 json.encodeToString(XMentionSearchParamsDto.fromDomain(params))
-            is StartArtifactParams ->
-                json.encodeToString(StartArtifactParamsDto.fromDomain(params))
-            is AppendBlocksParams ->
-                json.encodeToString(AppendBlocksParamsDto.fromDomain(params))
-            is SearchArtifactParams ->
-                json.encodeToString(SearchArtifactParamsDto.fromDomain(params))
             is GenerateImageToolParams ->
                 json.encodeToString(GenerateImageToolParamsDto.fromDomain(params))
             is GenerateVideoToolParams ->
@@ -209,7 +198,6 @@ internal class ToolArgumentsCodecDelegate(
             is CodingSessionStatusParams -> json.encodeToString(CodingSessionStatusParamsDto.fromDomain())
             is SetCodingTodosParams -> json.encodeToString(SetCodingTodosParamsDto.fromDomain(params))
             is StopCodingSessionParams -> json.encodeToString(StopCodingSessionParamsDto.fromDomain())
-            is GenerateArtifactParams -> ToolArgumentsCodec.encodeGenerateArtifactArguments(params)
             else -> throw IllegalArgumentException("Unsupported tool parameters: ${params::class.java.name}")
         }
 }

@@ -41,7 +41,6 @@ class ChatOptionalPackOfferTest {
             studioRepository = FakeStudioPort(),
             shareChatUseCase = FakeShareChatUseCase(),
             chatRepository = FakeChatPort(),
-            exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
             stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             optionalPackUseCases = optionalPackUseCases.bundle,
         )

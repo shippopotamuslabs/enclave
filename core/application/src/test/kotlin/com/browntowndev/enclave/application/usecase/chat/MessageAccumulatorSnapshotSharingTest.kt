@@ -2,8 +2,6 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import com.browntowndev.enclave.domain.util.SystemClock
 
-import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
@@ -22,7 +20,6 @@ class MessageAccumulatorSnapshotSharingTest {
         val second = accumulator.toSnapshot()
 
         assertSame(first.webSearchSources, second.webSearchSources)
-        assertSame(first.artifacts, second.artifacts)
         assertSame(first.generatedMediaUris, second.generatedMediaUris)
         assertSame(first.generatedMediaAssetIds, second.generatedMediaAssetIds)
         assertSame(first.generatedMediaTypes, second.generatedMediaTypes)
@@ -31,15 +28,21 @@ class MessageAccumulatorSnapshotSharingTest {
     }
 
     @Test
-    fun `mutating artifacts reallocates artifacts list and reuses unchanged list references`() {
+    fun `mutating web search sources reallocates that list and reuses unchanged list references`() {
         val accumulator = populatedAccumulator()
         val first = accumulator.toSnapshot()
 
-        accumulator.artifacts.add(artifact(id = "artifact-2", title = "Second"))
+        accumulator.webSearchSources.add(
+            WebSearchSource(
+                messageId = MessageId("assistant"),
+                title = "Second",
+                url = "https://example.com/second",
+                content = "second content",
+            ),
+        )
         val second = accumulator.toSnapshot()
 
-        assertNotSame(first.artifacts, second.artifacts)
-        assertSame(first.webSearchSources, second.webSearchSources)
+        assertNotSame(first.webSearchSources, second.webSearchSources)
         assertSame(first.generatedMediaUris, second.generatedMediaUris)
         assertSame(first.generatedMediaAssetIds, second.generatedMediaAssetIds)
         assertSame(first.generatedMediaTypes, second.generatedMediaTypes)
@@ -92,22 +95,10 @@ class MessageAccumulatorSnapshotSharingTest {
                     content = "source content",
                 ),
             )
-            artifacts.add(artifact(id = "artifact-1", title = "First"))
             generatedMediaUris.add("content://media/1")
             generatedMediaAssetIds.add("media-1")
             generatedMediaTypes.add("image")
             generatedMediaPrompts.add("draw it")
             appendContent("answer")
         }
-
-    private fun artifact(
-        id: String,
-        title: String,
-    ): ArtifactGenerationRequest =
-        ArtifactGenerationRequest(
-            artifactId = id,
-            title = title,
-            targetFormat = MimeType.PDF,
-            content = "content",
-        )
 }

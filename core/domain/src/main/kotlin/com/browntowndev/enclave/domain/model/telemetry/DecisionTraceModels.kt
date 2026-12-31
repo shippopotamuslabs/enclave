@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.domain.model.telemetry
 
 import com.browntowndev.enclave.domain.model.cac.CacAccess
-import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 
 /** Trace point carried by a [DecisionTraceOutcome] (ENC-1354). */
@@ -15,7 +14,6 @@ enum class DecisionTracePoint {
     STATE_TRANSITION,
     DENIAL_REPORTED,
     TURN_INPUTS,
-    TURN_VERDICT,
     SURFACE_OBSERVED,
 }
 
@@ -79,19 +77,6 @@ enum class GraceOutcome {
     CLEAR_FAILURE,
 }
 
-/** Document-path verdict for a chat turn (ENC-1354). */
-enum class DocumentPathVerdict {
-    CAC_DOCUMENT_PATH,
-    DOCGEN_PATH,
-}
-
-/** Per-chat document-route pinning observed at turn preparation (ENC-1354). */
-enum class DecisionPinning {
-    NONE,
-    PINNED_CAC,
-    PINNED_DOCGEN,
-}
-
 /** Denial kind that routed the user away from the signed-in surface (ENC-1354). */
 enum class DecisionDenialKind {
     SUBSCRIPTION_REQUIRED,
@@ -123,13 +108,10 @@ data class DecisionTraceOutcome(
     val entitlementStateKind: EntitlementStateKind? = null,
     val previousStateKind: EntitlementStateKind? = null,
     val cacAccess: CacAccess? = null,
-    val probeResult: EndpointProbeResult? = null,
     val configId: DecisionConfigId? = null,
     val modelId: TelemetryModelId? = null,
     val isLocal: Boolean? = null,
     val settled: Boolean? = null,
-    val pinning: DecisionPinning? = null,
-    val verdict: DocumentPathVerdict? = null,
     val trigger: CheckTrigger? = null,
     val generation: Long? = null,
     val retryAttempt: Int? = null,

@@ -50,7 +50,7 @@ fun LibraryItemEntity.toDomain(): LibraryItem =
         lastOpenedAt = lastOpenedAt,
         provenance =
             LibraryProvenance(
-                sourceKind = LibrarySourceKind.entries.firstOrNull { it.name == sourceKind } ?: LibrarySourceKind.DOCGEN,
+                sourceKind = LibrarySourceKind.entries.firstOrNull { it.name == sourceKind } ?: LibrarySourceKind.CAC,
                 chatId = chatId,
                 messageId = messageId,
                 sessionId = sessionId,
@@ -63,9 +63,7 @@ fun LibraryItemEntity.toDomain(): LibraryItem =
         isInteractiveHtml = isInteractiveHtml,
         prompt = prompt,
         mediaType = mediaType,
-        documentJson = documentJson,
         author = author,
-        targetFormat = targetFormat,
         extractedText = extractedText,
         stateSchemaJson = stateSchemaJson,
         schemaVersion = schemaVersion,
@@ -104,9 +102,7 @@ fun LibraryItem.toEntity(
         isInteractiveHtml = isInteractiveHtml,
         prompt = prompt,
         mediaType = mediaType,
-        documentJson = documentJson,
         author = author,
-        targetFormat = targetFormat,
         extractedText = extractedText,
         stateSchemaJson = stateSchemaJson,
         schemaVersion = schemaVersion,

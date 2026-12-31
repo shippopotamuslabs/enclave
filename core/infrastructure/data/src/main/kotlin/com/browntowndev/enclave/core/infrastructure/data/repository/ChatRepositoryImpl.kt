@@ -23,7 +23,6 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersi
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepair
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
-import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -35,7 +34,6 @@ import com.browntowndev.enclave.domain.model.chat.ThinkingData
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
-import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.mapLatest
@@ -55,7 +53,6 @@ class ChatRepositoryImpl
         private val messageTranscriptSegmentDao: MessageTranscriptSegmentDao,
         private val webSearchSourceDao: WebSearchSourceDao,
         private val libraryItemDao: LibraryItemDao,
-        private val libraryItemMutationDao: LibraryItemMutationDao,
         private val transactionProvider: com.browntowndev.enclave.application.port.repository.TransactionProviderPort,
         private val cleanupDao: CleanupDao,
         private val messageInferenceTelemetryDao: MessageInferenceTelemetryDao,
@@ -63,8 +60,6 @@ class ChatRepositoryImpl
         private val healer: SensitivePersistenceSelfHealer,
         private val readRepairApplier: SensitiveRoomReadRepairApplier,
         private val activeChatTurnSnapshotPort: ActiveChatTurnSnapshotPort,
-        private val ingestLibraryItem: com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase,
-        private val getAttachedLibraryDocument: com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase,
     ) : ChatPort {
         private val readDelegate =
             ChatRepositoryImplReadDelegate(
@@ -87,8 +82,6 @@ class ChatRepositoryImpl
                 messageInferenceTelemetryDao = messageInferenceTelemetryDao,
                 healer = healer,
                 triggerSync = { triggerSync() },
-                ingestLibraryItem = ingestLibraryItem,
-                getAttachedLibraryDocument = getAttachedLibraryDocument,
             )
 
         private fun triggerSync() = syncTrigger.trigger()
@@ -206,7 +199,6 @@ class ChatRepositoryImpl
             messageState: MessageState,
             pipelineStep: PipelineStep?,
             webSearchSources: List<WebSearchSource>,
-            artifacts: List<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>,
             generatedMediaUris: List<String>,
             generatedMediaAssetIds: List<String>,
             generatedMediaTypes: List<String>,
@@ -227,7 +219,6 @@ class ChatRepositoryImpl
                     messageState = messageState,
                     pipelineStep = pipelineStep,
                     webSearchSources = webSearchSources,
-                    artifacts = artifacts,
                     generatedMediaUris = generatedMediaUris,
                     generatedMediaAssetIds = generatedMediaAssetIds,
                     generatedMediaTypes = generatedMediaTypes,
@@ -248,26 +239,12 @@ class ChatRepositoryImpl
             persistDelegate.persistTurnMessages(messages.map(MessagePersistenceMapper::fromSnapshot))
         }
 
-        override suspend fun updateArtifactExportPreference(
-            artifactId: String,
-            format: MimeType,
-        ) {
-            libraryItemMutationDao.updateTargetFormat(
-                itemId = artifactId,
-                targetFormat = format,
-                mimeType = LibraryMimeResolver.mimeTypeForArtifactFormat(format),
-            )
-            triggerSync()
-        }
-
         override suspend fun deleteChat(chatId: ChatId) {
             transactionProvider.runInTransaction {
                 messageDao.softDeleteAllActiveByChatId(chatId)
                 messageFileDao.softDeleteByChatId(chatId)
                 val rowsAffected = chatDao.softDeleteById(chatId)
                 require(rowsAffected > 0) { "Chat not found with id: $chatId" }
-                // Soft-delete related generated documents so sync doesn't resurrect them later.
-                libraryItemMutationDao.softDeleteDocgenByChatId(chatId)
             }
             triggerSync()
         }
@@ -282,7 +259,6 @@ class ChatRepositoryImpl
                 cleanupDao.deleteMessageTranscriptSegments()
                 cleanupDao.deleteChatSummaries()
                 cleanupDao.deleteMessageFiles()
-                cleanupDao.deleteLibraryItemsBySourceKind("DOCGEN")
                 cleanupDao.deleteVisionAnalysis()
                 cleanupDao.deleteWebSearchSources()
                 cleanupDao.deleteEmbeddings()

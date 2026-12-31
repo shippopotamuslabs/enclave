@@ -83,7 +83,6 @@ class ChatViewModelNavigationHappyPathTest {
                 studioRepository = FakeStudioPort(),
                 shareChatUseCase = FakeShareChatUseCase(),
                 chatRepository = FakeChatPort(),
-                exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
                 stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
             )
     }

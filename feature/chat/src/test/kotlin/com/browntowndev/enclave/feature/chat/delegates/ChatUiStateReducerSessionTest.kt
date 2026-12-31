@@ -8,7 +8,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
-import com.browntowndev.enclave.feature.chat.ArtifactExportSheetState
 import com.browntowndev.enclave.feature.chat.ChatMessageProjector
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ShareState
@@ -84,7 +83,6 @@ class ChatUiStateReducerSessionTest {
             shareState = ShareState.Idle,
             isReadOnly = false,
             sharedMessages = emptyList(),
-            artifactExportSheet = ArtifactExportSheetState.Hidden,
             chatId = chatId,
             modelDisplayNames = emptyMap(),
         ),

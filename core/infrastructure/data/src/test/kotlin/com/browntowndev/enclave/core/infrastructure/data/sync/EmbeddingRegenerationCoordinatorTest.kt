@@ -122,7 +122,7 @@ class EmbeddingRegenerationCoordinatorTest {
     @Test
     fun `markFailed re-enqueues items`() =
         runTest {
-            val work = PendingWork(listOf("msg1"), listOf("mem1"), emptyList())
+            val work = PendingWork(listOf("msg1"), listOf("mem1"))
             coordinator.markFailed(work)
             // markFailed does NOT trigger a new debounce; items are just returned to the pending store.
             // No advancement needed to test that items are re-queued.
@@ -161,7 +161,7 @@ class EmbeddingRegenerationCoordinatorTest {
             workManager.cancelUniqueWork("enclave_embedding_regen")
             coordinator.onWorkerFinished()
 
-            coordinator.enqueueDocument("doc1")
+            coordinator.enqueueMemory("mem1")
             advancePastDebounce()
 
             // A second, distinct work request was scheduled after the worker finished.

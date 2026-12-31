@@ -69,7 +69,6 @@ class ActiveTurnSnapshotThrottleTest {
             studioRepository = studioRepository,
             shareChatUseCase = FakeShareChatUseCase(),
             chatRepository = FakeChatPort(),
-            exportArtifactDocumentsUseCase = FakeExportArtifactDocumentsUseCase(),
             stageImageAttachmentUseCase = FakeStageImageAttachmentUseCase(),
         )
     }

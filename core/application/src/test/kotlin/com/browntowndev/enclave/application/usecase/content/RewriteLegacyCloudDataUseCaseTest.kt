@@ -76,7 +76,7 @@ class RewriteLegacyCloudDataUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
                         remoteUrl = "https://storage.test/users/uid-1/library/doc-1",
@@ -100,7 +100,7 @@ class RewriteLegacyCloudDataUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
                         remoteUrl = primaryManifest,
@@ -147,14 +147,14 @@ class RewriteLegacyCloudDataUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "bad",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = "https://storage.test/users/uid-1/library/bad",
                     ),
                     PendingLibraryBlobDownload(
                         id = "good",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = "https://storage.test/users/uid-1/library/good",
@@ -221,7 +221,7 @@ class RewriteLegacyCloudDataUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-local",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = "https://storage.test/users/uid-1/library/doc-local",
@@ -247,7 +247,7 @@ class RewriteLegacyCloudDataUseCaseTest {
                 listOf(
                     PendingLibraryBlobDownload(
                         id = "doc-1",
-                        sourceKind = LibrarySourceKind.DOCGEN,
+                        sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = false,
                         remoteUrl = "https://storage.test/users/uid-1/library/doc-1",

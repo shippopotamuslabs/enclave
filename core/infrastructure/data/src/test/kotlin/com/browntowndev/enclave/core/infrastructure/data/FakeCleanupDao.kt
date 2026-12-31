@@ -68,10 +68,6 @@ class FakeCleanupDao : CleanupDao {
         return 0L
     }
 
-    override suspend fun deleteArtifactBlockEmbeddings(query: androidx.sqlite.db.SupportSQLiteQuery): Long {
-        record("deleteArtifactBlockEmbeddings")
-        return 0L
-    }
 
     override suspend fun deleteWebSearchSources() = record("deleteWebSearchSources")
 

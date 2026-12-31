@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.chat
 
-import com.browntowndev.enclave.domain.model.artifact.mergeArtifactGenerationRequests
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
@@ -14,10 +13,9 @@ internal class ChatAccumulatorCompletionHandlers(
     private val flagCompletedButNotSaved: () -> Unit,
     private val _messages: Map<MessageId, MessageAccumulator>,
 ) {
-    /** Attached-content and terminal states (artifacts through failure). */
+    /** Attached-content and terminal states (media through failure). */
     internal suspend fun reduceCompletionState(state: MessageGenerationState) {
         when (state) {
-            is MessageGenerationState.ArtifactsAttached -> onArtifactsAttached(state)
             is MessageGenerationState.MediaAttached -> onMediaAttached(state)
             is MessageGenerationState.TelemetryCaptured -> onTelemetryCaptured(state)
             is MessageGenerationState.ModelApiRetryScheduled -> onModelApiRetryScheduled(state)
@@ -28,14 +26,6 @@ internal class ChatAccumulatorCompletionHandlers(
             is MessageGenerationState.Blocked -> onBlocked(state)
             is MessageGenerationState.Failed -> onFailed(state)
             else -> Unit
-        }
-    }
-
-    internal suspend fun onArtifactsAttached(state: MessageGenerationState.ArtifactsAttached) {
-        getOrCreateAccumulator(state.modelType).apply {
-            val merged = mergeArtifactGenerationRequests(artifacts.toList(), state.artifacts)
-            artifacts.clear()
-            artifacts.addAll(merged)
         }
     }
 

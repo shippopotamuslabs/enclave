@@ -184,16 +184,6 @@ class FakeCleanupRepository : CleanupPort {
         clearUserContentFailure?.let { throw it }
     }
 
-    /** Number of [deleteAllArtifacts] calls so far (ENC-28). */
-    var deleteAllArtifactsCallCount = 0
-
-    /** When set, [deleteAllArtifacts] throws this after recording the call (ENC-28). */
-    var deleteAllArtifactsFailure: Throwable? = null
-
-    override suspend fun deleteAllArtifacts() {
-        deleteAllArtifactsCallCount++
-        deleteAllArtifactsFailure?.let { throw it }
-    }
 }
 
 class FakeGpuCapability : GpuCapabilityPort {

@@ -18,19 +18,24 @@ class ToolArgumentsJsonNormalizerTest {
             .parseToJsonElement(ToolArgumentsJsonNormalizer.normalize(schema, json))
             .jsonObject
 
+    private val booleanFieldSchema =
+        ToolSchema.fromFullSchema(
+            """{"type":"object","properties":{"artifactId":{"type":"string"},"blocks":{"type":"array"},"isComplete":{"type":"boolean"}},"required":["artifactId"]}""",
+        )
+
     @Test
-    fun `coerces string false to boolean for append_blocks isComplete`() {
+    fun `coerces string false to boolean for isComplete`() {
         val json = """{"artifactId":"art-1","blocks":[],"isComplete":"false"}"""
-        val normalized = normalizedObject(ToolDefinition.APPEND_BLOCKS.schema, json)
+        val normalized = normalizedObject(booleanFieldSchema, json)
 
         assertEquals("false", normalized["isComplete"]!!.jsonPrimitive.content)
         assertFalse(normalized["isComplete"]!!.jsonPrimitive.isString)
     }
 
     @Test
-    fun `coerces string true to boolean for append_blocks isComplete`() {
+    fun `coerces string true to boolean for isComplete`() {
         val json = """{"artifactId":"art-1","blocks":[],"isComplete":"true"}"""
-        val normalized = normalizedObject(ToolDefinition.APPEND_BLOCKS.schema, json)
+        val normalized = normalizedObject(booleanFieldSchema, json)
 
         assertEquals("true", normalized["isComplete"]!!.jsonPrimitive.content)
         assertFalse(normalized["isComplete"]!!.jsonPrimitive.isString)

@@ -199,7 +199,6 @@ class ChatUiStateReducerTurnPhaseTest {
             shareState = ShareState.Idle,
             isReadOnly = false,
             sharedMessages = emptyList(),
-            artifactExportSheet = com.browntowndev.enclave.feature.chat.ArtifactExportSheetState.Hidden,
             chatId = chatId,
             modelDisplayNames = emptyMap(),
         ),

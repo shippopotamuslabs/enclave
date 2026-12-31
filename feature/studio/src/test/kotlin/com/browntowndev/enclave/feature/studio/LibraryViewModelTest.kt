@@ -134,7 +134,7 @@ class LibraryViewModelTest {
                 modifiedAt = 1L,
                 provenance =
                     com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                        sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                        sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC,
                     ),
             ),
         )
@@ -438,37 +438,6 @@ class LibraryViewModelTest {
             albumId = null,
         )
     @Test
-    fun `detail open backfills docgen office twin preview lazily`() =
-        runTest {
-            previewPort.outcome =
-                com.browntowndev.enclave.application.port.repository.LibraryPreviewOutcome.Asset("file:///preview/docx-1.png")
-            libraryItemPort.seed(
-                com.browntowndev.enclave.domain.model.library.LibraryItem(
-                    id = "docx-1",
-                    title = "Contract",
-                    mimeType = MimeType.WORD.value,
-                    segment = com.browntowndev.enclave.domain.model.library.LibrarySegment.DOCUMENTS,
-                    createdAt = 1_000L,
-                    modifiedAt = 1_000L,
-                    provenance =
-                        com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
-                        ),
-                    localUri = "file:///contract.docx",
-                    documentJson = "{\"title\":\"Contract\"}",
-                ),
-            )
-
-            val viewModel = libraryViewModel()
-            viewModel.loadDetailPreview("docx-1")
-
-            assertEquals(1, previewPort.requests.size)
-            assertEquals("docx-1", previewPort.requests.single().item.id)
-            val detailState = viewModel.uiState.first { it.detailPreview != null }
-            assertEquals("file:///preview/docx-1.png", detailState.detailPreview?.previewUri)
-        }
-
-    @Test
     fun `detail open does not generate preview for office item without document json`() =
         runTest {
             libraryItemPort.seed(
@@ -505,11 +474,10 @@ class LibraryViewModelTest {
                     modifiedAt = 1_000L,
                     provenance =
                         com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC,
                         ),
                     localUri = "file:///ready.docx",
                     previewUri = "file:///preview/library_preview_v2_docx-ready.png",
-                    documentJson = "{}",
                 ),
                 com.browntowndev.enclave.domain.model.library.LibraryItem(
                     id = "pdf-docgen",
@@ -520,10 +488,9 @@ class LibraryViewModelTest {
                     modifiedAt = 1_000L,
                     provenance =
                         com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC,
                         ),
                     localUri = "file:///report.pdf",
-                    documentJson = "{}",
                 ),
                 com.browntowndev.enclave.domain.model.library.LibraryItem(
                     id = "docx-blank",
@@ -534,10 +501,9 @@ class LibraryViewModelTest {
                     modifiedAt = 1_000L,
                     provenance =
                         com.browntowndev.enclave.domain.model.library.LibraryProvenance(
-                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.DOCGEN,
+                            sourceKind = com.browntowndev.enclave.domain.model.library.LibrarySourceKind.CAC,
                         ),
                     localUri = "file:///blank.docx",
-                    documentJson = "   ",
                 ),
             )
             val viewModel = libraryViewModel()

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.application.usecase.library
 
-import com.browntowndev.enclave.application.port.cloud.CloudDocumentExtractorPort
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
 import com.browntowndev.enclave.application.port.repository.LibraryItemStatePort
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
@@ -9,7 +8,6 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.util.Clock
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import java.util.Locale
 import javax.inject.Inject
@@ -177,15 +175,13 @@ data class AttachLibraryDocumentOutcome(
  * marker column is shared with viewer-open (`RecordLibraryItemOpenedUseCase`
  * stamps it too), so a document the user opened counts attached in its
  * provenance chat; an origin-ingested, never-opened item never counts.
- * Text resolution prefers live extraction of the kept file over the
- * stored preview excerpt, then stored document JSON; the result is
+ * Text resolution uses the stored preview excerpt; the result is
  * bounded for context with a truncation marker when cut.
  */
 class AttachLibraryDocumentUseCase
     @Inject
     constructor(
         private val itemPort: LibraryItemPort,
-        private val documentExtractor: CloudDocumentExtractorPort,
         private val clock: Clock,
     ) {
         suspend operator fun invoke(
@@ -202,20 +198,8 @@ class AttachLibraryDocumentUseCase
         }
 
         private suspend fun resolveText(item: LibraryItem): String {
-            val stored = item.extractedText?.takeIf { it.isNotBlank() }
-            val text = extractText(item) ?: stored ?: item.documentJson.orEmpty()
+            val text = item.extractedText?.takeIf { it.isNotBlank() }.orEmpty()
             return if (text.length > MAX_TEXT_CHARS) text.take(MAX_TEXT_CHARS) + TRUNCATION_MARKER else text
-        }
-
-        private suspend fun extractText(item: LibraryItem): String? {
-            if (item.localUri.isBlank()) return null
-            return try {
-                documentExtractor.extractText(item.localUri, item.mimeType).content.takeIf { it.isNotBlank() }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                null
-            }
         }
 
         private companion object {

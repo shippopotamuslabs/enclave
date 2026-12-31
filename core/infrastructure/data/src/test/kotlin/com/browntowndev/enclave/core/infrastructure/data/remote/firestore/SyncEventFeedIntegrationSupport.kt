@@ -309,10 +309,8 @@ internal class RecordingEventFeedLibraryItemDao : LibraryItemDao {
     ): Flow<List<LibraryItemEntity>> =
         flowOf(entities.values.filter { it.segment == segment && it.folderId == folderId && !it.deleted })
 
-    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
+    override fun observeChatItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
 
-    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
-        flowOf(entities.values.filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted })
 
     override suspend fun getItemById(id: String): LibraryItemEntity? = entities[id]?.takeUnless { it.deleted }
 

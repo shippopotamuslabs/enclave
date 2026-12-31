@@ -32,8 +32,6 @@ import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.inference.ModelType
-import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportActions
-import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.CacChooserActions
 import com.browntowndev.enclave.feature.chat.delegates.CacRepoPickerActions
 import com.browntowndev.enclave.feature.chat.delegates.CacSessionActions
@@ -134,9 +132,6 @@ class ChatViewModel
         internal val providerAuthCoordinator: ProviderAuthCoordinator
             get() = sessionDeps.providerAuthCoordinator
 
-        internal val artifactExportCoordinator: ArtifactExportCoordinator
-            get() = sessionDeps.artifactExportCoordinator
-
         internal val chatShareCoordinator: ChatShareCoordinator
             get() = sessionDeps.chatShareCoordinator
 
@@ -183,7 +178,6 @@ class ChatViewModel
         val initialChatId: ChatId?
             get() = savedStateHandle.get<String>(ChatNavArgs.CHAT_ID)?.let { ChatId(it) }
 
-        val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
         internal val chatErrorMessagesChannel = Channel<Int>(Channel.BUFFERED)
         val chatErrorMessages: Flow<Int> = chatErrorMessagesChannel.receiveAsFlow()
@@ -280,7 +274,6 @@ class ChatViewModel
         internal val cacRepoPickerActions = CacRepoPickerActions(sessionDeps, vmScope)
         internal val cacSessionActions = CacSessionActions(sessionDeps, vmScope)
         internal val providerAuthActions = ProviderAuthActions(sessionDeps, vmScope)
-        internal val artifactExportActions = ArtifactExportActions(sessionDeps, inputDeps, vmScope) { initialChatId }
         internal val chatSteerEditor = ChatSteerEditor(inputDeps, toolDeps, vmScope) { uiState.value.queuedSteers }
 
         private val photoAttachmentPolicyFlow =
@@ -414,7 +407,6 @@ internal data class ChatUiCombineInputs(
     val shareState: ShareState,
     val isReadOnly: Boolean,
     val sharedMessages: List<Message>,
-    val artifactExportSheet: ArtifactExportSheetState,
     val modelDisplayNames: Map<ModelType, ModelDisplayNameResult>,
     val chatId: ChatId?,
     val hasLiveVoiceProviderAssigned: Boolean,
@@ -448,7 +440,6 @@ private fun buildReduceParams(
         shareState = inputs.shareState,
         isReadOnly = inputs.isReadOnly,
         sharedMessages = inputs.sharedMessages,
-        artifactExportSheet = inputs.artifactExportSheet,
         chatId = inputs.chatId,
         modelDisplayNames = inputs.modelDisplayNames,
         hasConfiguredChatModel = inputs.hasConfiguredChatModel,

@@ -71,7 +71,7 @@ class LibraryDocumentsControllerTest {
             createdAt = createdAt,
             modifiedAt = modifiedAt,
             lastOpenedAt = lastOpenedAt,
-            provenance = LibraryProvenance(sourceKind = LibrarySourceKind.DOCGEN),
+            provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC),
             localUri = "file:///$id.pdf",
         )
 

@@ -11,6 +11,4 @@ interface CleanupPort {
      */
     suspend fun clearUserContent()
 
-    /** Deletes persisted artifact/document rows only (no full user wipe). */
-    suspend fun deleteAllArtifacts()
 }

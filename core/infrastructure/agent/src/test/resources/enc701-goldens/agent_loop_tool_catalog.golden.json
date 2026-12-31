@@ -19,13 +19,13 @@
       "name": "read_context_reference",
       "aliases": [],
       "reproducible": true,
-      "description": "[RARE] Fetch exact content for a context reference ID only when a spill envelope or context sidecar explicitly names that ID. Never use for discovery, search, or browsing references. IDs starting with tool-schema- return the full deferred tool registry (all tools)—use tool_discovery_tool instead. Route retrieval needs: past conversations → search_chat_history; web/current facts → web_search; hidden executable tools → tool_discovery_tool.",
+      "description": "[RARE] Fetch exact content for a context reference ID only when a spill envelope or context sidecar explicitly names that ID. Never use for discovery, search, or browsing references. IDs starting with tool-schema- return the full deferred tool registry (all tools)\u2014use tool_discovery_tool instead. Route retrieval needs: past conversations \u2192 search_chat_history; web/current facts \u2192 web_search; hidden executable tools \u2192 tool_discovery_tool.",
       "schema_hint": {
         "required_fields": [
           {
             "name": "reference_id",
             "ty": "string",
-            "description": "Exact context reference ID from a spill envelope or sidecar; never for discovery or search. tool-schema-* IDs return the full deferred registry—use tool_discovery_tool instead."
+            "description": "Exact context reference ID from a spill envelope or sidecar; never for discovery or search. tool-schema-* IDs return the full deferred registry\u2014use tool_discovery_tool instead."
           }
         ],
         "defaults": {}
@@ -33,7 +33,9 @@
     },
     {
       "name": "web_search",
-      "aliases": ["websearch"],
+      "aliases": [
+        "websearch"
+      ],
       "reproducible": true,
       "schema_hint": {
         "required_fields": [
@@ -48,7 +50,9 @@
     },
     {
       "name": "web_extract",
-      "aliases": ["web_fetch"],
+      "aliases": [
+        "web_fetch"
+      ],
       "reproducible": true,
       "schema_hint": {
         "required_fields": [
@@ -89,14 +93,10 @@
       "schema_hint": null
     },
     {
-      "name": "search_current_artifact",
-      "aliases": [],
-      "reproducible": true,
-      "schema_hint": null
-    },
-    {
       "name": "search_x_recent",
-      "aliases": ["x_search"],
+      "aliases": [
+        "x_search"
+      ],
       "reproducible": true,
       "schema_hint": {
         "required_fields": [],
@@ -119,37 +119,16 @@
       }
     },
     {
-      "name": "start_artifact",
-      "aliases": [],
-      "reproducible": false,
-      "schema_hint": {
-        "required_fields": [
-          { "name": "title", "ty": "string", "description": "Human-readable artifact title" }
-        ],
-        "defaults": {}
-      }
-    },
-    {
-      "name": "append_blocks",
-      "aliases": [],
-      "reproducible": false,
-      "schema_hint": {
-        "required_fields": [
-          { "name": "artifactId", "ty": "string", "description": "ID returned by start_artifact" },
-          { "name": "blocks",     "ty": "array",  "description": "Content blocks to append" }
-        ],
-        "defaults": {
-          "isComplete": false
-        }
-      }
-    },
-    {
       "name": "manage_memories",
       "aliases": [],
       "reproducible": false,
       "schema_hint": {
         "required_fields": [
-          { "name": "action", "ty": "string", "description": "Memory action (add, update, delete, list)" }
+          {
+            "name": "action",
+            "ty": "string",
+            "description": "Memory action (add, update, delete, list)"
+          }
         ],
         "defaults": {}
       }
@@ -186,7 +165,9 @@
     },
     {
       "name": "x_user_tweets",
-      "aliases": ["list_user_tweets"],
+      "aliases": [
+        "list_user_tweets"
+      ],
       "reproducible": true,
       "schema_hint": null
     },

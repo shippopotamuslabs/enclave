@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
-import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.CleanupDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryFolderDao
@@ -44,8 +43,6 @@ object DataContentDaoModulePart2 {
     @Provides
     fun provideLibraryItemStateDao(database: EnclaveDatabase): LibraryItemStateDao = database.libraryItemStateDao()
 
-    @Provides
-    fun provideArtifactBlockEmbeddingDao(database: EnclaveDatabase): ArtifactBlockEmbeddingDao = database.artifactBlockEmbeddingDao()
 
     @Provides
     fun provideCleanupDao(database: EnclaveDatabase): CleanupDao = database.cleanupDao()

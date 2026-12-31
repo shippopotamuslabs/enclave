@@ -208,7 +208,6 @@ class ActiveChatTurnStoreTest {
                 val store = ActiveChatTurnStore()
                 store.publish(key, accumulated("final", state = MessageState.COMPLETE))
 
-                store.attachArtifact(key, key.assistantMessageId, artifact("late"))
                 store.attachMedia(
                     key = key,
                     assistantMessageId = key.assistantMessageId,
@@ -220,9 +219,8 @@ class ActiveChatTurnStoreTest {
 
                 val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
                 assertEquals("final", message?.content)
-                assertEquals(0, message?.artifacts?.size)
                 assertEquals(0, message?.generatedMediaUris?.size)
-                assertEquals(2, logging.warningCalls.size)
+                assertEquals(1, logging.warningCalls.size)
             }
         }
 
@@ -267,7 +265,6 @@ class ActiveChatTurnStoreTest {
                 val store = ActiveChatTurnStore()
                 store.publish(key, accumulated("partial", state = MessageState.FAILED))
 
-                store.attachArtifact(key, key.assistantMessageId, artifact("late"))
                 store.attachMedia(
                     key = key,
                     assistantMessageId = key.assistantMessageId,
@@ -279,9 +276,8 @@ class ActiveChatTurnStoreTest {
 
                 val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
                 assertEquals("partial", message?.content)
-                assertEquals(0, message?.artifacts?.size)
                 assertEquals(0, message?.generatedMediaUris?.size)
-                assertEquals(2, logging.warningCalls.size)
+                assertEquals(1, logging.warningCalls.size)
             }
         }
 
@@ -373,45 +369,6 @@ class ActiveChatTurnStoreTest {
 
             assertNull(store.snapshotValue(key))
             assertNull(store.observeForMessage(key.chatId, seatId).first())
-        }
-
-    @Test
-    fun `attachArtifact appends multiple artifacts for same message`() =
-        runTest {
-            val store = ActiveChatTurnStore()
-            val artifact1 = artifact("title 1")
-            val artifact2 = artifact("title 2")
-
-            // Must publish before attaching to ensure a snapshot exists
-            store.publish(key, accumulated("initial content"))
-            store.attachArtifact(key, key.assistantMessageId, artifact1)
-            store.attachArtifact(key, key.assistantMessageId, artifact2)
-
-            val artifacts =
-                store
-                    .snapshotValue(key)
-                    ?.messages
-                    ?.get(key.assistantMessageId)
-                    ?.artifacts ?: emptyList()
-
-            assertEquals(2, artifacts.size)
-            assertEquals("title 1", artifacts[0].title)
-            assertEquals("title 2", artifacts[1].title)
-        }
-
-    @Test
-    fun `attachArtifact before first publish is replaced by publish`() =
-        runTest {
-            val store = ActiveChatTurnStore()
-            val artifact = artifact("prepublish artifact")
-
-            store.attachArtifact(key, key.assistantMessageId, artifact)
-            store.publish(key, accumulated("streamed answer"))
-
-            val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
-
-            assertEquals("streamed answer", message?.content)
-            assertEquals(emptyList<com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest>(), message?.artifacts)
         }
 
     @Test
@@ -581,15 +538,12 @@ class ActiveChatTurnStoreTest {
         checkNotNull(store.snapshotValue(key)?.messages?.get(key.assistantMessageId))
 
     @Test
-    fun `publish replaces snapshot including attached artifacts`() =
+    fun `publish replaces snapshot wholesale on streaming update`() =
         runTest {
             val store = ActiveChatTurnStore()
-            val artifact = artifact("persisted artifact")
 
             // Publish first to establish the snapshot
             store.publish(key, accumulated("initial text"))
-            // Attach artifact
-            store.attachArtifact(key, key.assistantMessageId, artifact)
 
             // Publish a new snapshot (e.g. streaming text update)
             val newSnapshot = accumulated("updated text")
@@ -598,28 +552,18 @@ class ActiveChatTurnStoreTest {
             val message = store.snapshotValue(key)?.messages?.get(key.assistantMessageId)
 
             assertEquals("updated text", message?.content)
-            assertEquals(0, message?.artifacts?.size)
         }
 
     @Test
-    fun `clear removes all artifacts along with snapshot`() =
+    fun `clear removes snapshot`() =
         runTest {
             val store = ActiveChatTurnStore()
             store.publish(key, accumulated("to be cleared"))
-            store.attachArtifact(key, key.assistantMessageId, artifact("to be cleared"))
 
             store.clear(key)
 
             assertNull(store.snapshotValue(key))
         }
-
-    private fun artifact(title: String): com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest =
-        com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest(
-            artifactId = "artifact-$title",
-            title = title,
-            targetFormat = com.browntowndev.enclave.domain.model.artifact.MimeType.PDF,
-            content = "Stub content for $title",
-        )
 
     private fun accumulated(
         content: String,

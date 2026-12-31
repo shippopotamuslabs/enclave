@@ -1787,8 +1787,8 @@ class LiveVoiceCoordinatorTest {
             fakeSession.emit(
                 LiveVoiceEvent.ToolCallRequested(
                     callId = "call_art",
-                    name = ToolDefinition.START_ARTIFACT.name,
-                    argumentsJson = """{"title":"doc"}""",
+                    name = ToolDefinition.GENERATE_VIDEO.name,
+                    argumentsJson = """{"prompt":"movie"}""",
                 ),
             )
             advanceUntilIdle()

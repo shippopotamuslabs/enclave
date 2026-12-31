@@ -178,28 +178,6 @@ internal suspend fun runToolExecution(
         resultJson = result.resultJson,
         truncated = false,
         softFailure = false,
-        activatedToolNames = artifactCompanionActivations(call.name, result.resultJson),
-    )
-}
-
-/**
- * Successful [ToolDefinition.START_ARTIFACT] must unlock the append/search trio so the next
- * provider turn registers [ToolDefinition.APPEND_BLOCKS] on the wire (Rust merges
- * [AgentToolResult.activatedToolNames] into its active set as well).
- */
-internal fun artifactCompanionActivations(
-    toolName: String,
-    resultJson: String,
-): List<String> {
-    if (toolName != ToolDefinition.START_ARTIFACT.name) return emptyList()
-    val status =
-        runCatching {
-            Json.parseToJsonElement(resultJson).jsonObject["status"]?.jsonPrimitive?.content
-        }.getOrNull()
-    if (status != "success") return emptyList()
-    return listOf(
-        ToolDefinition.APPEND_BLOCKS.name,
-        ToolDefinition.SEARCH_CURRENT_ARTIFACT.name,
     )
 }
 

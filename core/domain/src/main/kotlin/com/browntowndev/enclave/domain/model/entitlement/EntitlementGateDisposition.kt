@@ -33,7 +33,7 @@ fun entitlementGateDisposition(
     // presence/onboarding combination. The bypass shortcuts must not attach
     // the nav graph while the first check is in flight: cold-start defaults
     // can report NoAccount / onboarding incomplete before persisted values
-    // load, and a turn sent in that window used to pin the docgen path.
+    // load, and a turn sent in that window used to pin the removed document path.
     if (entitlement == EntitlementState.Checking) return EntitlementGateDisposition.Loading
     if (!onboardingCompleted) return EntitlementGateDisposition.Bypass
     if (presence == AccountPresence.NoAccount) return EntitlementGateDisposition.Bypass

@@ -61,8 +61,6 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
     private val embeddingEngine = FakeEmbeddingEngine()
     private val messageRepository = FakeMessagePort()
     private val memoriesRepository = FakeMemoriesPort()
-    private val libraryItemDao = FakeLibraryItemDao()
-    private val artifactBlockEmbeddingDao = FakeArtifactBlockEmbeddingDao()
     private val embeddingDao = FakeEmbeddingDao()
     private val telemetry = FakeTelemetry()
 
@@ -255,11 +253,8 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                     EmbeddingRegenerationStoreAdapter(
                         messageDao(),
                         database.memoriesDao(),
-                        libraryItemDao,
-                        artifactBlockEmbeddingDao,
                         embeddingDao,
                         messageRepository,
-                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
                     ),
                     messageRepository,
                     memoriesRepository,
@@ -291,11 +286,8 @@ class EmbeddingRegenerationWorkerTest : InMemoryEnclaveDatabaseTest() {
                     EmbeddingRegenerationStoreAdapter(
                         messageDao(),
                         database.memoriesDao(),
-                        libraryItemDao,
-                        artifactBlockEmbeddingDao,
                         embeddingDao,
                         messageRepository,
-                        SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
                     ),
                     messageRepository,
                     memoriesRepository,

@@ -10,7 +10,6 @@ import androidx.work.ProgressUpdater
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.impl.utils.taskexecutor.WorkManagerTaskExecutor
-import com.browntowndev.enclave.core.infrastructure.data.local.ArtifactBlockEmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EmbeddingEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemDao
@@ -82,10 +81,7 @@ class FakeLibraryItemDao : LibraryItemDao {
     ): Flow<List<LibraryItemEntity>> =
         flowOf(items.values.filter { it.segment == segment && it.folderId == folderId && !it.deleted })
 
-    override fun observeDocgenItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
-
-    override fun observeDocgenItemsByMessageId(messageId: MessageId): Flow<List<LibraryItemEntity>> =
-        flowOf(items.values.filter { it.messageId == messageId && it.sourceKind == "DOCGEN" && !it.deleted })
+    override fun observeChatItemsByChatId(chatId: ChatId): Flow<List<LibraryItemEntity>> = flowOf(emptyList())
 
     override suspend fun getItemById(id: String): LibraryItemEntity? = items[id]?.takeIf { !it.deleted }
 
@@ -115,24 +111,6 @@ class FakeLibraryItemDao : LibraryItemDao {
         items.values
             .filter { it.segment == segment && it.sourceKind == sourceKind && !it.deleted }
             .map { it.id }
-}
-
-/** In-memory [ArtifactBlockEmbeddingDao] fake. */
-class FakeArtifactBlockEmbeddingDao : ArtifactBlockEmbeddingDao {
-    /** Raw-query SQL strings passed to the block-embedding writers, in call order. */
-    val blockEmbeddingWrites = mutableListOf<String>()
-
-    override suspend fun deleteBlockEmbedding(query: SupportSQLiteQuery): Int {
-        blockEmbeddingWrites += query.sql
-        return 1
-    }
-
-    override suspend fun insertBlockEmbedding(query: SupportSQLiteQuery): Long {
-        blockEmbeddingWrites += query.sql
-        return 1L
-    }
-
-    override suspend fun searchSimilarBlocks(query: SupportSQLiteQuery): List<String> = emptyList()
 }
 
 /**
