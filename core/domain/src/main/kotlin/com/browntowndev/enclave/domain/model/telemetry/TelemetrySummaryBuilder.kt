@@ -44,17 +44,17 @@ object TelemetrySummaryBuilder {
         return MessageTelemetrySummary(
             messageId = messageId,
             requestCount = rows.size,
-            providerLabel = singleProviderLabel(rows.map { it.providerLabel }),
-            modelLabel = singleModelLabel(rows.map { it.modelLabel }),
+            providerLabel = TelemetrySummaryBreakdown.singleProviderLabel(rows.map { it.providerLabel }),
+            modelLabel = TelemetrySummaryBreakdown.singleModelLabel(rows.map { it.modelLabel }),
             totalCostUsd = totalCost,
-            costStatus = aggregateCostStatus(rows),
-            averageTtftMs = averageTtft(rows),
-            averageOutputTokensPerSecond = weightedOutputSpeed(rows),
-            totalInputTokens = sumOrNull(rows) { it.inputTokens },
+            costStatus = TelemetrySummaryMetrics.aggregateCostStatus(rows),
+            averageTtftMs = TelemetrySummaryMetrics.averageTtft(rows),
+            averageOutputTokensPerSecond = TelemetrySummaryMetrics.weightedOutputSpeed(rows),
+            totalInputTokens = TelemetrySummaryMetrics.sumOrNull(rows) { it.inputTokens },
             totalInputTokensNormalized = TelemetryInputTokenMetrics.peakNormalizedInputTokens(rows),
             billingInputTokensNormalized = TelemetryInputTokenMetrics.sumNormalizedInputTokens(rows),
-            totalOutputTokens = sumOrNull(rows) { it.outputTokens },
-            totalReasoningTokens = sumOrNull(rows) { it.reasoningTokens },
+            totalOutputTokens = TelemetrySummaryMetrics.sumOrNull(rows) { it.outputTokens },
+            totalReasoningTokens = TelemetrySummaryMetrics.sumOrNull(rows) { it.reasoningTokens },
             totalCacheReadInputTokens = TelemetryInputTokenMetrics.sumCacheReadInputTokens(rows),
             peakCacheReadInputTokens = TelemetryInputTokenMetrics.peakAlignedCacheReadInputTokens(rows),
             totalCacheWriteInputTokens = TelemetryInputTokenMetrics.sumCacheWriteInputTokens(rows),
@@ -80,8 +80,8 @@ object TelemetrySummaryBuilder {
             telemetryBackedTurnCount = messageIds.size,
             missingTelemetryTurnCount = (assistantTurnCount - messageIds.size).coerceAtLeast(0),
             totalCostUsd = costSum,
-            averageTtftMs = averageTtft(rows),
-            averageOutputTokensPerSecond = weightedOutputSpeed(rows),
+            averageTtftMs = TelemetrySummaryMetrics.averageTtft(rows),
+            averageOutputTokensPerSecond = TelemetrySummaryMetrics.weightedOutputSpeed(rows),
             totalInputTokens = rows.mapNotNull { it.inputTokens }.sum(),
             peakInputTokensNormalized = TelemetryInputTokenMetrics.sumOfPerMessagePeakNormalizedInput(rows),
             totalInputTokensNormalized = TelemetryInputTokenMetrics.sumNormalizedInputTokens(rows) ?: 0,
@@ -93,8 +93,8 @@ object TelemetrySummaryBuilder {
             totalCacheWriteInputTokens =
                 rows.mapNotNull { it.cacheWriteInputTokens ?: it.cacheCreationInputTokens }.sum(),
             cacheHitRatePercent = cacheHitRate(rows),
-            providerBreakdown = providerBreakdown(rows),
-            modelBreakdown = modelBreakdown(rows),
+            providerBreakdown = TelemetrySummaryBreakdown.providerBreakdown(rows),
+            modelBreakdown = TelemetrySummaryBreakdown.modelBreakdown(rows),
             rows = rows,
         )
     }
@@ -105,7 +105,7 @@ object TelemetrySummaryBuilder {
         now: Instant,
         zoneId: ZoneId,
     ): UsageSpendSummary {
-        val filtered = filterByPeriod(rows, period, now, zoneId)
+        val filtered = TelemetrySummaryPeriod.filterByPeriod(rows, period, now, zoneId)
         val costRows = filtered.filter { it.costUsd != null }
         val totalCost =
             costRows
@@ -119,13 +119,13 @@ object TelemetrySummaryBuilder {
         val kindByLabel = filtered.groupBy({ it.providerLabel }, { it.sourceKind })
         return UsageSpendSummary(
             period = period,
-            periodStartUtcMs = periodStartMs(period, now, zoneId),
-            periodEndUtcMs = periodEndMs(period, now, zoneId),
+            periodStartUtcMs = TelemetrySummaryPeriod.startMs(period, now, zoneId),
+            periodEndUtcMs = TelemetrySummaryPeriod.endMs(period, now, zoneId),
             totalCostUsd = totalCost,
             telemetryBackedTurnCount = messageIds.size,
             missingCostTurnCount = missingCostTurnCount,
             providerBreakdown =
-                providerBreakdown(filtered).map { row ->
+                TelemetrySummaryBreakdown.providerBreakdown(filtered).map { row ->
                     // Provider labels are kind-disjoint, so a group is LOCAL only when every row is LOCAL.
                     val sourceKind =
                         if (kindByLabel[row.providerLabel].orEmpty().all { it == TelemetrySourceKind.LOCAL }) {

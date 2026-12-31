@@ -141,5 +141,8 @@ private fun JsonArray.firstCompositeSchemaType(): String? =
 
 object ToolSchemaGenerator {
     fun <T : ToolParameters> generateSchema(klass: KClass<T>): ToolSchema =
-        ToolSchema(JsonObject(generateProperties(klass)), getRequired(klass))
+        ToolSchema(
+            JsonObject(ToolSchemaClassSchema.generateProperties(klass)),
+            ToolParamReflection.getRequired(klass),
+        )
 }
