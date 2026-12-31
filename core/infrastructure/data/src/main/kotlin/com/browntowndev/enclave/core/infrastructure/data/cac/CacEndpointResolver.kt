@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,26 +34,34 @@ import javax.inject.Singleton
  * release builds bind a provider that always returns null.
  */
 @Singleton
-class CacEndpointResolver
+class CacEndpointResolver(
+    private val idTokenProvider: FirebaseIdTokenProvider,
+    private val gatewayUrlProvider: CacGatewayUrlProvider,
+    private val daemonOverrideProvider: CacDaemonOverrideProvider,
+    private val okHttpClient: OkHttpClient = OkHttpClient(),
+    private val successCacheNanos: Long = REACHABLE_CACHE_NANOS,
+    private val graceWindowNanos: Long = REACHABLE_GRACE_NANOS,
+) : CacEffectiveEndpointPort {
+
+    // Production DI (ENC-1356): Dagger cannot bind the duration defaults
+    // above, so the injected constructor delegates with the constants.
     @Inject
     constructor(
-        private val idTokenProvider: FirebaseIdTokenProvider,
-        private val gatewayUrlProvider: CacGatewayUrlProvider,
-        private val daemonOverrideProvider: CacDaemonOverrideProvider,
-        private val okHttpClient: OkHttpClient = OkHttpClient(),
-    ) : CacEffectiveEndpointPort {
+        idTokenProvider: FirebaseIdTokenProvider,
+        gatewayUrlProvider: CacGatewayUrlProvider,
+        daemonOverrideProvider: CacDaemonOverrideProvider,
+        okHttpClient: OkHttpClient,
+    ) : this(
+        idTokenProvider = idTokenProvider,
+        gatewayUrlProvider = gatewayUrlProvider,
+        daemonOverrideProvider = daemonOverrideProvider,
+        okHttpClient = okHttpClient,
+        successCacheNanos = REACHABLE_CACHE_NANOS,
+        graceWindowNanos = REACHABLE_GRACE_NANOS,
+    )
 
-        @Volatile
-        private var lastReachableAtNanos: Long? = null
-
-        @Volatile
-        private var consecutiveFailures: Int = 0
-
-        // Test seams (ENC-1356): production keeps the companion defaults;
-        // tests shrink the success cache to reach the grace window.
-        internal var successCacheNanos: Long = REACHABLE_CACHE_NANOS
-
-        internal var graceWindowNanos: Long = REACHABLE_GRACE_NANOS
+    @Volatile
+    private var lastReachableAtNanos: Long? = null
         /**
          * Resolves the session port's endpoint, or throws
          * [CacRemoteException.NotConfigured]. A debug override wins when
@@ -158,21 +168,16 @@ class CacEndpointResolver
                 if (now - last < successCacheNanos) return EndpointProbeResult.REACHABLE_CACHED
             }
             repeat(MAX_PROBE_ATTEMPTS) {
+                currentCoroutineContext().ensureActive()
                 if (probeReachable(endpoint)) {
-                    consecutiveFailures = 0
                     lastReachableAtNanos = System.nanoTime()
                     return EndpointProbeResult.REACHABLE_LIVE
                 }
-                consecutiveFailures++
             }
             lastReachableAtNanos?.let { last ->
                 if (System.nanoTime() - last < graceWindowNanos) return EndpointProbeResult.REACHABLE_CACHED
             }
-            return if (consecutiveFailures >= MAX_PROBE_ATTEMPTS) {
-                EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE
-            } else {
-                EndpointProbeResult.UNREACHABLE_LIVE
-            }
+            return EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE
         }
 
         private suspend fun probeReachable(endpoint: String): Boolean {

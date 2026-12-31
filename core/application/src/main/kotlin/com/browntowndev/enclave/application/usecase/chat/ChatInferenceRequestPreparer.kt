@@ -18,6 +18,7 @@ import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
 import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -233,17 +234,13 @@ internal class SearchConfiguration(
     val webSearchConfigured: Boolean,
     val xSearchConfigured: Boolean,
     val cacAccess: CacAccess,
-    val cacReachable: Boolean,
-    // ENC-1356: true only on a confirmed-down probe verdict (consecutive
-    // failures, no recent success). The tool plan builder fails the turn
-    // loudly on this verdict instead of silently routing to docgen.
-    val cacConfirmedDown: Boolean = false,
-    // ENC-1356: false only when no endpoint URL resolved at all
-    // (NO_ENDPOINT). There is nothing to fail open to on that verdict.
-    val cacEndpointResolved: Boolean = true,
+    // ENC-1356: the probe verdict for this turn; null means no probe ran
+    // (non-Live access). The tool plan builder derives reachability,
+    // confirmed-down, and endpoint resolution from this one value.
+    val cacProbeResult: EndpointProbeResult? = null,
     val userMessage: Message?,
     val reasoningBudget: Int,
-    // ENC-1342: true only when cacAccess/cacReachable were computed from a
+    // ENC-1342: true only when cacAccess/cacProbeResult were computed from a
     // settled (non-Checking) entitlement state. Required (no default) so
     // every construction states it explicitly. The tool plan builder may pin
     // a document route only when this holds.

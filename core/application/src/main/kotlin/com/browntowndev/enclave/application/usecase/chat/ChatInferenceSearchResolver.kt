@@ -86,7 +86,7 @@ internal class ChatInferenceSearchResolver(
             settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
         // ENC-1342: never decide a document route from a transient Checking
         // read. Suspend until the entitlement machine settles (bounded), then
-        // compute cacAccess/cacReachable once. A timeout treats the state as
+        // compute cacAccess/cacProbeResult once. A timeout treats the state as
         // Checking: Hidden access, docgen this turn, and nothing pins.
         val settledEntitlementState = awaitSettledEntitlementState(correlationId)
         val settledState = settledEntitlementState ?: EntitlementState.Checking
@@ -98,16 +98,12 @@ internal class ChatInferenceSearchResolver(
         // ENC-1354: probeEndpoint keeps the live/cached distinction for
         // tracing. Probe only for Live access (correction): restoring the
         // pre-change short-circuit means non-Live turns pay no network probe.
+        // ENC-1356: the tool plan builder derives reachability,
+        // confirmed-down, and NO_ENDPOINT from this one verdict. Only a
+        // confirmed-down verdict (retries exhausted, no recent success)
+        // may fail the turn; an unconfirmed failure fails open there.
         val probeResult =
             if (cacAccess == CacAccess.Live) cacEffectiveEndpointPort.probeEndpoint() else null
-        val cacReachable = probeResult?.isReachable == true
-        // ENC-1356: only a confirmed-down verdict (retries exhausted, no
-        // recent success) may fail the turn; an unconfirmed failure
-        // fails open at the tool plan builder.
-        val cacConfirmedDown = probeResult?.isConfirmedDown == true
-        // ENC-1356: NO_ENDPOINT is not a probe failure — there is no
-        // endpoint to fail open to, so the docgen path stays.
-        val cacEndpointResolved = probeResult != EndpointProbeResult.NO_ENDPOINT
         emitTurnInputsTrace(
             correlationId = correlationId,
             settledState = settledState,
@@ -145,9 +141,7 @@ internal class ChatInferenceSearchResolver(
             webSearchConfigured = webSearchConfigured,
             xSearchConfigured = xSearchConfigured,
             cacAccess = cacAccess,
-            cacReachable = cacReachable,
-            cacConfirmedDown = cacConfirmedDown,
-            cacEndpointResolved = cacEndpointResolved,
+            cacProbeResult = probeResult,
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
             entitlementSettled = settledEntitlementState != null,

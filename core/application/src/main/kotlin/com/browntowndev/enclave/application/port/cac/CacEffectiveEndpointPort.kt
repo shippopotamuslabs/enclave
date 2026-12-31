@@ -48,8 +48,10 @@ interface CacEffectiveEndpointPort {
      * exhausted retries with no recent success report
      * [EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE].
      */
-    suspend fun probeEndpoint(): EndpointProbeResult =
-        if (isEndpointReachable()) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
+    suspend fun probeEndpoint(): EndpointProbeResult {
+        if (effectiveEndpointUrlOrNull() == null) return EndpointProbeResult.NO_ENDPOINT
+        return if (isEndpointReachable()) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
+    }
 }
 
 /** Endpoint port that never resolves; the document-routing fallback default (ENC-1092). */

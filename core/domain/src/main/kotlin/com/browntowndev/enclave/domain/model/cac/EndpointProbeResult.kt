@@ -17,6 +17,14 @@ enum class EndpointProbeResult {
     REACHABLE_LIVE,
     REACHABLE_CACHED,
     UNREACHABLE_LIVE,
+
+    /**
+     * Legacy decode-only value for historical telemetry payloads (ENC-1356):
+     * production never emits this anymore, but old payloads that carry the
+     * name `UNREACHABLE_CACHED` must still decode. See
+     * `TelemetryEventDecisionCodec.decodeDecisionTraceOutcome`, which reads
+     * `probeResult` via `enumOrNull<EndpointProbeResult>`.
+     */
     UNREACHABLE_CACHED,
     UNREACHABLE_CONFIRMED_LIVE,
     NO_ENDPOINT,

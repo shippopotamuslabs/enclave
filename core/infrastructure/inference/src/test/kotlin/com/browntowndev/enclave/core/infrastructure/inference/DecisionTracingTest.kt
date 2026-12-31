@@ -117,22 +117,26 @@ class DecisionTracingTest {
         }
 
     // ENC-1356: a confirmed-down verdict fails turn preparation loudly;
-    // TURN_INPUTS still traces the confirmed probe result.
+    // TURN_INPUTS still traces the confirmed probe result. The failed
+    // turn must leave the monotonic activation store unchanged, so it
+    // never pins the chat from intent names it never got to use.
     @Test
     fun `confirmed down probe verdict fails turn preparation`() =
         runTest {
             val telemetry = FakeTelemetry()
+            val store = FakeMonotonicToolActivationPort()
             org.junit.jupiter.api.assertThrows<com.browntowndev.enclave.domain.model.cac.CacEnvironmentUnconfirmedException> {
                 prepare(
                     chatInferencePreparer(
                         entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
-                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                        monotonicToolActivation = store,
                         telemetry = telemetry,
                         probeResultOverride = EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
                     ),
                 )
             }
 
+            assertTrue(store.activatedNames(ChatId("chat-1")).isEmpty())
             val inputs =
                 telemetry.emittedDecisionTraceOutcomes.single { it.point == DecisionTracePoint.TURN_INPUTS }
             assertEquals(EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE, inputs.probeResult)
