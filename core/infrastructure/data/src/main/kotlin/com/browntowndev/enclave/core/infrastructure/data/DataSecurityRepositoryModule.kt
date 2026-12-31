@@ -35,6 +35,7 @@ abstract class DataSecurityRepositoryModule {
     @Singleton
     abstract fun bindApiKeyProvider(impl: ApiKeyProviderImpl): ApiKeyProviderPort
 
+    // Device-key binding lands with ENC-1364 vault deletion.
     @Binds
     @Singleton
     abstract fun bindCryptoManager(
