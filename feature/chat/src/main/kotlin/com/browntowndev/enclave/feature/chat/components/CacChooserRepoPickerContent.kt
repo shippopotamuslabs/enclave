@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -19,99 +20,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserDividedItems
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserGroup
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserIconSlot
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserInfoRow
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
-import com.browntowndev.enclave.feature.chat.workbench.workbenchStatusText
-import com.browntowndev.enclave.feature.chat.CacChooserStepUi
-import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerSection
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.feature.chat.CacChooserStepUi
+import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.R
-
-@Composable
-internal fun ChooserEnvironmentsGroup(
-    chooser: CacSessionChooserUiState,
-    filteredEnvironments: List<WorkbenchEnvironmentRowUi>,
-    browseQuery: String,
-    resources: android.content.res.Resources,
-    onEnvironmentSelected: (String) -> Unit,
-) {
-    // Failed with no saved default: the banner above is the single failure
-    // message, so no empty group repeats it below.
-    if (suppressesEmptyFailureGroup(chooser, browseQuery)) return
-    EnclaveChooserGroup {
-        when {
-            chooser.isLoadingEnvironments -> {
-                EnclaveChooserInfoRow(
-                    text = stringResource(R.string.cac_chooser_loading),
-                    leading = {
-                        EnclaveChooserIconSlot {
-                            EnclaveCircularProgressIndicator(modifier = Modifier.size(16.dp))
-                        }
-                    },
-                )
-            }
-            filteredEnvironments.isEmpty() -> {
-                EnclaveChooserInfoRow(
-                    text =
-                        stringResource(
-                            if (browseQuery.isNotBlank()) {
-                                R.string.cac_chooser_no_search_results
-                            } else {
-                                R.string.cac_chooser_no_environments
-                            },
-                        ),
-                )
-            }
-            else -> {
-                EnclaveChooserDividedItems(filteredEnvironments) { environment ->
-                    ChooserEnvironmentRow(
-                        environment = environment,
-                        selected = environment.name == chooser.selectedEnvironment,
-                        isJustAdded = environment.name == chooser.justAddedEnvironment,
-                        statusText = resources.workbenchStatusText(environment.status),
-                        onClick = { onEnvironmentSelected(environment.name) },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun ChooserStartSection(
-    chooser: CacSessionChooserUiState,
-    onManualEnvironmentClick: () -> Unit,
-    onStartClick: () -> Unit,
-) {
-    if (chooser.isStartBlocked) {
-        Text(
-            text = stringResource(R.string.cac_chooser_unpublished_hint),
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
-        EnclaveTextButton(
-            text = stringResource(R.string.cac_chooser_finish_setup),
-            onClick = onManualEnvironmentClick,
-        )
-    }
-    EnclavePrimaryButton(
-        text = stringResource(R.string.cac_chooser_start),
-        onClick = onStartClick,
-        enabled = chooser.canStart,
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
 
 internal data class ChooserRepoPickerStepArgs(
     val chooser: CacSessionChooserUiState,
@@ -275,3 +194,99 @@ internal fun ChooserRepoPickerFooter(
         )
     }
 }
+
+@Composable
+internal fun ChooserRepoPickerFooterMessages(
+    chooser: CacSessionChooserUiState,
+    pickerStep: CacChooserStepUi.RepoPicker,
+    sections: List<GitHubRepoPickerSection>,
+    picked: Boolean,
+) {
+    if (pickerStep.searchQuery.isNotBlank() && sections.all { it.repositories.isEmpty() }) {
+        Text(
+            text = stringResource(R.string.cac_chooser_no_repo_results),
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    }
+    if (pickerStep.binding == CacChooserStepUi.RepoPicker.BindState.Failed) {
+        Text(
+            text = stringResource(R.string.cac_chooser_bind_failed),
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.error,
+        )
+    }
+    if (!picked) {
+        Text(
+            text =
+                if (chooser.selectedEnvironment.isNotBlank()) {
+                    stringResource(R.string.cac_chooser_picker_hint_env, chooser.selectedEnvironment)
+                } else {
+                    stringResource(R.string.cac_chooser_picker_hint)
+                },
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+        )
+    }
+}
+
+/**
+ * In-place GitHub connect view for the chooser's repo section (ENC-1130):
+ * shown instead of the shared picker while Disconnected. [message] carries
+ * the last connect failure and stays visible above the button until the
+ * picker reloads on resume.
+ */
+@Composable
+internal fun CacChooserConnectView(
+    message: String?,
+    onConnect: () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_github_mark),
+            contentDescription = null,
+            tint = EnclaveThemeAccessor.colors.textPrimary,
+            modifier = Modifier.size(40.dp),
+        )
+        Text(
+            text = stringResource(R.string.cac_chooser_connect_body),
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        if (!message.isNullOrBlank()) {
+            Text(
+                text = message,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = EnclaveThemeAccessor.colors.error,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        EnclavePrimaryButton(
+            text = stringResource(R.string.cac_chooser_repo_connect_action),
+            onClick = onConnect,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+internal fun chatRepoPickerCopy(): GitHubRepoPickerCopy =
+    GitHubRepoPickerCopy(
+        loading = stringResource(R.string.cac_chooser_repo_loading),
+        failed = stringResource(R.string.cac_chooser_repo_failed),
+        connectPrompt = stringResource(R.string.cac_chooser_repo_connect),
+        connectAction = stringResource(R.string.cac_chooser_repo_connect_action),
+        empty = stringResource(R.string.cac_chooser_repo_empty),
+        manageApp = stringResource(R.string.cac_chooser_repo_manage),
+        retry = stringResource(R.string.cac_chooser_repo_retry),
+        choosePrompt = stringResource(R.string.cac_chooser_repo_choose),
+        showLoadingSpinner = true,
+    )
