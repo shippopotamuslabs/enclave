@@ -51,11 +51,17 @@ jobs:
         java-version: ${{ steps.java-version.outputs.version }}
         distribution: 'temurin'
 
+    # ENC-1056: scheduled java-kotlin tracing fails on Kotlin 2.5.0
+    # (CodeQL supports <2.4.30). build-mode: none creates the database
+    # without building the source code, per the codeql-action init
+    # inputs. The build signal comes from the ci.yml assemble jobs
+    # (assemble-debug, assemble-release-gate). Restore autobuild/manual
+    # build tracing when CodeQL supports the pinned Kotlin version.
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v4
       with:
         languages: 'java-kotlin'
-        build-mode: manual
+        build-mode: none
         tools: linked
         config-file: .github/codeql-config.yml
 
@@ -76,13 +82,6 @@ jobs:
         mkdir -p local-image-gen-android/src/main/cpp/engine/thirdparty/stb
         curl -fL -o local-image-gen-android/src/main/cpp/engine/thirdparty/stb/stb_image.h \
           "https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h"
-
-    - name: Build with Gradle
-      # We use assembleDebug to ensure all Kotlin/Java code is compiled
-      # --no-daemon and --no-build-cache are important so CodeQL can trace the full build
-      run: |
-        chmod +x gradlew
-        ./gradlew clean assembleDebug --no-daemon --no-build-cache --parallel -Pandroid.builder.sdk.download=true
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4
