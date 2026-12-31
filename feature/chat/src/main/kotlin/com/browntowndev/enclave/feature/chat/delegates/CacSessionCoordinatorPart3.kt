@@ -1,18 +1,23 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.deriveEnvironmentName
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
-import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
-import com.browntowndev.enclave.feature.chat.toUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.toEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.toUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +57,18 @@ internal fun CacSessionChooserUiState.withEnvironments(
 
 internal fun CacSessionCoordinator.observeEntitlementAccess(scope: CoroutineScope) {
     observeEntitlementStateUseCase()
-        .onEach { entitlement -> applyEntitlementAccess(entitlement.toCacAccess().toUi()) }
+        .onEach { entitlement ->
+            // ENC-1354: one SURFACE_OBSERVED trace per entitlement observation.
+            telemetry.emitDecisionTraceSafely(
+                decisionTrace(
+                    point = DecisionTracePoint.SURFACE_OBSERVED,
+                    surface = DecisionSurface.SESSION_COORDINATOR,
+                    entitlementStateKind = entitlement.toTraceKind(),
+                    cacAccess = entitlement.toCacAccess(),
+                ),
+            )
+            applyEntitlementAccess(entitlement.toCacAccess().toUi())
+        }
         .launchIn(scope)
 }
 

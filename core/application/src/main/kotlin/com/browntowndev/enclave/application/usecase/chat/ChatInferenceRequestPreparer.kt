@@ -14,6 +14,8 @@ import com.browntowndev.enclave.application.port.repository.DenyAllowedExtractUr
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -33,6 +35,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.memory.Memory
+import com.browntowndev.enclave.domain.model.telemetry.CorrelationId
 import com.browntowndev.enclave.domain.util.Clock
 
 // ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -51,6 +54,7 @@ class ChatInferenceRequestPreparer(
     private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
     private val clock: Clock,
     private val turnContextContributors: List<TurnContextContributor>,
+    private val telemetry: Telemetry = NoopTelemetry,
 ) {
 
     private val searchResolver =
@@ -63,6 +67,8 @@ class ChatInferenceRequestPreparer(
             searchIntentClassifier = searchIntentClassifier,
             embeddingEnginePort = embeddingEnginePort,
             turnContextContributors = turnContextContributors,
+            clock = clock,
+            telemetry = telemetry,
         )
     private val toolPlanBuilder =
         ChatInferenceToolPlanBuilder(
@@ -71,6 +77,7 @@ class ChatInferenceRequestPreparer(
             clock = clock,
             embeddingEnginePort = embeddingEnginePort,
             toolSearchEmbeddingCache = toolSearchEmbeddingCache,
+            telemetry = telemetry,
         )
 
     // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -234,6 +241,9 @@ internal class SearchConfiguration(
     // every construction states it explicitly. The tool plan builder may pin
     // a document route only when this holds.
     val entitlementSettled: Boolean,
+    // ENC-1354 decision-trace correlation for the turn verdict; default
+    // keeps non-resolver constructions (tests) compiling.
+    val correlationId: CorrelationId? = null,
 )
 
 internal class ToolActivationPlan(

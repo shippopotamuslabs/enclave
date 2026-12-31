@@ -6,10 +6,12 @@ import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationP
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.TelemetryDecodeResult
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.decode
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.encodeDecisionTraceOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.encodeInferenceOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.encodeOperationOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.encodeProviderMetric
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.encodeToolOutcome
+import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactDecisionTraceOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactInferenceOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactOperationOutcome
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.redactProviderMetric
@@ -19,6 +21,7 @@ import com.browntowndev.enclave.core.infrastructure.data.telemetry.StartedTeleme
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetrySpanRecorder
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryTraceParent
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -235,6 +238,7 @@ internal class OtelTelemetryEmitterHelpersDelegate {
             is ToolOutcome -> encodeToolOutcome(redactToolOutcome(event))
             is OperationOutcome -> encodeOperationOutcome(redactOperationOutcome(event))
             is ProviderMetric -> encodeProviderMetric(redactProviderMetric(event))
+            is DecisionTraceOutcome -> encodeDecisionTraceOutcome(redactDecisionTraceOutcome(event))
         }
 
     fun recordedSeverity(entity: TelemetryEventEntity): TelemetrySeverity =
@@ -346,6 +350,14 @@ internal class OtelTelemetryEmitterEmitDelegate(
                     counter = instruments.operationCounter,
                 )
             is ProviderMetric -> recordProviderMetric(event, instruments.histogram)
+            is DecisionTraceOutcome ->
+                emitDecisionTraceOutcomeLog(
+                    entity = entity,
+                    outcome = event,
+                    logger = logger,
+                    helpersDelegate = helpersDelegate,
+                    correlation = correlationProvider.correlationContext(),
+                )
         }
     }
 
@@ -642,3 +654,64 @@ private fun SpanKind.toOtelSpanKind(): OtelSpanKind =
         SpanKind.PROXY_REQUEST -> OtelSpanKind.CLIENT
         SpanKind.OUTBOX_FLUSH -> OtelSpanKind.INTERNAL
     }
+
+private fun AttributesBuilder.putDecisionIdentity(outcome: DecisionTraceOutcome) {
+    put(AttributeKey.stringKey("decision.point"), outcome.point.name)
+    put(AttributeKey.stringKey("decision.surface"), outcome.surface.name)
+    outcome.correlationId?.let {
+        put(AttributeKey.stringKey(TelemetryCorrelationAttributes.CORRELATION_ID), TelemetryPiiScrubber.scrub(it.value).orEmpty())
+    }
+    outcome.entitlementStateKind?.let { put(AttributeKey.stringKey("decision.state"), it.name) }
+    outcome.previousStateKind?.let { put(AttributeKey.stringKey("decision.previous_state"), it.name) }
+    outcome.transitionCause?.let { put(AttributeKey.stringKey("decision.cause"), it.name) }
+}
+
+private fun AttributesBuilder.putDecisionAccess(outcome: DecisionTraceOutcome) {
+    outcome.cacAccess?.let { put(AttributeKey.stringKey("decision.cac_access"), it.name) }
+    outcome.probeResult?.let { put(AttributeKey.stringKey("decision.probe"), it.name) }
+    outcome.configId?.let { put(AttributeKey.stringKey("decision.config_id"), TelemetryPiiScrubber.scrub(it.value).orEmpty()) }
+    outcome.modelId?.let { put(AttributeKey.stringKey("model.id"), TelemetryPiiScrubber.scrub(it.value).orEmpty()) }
+    outcome.isLocal?.let { put(AttributeKey.booleanKey("decision.is_local"), it) }
+    outcome.settled?.let { put(AttributeKey.booleanKey("decision.settled"), it) }
+}
+
+private fun AttributesBuilder.putDecisionVerdict(outcome: DecisionTraceOutcome) {
+    outcome.pinning?.let { put(AttributeKey.stringKey("decision.pinning"), it.name) }
+    outcome.verdict?.let { put(AttributeKey.stringKey("decision.verdict"), it.name) }
+    outcome.trigger?.let { put(AttributeKey.stringKey("decision.trigger"), it.name) }
+    outcome.generation?.let { put(AttributeKey.longKey("decision.generation"), it) }
+    outcome.retryAttempt?.let { put(AttributeKey.longKey("retry.attempt"), it.toLong()) }
+    outcome.latencyMs?.let { put(AttributeKey.longKey("latency.ms"), it) }
+}
+
+private fun AttributesBuilder.putDecisionOutcome(outcome: DecisionTraceOutcome) {
+    outcome.failureReason?.let {
+        put(AttributeKey.stringKey("decision.failure_reason"), TelemetryPiiScrubber.scrub(it.value).orEmpty())
+    }
+    outcome.graceOutcome?.let { put(AttributeKey.stringKey("decision.grace"), it.name) }
+    outcome.denialKind?.let { put(AttributeKey.stringKey("decision.denial"), it.name) }
+}
+
+/**
+ * Log-only decision trace emission (ENC-1354): one structured log
+ * record with bounded decision attributes and no counter, so trace
+ * volume can never move alerting metrics.
+ */
+private fun emitDecisionTraceOutcomeLog(
+    entity: TelemetryEventEntity,
+    outcome: DecisionTraceOutcome,
+    logger: Logger,
+    helpersDelegate: OtelTelemetryEmitterHelpersDelegate,
+    correlation: TelemetryCorrelationContext,
+) {
+    val attributes =
+        helpersDelegate
+            .baseAttributes(entity, correlation, helpersDelegate.sanitizedPayloadJson(outcome))
+            .apply {
+                putDecisionIdentity(outcome)
+                putDecisionAccess(outcome)
+                putDecisionVerdict(outcome)
+                putDecisionOutcome(outcome)
+            }
+    helpersDelegate.emitLog(entity, outcome.severity, logger, attributes.build())
+}

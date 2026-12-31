@@ -11,6 +11,7 @@ import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.Teleme
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry.withTraceStamp
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
@@ -60,6 +61,7 @@ class TelemetryImpl
                     is ToolOutcome -> event.toEntity()
                     is OperationOutcome -> stampOperationOutcome(event).toEntity()
                     is ProviderMetric -> event.toEntity()
+                    is DecisionTraceOutcome -> event.toEntity()
                 }
             val stamped =
                 currentCoroutineContext()[TelemetryTraceElement]?.let { element ->

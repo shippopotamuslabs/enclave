@@ -4,6 +4,10 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -13,6 +17,11 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.domain.model.memory.Memory
+import com.browntowndev.enclave.domain.model.telemetry.DecisionPinning
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.DocumentPathVerdict
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.ContextWindowPlanner
 
@@ -22,6 +31,7 @@ internal class ChatInferenceToolPlanBuilder(
     private val clock: Clock,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
+    private val telemetry: Telemetry = NoopTelemetry,
 ) {
     internal suspend fun resolveToolActivationPlan(
         chatId: ChatId,
@@ -44,11 +54,16 @@ internal class ChatInferenceToolPlanBuilder(
         }
         val sessionActivatedNames = monotonicToolActivation.activatedNames(chatId)
 
+        // ENC-1354: compute the document-path verdict once and trace it;
+        // the same value feeds eligible-tool assembly below.
+        val cacDocumentPathActive =
+            traceTurnVerdict(searchConfig = searchConfig, priorActivatedNames = priorActivatedNames)
+
         val eligibleTools =
             resolveEligibleTools(
                 searchConfig = searchConfig,
                 turnResolution = turnResolution,
-                priorActivatedNames = priorActivatedNames,
+                cacDocumentPathActive = cacDocumentPathActive,
             )
 
         val staticActiveToolNames =
@@ -86,6 +101,41 @@ internal class ChatInferenceToolPlanBuilder(
             activeTools = activeTools,
             toolSearchIndex = toolSearchIndex,
         )
+    }
+
+    private suspend fun traceTurnVerdict(
+        searchConfig: SearchConfiguration,
+        priorActivatedNames: Set<String>,
+    ): Boolean {
+        val cacDocumentPathActive =
+            resolveCacDocumentPathActive(
+                cacReachable = searchConfig.cacReachable,
+                isLocalModel = searchConfig.config?.isLocal == true,
+                sessionActivatedNames = priorActivatedNames,
+            )
+        val pinning =
+            when {
+                priorActivatedNames.any { it in ToolDefinition.CODING_TOOL_NAME_SET } -> DecisionPinning.PINNED_CAC
+                priorActivatedNames.any { it in ARTIFACT_TOOL_NAMES } -> DecisionPinning.PINNED_DOCGEN
+                else -> DecisionPinning.NONE
+            }
+        telemetry.emitDecisionTraceSafely(
+            decisionTrace(
+                clock = clock,
+                point = DecisionTracePoint.TURN_VERDICT,
+                surface = DecisionSurface.CHAT_TURN,
+                correlationId = searchConfig.correlationId,
+                pinning = pinning,
+                verdict =
+                    if (cacDocumentPathActive) {
+                        DocumentPathVerdict.CAC_DOCUMENT_PATH
+                    } else {
+                        DocumentPathVerdict.DOCGEN_PATH
+                    },
+                isLocal = searchConfig.config?.isLocal,
+            ),
+        )
+        return cacDocumentPathActive
     }
 
     // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
@@ -214,7 +264,7 @@ internal class ChatInferenceToolPlanBuilder(
     private fun resolveEligibleTools(
         searchConfig: SearchConfiguration,
         turnResolution: TurnResolution,
-        priorActivatedNames: Set<String>,
+        cacDocumentPathActive: Boolean,
     ): List<ToolDefinition> =
         eligibleTools(
             skillFlags =
@@ -222,12 +272,7 @@ internal class ChatInferenceToolPlanBuilder(
                     webSearchConfigured = searchConfig.webSearchConfigured,
                     xSearchConfigured = searchConfig.xSearchConfigured,
                 ),
-            cacDocumentPathActive =
-                resolveCacDocumentPathActive(
-                    cacReachable = searchConfig.cacReachable,
-                    isLocalModel = searchConfig.config?.isLocal == true,
-                    sessionActivatedNames = priorActivatedNames,
-                ),
+            cacDocumentPathActive = cacDocumentPathActive,
             imageHandling = turnResolution.imageHandling,
             mediaTools =
                 MediaToolSelection(

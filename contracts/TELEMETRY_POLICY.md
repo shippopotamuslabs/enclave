@@ -17,7 +17,8 @@ adopted controls as binding local rules. Enforce with
 Operational event kinds implement the closed `sealed interface TelemetryEvent`
 (ENC-1283): `InferenceOutcome` and `ToolOutcome` (logs), `OperationOutcome`
 (dual-signal log + counter; see below), and `ProviderMetric` (metrics
-histogram). Every identifier/wire-string property on a `TelemetryEvent` (and
+histogram). `DecisionTraceOutcome` (ENC-1354) is a log-only kind tracing
+entitlement/routing decisions; it increments no counter. Every identifier/wire-string property on a `TelemetryEvent` (and
 Phase-2 `SpanAttribute`) subtype uses a zero-cost `@JvmInline value class`
 wrapper — zero raw `String`, `CharSequence`, `Throwable`, or `Any` properties
 are permitted (enforced by `TelemetryConsolidationKonsistTest`). Free-form
@@ -146,7 +147,7 @@ sources outside the allowlist and the bootstrap file; test sources are skipped.
 | Facade | Legal emit |
 |---|---|
 | `DebugLog` | Operational local log only (`d`/`i`/`w`/`e` never leave Logcat; never a substitute for a recorded outcome) |
-| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`) plus typed spans via `trace` (ENC-1294) — no exception write path |
+| `Telemetry` | Outcome emission to the outbox (`InferenceOutcome`, `ToolOutcome`, `OperationOutcome`, `ProviderMetric`, `DecisionTraceOutcome` (log-only, no counter)) plus typed spans via `trace` (ENC-1294) — no exception write path |
 | `CrashBoundary` | Approved outer boundaries only (`:core:crash-boundary` -> `CrashBoundaryImpl` in `:app`): unexpected failure recording in Crashlytics |
 | `CrashCollectionConsentPort` | Runtime Crashlytics collection consent toggle (deletes unsent queued reports when disabled) |
 

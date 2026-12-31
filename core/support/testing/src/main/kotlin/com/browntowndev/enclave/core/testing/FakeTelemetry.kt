@@ -9,6 +9,8 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.TelemetryTraceElement
 import com.browntowndev.enclave.core.crashboundary.CrashBoundary
 import com.browntowndev.enclave.core.crashboundary.UnexpectedFailure
+import com.browntowndev.enclave.application.port.telemetry.DecisionTracingVerbosePort
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OutcomeFailureReason
@@ -44,6 +46,9 @@ class FakeTelemetry : Telemetry {
 
     val emittedProviderMetrics: List<ProviderMetric>
         get() = emittedEvents.filterIsInstance<ProviderMetric>()
+
+    val emittedDecisionTraceOutcomes: List<DecisionTraceOutcome>
+        get() = emittedEvents.filterIsInstance<DecisionTraceOutcome>()
 
     override suspend fun emit(event: TelemetryEvent) {
         emitFailure?.let { throw it }
@@ -147,4 +152,11 @@ class FakeTelemetryUploadSchedulerPort : TelemetryUploadSchedulerPort {
     override fun triggerImmediateUpload() {
         triggerImmediateUploadCallCount++
     }
+}
+
+/** Mutable [DecisionTracingVerbosePort] fake (ENC-1354); defaults to verbose off. */
+class FakeDecisionTracingVerbosePort(
+    var enabled: Boolean = false,
+) : DecisionTracingVerbosePort {
+    override fun isVerboseEnabled(): Boolean = enabled
 }

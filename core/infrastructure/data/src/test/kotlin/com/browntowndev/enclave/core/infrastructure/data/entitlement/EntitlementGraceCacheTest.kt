@@ -1,9 +1,15 @@
+@file:Suppress("ForbiddenMockKInTests") // SharedPreferences has no JVM fake in this module (ENC-28 pattern).
+
 package com.browntowndev.enclave.core.infrastructure.data.entitlement
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -48,5 +54,31 @@ class EntitlementGraceCacheTest {
             CachedEntitlement(cachedAtMillis = now, expiryTimeMillis = null),
             store.read("bob"),
         )
+    }
+
+    private fun failingStore(): SharedPreferencesEntitlementGraceStore {
+        val editor = mockk<SharedPreferences.Editor>()
+        val prefs = mockk<SharedPreferences>()
+        val context = mockk<Context>()
+        every { prefs.edit() } returns editor
+        every { editor.putLong(any(), any()) } returns editor
+        every { editor.remove(any()) } returns editor
+        every { editor.commit() } returns false
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        return SharedPreferencesEntitlementGraceStore(context)
+    }
+
+    @Test
+    fun `write throws when commit returns false`() {
+        assertThrows(IllegalStateException::class.java) {
+            failingStore().write(uid = "alice", cachedAtMillis = now, expiryTimeMillis = null)
+        }
+    }
+
+    @Test
+    fun `clear throws when commit returns false`() {
+        assertThrows(IllegalStateException::class.java) {
+            failingStore().clear("alice")
+        }
     }
 }

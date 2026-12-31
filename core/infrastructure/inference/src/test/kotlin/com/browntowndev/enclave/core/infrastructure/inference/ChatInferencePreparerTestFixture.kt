@@ -4,6 +4,8 @@ import com.browntowndev.enclave.application.port.inference.MonotonicToolActivati
 import com.browntowndev.enclave.application.port.inference.SearchIntentClassifierPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.application.usecase.chat.DummySearchIntentClassifier
@@ -81,6 +83,7 @@ internal fun chatInferencePreparer(
     defaultModelRepository: FakeDefaultModelPort = FakeDefaultModelPort(),
     searchIntentClassifier: SearchIntentClassifierPort = DummySearchIntentClassifier,
     cacEndpointUrl: String? = "https://daemon.example.com/mcp",
+    telemetry: Telemetry = FakeTelemetry(),
 ): ChatInferenceRequestPreparer {
     val dependencies =
         TurnContextDependencies(
@@ -116,5 +119,6 @@ internal fun chatInferencePreparer(
         monotonicToolActivation = monotonicToolActivation,
         turnContextContributors = TurnContextContributors.defaults(dependencies = dependencies),
         clock = SystemClock(),
+        telemetry = telemetry,
     )
 }

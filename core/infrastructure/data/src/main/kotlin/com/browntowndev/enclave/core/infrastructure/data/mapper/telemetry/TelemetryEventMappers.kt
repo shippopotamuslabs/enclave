@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.mapper.telemetry
 
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.InferenceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.ProviderMetric
@@ -16,6 +17,7 @@ private const val EVENT_INFERENCE_OUTCOME = "INFERENCE_OUTCOME"
 private const val EVENT_TOOL_OUTCOME = "TOOL_OUTCOME"
 private const val EVENT_OPERATION_OUTCOME = "OPERATION_OUTCOME"
 private const val EVENT_PROVIDER_METRIC = "PROVIDER_METRIC"
+private const val EVENT_DECISION_TRACE_OUTCOME = "DECISION_TRACE_OUTCOME"
 
 // ENC-281: outbox rows persisted before the exception-record path was
 // deleted carry this legacy kind. They decode as null (consumed and
@@ -48,6 +50,15 @@ fun ToolOutcome.toEntity(): TelemetryEventEntity =
         timestampMs = timestampMs,
         severity = severity.name,
         payloadJson = encodeToolOutcome(redactToolOutcome(this)),
+    )
+
+fun DecisionTraceOutcome.toEntity(): TelemetryEventEntity =
+    TelemetryEventEntity(
+        id = eventId.value,
+        eventType = EVENT_DECISION_TRACE_OUTCOME,
+        timestampMs = timestampMs,
+        severity = severity.name,
+        payloadJson = encodeDecisionTraceOutcome(redactDecisionTraceOutcome(this)),
     )
 
 fun ProviderMetric.toEntity(): TelemetryEventEntity =
@@ -127,6 +138,7 @@ fun TelemetryEventEntity.decode(): TelemetryDecodeResult =
                 EVENT_TOOL_OUTCOME -> decodeToolOutcome(payloadJson)
                 EVENT_OPERATION_OUTCOME -> decodeOperationOutcome(payloadJson)
                 EVENT_PROVIDER_METRIC -> decodeProviderMetric(payloadJson)
+                EVENT_DECISION_TRACE_OUTCOME -> decodeDecisionTraceOutcome(payloadJson)
                 else -> error("Unsupported telemetry event type: $eventType")
             },
         )

@@ -5,11 +5,15 @@ import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
-import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionIndependentToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
@@ -28,6 +32,11 @@ import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -50,6 +59,9 @@ import javax.inject.Singleton
  * failures become typed soft failures ([CacToolSoftFailure]) the model can
  * react to, including a configuration cleared after the tools were disclosed.
  */
+// ENC-1354 (LongParameterList, 7 params): Hilt DI constructor; the tracing
+// clock/telemetry pair joins five cohesive port dependencies.
+@Suppress("LongParameterList")
 @Singleton
 class CacCodingToolExecutor
     @Inject
@@ -59,6 +71,8 @@ class CacCodingToolExecutor
         private val settingsPort: SettingsPort,
         private val lifecyclePort: CacSessionLifecyclePort,
         private val entitlementPort: EntitlementPort,
+        private val clock: Clock = SystemClock(),
+        private val telemetry: Telemetry = NoopTelemetry,
     ) {
         private val commandHandlers =
             CacCommandToolHandlers(cacSessionPort = cacSessionPort, lifecyclePort = lifecyclePort)
@@ -67,7 +81,17 @@ class CacCodingToolExecutor
         suspend fun execute(request: ToolCallRequest): CacToolOutcome {
             val (params, chatId) = decodedParamsAndChatId(request)
             val settings = settingsPort.settingsFlow.first()
-            val cacAccess = entitlementPort.entitlementState.value.toCacAccess()
+            val entitlementState = entitlementPort.entitlementState.value
+            val cacAccess = entitlementState.toCacAccess()
+            telemetry.emitDecisionTraceSafely(
+                decisionTrace(
+                    clock = clock,
+                    point = DecisionTracePoint.SURFACE_OBSERVED,
+                    surface = DecisionSurface.CODING_TOOL_GATE,
+                    entitlementStateKind = entitlementState.toTraceKind(),
+                    cacAccess = cacAccess,
+                ),
+            )
             val outcome =
                 if (cacAccess != CacAccess.Live) {
                     CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 
 /**
  * Supplies the effective CAC endpoint URL for identity comparisons
@@ -36,6 +37,14 @@ interface CacEffectiveEndpointPort {
      * probes the gateway and caches briefly.
      */
     suspend fun isEndpointReachable(): Boolean = effectiveEndpointUrlOrNull() != null
+
+    /**
+     * Reachability probe with live/cached distinction (ENC-1354). The
+     * default derives from [isEndpointReachable] as a live answer; the
+     * production implementation overrides with real cache tracking.
+     */
+    suspend fun probeEndpoint(): EndpointProbeResult =
+        if (isEndpointReachable()) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
 }
 
 /** Endpoint port that never resolves; the document-routing fallback default (ENC-1092). */
@@ -43,4 +52,6 @@ object NoopCacEffectiveEndpointPort : CacEffectiveEndpointPort {
     override suspend fun effectiveEndpointUrl(): String = throw CacRemoteException.NotConfigured
 
     override suspend fun effectiveEndpointUrlOrNull(): String? = null
+
+    override suspend fun probeEndpoint(): EndpointProbeResult = EndpointProbeResult.NO_ENDPOINT
 }

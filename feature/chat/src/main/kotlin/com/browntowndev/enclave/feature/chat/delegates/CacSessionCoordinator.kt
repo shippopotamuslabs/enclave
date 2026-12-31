@@ -9,6 +9,8 @@ import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCa
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
@@ -96,6 +98,7 @@ class CacSessionCoordinator
         internal val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
         internal val errorHandler: ViewModelErrorHandler,
+        internal val telemetry: Telemetry = NoopTelemetry,
     ) {
         internal val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()

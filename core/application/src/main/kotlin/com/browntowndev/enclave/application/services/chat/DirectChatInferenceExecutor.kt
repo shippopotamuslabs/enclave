@@ -25,6 +25,8 @@ import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.MemoriesPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.ChatHistoryRehydrator
 import com.browntowndev.enclave.application.usecase.chat.ChatInferenceRequestPreparer
 import com.browntowndev.enclave.application.usecase.chat.TurnContextContributors
@@ -86,6 +88,7 @@ open class DirectChatInferenceExecutor
         private val allowedExtractUrlStore: AllowedExtractUrlStorePort = DenyAllowedExtractUrlStorePort,
         private val toolArgumentsCodecPort: ToolArgumentsCodecPort,
         private val clock: Clock,
+        private val telemetry: Telemetry = NoopTelemetry,
     ) : ChatInferenceExecutorPort {
         private val historyRehydrator =
             ChatHistoryRehydrator(
@@ -119,6 +122,7 @@ open class DirectChatInferenceExecutor
                 allowedExtractUrlStore = allowedExtractUrlStore,
                 clock = clock,
                 turnContextContributors = TurnContextContributors.defaults(dependencies = turnContextDependencies),
+                telemetry = telemetry,
             )
 
         private val turnDelegate =
