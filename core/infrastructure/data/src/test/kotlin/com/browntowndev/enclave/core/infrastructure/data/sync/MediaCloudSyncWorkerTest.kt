@@ -41,6 +41,7 @@ import com.google.firebase.storage.StorageReference
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import java.io.File
 import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -154,26 +155,9 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     fun `doWork returns failure when upload is not authorized`() =
         runBlocking {
             // Arrange: a pending upload whose putBytes hits the subscription gate.
-            val mediaFile =
-                kotlin.io.path
-                    .createTempFile(suffix = ".jpg")
-                    .toFile()
-            mediaFile.writeBytes(byteArrayOf(1, 2, 3))
-            mediaFile.deleteOnExit()
+            val mediaFile = createTempMediaFile(byteArrayOf(1, 2, 3))
             val mediaId = "media-denied"
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = mediaId,
-                    title = "test",
-                    mimeType = "image/jpeg",
-                    segment = "MEDIA",
-                    sourceKind = "STUDIO_MEDIA",
-                    syncStatus = "PENDING_UPLOAD",
-                    localUri = "file://${mediaFile.absolutePath}",
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                ),
-            )
+            insertPendingMediaEntity(mediaId, "file://${mediaFile.absolutePath}")
 
             // ENC-1388: the entitlement gate surfaces on chunk encrypt as a
             // typed user-content 403 (terminal, not retried).
@@ -200,26 +184,9 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     fun `doWork returns retry when upload fails transiently`() =
         runBlocking {
             // Arrange: a pending upload whose putBytes fails with a transient error.
-            val mediaFile =
-                kotlin.io.path
-                    .createTempFile(suffix = ".jpg")
-                    .toFile()
-            mediaFile.writeBytes(byteArrayOf(4, 5, 6))
-            mediaFile.deleteOnExit()
+            val mediaFile = createTempMediaFile(byteArrayOf(4, 5, 6))
             val mediaId = "media-transient"
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = mediaId,
-                    title = "test",
-                    mimeType = "image/jpeg",
-                    segment = "MEDIA",
-                    sourceKind = "STUDIO_MEDIA",
-                    syncStatus = "PENDING_UPLOAD",
-                    localUri = "file://${mediaFile.absolutePath}",
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                ),
-            )
+            insertPendingMediaEntity(mediaId, "file://${mediaFile.absolutePath}")
 
             // ENC-1388: transient transport failure on chunk encrypt.
             userContent.encryptChunkFailureAtIndex = 0
@@ -240,21 +207,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     fun `doWork returns failure when origin UID mismatches current user`() =
         runBlocking {
             val mediaId = "media-mismatch"
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = mediaId,
-                    title = "test",
-                    mimeType = "image/jpeg",
-                    segment = "MEDIA",
-                    sourceKind = "STUDIO_MEDIA",
-                    syncStatus = "PENDING_UPLOAD",
-                    localUri = "file:///tmp/media.jpg",
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    deleted = true,
-                    pendingSync = 1,
-                ),
-            )
+            insertPendingMediaEntity(mediaId, "file:///tmp/media.jpg", deleted = true, pendingSync = 1)
             val mismatchedWorker =
                 TestListenableWorkerBuilder<MediaCloudSyncWorker>(context)
                     .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "other-user"))
@@ -321,21 +274,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
         runBlocking {
             cryptoManager.isDeviceKeyAvailableValue = false
             val mediaId = "media-locked-del"
-            database.libraryItemDao().insertItem(
-                LibraryItemEntity(
-                    id = mediaId,
-                    title = "test",
-                    mimeType = "image/jpeg",
-                    segment = "MEDIA",
-                    sourceKind = "STUDIO_MEDIA",
-                    syncStatus = "PENDING_UPLOAD",
-                    localUri = "file:///tmp/media.jpg",
-                    prompt = "test",
-                    mediaType = "IMAGE",
-                    deleted = true,
-                    pendingSync = 1,
-                ),
-            )
+            insertPendingMediaEntity(mediaId, "file:///tmp/media.jpg", deleted = true, pendingSync = 1)
 
             val result = worker.doWork()
 
@@ -488,6 +427,38 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     .get()
             assertTrue(enqueued.isNotEmpty())
         }
+
+    private fun createTempMediaFile(bytes: ByteArray): File =
+        kotlin.io.path
+            .createTempFile(suffix = ".jpg")
+            .toFile()
+            .also { file ->
+                file.writeBytes(bytes)
+                file.deleteOnExit()
+            }
+
+    private suspend fun insertPendingMediaEntity(
+        mediaId: String,
+        localUri: String,
+        deleted: Boolean = false,
+        pendingSync: Int = 0,
+    ) {
+        database.libraryItemDao().insertItem(
+            LibraryItemEntity(
+                id = mediaId,
+                title = "test",
+                mimeType = "image/jpeg",
+                segment = "MEDIA",
+                sourceKind = "STUDIO_MEDIA",
+                syncStatus = "PENDING_UPLOAD",
+                localUri = localUri,
+                prompt = "test",
+                mediaType = "IMAGE",
+                deleted = deleted,
+                pendingSync = pendingSync,
+            ),
+        )
+    }
 
     private inner class MediaCloudSyncWorkerFactory : androidx.work.WorkerFactory() {
         override fun createWorker(
