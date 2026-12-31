@@ -79,7 +79,7 @@ fun CacChooserBrowseTonalDarkPreview() {
 @Composable
 fun CacChooserBrowsePickerUnavailableTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
-        EnclaveGlassHost { CacChooserBrowsePickerUnavailableSample() }
+        EnclaveGlassHost { CacChooserBrowseSample(repoPicker = GitHubRepoPickerUiState.Disconnected()) }
     }
 }
 
@@ -88,7 +88,7 @@ fun CacChooserBrowsePickerUnavailableTonalLightPreview() {
 @Composable
 fun CacChooserBrowsePickerUnavailableTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
-        EnclaveGlassHost { CacChooserBrowsePickerUnavailableSample() }
+        EnclaveGlassHost { CacChooserBrowseSample(repoPicker = GitHubRepoPickerUiState.Disconnected()) }
     }
 }
 
@@ -251,7 +251,12 @@ private fun CacBannerCompleteSample() {
 }
 
 @Composable
-private fun CacChooserBrowseSample() {
+private fun CacChooserBrowseSample(
+    repoPicker: GitHubRepoPickerUiState =
+        GitHubRepoPickerUiState.Ready(
+            listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
+        ),
+) {
     EnclaveStagedSheet {
         CacSessionChooserContent(
             chooser =
@@ -275,40 +280,7 @@ private fun CacChooserBrowseSample() {
                         ),
                     selectedEnvironment = "enclave",
                     project = "shippopotamuslabs/enclave",
-                    repoPicker =
-                        GitHubRepoPickerUiState.Ready(
-                            listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
-                        ),
-                ),
-            onEnvironmentSelected = {},
-            onStartClick = {},
-        )
-    }
-}
-
-// ENC-1360: Browse step with the GitHub picker unavailable still offers a
-// startable saved environment (Start enabled); the picker gates only the
-// new-environment step.
-@Composable
-private fun CacChooserBrowsePickerUnavailableSample() {
-    EnclaveStagedSheet {
-        CacSessionChooserContent(
-            chooser =
-                CacSessionChooserUiState(
-                    environments =
-                        listOf(
-                            WorkbenchEnvironmentRowUi(
-                                name = "enclave",
-                                repoSlug = "shippopotamuslabs/enclave",
-                                status = CacEnvironmentReviewStatusUi.Published,
-                                version = 3,
-                                checkpointRef = "ckpt-9f2ab41cd7",
-                            ),
-                            WorkbenchEnvironmentRowUi(name = "default"),
-                        ),
-                    selectedEnvironment = "enclave",
-                    project = "shippopotamuslabs/enclave",
-                    repoPicker = GitHubRepoPickerUiState.Disconnected(),
+                    repoPicker = repoPicker,
                 ),
             onEnvironmentSelected = {},
             onStartClick = {},

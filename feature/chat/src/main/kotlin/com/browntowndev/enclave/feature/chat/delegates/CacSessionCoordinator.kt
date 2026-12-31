@@ -11,8 +11,6 @@ import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
 import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.decisionTrace
-import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
@@ -28,11 +26,7 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.toCacAccess
-import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
-import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.feature.chat.CacAccessUi
@@ -59,7 +53,7 @@ private data class LaunchCacActionArgs(
     val operationName: String,
     val message: String,
     val userMessage: (Throwable) -> String,
-    val onError: () -> Unit = {},
+    val onError: suspend () -> Unit = {},
 )
 
 
@@ -177,20 +171,7 @@ class CacSessionCoordinator
                         ),
                 )
             }
-            // ENC-1360: gate verdict at open, so a disabled Start leaves a
-            // SESSION_GATE trace with its inputs instead of silence.
-            scope.launch {
-                val entitlement = observeEntitlementStateUseCase().value
-                telemetry.emitDecisionTraceSafely(
-                    decisionTrace(
-                        point = DecisionTracePoint.GATE_ENTRY,
-                        surface = DecisionSurface.SESSION_GATE,
-                        entitlementStateKind = entitlement.toTraceKind(),
-                        cacAccess = entitlement.toCacAccess(),
-                        settled = entitlement != EntitlementState.Checking,
-                    ),
-                )
-            }
+            scope.launch { emitSessionGateTrace(DecisionTracePoint.GATE_ENTRY) }
             loadEnvironments(scope)
             loadRepositories(scope, savedProject)
         }
@@ -252,6 +233,7 @@ class CacSessionCoordinator
                                 )
                             } ?: state
                         }
+                        emitSessionGateTrace(DecisionTracePoint.GATE_EXIT)
                     },
                     ),
                 ) {
@@ -261,6 +243,7 @@ class CacSessionCoordinator
                             state.copy(chooser = current.withEnvironments(result, savedEnvironment))
                         } ?: state
                     }
+                    emitSessionGateTrace(DecisionTracePoint.GATE_EXIT)
                 }
         }
 

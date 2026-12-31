@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
+import com.browntowndev.enclave.domain.model.telemetry.GateBlockReason
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -715,8 +716,6 @@ class CacSessionCoordinatorTest {
             assertEquals("a/one", coordinator.uiState.value.pendingStartConfirm?.project)
         }
 
-    // ENC-1360: this test previously asserted Disconnected/Empty/Failed block
-    // Browse start; that expectation encoded the convicted gate bug.
     @Test
     fun `repo picker disconnected empty failure no longer block browse start and hidden preselects saved project`() =
         runTest {
@@ -757,10 +756,6 @@ class CacSessionCoordinatorTest {
             assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
         }
 
-    // ENC-1360 repro (Dec 30 2026, v1.2.8): ENTITLED + Live, environments loaded
-    // and selected, yet Start stayed disabled because the GitHub repo picker
-    // landed Disconnected. The picker serves the new-environment step only;
-    // Browse starts a session in an existing selected environment.
     @Test
     fun `browse start is not blocked by a disconnected repo picker`() =
         runTest {
@@ -778,6 +773,18 @@ class CacSessionCoordinatorTest {
             assertEquals("stratum", chooser?.selectedEnvironment)
             assertEquals(GitHubRepoPickerUiState.Disconnected(), chooser?.repoPicker)
             assertEquals(true, chooser?.canStart)
+
+            val exitTraces =
+                telemetry.emittedDecisionTraceOutcomes.filter {
+                    it.surface == DecisionSurface.SESSION_GATE && it.point == DecisionTracePoint.GATE_EXIT
+                }
+            assertEquals(1, exitTraces.size)
+            val exit = exitTraces.single()
+            assertEquals(true, exit.gateAllowed)
+            assertEquals(null, exit.gateBlockReason)
+            assertEquals(EntitlementStateKind.ENTITLED, exit.entitlementStateKind)
+            assertEquals(CacAccess.Live, exit.cacAccess)
+            assertEquals(true, exit.settled)
 
             coordinator.requestStart()
             assertEquals("stratum", coordinator.uiState.value.pendingStartConfirm?.environment)
@@ -843,12 +850,40 @@ class CacSessionCoordinatorTest {
 
             val gateTraces =
                 telemetry.emittedDecisionTraceOutcomes.filter { it.surface == DecisionSurface.SESSION_GATE }
-            assertEquals(1, gateTraces.size)
-            val trace = gateTraces.single()
+            val entryTraces = gateTraces.filter { it.point == DecisionTracePoint.GATE_ENTRY }
+            assertEquals(1, entryTraces.size)
+            assertEquals(1, gateTraces.count { it.point == DecisionTracePoint.GATE_EXIT })
+            val trace = entryTraces.single()
             assertEquals(DecisionTracePoint.GATE_ENTRY, trace.point)
             assertEquals(EntitlementStateKind.ENTITLED, trace.entitlementStateKind)
             assertEquals(CacAccess.Live, trace.cacAccess)
             assertEquals(true, trace.settled)
+        }
+
+    @Test
+    fun `session gate exit trace reports a draft selected environment as blocked`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum", status = CacEnvironmentStatus.DRAFT))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val chooser = coordinator.uiState.value.chooser
+            assertEquals("stratum", chooser?.selectedEnvironment)
+            assertEquals(true, chooser?.isStartBlocked)
+            assertEquals(false, chooser?.canStart)
+
+            val exitTraces =
+                telemetry.emittedDecisionTraceOutcomes.filter {
+                    it.surface == DecisionSurface.SESSION_GATE && it.point == DecisionTracePoint.GATE_EXIT
+                }
+            assertEquals(1, exitTraces.size)
+            val exit = exitTraces.single()
+            assertEquals(false, exit.gateAllowed)
+            assertEquals(GateBlockReason.ENVIRONMENT_NOT_PUBLISHED, exit.gateBlockReason)
+            assertEquals(EntitlementStateKind.ENTITLED, exit.entitlementStateKind)
+            assertEquals(CacAccess.Live, exit.cacAccess)
         }
 
     @Test
