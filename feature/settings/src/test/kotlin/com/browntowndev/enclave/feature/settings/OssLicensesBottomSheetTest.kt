@@ -556,26 +556,23 @@ private fun buildMinimalViewModel(): SettingsViewModel {
             errorHandler = errorHandler,
         )
 
+    val byokState = ByokConfigureStateHolder()
+    val ttsHolder = TtsConfigureStateHolder()
+    val liveVoiceHolder = LiveVoiceConfigureStateHolder()
+    val mediaHolder = MediaConfigureStateHolder()
+    val localModelHolder = LocalModelConfigureStateHolder()
+    val transientState = SettingsTransientStateHolder()
+    val usageSpendDelegate = testUsageSpendDelegate()
+    val observeEmbeddingProgress =
+        com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(
+            embeddingProgressPort,
+        )
+    val observeDownloadWorkUseCase =
+        com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
+            com.browntowndev.enclave.core.testing.download
+                .FakeDownloadWorkObserverPort(),
+        )
     return SettingsViewModel(
-        settingsUseCases = settingsUseCases,
-        settingsUiStateFactory =
-            buildSettingsUiStateFactory(
-                localModelAssetUiMapper,
-                apiModelAssetUiMapper,
-                ttsProviderAssetUiMapper,
-                mediaProviderAssetUiMapper,
-                ApiDiscoveryUiFilter(),
-                ApplyApiModelMetadataDefaultsUseCase(),
-                com.browntowndev.enclave.feature.settings.usage
-                    .UsageSpendUiMapper(),
-            ),
-        observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(FakeEntitlementPort()),
-        observeUsageSpendSummaryUseCase =
-            com.browntowndev.enclave.feature.settings
-                .testUsageSpendSummaryUseCase(),
-        usageSpendDelegate =
-            com.browntowndev.enclave.feature.settings
-                .testUsageSpendDelegate(),
         generalDelegate = generalDelegate,
         memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler),
         dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler),
@@ -613,23 +610,42 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 ),
             ),
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler, assignmentHolder),
+        usageSpendDelegate = usageSpendDelegate,
         deletionHelper = deletionHelper,
         errorHandler = errorHandler,
-        observeEmbeddingProgress =
-            com.browntowndev.enclave.application.usecase.settings.ObserveEmbeddingProgressUseCase(
-                embeddingProgressPort,
-            ),
-        observeDownloadWorkUseCase =
-            com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
-                com.browntowndev.enclave.core.testing.download
-                    .FakeDownloadWorkObserverPort(),
-            ),
-        byokState = ByokConfigureStateHolder(),
-        ttsHolder = TtsConfigureStateHolder(),
-        liveVoiceHolder = LiveVoiceConfigureStateHolder(),
-        mediaHolder = MediaConfigureStateHolder(),
-        localModelHolder = LocalModelConfigureStateHolder(),
+        byokState = byokState,
+        ttsHolder = ttsHolder,
+        liveVoiceHolder = liveVoiceHolder,
+        mediaHolder = mediaHolder,
+        localModelHolder = localModelHolder,
         assignmentHolder = assignmentHolder,
-        transientState = SettingsTransientStateHolder(),
+        transientState = transientState,
+        uiStateProvider =
+            SettingsUiStateProvider(
+                settingsUseCases = settingsUseCases,
+                settingsUiStateFactory =
+                    buildSettingsUiStateFactory(
+                        localModelAssetUiMapper,
+                        apiModelAssetUiMapper,
+                        ttsProviderAssetUiMapper,
+                        mediaProviderAssetUiMapper,
+                        ApiDiscoveryUiFilter(),
+                        ApplyApiModelMetadataDefaultsUseCase(),
+                        com.browntowndev.enclave.feature.settings.usage
+                            .UsageSpendUiMapper(),
+                    ),
+                observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(FakeEntitlementPort()),
+                observeUsageSpendSummaryUseCase = testUsageSpendSummaryUseCase(),
+                observeEmbeddingProgress = observeEmbeddingProgress,
+                observeDownloadWorkUseCase = observeDownloadWorkUseCase,
+                usageSpendDelegate = usageSpendDelegate,
+                byokState = byokState,
+                ttsHolder = ttsHolder,
+                liveVoiceHolder = liveVoiceHolder,
+                mediaHolder = mediaHolder,
+                localModelHolder = localModelHolder,
+                assignmentHolder = assignmentHolder,
+                transientState = transientState,
+            ),
     )
 }
