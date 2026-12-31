@@ -79,10 +79,29 @@ async function runByokVaultHandler(
     }
 }
 
+async function applySupersede(
+    deps: ByokVaultDeps,
+    uid: string,
+    supersedesCredentialId: string | undefined,
+    survivingId: string,
+    provider: ByokVaultProviderId,
+): Promise<void> {
+    if (!supersedesCredentialId || supersedesCredentialId === survivingId) {
+        return;
+    }
+    const existing = await deps.store.get(uid, supersedesCredentialId);
+    if (!existing || existing.provider !== provider) {
+        return;
+    }
+    await deps.store.delete(uid, supersedesCredentialId);
+}
+
 /**
- * POST {provider, label?, apiKey} → enrolls the (trimmed) key under a
- * fresh DEK. Response is metadata only; the plaintext key never appears
- * in any response, log line, or stored document.
+ * POST {provider, label?, apiKey, supersedesCredentialId?} → enrolls
+ * the (trimmed) key under a fresh DEK, or returns the existing record
+ * for the same provider and key. Response is metadata only; the
+ * plaintext key never appears in any response, log line, or stored
+ * document.
  */
 export async function handleByokCredentialEnroll(
     req: HttpProxyRequestLike,
@@ -100,24 +119,58 @@ export async function handleByokCredentialEnroll(
             const apiKey = body?.apiKey;
             const label = typeof body?.label === 'string' ? body.label : '';
             const trimmedApiKey = trimmedValidByokApiKey(apiKey);
+            const supersedesRaw = body?.supersedesCredentialId;
+            const hasSupersedes = supersedesRaw !== undefined && supersedesRaw !== null;
             if (
                 typeof provider !== 'string' ||
                 !isByokVaultProviderId(provider) ||
                 trimmedApiKey === undefined ||
-                label.length > MAX_LABEL_CHARS
+                label.length > MAX_LABEL_CHARS ||
+                (hasSupersedes && !isValidCredentialId(supersedesRaw))
             ) {
                 sendError(res, 400, 'invalid_request', 'Invalid BYOK credential enrollment request.');
                 return;
             }
+            const providerId = provider as ByokVaultProviderId;
+            const supersedesCredentialId = hasSupersedes
+                ? (supersedesRaw as string)
+                : undefined;
+            const existingRecords = await deps.store.listByProvider(uid, providerId);
+            for (const candidate of existingRecords) {
+                let opened: string;
+                try {
+                    opened = await openByokApiKey(deps.kms, candidate);
+                } catch {
+                    continue;
+                }
+                if (opened === trimmedApiKey) {
+                    await applySupersede(
+                        deps,
+                        uid,
+                        supersedesCredentialId,
+                        candidate.id,
+                        providerId,
+                    );
+                    res.status(200).json(toByokVaultMetadata(candidate));
+                    return;
+                }
+            }
             const sealed = await sealByokApiKey(deps.kms, trimmedApiKey);
             const record: ByokVaultCredentialRecord = {
                 id: deps.newId(),
-                provider: provider as ByokVaultProviderId,
+                provider: providerId,
                 label,
                 ...sealed,
                 createdAtMs: deps.nowMs(),
             };
             await deps.store.put(uid, record);
+            await applySupersede(
+                deps,
+                uid,
+                supersedesCredentialId,
+                record.id,
+                providerId,
+            );
             res.status(200).json(toByokVaultMetadata(record));
         },
     );

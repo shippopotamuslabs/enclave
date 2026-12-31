@@ -354,6 +354,52 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
+    fun `rotation enrolls with supersedes old vault id and legacy row enrolls with null`() =
+        runTest {
+            // Vault rotation: existing row is vaulted:cred-1.
+            val vaultRepository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort(enrolled = vaultPortCredential("cred-2"))
+            vaultRepository.saveCredentials(vaultedLocalRow(), "")
+            val vaultUseCase =
+                EnrollByokVaultCredentialUseCaseImpl(vaultPort, vaultRepository, FakeApiKeyProvider())
+
+            vaultUseCase(
+                ApiProvider.OPENAI,
+                "Main",
+                "sk-new",
+                existingCredentialsId = ApiCredentialsId("local-9"),
+            )
+
+            assertEquals(listOf("cred-1"), vaultPort.enrollSupersedesCalls)
+
+            // Legacy row: device alias, no vault id to supersede.
+            val legacyRepository = FakeApiModelPort()
+            val legacyPort = FakeByokVaultPort()
+            val legacyKeyProvider = FakeApiKeyProvider()
+            val legacy =
+                ApiCredentials(
+                    id = ApiCredentialsId("local-9"),
+                    displayName = "Main",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = "api-local-9",
+                    encryptedApiKey = byteArrayOf(1, 2, 3),
+                )
+            legacyRepository.saveCredentials(legacy, "sk-device")
+            legacyKeyProvider.saveApiKey("api-local-9", "sk-device")
+            val legacyUseCase =
+                EnrollByokVaultCredentialUseCaseImpl(legacyPort, legacyRepository, legacyKeyProvider)
+
+            legacyUseCase(
+                ApiProvider.OPENAI,
+                "Main",
+                "sk-new",
+                existingCredentialsId = ApiCredentialsId("local-9"),
+            )
+
+            assertEquals(listOf<String?>(null), legacyPort.enrollSupersedesCalls)
+        }
+
+    @Test
     fun `delete treats a server 404 credential_not_found as success`() =
         runTest {
             val repository = FakeApiModelPort()

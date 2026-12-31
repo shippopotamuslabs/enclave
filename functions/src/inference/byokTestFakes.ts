@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { GCM_NONCE_BYTES, GCM_TAG_BYTES, KmsEnvelopeClient } from './byokKms';
-import { BYOK_CAC_BACKUP_PROVIDER_ID } from './byokProviderMatrix';
+import { BYOK_CAC_BACKUP_PROVIDER_ID, ByokVaultProviderId } from './byokProviderMatrix';
 import { ByokVaultCredentialRecord, ByokVaultStore } from './byokVaultStore';
 
 /** Test-only BYOK fakes: in-memory store + fake KMS envelope. */
@@ -24,6 +24,15 @@ export class InMemoryByokVaultStore implements ByokVaultStore {
     async get(uid: string, id: string): Promise<ByokVaultCredentialRecord | undefined> {
         const found = this.byTenant.get(uid)?.get(id);
         return found ? { ...found } : undefined;
+    }
+
+    async listByProvider(
+        uid: string,
+        provider: ByokVaultProviderId,
+    ): Promise<ByokVaultCredentialRecord[]> {
+        return [...(this.byTenant.get(uid)?.values() ?? [])]
+            .filter((record) => record.provider === provider)
+            .map((record) => ({ ...record }));
     }
 
     async getNewestCacBackup(
@@ -76,6 +85,8 @@ export function delegatingByokVaultStore(
     return {
         put: overrides.put ?? ((uid, record) => inner.put(uid, record)),
         get: overrides.get ?? ((uid, id) => inner.get(uid, id)),
+        listByProvider:
+            overrides.listByProvider ?? ((uid, provider) => inner.listByProvider(uid, provider)),
         getNewestCacBackup:
             overrides.getNewestCacBackup ?? ((uid) => inner.getNewestCacBackup(uid)),
         delete: overrides.delete ?? ((uid, id) => inner.delete(uid, id)),

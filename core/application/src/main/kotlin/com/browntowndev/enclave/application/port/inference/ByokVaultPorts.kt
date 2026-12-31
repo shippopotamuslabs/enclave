@@ -37,6 +37,7 @@ interface ByokVaultPort {
         provider: ApiProvider,
         label: String,
         apiKey: String,
+        supersedesCredentialId: String? = null,
     ): ByokVaultCredential
 
     /**
@@ -50,6 +51,7 @@ interface ByokVaultPort {
         serverProviderId: String,
         label: String,
         apiKey: String,
+        supersedesCredentialId: String? = null,
     ): String
 
     suspend fun delete(vaultCredentialId: String)

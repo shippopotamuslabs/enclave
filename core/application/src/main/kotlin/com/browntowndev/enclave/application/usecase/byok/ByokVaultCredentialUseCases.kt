@@ -84,12 +84,19 @@ class EnrollByokVaultCredentialUseCaseImpl
             // key, repoint the row, then remove the legacy device key.
             // Vault rotation onto an existing vaulted row (no local key
             // anywhere) stays allowed.
-            val legacyAlias = existingLegacyAlias(existingCredentialsId, apiKey)
+            val (legacyAlias, existingVaultId) =
+                existingLegacyAliasAndVaultId(existingCredentialsId, apiKey)
+            val supersedesCredentialId =
+                existingVaultId
+                    ?: previousCredentialAlias?.let {
+                        ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it)
+                    }
             val metadata =
                 byokVaultPort.enroll(
                     provider = provider,
                     label = label,
                     apiKey = apiKey,
+                    supersedesCredentialId = supersedesCredentialId,
                 )
             // Blank-key save: only the enroll call above ever sees the key.
             // With an existing id this updates that row in place (presets
@@ -121,27 +128,31 @@ class EnrollByokVaultCredentialUseCaseImpl
 
         /**
          * The existing row's alias when it carries a device key
-         * (presence checks only), else null. Throws for a blank-key
-         * save over such a row so the device key cannot resurrect
-         * under the new vault alias.
+         * (presence checks only), else null, paired with the row's
+         * vault credential id when its alias is vaulted. Throws for a
+         * blank-key save over such a row so the device key cannot
+         * resurrect under the new vault alias.
          */
-        private suspend fun existingLegacyAlias(
+        private suspend fun existingLegacyAliasAndVaultId(
             existingCredentialsId: ApiCredentialsId?,
             apiKey: String,
-        ): String? {
-            if (existingCredentialsId == null) return null
-            val existing = apiModelRepository.getCredentialsById(existingCredentialsId) ?: return null
+        ): Pair<String?, String?> {
+            if (existingCredentialsId == null) return null to null
+            val existing =
+                apiModelRepository.getCredentialsById(existingCredentialsId) ?: return null to null
+            val vaultId =
+                ByokVaultCredentialMarker.vaultCredentialIdFromAlias(existing.credentialAlias)
             val hasDeviceKey =
                 existing.encryptedApiKey != null ||
                     apiKeyProvider.hasApiKey(existing.credentialAlias)
-            if (!hasDeviceKey) return null
+            if (!hasDeviceKey) return null to vaultId
             if (apiKey.isBlank()) {
                 throw InferenceModelNotConfiguredException(
                     "Existing credential already holds a device API key; " +
                         "vault enrollment cannot reuse it. Delete it or enroll as a new credential.",
                 )
             }
-            return existing.credentialAlias
+            return existing.credentialAlias to vaultId
         }
 
         /**
@@ -155,7 +166,7 @@ class EnrollByokVaultCredentialUseCaseImpl
          */
         /**
          * Retry after a legacy-clear failure (ENC-1172): the first
-         * attempt already repointed the row, so [existingLegacyAlias]
+         * attempt already repointed the row, so [existingLegacyAliasAndVaultId]
          * derives null and the old key would orphan. The caller-known
          * previous alias (the draft alias captured before enroll)
          * still names it. The equal case is excluded: deleting the
@@ -194,6 +205,7 @@ interface EnrollVaultCredentialByServerIdUseCase {
         serverProviderId: String,
         label: String,
         apiKey: String,
+        supersedesCredentialId: String? = null,
     ): String
 }
 
@@ -206,6 +218,7 @@ class EnrollVaultCredentialByServerIdUseCaseImpl
             serverProviderId: String,
             label: String,
             apiKey: String,
+            supersedesCredentialId: String?,
         ): String {
             require(serverProviderId.isNotBlank()) { "Vault provider id is required." }
             require(apiKey.isNotBlank()) { "API key is required to store a credential in the vault." }
@@ -214,6 +227,7 @@ class EnrollVaultCredentialByServerIdUseCaseImpl
                     serverProviderId = serverProviderId,
                     label = label,
                     apiKey = apiKey,
+                    supersedesCredentialId = supersedesCredentialId,
                 )
             require(vaultCredentialId.isNotBlank()) { "Vault enrollment returned no credential id." }
             return vaultCredentialId
