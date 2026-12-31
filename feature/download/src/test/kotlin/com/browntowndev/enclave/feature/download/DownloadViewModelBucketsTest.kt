@@ -121,7 +121,7 @@ class DownloadViewModelBucketsTest {
             collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
-            viewModel.downloadOptionalPack(LocalImagePackIds.SDXL)
+            viewModel.optionalPackActions.downloadOptionalPack(LocalImagePackIds.SDXL)
             advanceUntilIdle()
 
             assertEquals(OptionalPackDecision.CHOSEN, decisionPort.getDecision(LocalImagePackIds.SDXL))
@@ -157,15 +157,15 @@ class DownloadViewModelBucketsTest {
             collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
-            viewModel.downloadOptionalPack(LocalImagePackIds.SDXL)
+            viewModel.optionalPackActions.downloadOptionalPack(LocalImagePackIds.SDXL)
             advanceUntilIdle()
 
-            viewModel.requestSkipOptionalPack(LocalImagePackIds.SDXL)
+            viewModel.optionalPackActions.requestSkipOptionalPack(LocalImagePackIds.SDXL)
             val sheet = viewModel.uiState.value.skipSheet
             assertTrue(sheet?.rememberDecision == true)
             assertTrue(sheet?.isDownloading == true)
 
-            viewModel.confirmSkipOptionalPack()
+            viewModel.optionalPackActions.confirmSkipOptionalPack()
             advanceUntilIdle()
 
             assertNull(viewModel.uiState.value.skipSheet)
@@ -174,9 +174,9 @@ class DownloadViewModelBucketsTest {
             assertEquals(listOf("asset:chat.gguf"), viewModel.uiState.value.optionalPacks.map { it.packId })
 
             // Session-only skip (unchecked) hides for session without persisting DECLINED.
-            viewModel.requestSkipOptionalPack("asset:chat.gguf")
-            viewModel.setRememberSkipDecision(false)
-            viewModel.confirmSkipOptionalPack()
+            viewModel.optionalPackActions.requestSkipOptionalPack("asset:chat.gguf")
+            viewModel.optionalPackActions.setRememberSkipDecision(false)
+            viewModel.optionalPackActions.confirmSkipOptionalPack()
             advanceUntilIdle()
 
             assertEquals(OptionalPackDecision.NOT_CHOSEN, decisionPort.getDecision("asset:chat.gguf"))
@@ -218,7 +218,7 @@ class DownloadViewModelBucketsTest {
             collectDownloadUiState(viewModel)
             advanceUntilIdle()
 
-            viewModel.downloadOptionalPack(LocalImagePackIds.SDXL)
+            viewModel.optionalPackActions.downloadOptionalPack(LocalImagePackIds.SDXL)
             advanceUntilIdle()
 
             // Simulate PR #394 deterministic SHA-256 terminal failure emission from WorkObserver -> Parser.
@@ -264,7 +264,7 @@ class DownloadViewModelBucketsTest {
             // Retry restarts just the failed pack (new WorkManager chain replaces prior FAILED snapshot).
             scriptedUpdate = null
             workObserver.seed(null)
-            viewModel.retryOptionalPack(LocalImagePackIds.SDXL)
+            viewModel.optionalPackActions.retryOptionalPack(LocalImagePackIds.SDXL)
             advanceUntilIdle()
             assertEquals(2, orchestrator.startCalls.size)
             assertEquals(OptionalPackStatusUi.DOWNLOADING, viewModel.uiState.value.optionalPacks.first { it.packId == LocalImagePackIds.SDXL }.status)
@@ -326,7 +326,7 @@ class DownloadViewModelBucketsTest {
             assertFalse(viewModel.uiState.value.autoNavigateOnReady)
 
             // Explicit Download tap enqueues only that pack and persists CHOSEN.
-            viewModel.downloadOptionalPack("asset:chat.gguf")
+            viewModel.optionalPackActions.downloadOptionalPack("asset:chat.gguf")
             advanceUntilIdle()
             assertEquals(OptionalPackDecision.CHOSEN, decisionPort.getDecision("asset:chat.gguf"))
             assertEquals(2, orchestrator.startCalls.size)
@@ -372,9 +372,9 @@ class DownloadViewModelBucketsTest {
             assertTrue(orchestrator.startCalls.isEmpty())
             assertTrue(viewModel.uiState.value.canContinue)
 
-            viewModel.requestSkipOptionalPack("asset:chat.gguf")
+            viewModel.optionalPackActions.requestSkipOptionalPack("asset:chat.gguf")
             assertTrue(viewModel.uiState.value.skipSheet?.rememberDecision == true)
-            viewModel.confirmSkipOptionalPack()
+            viewModel.optionalPackActions.confirmSkipOptionalPack()
             advanceUntilIdle()
 
             assertEquals(OptionalPackDecision.DECLINED, decisionPort.getDecision("asset:chat.gguf"))

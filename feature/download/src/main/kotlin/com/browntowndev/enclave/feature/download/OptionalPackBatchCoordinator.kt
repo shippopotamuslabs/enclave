@@ -20,36 +20,29 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Batch use cases and callbacks for [OptionalPackBatchCoordinator], grouped like the ViewModel deps (ENC-943). */
+internal class OptionalPackBatchDeps(
+    val observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase,
+    val setOptionalPackDecision: SetOptionalPackDecisionUseCase,
+    val onStartBatch: suspend (DownloadModelsResult) -> Boolean,
+    val onCancelActiveWork: suspend () -> Unit,
+    val onObserveWorkProgress: () -> Unit,
+)
+
 /**
  * Coordinates essentials vs opt-in optional pack download batches, sequential queuing,
  * skip confirmation sheets, and per-pack failure containment for [DownloadViewModel] (ENC-856).
+ * Batch queuing and runtime state live in [OptionalPackBatchQueue]; orchestrator-state
+ * projection lives in [OptionalPackStateProjector] (ENC-1412).
  */
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 internal class OptionalPackBatchCoordinator(
     internal val screenPlan: DownloadScreenPlan,
     internal val modelsResult: DownloadModelsResult,
     private val initialErrorMessage: String?,
     initialOrchestratorState: DownloadState,
-    observeOptionalPackDecisions: ObserveOptionalPackDecisionsUseCase,
-    private val setOptionalPackDecision: SetOptionalPackDecisionUseCase,
+    private val deps: OptionalPackBatchDeps,
     internal val scope: CoroutineScope,
-    internal val onStartBatch: suspend (DownloadModelsResult) -> Boolean,
-    private val onCancelActiveWork: suspend () -> Unit,
-    internal val onObserveWorkProgress: () -> Unit,
 ) {
-    internal data class OptionalPackRuntimeState(
-        val status: OptionalPackDownloadStatus = OptionalPackDownloadStatus.IDLE,
-        val bytesDownloaded: Long = 0L,
-        val totalBytes: Long = 0L,
-        val progress: Float = 0f,
-        val speedMBs: Double? = null,
-        val postProcessProgress: Float? = null,
-        val errorMessage: String? = null,
-    )
-
-    internal val pendingOptionalQueue = ArrayDeque<String>()
-
     private val initialBatchTarget: DownloadBatchTarget? =
         if (screenPlan.hasMissingEssentials ||
             initialErrorMessage != null ||
@@ -60,29 +53,34 @@ internal class OptionalPackBatchCoordinator(
             null
         }
 
-    internal val _activeBatch = MutableStateFlow(initialBatchTarget)
-    val activeBatch: StateFlow<DownloadBatchTarget?> = _activeBatch.asStateFlow()
+    internal val batchQueue =
+        OptionalPackBatchQueue(
+            screenPlan = screenPlan,
+            modelsResult = modelsResult,
+            initialBatchTarget = initialBatchTarget,
+            scope = scope,
+            onStartBatch = deps.onStartBatch,
+            onObserveWorkProgress = deps.onObserveWorkProgress,
+        )
+    internal val stateProjector = OptionalPackStateProjector(screenPlan, batchQueue)
+
+    val activeBatch: StateFlow<DownloadBatchTarget?>
+        get() = batchQueue.activeBatch
 
     private val _essentialsState = MutableStateFlow(initialOrchestratorState)
     val essentialsState: StateFlow<DownloadState> = _essentialsState.asStateFlow()
 
-    internal val _optionalRuntimeStates =
-        MutableStateFlow(
-            screenPlan.optionalPacks.associate { pack ->
-                pack.packId to OptionalPackRuntimeState(totalBytes = pack.totalBytes)
-            },
-        )
     private val _sessionSkippedPackIds = MutableStateFlow<Set<String>>(emptySet())
     private val _skipSheetPackId = MutableStateFlow<String?>(null)
     private val _rememberSkipDecision = MutableStateFlow(true)
 
     val optionalPacks: StateFlow<List<OptionalPackUiModel>> =
         combine(
-            _optionalRuntimeStates,
-            observeOptionalPackDecisions(),
+            batchQueue.runtimeStates,
+            deps.observeOptionalPackDecisions(),
             _sessionSkippedPackIds,
         ) { runtimeStates, decisions, sessionSkipped ->
-            buildOptionalPackUiModels(runtimeStates, decisions, sessionSkipped)
+            stateProjector.buildOptionalPackUiModels(runtimeStates, decisions, sessionSkipped)
         }.stateIn(
             scope = scope,
             started = SharingStarted.Eagerly,
@@ -110,21 +108,21 @@ internal class OptionalPackBatchCoordinator(
         )
 
     fun markEssentialsActive() {
-        _activeBatch.value = DownloadBatchTarget.Essential
+        batchQueue.activeBatchFlow.value = DownloadBatchTarget.Essential
     }
 
     fun onOrchestratorState(state: DownloadState) {
-        when (val target = _activeBatch.value) {
+        when (val target = batchQueue.activeBatchFlow.value) {
             DownloadBatchTarget.Essential -> {
                 _essentialsState.value = state
                 if (state.status == DownloadStatus.READY && initialErrorMessage == null) {
-                    _activeBatch.value = null
-                    launchNextQueuedOptionalPack()
+                    batchQueue.activeBatchFlow.value = null
+                    batchQueue.launchNextQueuedOptionalPack()
                 }
             }
             is DownloadBatchTarget.Optional -> {
                 val pack = screenPlan.optionalPacks.firstOrNull { it.packId == target.packId } ?: return
-                applyOptionalBatchState(pack, state)
+                stateProjector.applyOptionalBatchState(pack, state)
             }
             null -> Unit
         }
@@ -134,17 +132,17 @@ internal class OptionalPackBatchCoordinator(
         val pack = screenPlan.optionalPacks.firstOrNull { it.packId == packId } ?: return
         _sessionSkippedPackIds.update { it - packId }
         scope.launch {
-            setOptionalPackDecision(packId, OptionalPackDecision.CHOSEN)
+            deps.setOptionalPackDecision(packId, OptionalPackDecision.CHOSEN)
             val essentialsReady =
                 DownloadScreenPlanner.canLeaveDownloadScreen(
                     essentialsStatus = _essentialsState.value.status,
                     hasMissingEssentials = screenPlan.hasMissingEssentials,
                     hasInitialError = initialErrorMessage != null,
                 )
-            if (essentialsReady && _activeBatch.value == null) {
-                startOptionalPackBatchLoop(pack)
+            if (essentialsReady && batchQueue.activeBatchFlow.value == null) {
+                batchQueue.startOptionalPackBatchLoop(pack)
             } else {
-                enqueueOptionalPack(pack.packId)
+                batchQueue.enqueueOptionalPack(pack.packId)
             }
         }
     }
@@ -167,26 +165,26 @@ internal class OptionalPackBatchCoordinator(
         val packId = _skipSheetPackId.value ?: return
         val remember = _rememberSkipDecision.value
         _skipSheetPackId.value = null
-        pendingOptionalQueue.removeAll { it == packId }
+        batchQueue.removeFromQueue(packId)
         _sessionSkippedPackIds.update { it + packId }
-        updateOptionalRuntime(packId) {
+        batchQueue.updateOptionalRuntime(packId) {
             copy(
                 status = OptionalPackDownloadStatus.SKIPPED,
                 speedMBs = null,
                 errorMessage = null,
             )
         }
-        val wasDownloadingThisPack = _activeBatch.value == DownloadBatchTarget.Optional(packId)
+        val wasDownloadingThisPack = batchQueue.activeBatchFlow.value == DownloadBatchTarget.Optional(packId)
         if (wasDownloadingThisPack) {
-            _activeBatch.value = null
+            batchQueue.activeBatchFlow.value = null
         }
         scope.launch {
             if (remember) {
-                setOptionalPackDecision(packId, OptionalPackDecision.DECLINED)
+                deps.setOptionalPackDecision(packId, OptionalPackDecision.DECLINED)
             }
             if (wasDownloadingThisPack) {
-                onCancelActiveWork()
-                startNextQueuedLoop()
+                deps.onCancelActiveWork()
+                batchQueue.startNextQueuedLoop()
             }
         }
     }

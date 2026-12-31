@@ -8,31 +8,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.download.DownloadSource
-import com.browntowndev.enclave.domain.model.download.ModelScanResult
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelType
-
-internal fun ModelScanResult.toUi(): ModelScanResultUi =
-    ModelScanResultUi(
-        missingModels = missingModels.map { it.toUi() },
-        partialDownloads = partialDownloads,
-        allValid = allValid,
-        directoryError = directoryError,
-        invalidModels = invalidModels.map { it.toUi() },
-        localZipInstallModels = localZipInstallModels.map { it.toUi() },
-        missingOrInvalidFileNames = missingOrInvalidFileNames,
-    )
-
-internal fun ModelScanResultUi.toDomain(): ModelScanResult =
-    ModelScanResult(
-        missingModels = missingModels.mapNotNull { it.toDomainOrNull() },
-        partialDownloads = partialDownloads,
-        allValid = allValid,
-        directoryError = directoryError,
-        invalidModels = invalidModels.mapNotNull { it.toDomainOrNull() },
-        localZipInstallModels = localZipInstallModels.mapNotNull { it.toDomainOrNull() },
-        missingOrInvalidFileNames = missingOrInvalidFileNames,
-    )
 
 internal fun LocalModelAsset.toUi(): DownloadLocalModelAssetUi =
     DownloadLocalModelAssetUi(
