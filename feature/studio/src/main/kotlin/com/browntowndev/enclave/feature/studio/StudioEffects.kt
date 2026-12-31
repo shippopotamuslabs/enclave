@@ -76,3 +76,22 @@ internal fun StudioThresholdScrollEffect(
             }
     }
 }
+
+internal data class StudioGenerationScrollEffectArgs(
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val groupedGallery: List<StudioGalleryGroup>,
+    val isGenerating: Boolean,
+    val activeGenerationPrompt: String?,
+    val generationPlaceholderCount: Int,
+    val scrollOnGenerationStart: Boolean,
+    val onScrollRequestHandled: () -> Unit,
+)
+
+internal data class StudioThresholdScrollEffectArgs(
+    val listState: androidx.compose.foundation.lazy.LazyListState,
+    val mediaType: StudioMediaTypeUi,
+    val continualMode: Boolean,
+    val gallery: List<StudioMediaUi>,
+    val galleryRowKeys: List<Any>,
+    val onGenerativeScrollThresholdVisible: (String) -> Unit,
+)

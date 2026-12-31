@@ -134,3 +134,18 @@ internal fun rememberStudioDockHandlers(
         },
     )
 }
+
+internal class StudioDockHandlers(
+    val onReferenceImageClick: () -> Unit,
+    val onMicClick: () -> Unit,
+    val onGenerateClick: () -> Unit,
+)
+
+internal data class RememberStudioDockHandlersArgs(
+    val uiState: StudioUiState,
+    val onUpdateReferenceImage: (String?) -> Unit,
+    val onMicClick: () -> Unit,
+    val onGenerate: () -> Unit,
+    val onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
+    val onGenerationStart: () -> Unit,
+)

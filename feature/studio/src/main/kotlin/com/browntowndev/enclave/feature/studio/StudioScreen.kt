@@ -317,37 +317,3 @@ private fun handleStudioMediaLongClick(
         onToggleMediaSelection(id)
     }
 }
-
-internal class StudioDockHandlers(
-    val onReferenceImageClick: () -> Unit,
-    val onMicClick: () -> Unit,
-    val onGenerateClick: () -> Unit,
-)
-
-internal data class RememberStudioDockHandlersArgs(
-    val uiState: StudioUiState,
-    val onUpdateReferenceImage: (String?) -> Unit,
-    val onMicClick: () -> Unit,
-    val onGenerate: () -> Unit,
-    val onShowSnackbar: (String, String?, (() -> Unit)?) -> Unit,
-    val onGenerationStart: () -> Unit,
-)
-
-internal data class StudioGenerationScrollEffectArgs(
-    val listState: androidx.compose.foundation.lazy.LazyListState,
-    val groupedGallery: List<StudioGalleryGroup>,
-    val isGenerating: Boolean,
-    val activeGenerationPrompt: String?,
-    val generationPlaceholderCount: Int,
-    val scrollOnGenerationStart: Boolean,
-    val onScrollRequestHandled: () -> Unit,
-)
-
-internal data class StudioThresholdScrollEffectArgs(
-    val listState: androidx.compose.foundation.lazy.LazyListState,
-    val mediaType: StudioMediaTypeUi,
-    val continualMode: Boolean,
-    val gallery: List<StudioMediaUi>,
-    val galleryRowKeys: List<Any>,
-    val onGenerativeScrollThresholdVisible: (String) -> Unit,
-)
