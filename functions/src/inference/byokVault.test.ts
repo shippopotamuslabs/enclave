@@ -350,10 +350,11 @@ describe('byokCredentialEnroll', () => {
             label: 'Second',
             apiKey: API_KEY,
         });
-        expect((second.jsonBody as { id: string }).id).to.equal(
-            (first.jsonBody as { id: string }).id,
-        );
+        const firstId = (first.jsonBody as { id: string }).id;
+        expect((second.jsonBody as { id: string }).id).to.equal(firstId);
+        expect((second.jsonBody as { id: string; label: string }).label).to.equal('Second');
         expect((await store.listByProvider('user-a', 'openai')).length).to.equal(1);
+        expect((await store.get('user-a', firstId))?.label).to.equal('Second');
     });
 
     it('different key for the same provider without supersedes coexists', async () => {

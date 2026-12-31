@@ -144,14 +144,19 @@ export async function handleByokCredentialEnroll(
                     continue;
                 }
                 if (opened === trimmedApiKey) {
+                    let surviving = candidate;
+                    if (label !== candidate.label) {
+                        surviving = { ...candidate, label };
+                        await deps.store.put(uid, surviving);
+                    }
                     await applySupersede(
                         deps,
                         uid,
                         supersedesCredentialId,
-                        candidate.id,
+                        surviving.id,
                         providerId,
                     );
-                    res.status(200).json(toByokVaultMetadata(candidate));
+                    res.status(200).json(toByokVaultMetadata(surviving));
                     return;
                 }
             }

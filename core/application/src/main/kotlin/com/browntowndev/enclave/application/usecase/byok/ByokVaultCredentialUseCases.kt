@@ -84,13 +84,10 @@ class EnrollByokVaultCredentialUseCaseImpl
             // key, repoint the row, then remove the legacy device key.
             // Vault rotation onto an existing vaulted row (no local key
             // anywhere) stays allowed.
-            val (legacyAlias, existingVaultId) =
-                existingLegacyAliasAndVaultId(existingCredentialsId, apiKey)
-            val supersedesCredentialId =
-                existingVaultId
-                    ?: previousCredentialAlias?.let {
-                        ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it)
-                    }
+            val existingRowContext =
+                existingRowContext(existingCredentialsId, apiKey, previousCredentialAlias)
+            val legacyAlias = existingRowContext.legacyAlias
+            val supersedesCredentialId = existingRowContext.supersedesCredentialId
             val metadata =
                 byokVaultPort.enroll(
                     provider = provider,
@@ -126,33 +123,81 @@ class EnrollByokVaultCredentialUseCaseImpl
             return metadata
         }
 
+        private data class ExistingRowContext(
+            val legacyAlias: String?,
+            val supersedesCredentialId: String?,
+        )
+
         /**
          * The existing row's alias when it carries a device key
-         * (presence checks only), else null, paired with the row's
-         * vault credential id when its alias is vaulted. Throws for a
-         * blank-key save over such a row so the device key cannot
-         * resurrect under the new vault alias.
+         * (presence checks only), else null, paired with the vault
+         * credential id to supersede on rotation: the row's vault id,
+         * else the vault id from [previousCredentialAlias], unless
+         * another local row still references that credential (server
+         * dedupe can make two rows share one vault credential, so
+         * superseding from one row must not delete the shared copy).
+         * Throws for a blank-key save over a device-key row so the
+         * device key cannot resurrect under the new vault alias.
          */
-        private suspend fun existingLegacyAliasAndVaultId(
+        private suspend fun existingRowContext(
             existingCredentialsId: ApiCredentialsId?,
             apiKey: String,
-        ): Pair<String?, String?> {
-            if (existingCredentialsId == null) return null to null
+            previousCredentialAlias: String?,
+        ): ExistingRowContext {
+            fun previousVaultId(): String? =
+                previousCredentialAlias?.let {
+                    ByokVaultCredentialMarker.vaultCredentialIdFromAlias(it)
+                }
+            if (existingCredentialsId == null) {
+                return ExistingRowContext(
+                    legacyAlias = null,
+                    supersedesCredentialId =
+                        soleReferrerSupersedes(previousVaultId(), existingCredentialsId),
+                )
+            }
             val existing =
-                apiModelRepository.getCredentialsById(existingCredentialsId) ?: return null to null
+                apiModelRepository.getCredentialsById(existingCredentialsId)
+                    ?: return ExistingRowContext(
+                        legacyAlias = null,
+                        supersedesCredentialId =
+                            soleReferrerSupersedes(previousVaultId(), existingCredentialsId),
+                    )
             val vaultId =
                 ByokVaultCredentialMarker.vaultCredentialIdFromAlias(existing.credentialAlias)
+            val candidate = vaultId ?: previousVaultId()
             val hasDeviceKey =
                 existing.encryptedApiKey != null ||
                     apiKeyProvider.hasApiKey(existing.credentialAlias)
-            if (!hasDeviceKey) return null to vaultId
+            if (!hasDeviceKey) {
+                return ExistingRowContext(
+                    legacyAlias = null,
+                    supersedesCredentialId = soleReferrerSupersedes(candidate, existingCredentialsId),
+                )
+            }
             if (apiKey.isBlank()) {
                 throw InferenceModelNotConfiguredException(
                     "Existing credential already holds a device API key; " +
                         "vault enrollment cannot reuse it. Delete it or enroll as a new credential.",
                 )
             }
-            return existing.credentialAlias to vaultId
+            return ExistingRowContext(
+                legacyAlias = existing.credentialAlias,
+                supersedesCredentialId = soleReferrerSupersedes(candidate, existingCredentialsId),
+            )
+        }
+
+        private suspend fun soleReferrerSupersedes(
+            candidate: String?,
+            existingCredentialsId: ApiCredentialsId?,
+        ): String? {
+            if (candidate == null) return null
+            val shared =
+                apiModelRepository.getAllCredentials().any { row ->
+                    (existingCredentialsId == null || row.id != existingCredentialsId) &&
+                        ByokVaultCredentialMarker.vaultCredentialIdFromAlias(row.credentialAlias) ==
+                        candidate
+                }
+            return if (shared) null else candidate
         }
 
         /**
@@ -166,7 +211,7 @@ class EnrollByokVaultCredentialUseCaseImpl
          */
         /**
          * Retry after a legacy-clear failure (ENC-1172): the first
-         * attempt already repointed the row, so [existingLegacyAliasAndVaultId]
+         * attempt already repointed the row, so [existingRowContext]
          * derives null and the old key would orphan. The caller-known
          * previous alias (the draft alias captured before enroll)
          * still names it. The equal case is excluded: deleting the

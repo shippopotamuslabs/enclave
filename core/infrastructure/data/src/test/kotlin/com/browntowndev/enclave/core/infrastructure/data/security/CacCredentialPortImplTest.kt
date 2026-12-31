@@ -8,8 +8,11 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.application.port.inference.BYOK_CAC_BACKUP_PROVIDER_ID
+import com.browntowndev.enclave.application.port.inference.ByokVaultPort
 import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
+import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancel
@@ -244,6 +247,33 @@ class CacCredentialPortImplTest {
         }
 
     @Test
+    fun `vault id store failure for the already-stored id does not delete the live backup`() =
+        runTest {
+            // First save stores cred-server-1 as the vault id on this device.
+            port.saveCacMcpPassword("cac-secret")
+            vaultPort.deleteCalls.clear()
+            vaultPort.deleteAllCacCalls.clear()
+
+            val failingStore = FailingVaultIdDataStore(dataStore)
+            // Arm the store failure only after enroll returns, so it lands
+            // on the backup id store. The fake enroll returns the
+            // already-stored id, as server dedupe does for an unchanged
+            // password.
+            val armingPort =
+                ArmVaultIdStoreFailurePort(vaultPort) { failingStore.failVaultIdEdits = true }
+            val failingPort =
+                CacCredentialPortImpl(apiKeyManager, failingStore, armingPort)
+
+            failingPort.saveCacMcpPassword("cac-secret")
+
+            assertEquals("cac-secret", apiKeyManager.get(ApiKeyManager.CAC_MCP_PASSWORD_ALIAS))
+            assertFalse(vaultPort.deleteCalls.contains("cred-server-1"))
+            // The failure path returns early: no success-path delete-all runs.
+            assertTrue(vaultPort.deleteAllCacCalls.isEmpty())
+            assertEquals("cred-server-1", dataStore.data.first()[vaultIdKey])
+        }
+
+    @Test
     fun `restore re-check returns a password stored directly during the fetch`() =
         runTest {
             vaultPort.cacBackup = CacBackupCredential(id = "cred-restored", password = "backup-secret")
@@ -293,5 +323,42 @@ class CacCredentialPortImplTest {
             val vaultIdKey =
                 stringPreferencesKey(SettingsPreferenceKeys.CAC_MCP_PASSWORD_VAULT_CREDENTIAL_ID)
         }
+    }
+
+    /** Arms [afterEnroll] once enroll returns, to fail the next vault id store. */
+    private class ArmVaultIdStoreFailurePort(
+        private val delegate: FakeByokVaultPort,
+        private val afterEnroll: () -> Unit,
+    ) : ByokVaultPort {
+        override suspend fun enroll(
+            provider: ApiProvider,
+            label: String,
+            apiKey: String,
+            supersedesCredentialId: String?,
+        ): ByokVaultCredential = delegate.enroll(provider, label, apiKey, supersedesCredentialId)
+
+        override suspend fun enrollWithServerProviderId(
+            serverProviderId: String,
+            label: String,
+            apiKey: String,
+            supersedesCredentialId: String?,
+        ): String {
+            val enrolledId =
+                delegate.enrollWithServerProviderId(
+                    serverProviderId,
+                    label,
+                    apiKey,
+                    supersedesCredentialId,
+                )
+            afterEnroll()
+            return enrolledId
+        }
+
+        override suspend fun delete(vaultCredentialId: String) = delegate.delete(vaultCredentialId)
+
+        override suspend fun fetchCacBackup(): CacBackupCredential? = delegate.fetchCacBackup()
+
+        override suspend fun deleteAllCacBackups(exceptCredentialId: String?) =
+            delegate.deleteAllCacBackups(exceptCredentialId)
     }
 }

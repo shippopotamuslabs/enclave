@@ -400,6 +400,29 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
+    fun `rotation does not supersede a vault credential shared with another row`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort(enrolled = vaultPortCredential("cred-2"))
+            repository.saveCredentials(vaultedLocalRow(), "")
+            repository.saveCredentials(
+                ApiCredentials(
+                    id = ApiCredentialsId("local-10"),
+                    displayName = "Main copy",
+                    provider = ApiProvider.OPENAI,
+                    credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                    encryptedApiKey = null,
+                ),
+                "",
+            )
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            useCase(ApiProvider.OPENAI, "Main", "sk-new", existingCredentialsId = ApiCredentialsId("local-9"))
+
+            assertEquals(listOf<String?>(null), vaultPort.enrollSupersedesCalls)
+        }
+
+    @Test
     fun `delete treats a server 404 credential_not_found as success`() =
         runTest {
             val repository = FakeApiModelPort()
