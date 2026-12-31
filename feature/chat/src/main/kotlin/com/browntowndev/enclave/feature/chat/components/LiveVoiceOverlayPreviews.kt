@@ -8,6 +8,29 @@ import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 
 @Preview(
     showBackground = true,
+    name = "Live Voice Overlay Listening",
+    device = Devices.PIXEL_6,
+    showSystemUi = true,
+)
+@Composable
+internal fun LiveVoiceOverlayListeningPreview() {
+    EnclaveTheme {
+        LiveVoiceOverlay(
+            state =
+                LiveVoiceUiState.Listening(
+                    userCaption = "Turn on the lights",
+                    assistantCaption = "",
+                    isMuted = false,
+                    micLevel = 0.6f,
+                ),
+            onEnd = {},
+            onToggleMute = {},
+        )
+    }
+}
+
+@Preview(
+    showBackground = true,
     name = "Live Voice Overlay Assistant Speaking",
     device = Devices.PIXEL_6,
     showSystemUi = true,

@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.ui.component.waveformMaxBars
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlin.math.sin
 
 @Composable
 internal fun rememberLiveVoiceAudioMotion(
@@ -254,3 +255,41 @@ internal fun LiveVoiceWaveform(
         }
     }
 }
+
+internal fun modulateBarVolume(
+    volume: Float,
+    barIndex: Int,
+    wavePhase: Int,
+): Float {
+    val wobble = sin(barIndex * 0.9f + wavePhase * 0.32f)
+    val multiplier = 0.55f + ((wobble + 1f) * 0.225f)
+    return (volume * multiplier).coerceIn(0f, 1f)
+}
+
+internal const val LIVE_VOICE_LEVEL_GAIN = 8f
+internal const val WAVE_SAMPLE_INTERVAL_MS = 50L
+internal const val WAVE_HISTORY_SIZE = 100
+internal const val LEVEL_SMOOTHING_ALPHA = 0.55f
+internal const val ORB_PULSE_ANIMATION_MS = 80
+internal const val ORB_SPEAKING_ANIMATION_MS = 45
+internal const val ORB_OUTER_SIZE_DP = 120
+internal const val ORB_INNER_MIN_DP = 40
+internal const val ORB_INNER_RANGE_DP = 48
+internal const val ORB_INNER_MAX_DP = ORB_INNER_MIN_DP + ORB_INNER_RANGE_DP
+internal const val ORB_RING_ALPHA = 0.22f
+internal const val ORB_INNER_ALPHA = 0.9f
+internal const val SILENCE_ORB_PULSE = 0.04f
+internal const val MIN_LISTENING_ORB_PULSE = 0.1f
+internal const val CONNECTING_ORB_PULSE_INITIAL_VALUE = 0.25f
+internal const val CONNECTING_ORB_PULSE_TARGET_VALUE = 0.85f
+internal const val CONNECTING_ORB_PULSE_DURATION_MS = 900
+internal const val IDLE_WAVE_LEVEL = 0.04f
+internal const val IDLE_WAVE_PULSE_TARGET_VALUE = 0.14f
+internal const val IDLE_WAVE_PULSE_DURATION_MS = 700
+
+internal data class LiveVoiceAudioMotion(
+    val displayLevel: Float,
+    val waveHistory: WaveformHistory,
+    val wavePhase: Int,
+)
+

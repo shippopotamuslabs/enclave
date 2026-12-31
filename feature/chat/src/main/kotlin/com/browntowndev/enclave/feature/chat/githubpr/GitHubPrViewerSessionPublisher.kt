@@ -4,17 +4,17 @@ import com.browntowndev.enclave.core.ui.cac.toViewerUi
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
- * Session publication for [GitHubPrViewerViewModel], split out so the
- * ViewModel stays under the TooManyFunctions threshold (ENC-943). The
- * flows are passed in so the ViewModel's backing flows stay private.
+ * Owns the viewer session and its derived screen state. The ViewModel
+ * publishes each new session here so both flows always update together.
  */
-internal fun publishSession(
-    session: MutableStateFlow<GitHubPrViewerSession>,
-    screenState: MutableStateFlow<GitHubPrViewerScreenState>,
-    next: GitHubPrViewerSession,
-) {
-    session.value = next
-    screenState.value = next.toScreenState()
+internal class GitHubPrViewerSessionPublisher {
+    val session = MutableStateFlow<GitHubPrViewerSession>(GitHubPrViewerSession.Loading())
+    val screenState = MutableStateFlow<GitHubPrViewerScreenState>(GitHubPrViewerScreenState.Loading)
+
+    fun publish(next: GitHubPrViewerSession) {
+        session.value = next
+        screenState.value = next.toScreenState()
+    }
 }
 
 private fun GitHubPrViewerSession.toScreenState(): GitHubPrViewerScreenState =

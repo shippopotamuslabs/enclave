@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.usecase.cac.MergeChatSessionPullRequ
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
 import com.browntowndev.enclave.core.ui.cac.reportCacFailure
-import com.browntowndev.enclave.core.ui.cac.toViewerUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.domain.model.cac.CacAccess
@@ -23,7 +22,6 @@ import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -50,10 +48,9 @@ class GitHubPrViewerViewModel
         private val observeEntitlementState: ObserveEntitlementStateUseCase,
         private val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
-        private val session = MutableStateFlow<GitHubPrViewerSession>(GitHubPrViewerSession.Loading())
-        private val screenState = MutableStateFlow<GitHubPrViewerScreenState>(GitHubPrViewerScreenState.Loading)
+        private val sessionPublisher = GitHubPrViewerSessionPublisher()
         val uiState: StateFlow<GitHubPrViewerUiState> =
-            combine(screenState, observeEntitlementState()) { screen, entitlement ->
+            combine(sessionPublisher.screenState, observeEntitlementState()) { screen, entitlement ->
                 GitHubPrViewerUiState(
                     access = entitlement.toCacAccess().toUi(),
                     signedOut = entitlement == EntitlementState.SignedOut,
@@ -77,7 +74,7 @@ class GitHubPrViewerViewModel
                     if (wasLive && !liveNow) {
                         loadJob?.cancel()
                         loadJob = null
-                        publishSession(session, screenState, GitHubPrViewerSession.Loading())
+                        sessionPublisher.publish(GitHubPrViewerSession.Loading())
                     }
                     wasLive = liveNow
                 }
@@ -91,36 +88,36 @@ class GitHubPrViewerViewModel
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
-                publishSession(session, screenState, GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat))
+                sessionPublisher.publish(GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat))
                 return
             }
-            val current = session.value
+            val current = sessionPublisher.session.value
             if (normalized == current.chatId && current !is GitHubPrViewerSession.Failed) {
                 return
             }
             loadJob?.cancel()
-            publishSession(session, screenState, GitHubPrViewerSession.Loading(normalized))
+            sessionPublisher.publish(GitHubPrViewerSession.Loading(normalized))
             loadJob = viewModelScope.launch { loadSession(normalized) }
         }
 
         fun onToggleExpanded(path: String) {
-            val loaded = session.value as? GitHubPrViewerSession.Loaded ?: return
+            val loaded = sessionPublisher.session.value as? GitHubPrViewerSession.Loaded ?: return
             val expandedPaths =
                 if (path in loaded.expandedPaths) {
                     loaded.expandedPaths - path
                 } else {
                     loaded.expandedPaths + path
                 }
-            publishSession(session, screenState, loaded.copy(expandedPaths = expandedPaths))
+            sessionPublisher.publish(loaded.copy(expandedPaths = expandedPaths))
         }
 
         fun onMerge() {
             if (!isLive()) return
-            val loaded = session.value as? GitHubPrViewerSession.Loaded ?: return
+            val loaded = sessionPublisher.session.value as? GitHubPrViewerSession.Loaded ?: return
             if (loaded.merging || !loaded.detail.pullRequest.canMerge()) {
                 return
             }
-            publishSession(session, screenState, loaded.copy(merging = true))
+            sessionPublisher.publish(loaded.copy(merging = true))
             loadJob =
                 viewModelScope.launch {
                     try {
@@ -163,8 +160,8 @@ class GitHubPrViewerViewModel
         ) {
             val selected = requests.preferredPullRequest()
             if (selected == null) {
-                if (session.value.chatId != chatId) return
-                publishSession(session, screenState, GitHubPrViewerSession.Empty(chatId))
+                if (sessionPublisher.session.value.chatId != chatId) return
+                sessionPublisher.publish(GitHubPrViewerSession.Empty(chatId))
             } else {
                 loadDetail(
                     chatId = chatId,
@@ -210,15 +207,14 @@ class GitHubPrViewerViewModel
             try {
                 when (val detail = fetchChatPullRequestDetail(chatId, number)) {
                     is GitHubPrResult.Success -> {
-                        if (session.value.chatId != chatId) return
+                        if (sessionPublisher.session.value.chatId != chatId) return
                         val expanded =
                             if (expandAllIfUninitialized) {
                                 detail.value.diffs.map { it.path }.toSet()
                             } else {
                                 expandedPaths
                             }
-                        publishSession(session, screenState, 
-                            GitHubPrViewerSession.Loaded(
+                        sessionPublisher.publish(GitHubPrViewerSession.Loaded(
                                 chatId = chatId,
                                 detail = detail.value,
                                 expandedPaths = expanded,
@@ -259,7 +255,7 @@ class GitHubPrViewerViewModel
             operationName: String,
             label: String,
         ) {
-            if (session.value.chatId != chatId) return
+            if (sessionPublisher.session.value.chatId != chatId) return
             if (result is GitHubPrResult.Failure) {
                 errorHandler.reportCacFailure(operationName, label, result.diagnostic, result.errorType)
             }
@@ -269,7 +265,7 @@ class GitHubPrViewerViewModel
                 } else {
                     result.toFailure()
                 }
-            publishSession(session, screenState, GitHubPrViewerSession.Failed(reason, chatId))
+            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId))
         }
 
         private fun reportUnexpected(
@@ -278,7 +274,7 @@ class GitHubPrViewerViewModel
             error: Exception,
             devMessage: String,
         ) {
-            if (session.value.chatId != chatId) return
+            if (sessionPublisher.session.value.chatId != chatId) return
             errorHandler.handleChatExceptionalFailure(
                 operationName = operationName,
                 cause = error,
@@ -290,8 +286,8 @@ class GitHubPrViewerViewModel
             chatId: String,
             reason: GitHubPrViewerFailureUi,
         ) {
-            if (session.value.chatId != chatId) return
-            publishSession(session, screenState, GitHubPrViewerSession.Failed(reason, chatId))
+            if (sessionPublisher.session.value.chatId != chatId) return
+            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId))
         }
 
     }
