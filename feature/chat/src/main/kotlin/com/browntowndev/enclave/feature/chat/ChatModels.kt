@@ -720,6 +720,19 @@ data class CacSessionChooserUiState(
                     CacEnvironmentReviewStatusUi.Approved,
                     CacEnvironmentReviewStatusUi.Publishing,
                 )
+
+    /**
+     * Browse-step start gate (ENC-1360): starting uses an existing listed
+     * environment, so the GitHub repo picker — which serves only the
+     * new-environment step — never gates it. The repo picker step keeps
+     * requiring a chosen repository through the coordinator.
+     */
+    val canStart: Boolean
+        get() =
+            !isLoadingEnvironments &&
+                step is CacChooserStepUi.Browse &&
+                !isStartBlocked &&
+                selectedEnvironment.isNotBlank()
 }
 
 data class CacSessionStartConfirmUi(

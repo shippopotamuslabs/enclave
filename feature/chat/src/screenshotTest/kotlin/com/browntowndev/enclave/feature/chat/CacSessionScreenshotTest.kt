@@ -75,6 +75,24 @@ fun CacChooserBrowseTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "CacChooserBrowsePickerUnavailable Tonal Light", showBackground = true)
+@Composable
+fun CacChooserBrowsePickerUnavailableTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChooserBrowsePickerUnavailableSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserBrowsePickerUnavailable Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserBrowsePickerUnavailableTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChooserBrowsePickerUnavailableSample() }
+    }
+}
+
+@PreviewTest
 @Preview(name = "CacChooserPicker Tonal Light", showBackground = true)
 @Composable
 fun CacChooserPickerTonalLightPreview() {
@@ -261,6 +279,36 @@ private fun CacChooserBrowseSample() {
                         GitHubRepoPickerUiState.Ready(
                             listOf("shippopotamuslabs/enclave", "shippopotamuslabs/stratum"),
                         ),
+                ),
+            onEnvironmentSelected = {},
+            onStartClick = {},
+        )
+    }
+}
+
+// ENC-1360: Browse step with the GitHub picker unavailable still offers a
+// startable saved environment (Start enabled); the picker gates only the
+// new-environment step.
+@Composable
+private fun CacChooserBrowsePickerUnavailableSample() {
+    EnclaveStagedSheet {
+        CacSessionChooserContent(
+            chooser =
+                CacSessionChooserUiState(
+                    environments =
+                        listOf(
+                            WorkbenchEnvironmentRowUi(
+                                name = "enclave",
+                                repoSlug = "shippopotamuslabs/enclave",
+                                status = CacEnvironmentReviewStatusUi.Published,
+                                version = 3,
+                                checkpointRef = "ckpt-9f2ab41cd7",
+                            ),
+                            WorkbenchEnvironmentRowUi(name = "default"),
+                        ),
+                    selectedEnvironment = "enclave",
+                    project = "shippopotamuslabs/enclave",
+                    repoPicker = GitHubRepoPickerUiState.Disconnected(),
                 ),
             onEnvironmentSelected = {},
             onStartClick = {},

@@ -11,6 +11,8 @@ import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
 import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.decisionTrace
+import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
@@ -21,12 +23,16 @@ import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
 import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
-import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.toCacAccess
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.feature.chat.CacAccessUi
@@ -169,6 +175,20 @@ class CacSessionCoordinator
                             step = CacChooserStepUi.Browse(),
                             justAddedEnvironment = null,
                         ),
+                )
+            }
+            // ENC-1360: gate verdict at open, so a disabled Start leaves a
+            // SESSION_GATE trace with its inputs instead of silence.
+            scope.launch {
+                val entitlement = observeEntitlementStateUseCase().value
+                telemetry.emitDecisionTraceSafely(
+                    decisionTrace(
+                        point = DecisionTracePoint.GATE_ENTRY,
+                        surface = DecisionSurface.SESSION_GATE,
+                        entitlementStateKind = entitlement.toTraceKind(),
+                        cacAccess = entitlement.toCacAccess(),
+                        settled = entitlement != EntitlementState.Checking,
+                    ),
                 )
             }
             loadEnvironments(scope)
@@ -362,9 +382,7 @@ class CacSessionCoordinator
 
         fun requestStart() {
             val chooser = _uiState.value.chooser ?: return
-            if (chooser.isStartBlocked) return
-            if (chooser.selectedEnvironment.isBlank()) return
-            if (!repoPickerAllowsSubmit(chooser.repoPicker, chooser.project)) return
+            if (!chooser.canStart) return
             if (_uiState.value.access != CacAccessUi.Live) return
             _uiState.update { state ->
                 state.copy(

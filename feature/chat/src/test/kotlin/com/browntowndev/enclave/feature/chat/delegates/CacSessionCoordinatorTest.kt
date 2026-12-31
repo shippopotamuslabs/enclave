@@ -2,7 +2,11 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
+import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
+import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -41,6 +45,7 @@ class CacSessionCoordinatorTest {
     private val sessionPort = fixture.sessionPort
     private val environmentPort = fixture.environmentPort
     private val gitHubPort get() = fixture.gitHubPort
+    private val telemetry get() = fixture.telemetry
     private val coordinator = fixture.coordinator
 
     private val chatIdFlow = fixture.chatIdFlow
@@ -710,8 +715,10 @@ class CacSessionCoordinatorTest {
             assertEquals("a/one", coordinator.uiState.value.pendingStartConfirm?.project)
         }
 
+    // ENC-1360: this test previously asserted Disconnected/Empty/Failed block
+    // Browse start; that expectation encoded the convicted gate bug.
     @Test
-    fun `repo picker disconnected empty failure block start and hidden preselects saved project`() =
+    fun `repo picker disconnected empty failure no longer block browse start and hidden preselects saved project`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"))
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
@@ -721,25 +728,127 @@ class CacSessionCoordinatorTest {
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Disconnected(), coordinator.uiState.value.chooser?.repoPicker)
             coordinator.requestStart()
-            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
-            coordinator.requestStart()
-            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
+            coordinator.dismissPendingSheets()
+
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
-            coordinator.onRepoRetry(backgroundScope)
+            coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Empty, coordinator.uiState.value.chooser?.repoPicker)
+            coordinator.requestStart()
+            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
+            coordinator.dismissPendingSheets()
+
             gitHubPort.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
-            coordinator.onRepoRetry(backgroundScope)
+            coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Failed(), coordinator.uiState.value.chooser?.repoPicker)
+            coordinator.requestStart()
+            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
+            coordinator.dismissPendingSheets()
+
             gitHubPort.failure = null
             gitHubPort.seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
-            coordinator.onRepoRetry(backgroundScope)
+            coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Hidden, coordinator.uiState.value.chooser?.repoPicker)
             assertEquals("cac-live-test", coordinator.uiState.value.chooser?.project)
             coordinator.requestStart()
             assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
+        }
+
+    // ENC-1360 repro (Dec 30 2026, v1.2.8): ENTITLED + Live, environments loaded
+    // and selected, yet Start stayed disabled because the GitHub repo picker
+    // landed Disconnected. The picker serves the new-environment step only;
+    // Browse starts a session in an existing selected environment.
+    @Test
+    fun `browse start is not blocked by a disconnected repo picker`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum", repoSlug = "octocat/stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val chooser = coordinator.uiState.value.chooser
+            assertEquals(CacAccessUi.Live, coordinator.uiState.value.access)
+            assertEquals(false, chooser?.isLoadingEnvironments)
+            assertEquals(false, chooser?.isStartBlocked)
+            assertEquals("stratum", chooser?.selectedEnvironment)
+            assertEquals(GitHubRepoPickerUiState.Disconnected(), chooser?.repoPicker)
+            assertEquals(true, chooser?.canStart)
+
+            coordinator.requestStart()
+            assertEquals("stratum", coordinator.uiState.value.pendingStartConfirm?.environment)
+            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
+        }
+
+    @Test
+    fun `browse start is not blocked by a ready picker with a blank saved project`() =
+        runTest {
+            settingsFlow.value =
+                fixture.configuredSettings.copy(
+                    cacConfig = CacConfig(defaultEnvironment = "stratum", defaultProject = ""),
+                )
+            sessionPort.environments = listOf(env("stratum", repoSlug = "octocat/stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one")))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val chooser = coordinator.uiState.value.chooser
+            assertEquals(GitHubRepoPickerUiState.Ready(listOf("a/one")), chooser?.repoPicker)
+            assertEquals("", chooser?.project)
+            assertEquals("stratum", chooser?.selectedEnvironment)
+            assertEquals(false, chooser?.isStartBlocked)
+            assertEquals(true, chooser?.canStart)
+
+            coordinator.requestStart()
+            assertEquals("stratum", coordinator.uiState.value.pendingStartConfirm?.environment)
+            assertEquals("", coordinator.uiState.value.pendingStartConfirm?.project)
+        }
+
+    @Test
+    fun `repo picker step still requires a chosen repository`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", listOf("a/one")))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+            assertEquals("", coordinator.uiState.value.chooser?.project)
+
+            coordinator.onFromGitHubClicked()
+            assertEquals(CacChooserStepUi.RepoPicker(), coordinator.uiState.value.chooser?.step)
+            assertEquals(false, coordinator.uiState.value.chooser?.canStart)
+            coordinator.requestStart()
+            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            coordinator.onRepoPickerContinue(backgroundScope)
+            runCurrent()
+            assertEquals(CacChooserStepUi.RepoPicker(), coordinator.uiState.value.chooser?.step)
+            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+        }
+
+    @Test
+    fun `opening the chooser emits a session gate trace at open`() =
+        runTest {
+            sessionPort.environments = listOf(env("stratum"))
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            val gateTraces =
+                telemetry.emittedDecisionTraceOutcomes.filter { it.surface == DecisionSurface.SESSION_GATE }
+            assertEquals(1, gateTraces.size)
+            val trace = gateTraces.single()
+            assertEquals(DecisionTracePoint.GATE_ENTRY, trace.point)
+            assertEquals(EntitlementStateKind.ENTITLED, trace.entitlementStateKind)
+            assertEquals(CacAccess.Live, trace.cacAccess)
+            assertEquals(true, trace.settled)
         }
 
     @Test

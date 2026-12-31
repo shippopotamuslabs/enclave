@@ -36,7 +36,6 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPicker
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerSection
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
-import com.browntowndev.enclave.core.ui.cac.repoPickerAllowsSubmit
 import com.browntowndev.enclave.feature.chat.R
 
 @Composable
@@ -109,11 +108,7 @@ internal fun ChooserStartSection(
     EnclavePrimaryButton(
         text = stringResource(R.string.cac_chooser_start),
         onClick = onStartClick,
-        enabled =
-            !chooser.isLoadingEnvironments &&
-                !chooser.isStartBlocked &&
-                chooser.selectedEnvironment.isNotBlank() &&
-                repoPickerAllowsSubmit(chooser.repoPicker, chooser.project),
+        enabled = chooser.canStart,
         modifier = Modifier.fillMaxWidth(),
     )
 }
