@@ -79,33 +79,3 @@ fun com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration.
         zeroDataRetention = zeroDataRetention,
         preferredProvider = preferredProvider,
     )
-
-
-/** Reverse mappings back to domain types for feature-layer handlers (ENC-524). */
-fun ApiProviderUi.toDomain(): com.browntowndev.enclave.domain.model.inference.ApiProvider =
-    when (this) {
-        ApiProviderUi.ANTHROPIC -> com.browntowndev.enclave.domain.model.inference.ApiProvider.ANTHROPIC
-        ApiProviderUi.OPENAI -> com.browntowndev.enclave.domain.model.inference.ApiProvider.OPENAI
-        ApiProviderUi.OPENROUTER -> com.browntowndev.enclave.domain.model.inference.ApiProvider.OPENROUTER
-        ApiProviderUi.XAI -> com.browntowndev.enclave.domain.model.inference.ApiProvider.XAI
-        ApiProviderUi.GOOGLE -> com.browntowndev.enclave.domain.model.inference.ApiProvider.GOOGLE
-        ApiProviderUi.FAL -> com.browntowndev.enclave.domain.model.inference.ApiProvider.FAL
-        ApiProviderUi.ZAI -> com.browntowndev.enclave.domain.model.inference.ApiProvider.ZAI
-        ApiProviderUi.DEEPSEEK -> com.browntowndev.enclave.domain.model.inference.ApiProvider.DEEPSEEK
-        ApiProviderUi.PROVIDED -> com.browntowndev.enclave.domain.model.inference.ApiProvider.PROVIDED
-    }
-
-fun MediaCapabilityUi.toDomain(): com.browntowndev.enclave.domain.model.config.MediaCapability =
-    when (this) {
-        MediaCapabilityUi.IMAGE -> com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE
-        MediaCapabilityUi.VIDEO -> com.browntowndev.enclave.domain.model.config.MediaCapability.VIDEO
-        MediaCapabilityUi.MUSIC -> com.browntowndev.enclave.domain.model.config.MediaCapability.MUSIC
-    }
-
-fun MediaTaskUi.toDomain(): com.browntowndev.enclave.domain.model.config.MediaTask =
-    when (this) {
-        MediaTaskUi.TEXT_TO_IMAGE -> com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_IMAGE
-        MediaTaskUi.EDIT_IMAGE -> com.browntowndev.enclave.domain.model.config.MediaTask.EDIT_IMAGE
-        MediaTaskUi.TEXT_TO_VIDEO -> com.browntowndev.enclave.domain.model.config.MediaTask.TEXT_TO_VIDEO
-        MediaTaskUi.IMAGE_TO_VIDEO -> com.browntowndev.enclave.domain.model.config.MediaTask.IMAGE_TO_VIDEO
-    }

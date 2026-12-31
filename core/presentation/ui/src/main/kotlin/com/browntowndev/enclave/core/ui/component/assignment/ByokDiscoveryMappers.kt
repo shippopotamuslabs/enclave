@@ -11,6 +11,28 @@ import com.browntowndev.enclave.domain.model.inference.ApiReasoningControlStyle
 import com.browntowndev.enclave.domain.model.inference.ApiReasoningPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 
+fun DiscoveredApiModel.toUi(): DiscoveredApiModelUi {
+    val provider = if (id.contains("/")) id.substringBefore("/") else null
+    return DiscoveredApiModelUi(
+        modelId = id,
+        name = name,
+        contextWindowTokens = contextWindowTokens,
+        maxOutputTokens = maxOutputTokens,
+        created = created,
+        promptPrice = promptPrice,
+        completionPrice = completionPrice,
+        cachedPromptPrice = cachedPromptPrice,
+        providerName = provider,
+        isMultimodal = isMultimodal,
+        isChatCapable = isChatCapable,
+        isImageGenerationCapable = isImageGenerationCapable,
+        isVideoGenerationCapable = isVideoGenerationCapable,
+        isAudioGenerationCapable = isAudioGenerationCapable,
+        tasks = tasks.map { it.toAssignmentUi() }.toSet(),
+        hasResolvedFalDetail = hasResolvedFalDetail,
+    )
+}
+
 /**
  * Inverse of [DiscoveredApiModel.toUi]; sits beside it so the pair cannot drift.
  * [DiscoveredApiModelUi.providerName] is presentation-derived (from the id prefix
@@ -33,29 +55,6 @@ fun DiscoveredApiModelUi.toDomain(): DiscoveredApiModel =
         isAudioGenerationCapable = isAudioGenerationCapable,
         tasks = tasks.map { it.toDomain() }.toSet(),
     )
-
-/**
- * Normalizes a preset against its discovered model: multimodal flag, context
- * window, and the three pricing fields adopt discovered values when present.
- * Single implementation shared by onboarding and settings (settings converts
- * domain discoveries via [DiscoveredApiModel.toUi] and delegates here).
- */
-fun ApiModelConfigUi.normalizeFromDiscoveredModels(models: List<DiscoveredApiModelUi>): ApiModelConfigUi {
-    val discovered = models.find { it.modelId == modelId } ?: return this
-    return copy(
-        isMultimodal = discovered.isMultimodal ?: isMultimodal,
-        contextWindow = discovered.contextWindowTokens?.toString() ?: contextWindow,
-        promptPriceUsdPerMillion =
-            discovered.promptPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
-                ?: promptPriceUsdPerMillion,
-        completionPriceUsdPerMillion =
-            discovered.completionPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
-                ?: completionPriceUsdPerMillion,
-        cachedPromptPriceUsdPerMillion =
-            discovered.cachedPromptPrice?.let(ApiModelPricingFormat::formatUsdPerMillion)
-                ?: cachedPromptPriceUsdPerMillion,
-    )
-}
 
 fun ApiReasoningPolicy.toUi(): ApiReasoningPolicyUi =
     ApiReasoningPolicyUi(
