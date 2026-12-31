@@ -151,6 +151,17 @@ class FakeCacSessionLifecyclePort(
         return updated
     }
 
+    /** Every turn-end pull call as (chatId, originMessageId), in order. */
+    val pullAfterTurnCalls = mutableListOf<Pair<String, com.browntowndev.enclave.domain.model.chat.MessageId>>()
+
+    override suspend fun pullArtifactsAfterTurn(
+        chatId: String,
+        originMessageId: com.browntowndev.enclave.domain.model.chat.MessageId,
+    ) {
+        calls += "pullArtifactsAfterTurn:$chatId:${originMessageId.value}"
+        pullAfterTurnCalls += chatId to originMessageId
+    }
+
     private fun updateStatus(
         chatId: String,
         status: CacSessionStatus,

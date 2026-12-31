@@ -231,8 +231,15 @@ class IngestCacSessionArtifactsUseCase
             val outcome =
                 ingestLibraryItem.invokeWithOutcome(
                     LibraryIngestRequest(
-                        id = entry?.replacesItemId,
+                        // Path identity (ENC-1357): without a manifest
+                        // replaces_item_id, the entry id is derived
+                        // deterministically from (sessionId, outbox-relative
+                        // path) so a later delivery at the same path
+                        // overwrites the same Library entry in place. A
+                        // replaces_item_id (living DOCUMENTS) still wins.
+                        id = entry?.replacesItemId ?: cacPathItemId(sessionId, artifact.filename),
                         replacesItemId = entry?.replacesItemId,
+                        pathOverwrite = entry?.replacesItemId == null,
                         title = titlePort.titleFor(download.bytes, mimeType, artifact.filename) ?: artifact.filename,
                         mimeType = mimeType,
                         segment = LibraryMimeResolver.segmentForMimeType(mimeType),
@@ -383,6 +390,20 @@ class IngestCacSessionArtifactsUseCase
             const val MANIFEST_FILENAME: String = CacOutboxManifestContract.MANIFEST_FILENAME
         }
     }
+
+/**
+ * Deterministic LibraryItem id for one CAC outbox path (ENC-1357):
+ * `UUID.nameUUIDFromBytes` (MD5-based, name-version UUID) over
+ * `"<sessionId>\n<filename>"` in UTF-8, where [filename] is the
+ * daemon's outbox-relative path verbatim (nested paths preserved, no
+ * `outbox/` prefix). Same session + same path always derives the same
+ * id, so re-delivery finds the prior entry by id and overwrites it in
+ * place; a different path or a different session derives a different id.
+ */
+private fun cacPathItemId(
+    sessionId: String,
+    filename: String,
+): String = UUID.nameUUIDFromBytes("$sessionId\n$filename".toByteArray(Charsets.UTF_8)).toString()
 
 private fun isSidecar(artifact: CacArtifactInfo): Boolean = artifact.filename.endsWith(SIDECAR_SUFFIX)
 

@@ -71,6 +71,17 @@ data class LibraryIngestRequest(
     val htmlText: String? = null,
     /** Declarative state migrations from the manifest (ENC-1096, CAC-100 order). */
     val stateMigrations: CacStateMigrations? = null,
+    /**
+     * CAC outbox-relative path delivery (ENC-1357): identity is the
+     * caller's deterministic (session, path) [id], so session+hash dedupe
+     * is skipped (a different path with identical bytes stays a separate
+     * entry, and an ack retry still finds the entry by id). An opaque
+     * delivery (no schema version/hash in this request, no gate plan)
+     * clears the prior entry's stale schema version/hash for the new
+     * bytes — but never for a living item that carries a state schema,
+     * whose linkage (and saved state) the gate owns.
+     */
+    val pathOverwrite: Boolean = false,
 )
 
 /** Typed ingest result (ENC-1096): kept item, gate refusal, or blank skip. */
@@ -267,6 +278,10 @@ class IngestLibraryItemUseCase
             if (byReplaces != null && byReplaces.segment == LibrarySegment.DOCUMENTS) return byReplaces
             val byId = request.id?.let { libraryItemPort.getItemById(it) }
             if (byId != null) return byId
+            // Path deliveries key identity on (session, path) by id alone
+            // (ENC-1357): falling through to session+hash would merge a
+            // different path that happens to carry identical bytes.
+            if (request.pathOverwrite) return null
             val sessionId = request.provenance.sessionId
             val contentHash = request.contentHash
             if (sessionId == null || contentHash == null) return null
@@ -400,10 +415,23 @@ private class LivingPublishGateRunner(
         request: LibraryIngestRequest,
         existing: LibraryItem?,
         plan: LivingPublishPlan?,
-    ): SchemaLinkage =
-        SchemaLinkage(
+    ): SchemaLinkage {
+        // Opaque path overwrite (ENC-1357): the new bytes declare no schema
+        // version/hash, so the prior entry's values must not survive onto
+        // them. A living item carrying a state schema keeps its linkage
+        // untouched — the publish gate owns that transition (ENC-1096).
+        val clearsStale =
+            request.pathOverwrite &&
+                plan?.schemaVersion == null &&
+                plan?.schemaHash == null &&
+                plan?.schemaJson == null &&
+                request.schemaVersion == null &&
+                request.schemaHash == null &&
+                existing?.stateSchemaJson == null
+        return SchemaLinkage(
             stateSchemaJson = plan?.schemaJson ?: existing?.stateSchemaJson,
-            schemaVersion = plan?.schemaVersion ?: request.schemaVersion ?: existing?.schemaVersion,
-            schemaHash = plan?.schemaHash ?: request.schemaHash ?: existing?.schemaHash,
+            schemaVersion = if (clearsStale) null else plan?.schemaVersion ?: request.schemaVersion ?: existing?.schemaVersion,
+            schemaHash = if (clearsStale) null else plan?.schemaHash ?: request.schemaHash ?: existing?.schemaHash,
         )
+    }
 }

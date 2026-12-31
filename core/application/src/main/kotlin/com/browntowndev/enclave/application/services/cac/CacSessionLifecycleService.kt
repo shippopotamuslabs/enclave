@@ -8,10 +8,7 @@ import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.Role
-import kotlinx.coroutines.CancellationException
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
@@ -74,6 +71,7 @@ class CacSessionLifecycleService
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
         private val contractWriter = LivingContractWriter(cacSessionPort)
+        private val artifactPuller = CacSessionArtifactPuller(artifactPull)
         private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
         private var pollTimeoutMs: Long = DEFAULT_POLL_TIMEOUT_MS
         private var nowMillis: () -> Long = { clock.currentTimeMillis() }
@@ -229,6 +227,17 @@ class CacSessionLifecycleService
         ): CacChatBinding? =
             updateBindingIfWritable(chatId) { current -> current.copy(status = status, updatedAtEpochMs = nowMillis()) }
 
+        // Turn-end pull (ENC-1357): termination pull core with explicit origin; never stops the session.
+        override suspend fun pullArtifactsAfterTurn(
+            chatId: String,
+            originMessageId: MessageId,
+        ) {
+            val binding = bindingStore.get(chatId) ?: return
+            if (binding.pendingStop || binding.status.isTerminal) return
+            if (currentEndpointUrlOrNull() != binding.daemonUrl) return
+            pullSessionArtifacts(binding, chatId, originMessageId)
+        }
+
         /**
          * The single guarded binding write-back (ENC-973): re-reads the
          * store and applies [transform] only when the binding is present,
@@ -282,34 +291,11 @@ class CacSessionLifecycleService
             pullSessionArtifacts(binding, chatId)
         }
 
-        /**
-         * In-turn artifact pull (ENC-1091): the origin message (the current
-         * assistant turn) is resolved once here and carried into the
-         * backstop work input, so a late retry anchors to the producing
-         * message. The pull runs inline; failures fall through to the
-         * enqueued WorkManager backstop, which retries after unlock or
-         * reconnect.
-         */
         private suspend fun pullSessionArtifacts(
             binding: CacChatBinding,
             chatId: String,
-        ) {
-            val originMessageId = resolveOriginMessageId(chatId)
-            artifactPull.scheduler.enqueue(binding.sessionId, chatId, originMessageId?.value)
-            try {
-                artifactPull.ingestArtifacts(binding.sessionId, chatId, originMessageId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Backstop work retries the pull; the turn must not fail on it.
-            }
-        }
-
-        private suspend fun resolveOriginMessageId(chatId: String): MessageId? =
-            artifactPull.messagePort
-                .getMessagesForChat(ChatId(chatId))
-                .lastOrNull { it.role == Role.ASSISTANT }
-                ?.id
+            originMessageId: MessageId? = null,
+        ) = artifactPuller.pullSessionArtifacts(binding, chatId, originMessageId)
 
         /**
          * Records done/failed on the daemon and upserts the binding status.
