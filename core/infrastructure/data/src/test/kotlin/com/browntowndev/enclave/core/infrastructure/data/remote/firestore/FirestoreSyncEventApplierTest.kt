@@ -1,7 +1,12 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import android.database.sqlite.SQLiteConstraintException
+import com.browntowndev.enclave.application.port.content.UserContentException
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveBoundaryException
+import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -337,6 +342,70 @@ class FirestoreSyncEventApplierTest {
             )
         }
 
+    @Test
+    fun `permanent sensitive boundary failure advances sequence with one sensitive_hydration outcome`() =
+        runTest {
+            val failure =
+                SensitiveBoundaryException(
+                    message = "Sensitive boundary failed for chats/chat-1: decrypt failed",
+                    errorCode = "decrypt_failed",
+                    collectionPath = "chats",
+                    field = "name",
+                )
+            val harness =
+                ApplierHarness(lastAppliedSequence = 0, upsertException = failure)
+            harness.sourceDocuments.put(
+                "users/alice/chats/chat-1",
+                mapOf("name" to "Chat One"),
+            )
+
+            val result =
+                harness.applier.apply(
+                    userId = "alice",
+                    event = syncEvent(sequence = 1, collectionPath = "chats", entityId = "chat-1"),
+                )
+
+            assertEquals(0, result.appliedCount)
+            assertEquals(1, result.lastAppliedSequence)
+            assertEquals(1, harness.stateStore.sequence)
+            val outcomes =
+                harness.telemetry.emittedOperationOutcomes.filter {
+                    it.operationName == OperationName(OPERATION_SENSITIVE_HYDRATION)
+                }
+            assertEquals(1, outcomes.size, "outcomes=${harness.telemetry.emittedOperationOutcomes}")
+            assertEquals(1, harness.telemetry.emittedOperationOutcomes.size)
+        }
+
+    @Test
+    fun `transient hydration failure propagates without advancing sequence`() {
+        val harness =
+            ApplierHarness(
+                lastAppliedSequence = 0,
+                upsertException =
+                    UserContentException(
+                        errorType = OperationErrorType.HTTP_5XX,
+                        message = "User content unavailable.",
+                        httpStatus = 503,
+                    ),
+            )
+        harness.sourceDocuments.put(
+            "users/alice/chats/chat-1",
+            mapOf("name" to "Chat One"),
+        )
+
+        assertThrows(UserContentException::class.java) {
+            runTest {
+                harness.applier.apply(
+                    userId = "alice",
+                    event = syncEvent(sequence = 1, collectionPath = "chats", entityId = "chat-1"),
+                )
+            }
+        }
+
+        assertEquals(0, harness.stateStore.sequence)
+        assertEquals(0, harness.telemetry.emittedOperationOutcomes.size)
+    }
+
     private fun syncEvent(
         sequence: Long,
         operation: String = "upsert",
@@ -364,20 +433,24 @@ class FirestoreSyncEventApplierTest {
 private class ApplierHarness(
     lastAppliedSequence: Long,
     failTransaction: Boolean = false,
+    upsertException: Throwable? = null,
 ) {
     val sourceDocuments = SharedFakeSyncSourceDocumentStore()
-    val localStore = FakeSyncLocalStore(failTransaction = failTransaction)
+    val localStore = FakeSyncLocalStore(failTransaction = failTransaction, upsertException = upsertException)
     val stateStore = FakeFirestoreSyncStateStore(sequence = lastAppliedSequence)
+    val telemetry = FakeTelemetry()
     val applier =
         FirestoreSyncEventApplier(
             sourceDocuments = sourceDocuments,
             localStore = localStore,
             stateStore = stateStore,
+            telemetry = telemetry,
         )
 }
 
 private class FakeSyncLocalStore(
     private val failTransaction: Boolean,
+    private val upsertException: Throwable? = null,
 ) : FirestoreSyncLocalStore {
     val decryptedChatNames = mutableMapOf<String, String>()
     val decryptedMessageContents = mutableMapOf<String, String>()
@@ -392,6 +465,7 @@ private class FakeSyncLocalStore(
         data: Map<String, Any?>,
         eventDeviceId: String?,
     ): UpsertLocalOutcome {
+        upsertException?.let { throw it }
         upsertOrder.add("$collectionPath/$entityId")
         when (collectionPath) {
             "chats" -> decryptedChatNames[entityId] = data["name"].toString()

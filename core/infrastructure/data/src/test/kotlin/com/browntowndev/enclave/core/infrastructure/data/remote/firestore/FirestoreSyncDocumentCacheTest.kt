@@ -41,6 +41,7 @@ import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.CloudSyncReplayProgress
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -202,6 +203,8 @@ class FirestoreSyncDocumentCacheTest {
                         entityReconciler = FakeFirestoreSyncEntityReconciler(firestore = firestore),
                         syncStateStore = syncStateStore,
                     ),
+                userContentPort = FakeUserContentPort(),
+                localDataOwner = fakeLocalDataOwner(),
             )
         return FirestoreDataSource(
             facade,

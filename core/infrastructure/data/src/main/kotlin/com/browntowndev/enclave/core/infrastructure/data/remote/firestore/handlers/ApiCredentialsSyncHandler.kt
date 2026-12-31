@@ -45,7 +45,7 @@ internal class ApiCredentialsSyncHandler(
             "encrypted_api_key" to (local.encryptedApiKey?.let { Blob.fromBytes(it) }),
             // ENC-557/Chomp: merge-set pushes carry a delete sentinel so
             // legacy remote docs shed the retired signature field on the
-            // next sync (repairOutbound leaves non-catalog fields untouched).
+            // next sync (encryptOutbound leaves non-catalog fields untouched).
             "api_key_signature" to FieldValue.delete(),
             "created_at" to local.createdAt,
             "updated_at" to local.updatedAt,

@@ -1,8 +1,10 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
+import com.browntowndev.enclave.application.port.content.UserContentPort
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.SharePort
+import com.browntowndev.enclave.core.infrastructure.data.content.RemoteUserContentPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -23,17 +25,14 @@ class FirestoreShareRepository
         constructor(
             functions: FirebaseFunctions,
             studioRepository: StudioPort,
-            tokenPort: ProvidedInferenceTokenPort,
             endpointsPort: ProvidedEndpointsPort,
-            okHttpClient: OkHttpClient,
+            userContentPort: UserContentPort,
         ) : this(
             delegate =
                 FirestoreShareRepositoryDelegate(
                     functions = functions,
                     studioRepository = studioRepository,
-                    tokenPort = tokenPort,
-                    endpointsPort = endpointsPort,
-                    okHttpClient = okHttpClient,
+                    userContentPort = userContentPort,
                     snapshotFetcher = HttpShareSnapshotFetcher(endpointsPort),
                 ),
         )
@@ -51,9 +50,7 @@ class FirestoreShareRepository
                 FirestoreShareRepositoryDelegate(
                     functions = functions,
                     studioRepository = studioRepository,
-                    tokenPort = tokenPort,
-                    endpointsPort = endpointsPort,
-                    okHttpClient = okHttpClient,
+                    userContentPort = RemoteUserContentPort(tokenPort, endpointsPort, okHttpClient),
                     snapshotFetcher = snapshotFetcher,
                 ),
         )

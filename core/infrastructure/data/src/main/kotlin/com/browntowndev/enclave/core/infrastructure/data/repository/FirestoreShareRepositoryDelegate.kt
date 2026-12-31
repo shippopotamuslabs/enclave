@@ -1,9 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import android.webkit.MimeTypeMap
-import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
+import com.browntowndev.enclave.application.port.content.UserContentEnrollResult
+import com.browntowndev.enclave.application.port.content.UserContentPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.repository.StudioPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -14,17 +14,9 @@ import com.browntowndev.enclave.domain.model.share.SharedMessage
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.Base64
 import java.util.UUID
@@ -62,9 +54,7 @@ internal fun deriveShareMediaMime(uri: String): String {
 internal class FirestoreShareRepositoryDelegate(
     private val functions: FirebaseFunctions,
     private val studioRepository: StudioPort,
-    private val tokenPort: ProvidedInferenceTokenPort,
-    private val endpointsPort: ProvidedEndpointsPort,
-    private val okHttpClient: OkHttpClient,
+    private val userContentPort: UserContentPort,
     private val snapshotFetcher: ShareSnapshotFetcher,
 ) {
     suspend fun shareChatInternal(
@@ -138,32 +128,14 @@ internal class FirestoreShareRepositoryDelegate(
         }
     }
 
-    /** Mirrors the BYOK vault onRequest pattern: bearer ID token, JSON POST to the Gen 2 URL (ENC-1379). */
+    /** ENC-1387: enroll routes through [UserContentPort]; failures keep the throwing contract. */
     private suspend fun enrollUserContent() {
-        val idToken =
-            requireNotNull(tokenPort.idToken()?.takeIf { it.isNotBlank() }) {
-                "User must be logged in to enroll user content."
-            }
-        val endpoint =
-            requireNotNull(endpointsPort.url(USER_CONTENT_ENROLL_FUNCTION)) {
-                "User content enrollment endpoint is not configured."
-            }
-        val request =
-            Request
-                .Builder()
-                .url(endpoint)
-                .header("Authorization", "Bearer $idToken")
-                .header("Accept", "application/json")
-                .post("{}".toRequestBody(JSON_MEDIA_TYPE))
-                .build()
-        withContext(Dispatchers.IO) {
-            val call = okHttpClient.newCall(request)
-            currentCoroutineContext()[Job]?.invokeOnCompletion { call.cancel() }
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("User content enrollment failed (${response.code}).")
-                }
-            }
+        when (val result = userContentPort.enroll()) {
+            is UserContentEnrollResult.Enrolled -> Unit
+            UserContentEnrollResult.NotSignedIn ->
+                throw IOException("User must be logged in to enroll user content.")
+            is UserContentEnrollResult.Failed ->
+                throw IOException("User content enrollment failed (${result.httpStatus ?: "transport"}).")
         }
     }
 
@@ -251,12 +223,10 @@ internal class FirestoreShareRepositoryDelegate(
 
     private companion object {
         const val CREATE_SHARE_SNAPSHOT_FUNCTION = "createShareSnapshot"
-        const val USER_CONTENT_ENROLL_FUNCTION = "userContentEnroll"
         const val SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000L
         const val MAX_MEDIA_COUNT = 50
         const val MAX_MEDIA_BYTES = 4 * 1024 * 1024
         const val MAX_TOTAL_MEDIA_BYTES = 8 * 1024 * 1024
         const val MAX_PAYLOAD_CHARS = 1_000_000
-        val JSON_MEDIA_TYPE = "application/json".toMediaType()
     }
 }

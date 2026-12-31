@@ -1,12 +1,15 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
-import com.browntowndev.enclave.core.infrastructure.data.security.AadContext
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveBoundaryException
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.tasks.await
+
+internal const val OPERATION_PENDING_SYNC_UPLOAD: String = "cloud.sync.pending_upload"
 
 internal class FirestorePendingSyncEngineDelegate(
     private val ctx: FirestoreSyncContext,
@@ -33,11 +36,8 @@ internal class FirestorePendingSyncEngineDelegate(
         }
     }
 
-    fun chatEntity(
-        userId: String,
-        chat: Chat,
-        metadata: Map<String, Any?>,
-    ): Pair<String, Map<String, Any?>>? {
+    /** Raw (collectionPath, entityId, plaintext data) for a chat; encryption stays with the caller. */
+    fun chatRawEntity(chat: Chat): Triple<String, String, Map<String, Any?>>? {
         if (chat.id.value.isBlank()) {
             DebugLog.e(
                 FirestoreSyncContext.TAG,
@@ -47,24 +47,17 @@ internal class FirestorePendingSyncEngineDelegate(
         }
         val data =
             mutableMapOf<String, Any?>(
-                "name" to
-                    ctx.localEncryption.encryptString(
-                        chat.name,
-                        AadContext("ChatEntity", "name", chat.id.value).toBytes(),
-                    ),
+                "name" to chat.name,
                 "created_at" to chat.created.time,
                 "last_modified" to chat.lastModified.time,
                 "pinned" to chat.pinned,
                 "updated_at" to System.currentTimeMillis(),
-            ).apply { putAll(metadata) }
-        return "users/$userId/chats/${chat.id.value}" to data
+            )
+        return Triple("chats", chat.id.value, data)
     }
 
-    fun messageEntity(
-        userId: String,
-        msg: Message,
-        metadata: Map<String, Any?>,
-    ): Pair<String, Map<String, Any?>>? {
+    /** Raw (collectionPath, entityId, plaintext data) for a message; encryption stays with the caller. */
+    fun messageRawEntity(msg: Message): Triple<String, String, Map<String, Any?>>? {
         if (msg.id.value.isBlank()) {
             DebugLog.e(
                 FirestoreSyncContext.TAG,
@@ -83,11 +76,7 @@ internal class FirestorePendingSyncEngineDelegate(
         val data =
             mutableMapOf<String, Any?>(
                 "chat_id" to msgChatId.value,
-                "content" to
-                    ctx.localEncryption.encryptString(
-                        msg.content.text,
-                        AadContext("MessageEntity", "content", msg.id.value).toBytes(),
-                    ),
+                "content" to msg.content.text,
                 "role" to msg.role.name,
                 // apiValue spelling, same as MessageSyncHandler (slice G chomp):
                 // one wire encoding for message_state in both writers.
@@ -96,9 +85,20 @@ internal class FirestorePendingSyncEngineDelegate(
                 "created_at" to msg.createdAt,
                 "model_type" to msg.modelType?.name,
                 "updated_at" to System.currentTimeMillis(),
-            ).apply { putAll(metadata) }
-        return "users/$userId/messages/${msg.id.value}" to data
+            )
+        return Triple("messages", msg.id.value, data)
     }
+
+    suspend fun encryptEntity(
+        collectionPath: String,
+        entityId: String,
+        data: Map<String, Any?>,
+        metadata: Map<String, Any?>,
+    ): Map<String, Any?> =
+        ctx.firestoreSensitiveFieldRepairer
+            .encryptOutbound(collectionPath = collectionPath, entityId = entityId, data = data)
+            .toMutableMap()
+            .apply { putAll(metadata) }
 
     suspend fun writeEntityBatches(
         userId: String,
@@ -106,9 +106,7 @@ internal class FirestorePendingSyncEngineDelegate(
     ) {
         if (allEntities.isEmpty()) return
         allEntities.chunked(500).forEach { batchItems ->
-            if (ctx.userIdProvider() != userId) {
-                throw IllegalStateException("Signed-in user changed during syncEntitiesToCloud")
-            }
+            verifyPendingBatchOwner(ctx, userId, "syncEntitiesToCloud")
             ctx.firestore
                 .runBatch { batch ->
                     batchItems.forEach { (path, data) ->
@@ -145,11 +143,20 @@ internal class FirestorePendingSyncEngineDelegate(
             "Syncing ${pending.size} pending changes for ${adapter.collectionPath}",
         )
         pending.chunked(500).forEach { batchItems ->
+            // Verify before any encrypt work for this chunk; re-verified before write below.
+            verifyPendingBatchOwner(ctx, userId, adapter.collectionPath)
             val metadata = syncMetadata()
-            val upserts =
-                batchItems
-                    .filter { !adapter.shouldDelete(it) }
-                    .map { entity -> buildUpsert(adapter = adapter, entity = entity, metadata = metadata) }
+            val upserts = mutableListOf<Pair<T, Map<String, Any?>>>()
+            batchItems
+                .filter { !adapter.shouldDelete(it) }
+                .forEach { entity ->
+                    try {
+                        upserts += buildUpsert(adapter = adapter, entity = entity, metadata = metadata)
+                    } catch (e: SensitiveBoundaryException) {
+                        // Contained: this entity stays pending; the rest proceed.
+                        emitSensitiveBoundaryFailure(ctx, e)
+                    }
+                }
             val deletes = batchItems.filter { adapter.shouldDelete(it) }
             val writableUpserts =
                 upserts.filter { (entity, data) ->
@@ -160,9 +167,7 @@ internal class FirestorePendingSyncEngineDelegate(
                     adapter.getEntityId(entity).isNotBlank()
                 }
 
-            if (ctx.userIdProvider() != userId) {
-                throw IllegalStateException("Signed-in user changed during syncAdapterPendingChanges")
-            }
+            verifyPendingBatchOwner(ctx, userId, adapter.collectionPath)
             writePendingBatch(userId = userId, adapter = adapter, upserts = upserts, deletes = deletes)
             val syncedEntities = writableUpserts.map { it.first } + writableDeletes
             if (syncedEntities.isNotEmpty()) {
@@ -183,7 +188,7 @@ internal class FirestorePendingSyncEngineDelegate(
                 emptyMap()
             } else {
                 ctx.firestoreSensitiveFieldRepairer
-                    .repairOutbound(
+                    .encryptOutbound(
                         collectionPath = adapter.collectionPath,
                         entityId = adapter.getEntityId(repairedEntity),
                         data = rawData,
@@ -216,19 +221,58 @@ internal class FirestorePendingSyncEngineDelegate(
             }.await()
     }
 
-    fun <T> entityPathOrNull(
-        userId: String,
-        adapter: EntitySyncAdapter<T>,
-        entity: T,
-    ): String? {
-        val entityId = adapter.getEntityId(entity)
-        if (entityId.isBlank()) {
-            DebugLog.e(
-                FirestoreSyncContext.TAG,
-                "Empty entity ID for ${adapter.collectionPath} in syncAdapterPendingChanges. Skipping.",
-            )
-            return null
-        }
-        return "users/$userId/${adapter.collectionPath}/$entityId"
+}
+
+private fun <T> entityPathOrNull(
+    userId: String,
+    adapter: EntitySyncAdapter<T>,
+    entity: T,
+): String? {
+    val entityId = adapter.getEntityId(entity)
+    if (entityId.isBlank()) {
+        DebugLog.e(
+            FirestoreSyncContext.TAG,
+            "Empty entity ID for ${adapter.collectionPath} in syncAdapterPendingChanges. Skipping.",
+        )
+        return null
+    }
+    return "users/$userId/${adapter.collectionPath}/$entityId"
+}
+
+/** One bounded `cloud.sync.sensitive_hydration` outcome for a contained entity failure. */
+internal suspend fun emitSensitiveBoundaryFailure(
+    ctx: FirestoreSyncContext,
+    failure: SensitiveBoundaryException,
+) {
+    ctx.emitter.emitExpectedFailure(
+        tag = FirestoreSyncContext.TAG,
+        operationName = OPERATION_SENSITIVE_HYDRATION,
+        errorType = failure.errorType(),
+        boundedMessage = failure.boundedMessage(),
+    )
+}
+
+/**
+ * ENC-1387 per-batch owner re-verification: the batch owner ([userId]) must
+ * still match both the signed-in uid and the persisted LocalDataOwner uid
+ * (when one exists) before the batch uploads. Mismatch aborts fail-closed
+ * and records telemetry; nothing in the batch is written.
+ */
+internal suspend fun verifyPendingBatchOwner(
+    ctx: FirestoreSyncContext,
+    userId: String,
+    collectionPath: String,
+) {
+    val signedInUid = ctx.userIdProvider()
+    val ownerUid = ctx.localDataOwner.ownerUid()
+    val ownerMismatch = ownerUid != null && ownerUid != userId
+    if (signedInUid != userId || ownerMismatch) {
+        ctx.emitter.emitExpectedFailure(
+            tag = FirestoreSyncContext.TAG,
+            operationName = OPERATION_PENDING_SYNC_UPLOAD,
+            errorType = OperationErrorType.AUTH_UNAUTHENTICATED,
+            boundedMessage = "pending_sync_owner_mismatch;collection=$collectionPath",
+        )
+        throw IllegalStateException("Pending sync owner mismatch before upload to $collectionPath")
     }
 }

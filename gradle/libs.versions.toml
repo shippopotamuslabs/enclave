@@ -53,6 +53,9 @@ googleServicesVersion = "4.6.0"
 jacocoVersion = "0.8.16"
 firebaseCrashlyticsPluginVersion = "3.0.8"
 firebaseBomVersion = "35.3.0"
+# Pins the compile-only protobuf-javalite alignment for the ENC-1387 snapshot
+# factory; firebase-firestore 27.3.0 supplies these classes at runtime on device.
+protobufJavalite = "3.25.9"
 grpc = "1.86.0"
 
 kotlinx-serialization = "1.13.0"
@@ -179,6 +182,8 @@ grpc-bom = { group = "io.grpc", name = "grpc-bom", version.ref = "grpc" }
 grpc-android = { group = "io.grpc", name = "grpc-android", version.ref = "grpc" }
 grpc-okhttp = { group = "io.grpc", name = "grpc-okhttp", version.ref = "grpc" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
+# Compile-only for the ENC-1387 snapshot factory; firebase-firestore 27.3.0 brings protobuf-javalite at runtime on device.
+protobuf-javalite = { group = "com.google.protobuf", name = "protobuf-javalite", version.ref = "protobufJavalite" }
 firebase-functions = { group = "com.google.firebase", name = "firebase-functions" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "androidx-credentials" }
 androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "androidx-credentials" }

@@ -61,8 +61,12 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SearchToolSettingsSyncQueue
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
@@ -166,6 +170,7 @@ internal class FakeFirestoreSensitiveFieldRepairer :
     FirestoreSensitiveFieldRepairer(
         StaticSensitiveFieldCatalog(),
         SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
+        FakeUserContentPort(),
     ) {
     data class RepairCall(
         val collectionPath: String,
@@ -174,12 +179,14 @@ internal class FakeFirestoreSensitiveFieldRepairer :
     )
 
     val repairInboundCalls = mutableListOf<RepairCall>()
-    val repairOutboundCalls = mutableListOf<RepairCall>()
+    val encryptOutboundCalls = mutableListOf<RepairCall>()
 
     var repairInboundHandler: (String, String, Map<String, Any?>) -> Map<String, Any?> =
         { _, _, data -> data }
-    var repairOutboundHandler: (String, String, Map<String, Any?>) -> Map<String, Any?> =
+    var encryptOutboundHandler: suspend (String, String, Map<String, Any?>) -> Map<String, Any?> =
         { _, _, data -> data }
+    var hydrateInboundHandler: suspend (String, String, Map<String, Any?>) -> Map<String, Any?> =
+        { collectionPath, entityId, data -> repairInboundHandler(collectionPath, entityId, data) }
 
     override fun repairInbound(
         collectionPath: String,
@@ -190,13 +197,22 @@ internal class FakeFirestoreSensitiveFieldRepairer :
         return repairInboundHandler(collectionPath, entityId, data)
     }
 
-    override fun repairOutbound(
+    override suspend fun encryptOutbound(
         collectionPath: String,
         entityId: String,
         data: Map<String, Any?>,
     ): Map<String, Any?> {
-        repairOutboundCalls += RepairCall(collectionPath, entityId, data)
-        return repairOutboundHandler(collectionPath, entityId, data)
+        encryptOutboundCalls += RepairCall(collectionPath, entityId, data)
+        return encryptOutboundHandler(collectionPath, entityId, data)
+    }
+
+    override suspend fun hydrateInbound(
+        collectionPath: String,
+        entityId: String,
+        data: Map<String, Any?>,
+    ): Map<String, Any?> {
+        repairInboundCalls += RepairCall(collectionPath, entityId, data)
+        return hydrateInboundHandler(collectionPath, entityId, data)
     }
 }
 
@@ -598,6 +614,10 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
  * A real [FirestoreSyncContext] wired over fakes — the shared replacement for
  * the per-test `createContext()` MockK filler blocks in this package.
  */
+/** Fake persisted owner; [uid] null (unset) unless a test needs a named owner. */
+internal fun fakeLocalDataOwner(uid: String? = null): LocalDataOwner =
+    LocalDataOwner(FakeSettingsPort(SettingsData(localDataOwnerUid = uid)))
+
 internal fun testSyncContext(
     firestore: FirebaseFirestore = fakeFirestore(),
     daos: FirestoreSyncDaos = testFirestoreSyncDaos(),
@@ -609,9 +629,11 @@ internal fun testSyncContext(
     apiKeyManager: ApiKeyManager = testApiKeyManager(),
     embeddingCoordinator: EmbeddingRegenerationCoordinator = testEmbeddingRegenerationCoordinator(),
     userId: String? = "user-1",
+    userIdProviderOverride: (() -> String?)? = null,
     purgeInProgress: AtomicBoolean = AtomicBoolean(false),
     searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     settingsRepository: SettingsRepositoryImpl? = null,
+    localDataOwner: LocalDataOwner = fakeLocalDataOwner(),
 ): FirestoreSyncContext =
     FirestoreSyncContext(
         firestore = firestore,
@@ -623,8 +645,9 @@ internal fun testSyncContext(
         emitter = emitter,
         apiKeyManager = apiKeyManager,
         embeddingCoordinator = embeddingCoordinator,
-        userIdProvider = { userId },
+        userIdProvider = userIdProviderOverride ?: { userId },
         purgeInProgress = purgeInProgress,
         searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
         settingsRepository = settingsRepository,
+        localDataOwner = localDataOwner,
     )

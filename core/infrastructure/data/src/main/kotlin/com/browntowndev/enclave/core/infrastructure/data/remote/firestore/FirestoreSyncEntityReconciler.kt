@@ -4,6 +4,7 @@ import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveBoundaryException
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.google.firebase.firestore.DocumentSnapshot
@@ -127,6 +128,12 @@ internal open class FirestoreSyncEntityReconciler(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SensitiveBoundaryException) {
+                // Permanent hydration failure: one bounded outcome at this layer,
+                // skip the doc, continue reconciliation. Transient failures
+                // (UserContentException/IOException) are not this type and propagate.
+                skipped += 1
+                reportSensitiveBoundaryFailure(telemetry, e)
             } catch (e: SQLiteConstraintException) {
                 skipped += 1
                 DebugLog.w(

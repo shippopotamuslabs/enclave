@@ -37,6 +37,7 @@ import com.browntowndev.enclave.core.infrastructure.data.security.LocalDataEncry
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -183,6 +184,7 @@ internal fun buildTestSyncContext(
             FirestoreSensitiveFieldRepairer(
                 StaticSensitiveFieldCatalog(),
                 healer,
+                FakeUserContentPort(),
             ),
         cryptoManager = cryptoManager,
         emitter =
@@ -195,6 +197,7 @@ internal fun buildTestSyncContext(
         embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
         userIdProvider = { "alice" },
         purgeInProgress = AtomicBoolean(false),
+        localDataOwner = fakeLocalDataOwner(),
     ).toContext()
 }
 

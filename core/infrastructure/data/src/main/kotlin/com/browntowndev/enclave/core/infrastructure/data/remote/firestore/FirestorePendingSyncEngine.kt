@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveBoundaryException
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.Chat
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -30,10 +31,35 @@ internal class FirestorePendingSyncEngine(
         suspendRunCatching {
             delegate.assertSyncOwnerMatches(userId)
             val metadata = delegate.syncMetadata()
-            val allEntities = mutableListOf<Pair<String, Map<String, Any?>>>()
-            allEntities.addAll(chats.mapNotNull { chat -> delegate.chatEntity(userId = userId, chat = chat, metadata = metadata) })
-            allEntities.addAll(messages.mapNotNull { msg -> delegate.messageEntity(userId = userId, msg = msg, metadata = metadata) })
-            delegate.writeEntityBatches(userId, allEntities)
+            val rawEntities = mutableListOf<Triple<String, String, Map<String, Any?>>>()
+            for (chat in chats) {
+                delegate.chatRawEntity(chat)?.let(rawEntities::add)
+            }
+            for (msg in messages) {
+                delegate.messageRawEntity(msg)?.let(rawEntities::add)
+            }
+            // Chunk before encrypting: each chunk verifies its owner before any
+            // encrypt call, and writeEntityBatches re-verifies before writing.
+            rawEntities.chunked(500).forEach { chunk ->
+                verifyPendingBatchOwner(ctx, userId, "syncEntitiesToCloud")
+                val entities = mutableListOf<Pair<String, Map<String, Any?>>>()
+                for ((collectionPath, entityId, data) in chunk) {
+                    try {
+                        val encrypted =
+                            delegate.encryptEntity(
+                                collectionPath = collectionPath,
+                                entityId = entityId,
+                                data = data,
+                                metadata = metadata,
+                            )
+                        entities += "users/$userId/$collectionPath/$entityId" to encrypted
+                    } catch (e: SensitiveBoundaryException) {
+                        // Contained: this entity is skipped; the rest proceed.
+                        emitSensitiveBoundaryFailure(ctx, e)
+                    }
+                }
+                delegate.writeEntityBatches(userId, entities)
+            }
         }.fold(
             onSuccess = { Result.success(Unit) },
             onFailure = { failure ->

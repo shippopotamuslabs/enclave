@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
+import com.browntowndev.enclave.application.port.content.UserContentPort
 import com.browntowndev.enclave.application.port.repository.CloudSyncPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.qualifier.ApplicationScope
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
@@ -350,6 +352,8 @@ class FirestoreSyncDependenciesFacade
         internal val documentCache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
         feedIntegrityRecoveryOverride: FirestoreSyncFeedIntegrityRecovery? = null,
         internal val deleteAccountCallable: suspend () -> Unit,
+        private val userContentPort: UserContentPort,
+        private val localDataOwner: LocalDataOwner,
     ) {
         // Built from productionParams unless a test override was supplied
         // (forTests). Exactly one of the two modes is used per instance.
@@ -391,6 +395,8 @@ class FirestoreSyncDependenciesFacade
             val settingsRepository: SettingsRepositoryImpl,
             val cache: com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncDocumentCache,
             val mediaDownloadTrigger: () -> Unit,
+            val userContentPort: UserContentPort,
+            val localDataOwner: LocalDataOwner,
         )
 
         @Inject
@@ -414,6 +420,8 @@ class FirestoreSyncDependenciesFacade
             firebaseFunctions: FirebaseFunctions,
             emitter: SyncExpectedFailureEmitter,
             telemetry: Telemetry,
+            userContentPort: UserContentPort,
+            localDataOwner: LocalDataOwner,
         ) : this(
             firestoreProvider = { firestoreProvider.get() },
             chatSyncDaos = chatSyncDaos,
@@ -434,6 +442,8 @@ class FirestoreSyncDependenciesFacade
             firebaseFunctions = firebaseFunctions,
             emitter = emitter,
             telemetry = telemetry,
+            userContentPort = userContentPort,
+            localDataOwner = localDataOwner,
         )
 
         // ENC-943 (LongParameterList, 22 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
@@ -461,6 +471,8 @@ class FirestoreSyncDependenciesFacade
             firebaseFunctions: FirebaseFunctions,
             emitter: SyncExpectedFailureEmitter,
             telemetry: Telemetry = NoOpTelemetry,
+            userContentPort: UserContentPort,
+            localDataOwner: LocalDataOwner,
         ) : this(
             firestoreProvider = firestoreProvider,
             chatSyncDaos = chatSyncDaos,
@@ -498,12 +510,16 @@ class FirestoreSyncDependenciesFacade
                     settingsRepository = settingsRepository,
                     cache = cache,
                     mediaDownloadTrigger = mediaDownloadTrigger,
+                    userContentPort = userContentPort,
+                    localDataOwner = localDataOwner,
                 ),
             syncStateStore = sharedStateStore,
             documentCache = cache,
             deleteAccountCallable = {
                 firebaseFunctions.getHttpsCallable(DELETE_USER_ACCOUNT_CALLABLE).call().await()
             },
+            userContentPort = userContentPort,
+            localDataOwner = localDataOwner,
         )
 
         internal fun toSyncDependencies(): FirestoreSyncDependencies =
@@ -516,6 +532,7 @@ class FirestoreSyncDependenciesFacade
                     FirestoreSensitiveFieldRepairer(
                         StaticSensitiveFieldCatalog(),
                         sensitiveSelfHealer,
+                        userContentPort,
                     ),
                 cryptoManager = cryptoManager,
                 emitter = emitter,
@@ -525,6 +542,7 @@ class FirestoreSyncDependenciesFacade
                 purgeInProgress = purgeInProgress,
                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                 settingsRepository = settingsRepository,
+                localDataOwner = localDataOwner,
             )
 
         internal companion object {
@@ -615,6 +633,7 @@ class FirestoreSyncDependenciesFacade
                     FirestoreSensitiveFieldRepairer(
                         StaticSensitiveFieldCatalog(),
                         healer,
+                        params.userContentPort,
                     )
                 val syncContext =
                     FirestoreSyncDependencies(
@@ -630,6 +649,7 @@ class FirestoreSyncDependenciesFacade
                         userIdProvider = params.userIdProvider,
                         searchToolSettingsSyncQueue = params.searchToolSettingsSyncQueue,
                         settingsRepository = params.settingsRepository,
+                        localDataOwner = params.localDataOwner,
                     ).toContext()
                 val adapterLookup =
                     FirestoreSyncAdapterRegistry(syncContext)
@@ -708,6 +728,8 @@ class FirestoreSyncDependenciesFacade
                         .FirestoreSyncDocumentCache(firestore),
                 feedIntegrityRecovery: FirestoreSyncFeedIntegrityRecovery,
                 deleteAccountCallable: suspend () -> Unit = {},
+                userContentPort: UserContentPort,
+                localDataOwner: LocalDataOwner,
             ): FirestoreSyncDependenciesFacade =
                 FirestoreSyncDependenciesFacade(
                     firestoreProvider = { firestore },
@@ -730,6 +752,8 @@ class FirestoreSyncDependenciesFacade
                     documentCache = documentCache,
                     feedIntegrityRecoveryOverride = feedIntegrityRecovery,
                     deleteAccountCallable = deleteAccountCallable,
+                    userContentPort = userContentPort,
+                    localDataOwner = localDataOwner,
                 )
 
             private const val DELETE_USER_ACCOUNT_CALLABLE = "deleteUserAccount"

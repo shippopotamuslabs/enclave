@@ -56,7 +56,7 @@ describe('userContent batch + chunk functions (ENC-1385)', () => {
                 { collection: 'secrets', entityId: 'e-1', plaintext: 'x' },
                 encItem('e-2', 'valid one'),
                 { ...encItem('e-3', 'x'), field: 'bodyContentHashSha3Hex' },
-                encItem('e-4', 'y'.repeat(65537)),
+                encItem('e-4', 'y'.repeat(524289)),
             ],
         });
         expect(res.statusCode).to.equal(200);
@@ -330,7 +330,7 @@ describe('userContent batch + chunk functions (ENC-1385)', () => {
         expect(results[1]).to.deep.include({ ok: true, plaintext: 'second' });
     });
 
-    it('batch boundaries: 100 items ok and 65536-char item ok', async () => {
+    it('batch boundaries: 100 items ok and 524288-char item ok', async () => {
         const { deps } = makeDeps();
         await enroll(deps);
         const items = Array.from({ length: 100 }, (_, i) => encItem(`e-${i}`, 'x'));
@@ -339,9 +339,27 @@ describe('userContent batch + chunk functions (ENC-1385)', () => {
         expect(results.length).to.equal(100);
         expect(results.every((r) => r.ok === true)).to.equal(true);
         const big = await call(handleUserContentEncryptBatch, deps, {
-            items: [encItem('big-1', 'y'.repeat(65536))],
+            items: [encItem('big-1', 'y'.repeat(524288))],
         });
         expect(resultsOf(big)[0].ok).to.equal(true);
+    });
+
+    it('batch round-trip for a non-messages whitelisted collection', async () => {
+        const { deps } = makeDeps();
+        await enroll(deps);
+        const enc = await call(handleUserContentEncryptBatch, deps, {
+            items: [{ collection: 'chats', entityId: 'chat-1', field: 'name', plaintext: 'My Chat' }],
+        });
+        expect(resultsOf(enc)).to.deep.include({
+            collection: 'chats', entityId: 'chat-1', field: 'name', ok: true,
+            contentHashSha3Hex: sha3('My Chat'),
+        });
+        const dec = await call(handleUserContentDecryptBatch, deps, {
+            items: [{ collection: 'chats', entityId: 'chat-1', field: 'name' }],
+        });
+        expect(resultsOf(dec)).to.deep.equal([
+            { collection: 'chats', entityId: 'chat-1', field: 'name', ok: true, plaintext: 'My Chat' },
+        ]);
     });
 
     it('chunk encoded-length pre-checks reject before unwrap', async () => {

@@ -5,6 +5,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.ExpectedSkipSyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
+import com.browntowndev.enclave.core.infrastructure.data.remote.isServerEnvelopeDoc
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
@@ -171,7 +172,7 @@ internal class FirestoreBackedSyncSourceDocumentStore(
  * Production [FirestoreSyncLocalStore] backed by Room. For each upsert, the store fetches
  * the canonical Firestore [DocumentSnapshot] (so adapter mappers can use the same
  * `DocumentSnapshot.getString/getLong/...` API they use under the snapshot-listener path),
- * runs [FirestoreSensitiveFieldRepairer.repairInbound], decodes via
+ * runs [FirestoreSensitiveFieldRepairer.hydrateInbound], decodes via
  * [EntitySyncAdapter.fromFirestore], calls [EntitySyncAdapter.upsertLocal] inside a
  * Room transaction via [EnclaveDatabase.withTransaction], and enqueues
  * [EmbeddingRegenerationCoordinator] for message/document content changes — mirroring the
@@ -241,9 +242,14 @@ internal class RoomFirestoreSyncLocalStore(
             )
         }
         val original = snapshot.data ?: data
-        val repaired = repairer.repairInbound(collectionPath, entityId, original)
+        // ENC-1387: v2 docs hydrate via the server content boundary and decode
+        // from the hydrated map in memory; legacy docs keep the write-back path.
+        val serverEnvelopeDoc = isServerEnvelopeDoc(original)
+        val repaired = repairer.hydrateInbound(collectionPath, entityId, original)
         val decodeSnapshot =
-            if (repaired != original) {
+            if (serverEnvelopeDoc) {
+                MapDocumentSnapshotFactory.create(firestore, path, repaired)
+            } else if (repaired != original) {
                 cache?.invalidate(path)
                 suspendRunCatching {
                     docRef.set(repaired, SetOptions.merge()).await()

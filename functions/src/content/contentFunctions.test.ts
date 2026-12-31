@@ -48,6 +48,27 @@ describe('userContent functions (ENC-1362)', () => {
         expect(body.field).to.equal('body');
         expect(stored?.contentHashSha3Hex).to.equal(expected);
     });
+    it('ENC-1387 whitelist: every sync-boundary collection round-trips encrypt/decrypt', async () => {
+        const { deps } = makeDeps();
+        await call(handleUserContentEnroll, deps, {});
+        const collections = [
+            'chats', 'messages', 'chat_summaries', 'memories', 'vision_analysis',
+            'message_files', 'web_search_sources', 'message_transcript_segments',
+            'api_model_configs', 'local_model_configs', 'tts_providers',
+            'live_voice_providers', 'media_providers', 'api_credentials',
+            'studio_albums', 'studio_gallery', 'documents', 'library_item_states',
+        ];
+        for (const collection of collections) {
+            const secret = `secret for ${collection}`;
+            const enc = await call(handleUserContentEncrypt, deps,
+                { collection, entityId: 'entity-1', field: 'content', plaintext: secret });
+            expect(enc.statusCode, collection).to.equal(200);
+            const decRes = await call(handleUserContentDecrypt, deps,
+                { collection, entityId: 'entity-1', field: 'content' });
+            expect(decRes.statusCode, collection).to.equal(200);
+            expect(decRes.jsonBody, collection).to.deep.equal({ plaintext: secret });
+        }
+    });
     it('decrypt round-trips the exact plaintext', async () => {
         const { deps } = makeDeps();
         await call(handleUserContentEnroll, deps, {});
