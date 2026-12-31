@@ -113,14 +113,15 @@ class FirestoreSensitiveFieldRepairerTest {
                     data = mapOf("content" to "", "role" to "user"),
                 )
 
-            assertFalse(repaired.containsKey("content"))
+            // Cleared shared field: hash + snake deletes, no server call.
+            assertEquals(FieldValue.delete(), repaired["content"])
             assertFalse(repaired.containsKey(FIRESTORE_ENVELOPE_FORMAT_FIELD))
             assertEquals("user", repaired["role"])
             assertTrue(fakePort.plaintextByTarget.isEmpty())
         }
 
     @Test
-    fun encryptOutbound_clearedFieldWithPriorHash_emitsHashDeleteOnlyWhenSnakeEqualsServer() =
+    fun encryptOutbound_clearedFieldWithPriorHash_emitsHashAndSnakeDeletesWhenSnakeEqualsServer() =
         runTest {
             val repaired =
                 repairer.encryptOutbound(
@@ -135,8 +136,10 @@ class FirestoreSensitiveFieldRepairerTest {
                 )
 
             assertEquals(FieldValue.delete(), repaired[serverFieldHashKey("content")])
-            // snake == server ("content"): the snake key is removed, never delete-sent.
-            assertFalse(repaired.containsKey("content"))
+            // Cleared shared field: the snake key is delete-sent too, so a
+            // prior server envelope at the shared key cannot resurface as
+            // present-without-hash residue on the next hydration.
+            assertEquals(FieldValue.delete(), repaired["content"])
             assertFalse(repaired.containsKey(FIRESTORE_ENVELOPE_FORMAT_FIELD))
         }
 
@@ -375,34 +378,53 @@ class FirestoreSensitiveFieldRepairerTest {
         assertFalse(failure.boundedMessage().contains("doc-1"))
     }
 
+    // ENC-1389: the legacy device-key cloud read is deleted. Markerless
+    // docs that still carry catalog fields (plaintext or v1 envelopes)
+    // fail closed permanently until the startup rewrite converts them.
     @Test
-    fun hydrateInbound_legacyPlaintextDoc_usesExistingRoomPath() =
+    fun hydrateInbound_legacyPlaintextDoc_failsClosedPermanently() {
+        val failure =
+            assertThrows(SensitiveBoundaryException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    repairer.hydrateInbound(
+                        collectionPath = "documents",
+                        entityId = "doc-1",
+                        data = mapOf("json" to "{\"blocks\":[]}", "title" to "Plain Title", "message_id" to "msg-1"),
+                    )
+                }
+            }
+        assertEquals("legacy_envelope_format", failure.errorCode)
+        assertEquals("documents", failure.collectionPath)
+        assertFalse(failure.boundedMessage().contains("doc-1"))
+    }
+
+    @Test
+    fun hydrateInbound_mixedState_v1EnvelopeDoc_failsClosedPermanently() {
+        val failure =
+            assertThrows(SensitiveBoundaryException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    repairer.hydrateInbound(
+                        collectionPath = "documents",
+                        entityId = "doc-1",
+                        data = mapOf("json" to "PCENC:v1:aes-gcm:{\"blocks\":[]}", "title" to "PCENC:v1:aes-gcm:T"),
+                    )
+                }
+            }
+        assertEquals("legacy_envelope_format", failure.errorCode)
+    }
+
+    @Test
+    fun hydrateInbound_markerlessDocWithoutCatalogFields_hydratesAsClearedDoc() =
         runTest {
             val hydrated =
                 repairer.hydrateInbound(
                     collectionPath = "documents",
                     entityId = "doc-1",
-                    data = mapOf("json" to "{\"blocks\":[]}", "title" to "Plain Title", "message_id" to "msg-1"),
+                    data = mapOf("message_id" to "msg-1"),
                 )
 
-            assertEquals("PCENC:v1:aes-gcm:{\"blocks\":[]}", hydrated["json"])
-            assertEquals("PCENC:v1:aes-gcm:Plain Title", hydrated["title"])
             assertEquals("msg-1", hydrated["message_id"])
-            assertTrue(repairer.sanitizedEvents().any { it.action == SensitiveRepairAction.REPAIRED })
-        }
-
-    @Test
-    fun hydrateInbound_mixedState_v1EnvelopeDocStillReads() =
-        runTest {
-            val hydrated =
-                repairer.hydrateInbound(
-                    collectionPath = "documents",
-                    entityId = "doc-1",
-                    data = mapOf("json" to "PCENC:v1:aes-gcm:{\"blocks\":[]}", "title" to "PCENC:v1:aes-gcm:T"),
-                )
-
-            assertEquals("PCENC:v1:aes-gcm:{\"blocks\":[]}", hydrated["json"])
-            assertEquals("PCENC:v1:aes-gcm:T", hydrated["title"])
+            assertFalse(hydrated.containsKey("json"))
         }
 
     @Test

@@ -155,3 +155,12 @@ fun blobSha3Hex(bytes: ByteArray): String? =
 
 /** Integrity failure for chunked blobs: malformed manifest, hash mismatch, or unavailable verification. */
 class BlobIntegrityException(message: String) : Exception(message)
+
+/**
+ * The remote slot still holds pre-conversion legacy state (a Storage URL or
+ * absent manifest), so no chunked download can run yet (ENC-1389). This is
+ * not tampering: retrying after the startup rewrite converts the entity
+ * can succeed, so sync classification keeps this type non-terminal,
+ * unlike [BlobIntegrityException].
+ */
+class LegacyBlobNotConvertedException(message: String) : Exception(message)

@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers
 
-import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
@@ -89,7 +88,8 @@ internal class ApiKeySyncHandler(
         if (key == DELETE_SENTINEL) return emptyMap()
 
         // ENC-356 slice D: bound to (ApiKeyManager, api_key_value, alias); the doc id is the
-        // alias on both sides. Readers dual-read legacy null-AAD blobs below.
+        // alias on both sides. ENC-1389 deleted the legacy null-AAD dual read;
+        // readers decrypt with the bound AAD only and fail closed otherwise.
         val encrypted =
             ctx.cryptoManager
                 .encrypt(key, AadContext("ApiKeyManager", "api_key_value", alias).toBytes())
@@ -113,7 +113,7 @@ internal class ApiKeySyncHandler(
             throw SensitivePersistenceLockedException("Vault locked while decoding api_keys/$alias")
         }
         val decryptResult =
-            ctx.cryptoManager.decryptLegacyFallback(
+            ctx.cryptoManager.decrypt(
                 blob.toBytes(),
                 AadContext("ApiKeyManager", "api_key_value", alias).toBytes(),
             )

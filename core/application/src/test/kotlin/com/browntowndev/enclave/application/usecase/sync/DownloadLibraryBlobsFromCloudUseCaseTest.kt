@@ -2,17 +2,16 @@ package com.browntowndev.enclave.application.usecase.sync
 
 import com.browntowndev.enclave.application.port.content.BlobChunkRef
 import com.browntowndev.enclave.application.port.content.BlobIntegrityException
+import com.browntowndev.enclave.application.port.content.LegacyBlobNotConvertedException
 import com.browntowndev.enclave.application.port.content.libraryBlobEntityId
 import com.browntowndev.enclave.application.port.content.libraryPreviewEntityId
 import com.browntowndev.enclave.application.port.content.encryptBlobToManifest
 import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
-import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeCloudStoragePort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeLibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
-import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -23,28 +22,27 @@ import org.junit.jupiter.api.Test
 class DownloadLibraryBlobsFromCloudUseCaseTest {
     private val syncPort = FakeLibraryBlobDownloadSyncPort()
     private val storage = FakeCloudStoragePort()
-    private val crypto = AadValidatingCryptoManager()
+    private val crypto = FakeCryptoManagerPort().apply { isDeviceKeyAvailableValue = true }
     private val userContent = FakeUserContentPort()
     private var currentUid: String? = "uid-1"
 
     private val useCase =
         DownloadLibraryBlobsFromCloudUseCase(
             syncPort = syncPort,
-            cloudStoragePort = storage,
             cryptoManager = crypto,
             userContentPort = userContent,
             userIdProvider = { currentUid },
         )
 
+    // ENC-1389: the legacy Storage download branch is deleted. A Storage
+    // URL in the remote slot is non-manifest state and fails closed with
+    // the retryable not-converted classification; no bytes materialize
+    // and the legacy object is never read.
     @Test
-    fun `legacy path downloads and decrypts primary and preview blobs for docgen and CAC`() =
+    fun `legacy Storage-URL primary and preview fail closed with integrity failures`() =
         runTest {
-            val docBytes = "pdf-bytes".toByteArray()
-            val previewBytes = "preview-png".toByteArray()
-            storage.objects["users/uid-1/library/doc-1"] =
-                crypto.encryptForTest(docBytes, VaultAadContexts.cloudBlob("LibraryItemEntity", "doc-1"))
-            storage.objects["users/uid-1/library/doc-1/preview"] =
-                crypto.encryptForTest(previewBytes, VaultAadContexts.cloudBlob("LibraryItemPreview", "doc-1"))
+            storage.objects["users/uid-1/library/doc-1"] = byteArrayOf(1, 2, 3)
+            storage.objects["users/uid-1/library/doc-1/preview"] = byteArrayOf(4, 5, 6)
             syncPort.pendingDownloadsList =
                 listOf(
                     PendingLibraryBlobDownload(
@@ -57,19 +55,19 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                     ),
                 )
 
-            val outcome = useCase("uid-1")
+            val outcome = useCase("uid-1") as DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed
 
-            assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed(emptyList()), outcome)
-            assertArrayEquals(docBytes, syncPort.materializedFiles["doc-1"])
-            assertArrayEquals(previewBytes, syncPort.materializedPreviews["doc-1"])
+            assertEquals(2, outcome.failures.size)
+            assertTrue(outcome.failures.all { it is LegacyBlobNotConvertedException })
+            assertTrue(syncPort.materializedFiles.isEmpty())
+            assertTrue(syncPort.materializedPreviews.isEmpty())
             assertTrue(userContent.decryptChunkCalls.isEmpty())
         }
 
     @Test
-    fun `legacy path falls back to legacy null-AAD decryption for existing studio media blobs`() =
+    fun `legacy Storage-URL studio media fails closed instead of null-AAD decrypting`() =
         runTest {
-            val mediaBytes = byteArrayOf(1, 2, 3, 4)
-            storage.objects["users/uid-1/media/m-legacy"] = crypto.encryptForTest(mediaBytes, null)
+            storage.objects["users/uid-1/media/m-legacy"] = byteArrayOf(1, 2, 3, 4)
             syncPort.pendingDownloadsList =
                 listOf(
                     PendingLibraryBlobDownload(
@@ -81,10 +79,11 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                     ),
                 )
 
-            val outcome = useCase("uid-1")
+            val outcome = useCase("uid-1") as DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed
 
-            assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed(emptyList()), outcome)
-            assertArrayEquals(mediaBytes, syncPort.materializedFiles["m-legacy"])
+            assertEquals(1, outcome.failures.size)
+            assertTrue(outcome.failures.single() is LegacyBlobNotConvertedException)
+            assertTrue(syncPort.materializedFiles.isEmpty())
         }
 
     @Test
@@ -225,7 +224,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
         }
 
     @Test
-    fun `entity with neither manifest nor legacy state fails closed`() =
+    fun `entity with absent remote state fails closed with not-converted failure`() =
         runTest {
             syncPort.pendingDownloadsList =
                 listOf(
@@ -241,16 +240,16 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
             val outcome = useCase("uid-1") as DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed
 
             assertEquals(1, outcome.failures.size)
+            assertTrue(outcome.failures.single() is LegacyBlobNotConvertedException)
             assertTrue(syncPort.materializedFiles.isEmpty())
             assertTrue(userContent.decryptChunkCalls.isEmpty())
         }
 
     @Test
-    fun `isolates legacy preview failure so primary blob still materializes`() =
+    fun `isolates legacy preview failure so primary manifest still materializes`() =
         runTest {
             val docBytes = "html-bytes".toByteArray()
-            storage.objects["users/uid-1/library/cac-1"] =
-                crypto.encryptForTest(docBytes, VaultAadContexts.cloudBlob("LibraryItemEntity", "cac-1"))
+            val primaryManifest = userContent.encryptBlobToManifest(libraryBlobEntityId("cac-1"), docBytes).encode()
             storage.objects["users/uid-1/library/cac-1/preview"] = byteArrayOf(0x7F, 0x7F)
             syncPort.pendingDownloadsList =
                 listOf(
@@ -259,7 +258,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
                         sourceKind = LibrarySourceKind.CAC,
                         needsPrimaryBlob = true,
                         needsPreviewBlob = true,
-                        remoteUrl = "https://storage.test/users/uid-1/library/cac-1",
+                        remoteUrl = primaryManifest,
                         remotePreviewUrl = "https://storage.test/users/uid-1/library/cac-1/preview",
                     ),
                 )
@@ -269,6 +268,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
             assertArrayEquals(docBytes, syncPort.materializedFiles["cac-1"])
             assertTrue(syncPort.materializedPreviews.isEmpty())
             assertEquals(1, outcome.failures.size)
+            assertTrue(outcome.failures.single() is LegacyBlobNotConvertedException)
         }
 
     @Test
@@ -341,33 +341,7 @@ class DownloadLibraryBlobsFromCloudUseCaseTest {
             assertTrue(userContent.decryptChunkCalls.isEmpty())
         }
 
-    private class AadValidatingCryptoManager : CryptoManagerPort by FakeCryptoManagerPort() {
-        var isDeviceKeyAvailableValue: Boolean = true
-
-        override fun isDeviceKeyAvailable(): Boolean = isDeviceKeyAvailableValue
-
-        fun encryptForTest(
-            plaintext: ByteArray,
-            aad: ByteArray?,
-        ): ByteArray {
-            val tag = (aad ?: ByteArray(0)).size.toByte()
-            val header = byteArrayOf(tag) + (aad ?: ByteArray(0))
-            return header + plaintext
-        }
-
-        override fun decryptBytes(
-            ciphertext: ByteArray,
-            aad: ByteArray?,
-        ): Result<ByteArray> {
-            val expectedAad = aad ?: ByteArray(0)
-            if (ciphertext.isEmpty()) return Result.failure(IllegalArgumentException("empty"))
-            val tagLen = ciphertext[0].toInt() and 0xFF
-            if (1 + tagLen > ciphertext.size) return Result.failure(IllegalArgumentException("bad header"))
-            val storedAad = ciphertext.copyOfRange(1, 1 + tagLen)
-            if (!storedAad.contentEquals(expectedAad)) {
-                return Result.failure(IllegalStateException("AAD mismatch"))
-            }
-            return Result.success(ciphertext.copyOfRange(1 + tagLen, ciphertext.size))
-        }
-    }
+    // Legacy-blob crafting for the rewrite seam lives in
+    // RewriteLegacyCloudDataUseCaseTest (AAD-tagged ciphertexts); the
+    // download use case no longer decrypts device-key bytes at all.
 }

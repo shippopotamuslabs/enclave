@@ -11,11 +11,9 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerat
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.sync.syncOperationErrorType
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
-import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -242,28 +240,14 @@ internal class RoomFirestoreSyncLocalStore(
             )
         }
         val original = snapshot.data ?: data
-        // ENC-1387: v2 docs hydrate via the server content boundary and decode
-        // from the hydrated map in memory; legacy docs keep the write-back path.
+        // ENC-1387/1389: every doc hydrates via the server content boundary
+        // and decodes from the hydrated map in memory. The legacy v1
+        // write-back+refetch branch is deleted; a markerless doc that still
+        // carries catalog fields fails closed inside hydrateInbound (the
+        // startup rewrite pass converts such docs in place).
         val serverEnvelopeDoc = isServerEnvelopeDoc(original)
         val repaired = repairer.hydrateInbound(collectionPath, entityId, original)
-        val decodeSnapshot =
-            if (serverEnvelopeDoc) {
-                MapDocumentSnapshotFactory.create(firestore, path, repaired)
-            } else if (repaired != original) {
-                cache?.invalidate(path)
-                suspendRunCatching {
-                    docRef.set(repaired, SetOptions.merge()).await()
-                }.onFailure { failure ->
-                    DebugLog.e(
-                        FirestoreSyncContext.TAG,
-                        "Failed to write back repaired doc $collectionPath/$entityId",
-                        failure,
-                    )
-                }.getOrThrow()
-                docRef.get().await()
-            } else {
-                snapshot
-            }
+        val decodeSnapshot = MapDocumentSnapshotFactory.create(firestore, path, repaired)
         if (!decodeSnapshot.exists()) {
             throw IllegalStateException(
                 "source document missing at apply for $collectionPath/$entityId",

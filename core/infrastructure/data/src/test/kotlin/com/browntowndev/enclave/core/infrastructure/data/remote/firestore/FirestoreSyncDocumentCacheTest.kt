@@ -337,13 +337,17 @@ class FirestoreSyncDocumentCacheTest {
             verify(exactly = 1) { docRef.get() }
         }
 
+    // ENC-1389: the legacy write-back+refetch branch is deleted. The
+    // hydrated map decodes in memory; the cached snapshot stays valid and
+    // the doc is neither refetched nor written back.
     @Test
-    fun `SCENARIO-04 Sensitive field repair invalidates cached snapshot before decode`() =
+    fun `SCENARIO-04 Hydrated doc decodes in memory without write-back`() =
         runTest {
             val database = FakeEnclaveDatabase()
+            val adapter = FakeSyncAdapter<Any>(collectionPath = "api_keys", fromFirestoreResult = Any())
             val adapterLookup =
                 mapOf<String, EntitySyncAdapter<*>>(
-                    "api_keys" to FakeSyncAdapter<Any>(collectionPath = "api_keys", fromFirestoreResult = Any()),
+                    "api_keys" to adapter,
                 )
             val repairer = FakeFirestoreSensitiveFieldRepairer()
             val embeddingCoordinator = testEmbeddingRegenerationCoordinator()
@@ -376,21 +380,9 @@ class FirestoreSyncDocumentCacheTest {
             every { originalSnapshot.exists() } returns true
             every { originalSnapshot.data } returns originalData
 
-            val repairedSnapshot = mockk<com.google.firebase.firestore.DocumentSnapshot>(relaxed = true)
-            every { repairedSnapshot.reference } returns docRef
-            every { repairedSnapshot.exists() } returns true
-            every { repairedSnapshot.data } returns repairedData
-
-            every { docRef.get() } returnsMany
-                listOf(
-                    com.google.android.gms.tasks.Tasks
-                        .forResult(originalSnapshot),
-                    com.google.android.gms.tasks.Tasks
-                        .forResult(repairedSnapshot),
-                )
-            every { docRef.set(repairedData, any<com.google.firebase.firestore.SetOptions>()) } returns
+            every { docRef.get() } returns
                 com.google.android.gms.tasks.Tasks
-                    .forResult(null)
+                    .forResult(originalSnapshot)
 
             val event = syncEvent(sequence = 100, collectionPath = "api_keys", entityId = "key1")
             cache.prefetch("user_123", listOf(event))
@@ -406,9 +398,11 @@ class FirestoreSyncDocumentCacheTest {
 
             localStore.upsert("api_keys", "key1", originalData, null)
 
-            assertNull(cache.getCachedSnapshot(path))
-            verify(exactly = 2) { docRef.get() }
-            verify { docRef.set(repairedData, any<com.google.firebase.firestore.SetOptions>()) }
+            assertEquals(1, adapter.upsertLocalCalls.size)
+            assertNotNull(cache.getCachedSnapshot(path))
+            // Exactly one get: the prefetch. No refetch after hydration.
+            verify(exactly = 1) { docRef.get() }
+            verify(exactly = 0) { docRef.set(any(), any<com.google.firebase.firestore.SetOptions>()) }
         }
 
     @Test

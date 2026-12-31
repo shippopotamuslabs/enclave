@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
+import com.browntowndev.enclave.application.port.content.isBlobManifest
 import com.browntowndev.enclave.application.port.sync.LibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.application.port.sync.LibraryBlobLocation
 import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
@@ -45,6 +46,31 @@ class LibraryBlobDownloadSyncAdapter
                             sourceKind = parseLibrarySourceKind(item.sourceKind, item.id),
                             needsPrimaryBlob = needsPrimary,
                             needsPreviewBlob = needsPreview,
+                            remoteUrl = item.remoteUrl,
+                            remotePreviewUrl = item.remotePreviewUrl,
+                        )
+                    }
+                }
+
+        override suspend fun legacyBlobCandidateRows(): List<PendingLibraryBlobDownload> =
+            libraryItemSyncDao
+                .getAllBySyncStatus("UPLOADED")
+                .map { decryptLibraryItem(healer, it) }
+                .mapNotNull { item ->
+                    // Non-manifest decrypted slots qualify regardless of
+                    // local file presence: the rewrite converts cloud blobs
+                    // even when bytes already landed locally.
+                    val legacyPrimary = !item.remoteUrl.isNullOrBlank() && !isBlobManifest(item.remoteUrl)
+                    val legacyPreview =
+                        !item.remotePreviewUrl.isNullOrBlank() && !isBlobManifest(item.remotePreviewUrl)
+                    if (!legacyPrimary && !legacyPreview) {
+                        null
+                    } else {
+                        PendingLibraryBlobDownload(
+                            id = item.id,
+                            sourceKind = parseLibrarySourceKind(item.sourceKind, item.id),
+                            needsPrimaryBlob = legacyPrimary,
+                            needsPreviewBlob = legacyPreview,
                             remoteUrl = item.remoteUrl,
                             remotePreviewUrl = item.remotePreviewUrl,
                         )

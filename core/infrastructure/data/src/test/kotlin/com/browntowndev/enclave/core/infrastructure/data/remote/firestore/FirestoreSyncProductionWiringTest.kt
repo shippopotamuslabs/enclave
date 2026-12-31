@@ -201,6 +201,105 @@ class FirestoreSyncProductionWiringTest {
             verify(exactly = 0) { docRef.set(any<Map<String, Any>>(), any<SetOptions>()) }
         }
 
+    // ENC-1389: a markerless v1 doc fails closed permanently at apply:
+    // the sequence advances past it with one bounded outcome and no Room
+    // overwrite (the startup rewrite converts such docs in place).
+    @Test
+    fun `legacy v1 doc apply fails closed permanently and advances the sequence`() =
+        runTest {
+            val repairer =
+                FirestoreSensitiveFieldRepairer(
+                    StaticSensitiveFieldCatalog(),
+                    SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
+                    FakeUserContentPort(),
+                )
+            var upsertCalls = 0
+            val adapter =
+                object : EntitySyncAdapter<String> {
+                    override val collectionPath: String = "chats"
+
+                    override suspend fun claimPending() = Unit
+
+                    override suspend fun getClaimedForSync(): List<String> = emptyList()
+
+                    override suspend fun markSynced(entities: List<String>) = Unit
+
+                    override suspend fun toFirestore(local: String): Map<String, Any?> = emptyMap()
+
+                    override fun fromFirestore(doc: DocumentSnapshot): String? = doc.id
+
+                    override suspend fun upsertLocal(
+                        entity: String,
+                        doc: DocumentSnapshot,
+                        overwrite: Boolean,
+                    ): UpsertLocalOutcome {
+                        upsertCalls += 1
+                        return UpsertLocalOutcome.Applied
+                    }
+
+                    override suspend fun deleteLocal(id: String) = Unit
+
+                    override fun getEntityId(entity: String): String = entity
+                }
+            val legacyData = mapOf<String, Any?>("name" to "PCENC:v1:aes-gcm:Secret")
+            val snapshot = mockk<DocumentSnapshot>()
+            every { snapshot.exists() } returns true
+            every { snapshot.data } returns legacyData
+            val docRef = mockk<DocumentReference>(relaxed = true)
+            every { docRef.get() } returns Tasks.forResult(snapshot)
+            val firestore = mockk<FirebaseFirestore>()
+            every { firestore.document("users/alice/chats/chat-legacy") } returns docRef
+            val stateStore = TrackingSyncStateStore(initialSequence = 4)
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = mapOf("chats" to adapter),
+                    repairer = repairer,
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    syncStateStore = stateStore,
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                )
+            val telemetry = FakeTelemetry()
+            val applier =
+                FirestoreSyncEventApplier(
+                    sourceDocuments =
+                        object : FirestoreSyncSourceDocumentStore {
+                            override suspend fun getDocument(path: String): Map<String, Any?>? = legacyData
+                        },
+                    localStore = localStore,
+                    stateStore = stateStore,
+                    telemetry = telemetry,
+                )
+            val event =
+                FirestoreSyncEvent(
+                    sequence = 5,
+                    schemaVersion = 1,
+                    operation = "upsert",
+                    collectionPath = "chats",
+                    entityType = "chats",
+                    entityId = "chat-legacy",
+                    entityPath = "users/alice/chats/chat-legacy",
+                    sourceExists = true,
+                    sourceUpdatedAt = 1700000001000L,
+                    sourceDeleted = false,
+                    deviceId = null,
+                    clientMutationId = null,
+                    triggerEventId = "event-5",
+                    emittedAtMillis = 1700000001001L,
+                )
+
+            val result = applier.apply(userId = "alice", event = event)
+
+            assertEquals(5L, result.lastAppliedSequence)
+            assertEquals(5L, stateStore.sequence)
+            assertEquals(0, upsertCalls)
+            val outcomes = telemetry.emittedOperationOutcomes.filter { it.operationName.value == OPERATION_SENSITIVE_HYDRATION }
+            assertEquals(1, outcomes.size)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, outcomes.single().errorType)
+        }
+
     @Test
     fun `v2 hydration failure rejects the doc fail-closed without applying sensitive fields`() {
             val repairer =
@@ -775,7 +874,9 @@ class FirestoreSyncProductionWiringTest {
                 val snapshot = mockk<DocumentSnapshot>()
                 every { snapshot.exists() } returns true
                 every { snapshot.id } returns alias
-                every { snapshot.data } returns mapOf("alias" to alias)
+                // ENC-1389: decode snapshots are built from the data map, so
+                // the Blob must ride the map like a real Firestore snapshot.
+                every { snapshot.data } returns mapOf("alias" to alias, "encrypted_key" to Blob.fromBytes(ciphertext))
                 every { snapshot.getString("_sync_device_id") } returns null
                 every { snapshot.getBlob("encrypted_key") } returns Blob.fromBytes(ciphertext)
                 return snapshot

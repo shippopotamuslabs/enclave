@@ -5,13 +5,14 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapte
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.*
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.mappers.*
+import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRefMapping
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.chat.*
 import com.browntowndev.enclave.domain.model.config.*
 import com.browntowndev.enclave.domain.model.inference.*
-import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FieldValue
+import java.util.Base64
 import com.google.firebase.firestore.DocumentSnapshot
 
 internal class ApiCredentialsSyncHandler(
@@ -42,7 +43,14 @@ internal class ApiCredentialsSyncHandler(
             "provider" to local.provider.name,
             "base_url" to local.baseUrl?.let { it.encryptedForFirestore(ctx, collectionPath, local.id.value, "base_url") },
             "credential_alias" to local.credentialAlias,
-            "encrypted_api_key" to (local.encryptedApiKey?.let { Blob.fromBytes(it) }),
+            // ENC-1389: the Room key bytes travel as base64url plaintext
+            // through the ENC-1387 server boundary (catalog field
+            // encrypted_api_key -> server field encryptedApiKey); the
+            // device-key Blob form is deleted. Cross-device key sync never
+            // worked with device-key bytes and still does not: those bytes
+            // only decrypt on the device that sealed them.
+            "encrypted_api_key" to
+                local.encryptedApiKey?.let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) },
             // ENC-557/Chomp: merge-set pushes carry a delete sentinel so
             // legacy remote docs shed the retired signature field on the
             // next sync (encryptOutbound leaves non-catalog fields untouched).
@@ -61,7 +69,7 @@ internal class ApiCredentialsSyncHandler(
                     .valueOf(doc.getString("provider") ?: "OPENAI"),
             baseUrl = doc.getEncryptedField(ctx, "base_url"),
             credentialAlias = doc.getString("credential_alias") ?: "",
-            encryptedApiKey = doc.getBlob("encrypted_api_key")?.toBytes(),
+            encryptedApiKey = decodeApiKeyBytes(doc),
             createdAt = doc.getLong("created_at") ?: 0L,
             updatedAt = doc.getLong("updated_at") ?: 0L,
             deleted = doc.getBoolean("deleted") ?: false,
@@ -101,5 +109,21 @@ internal class ApiCredentialsSyncHandler(
             ctx.apiKeyManager.deleteFromRemote(existing.credentialAlias)
         }
         ctx.daos.apiCredentialsDao.softDeleteById(credentialId)
+    }
+
+    /**
+     * ENC-1389: hydrated v2 docs carry the base64url key bytes as the
+     * Room-encrypted `encrypted_api_key` string (the server boundary hands
+     * plaintext to the Room repair step, which re-encrypts it). Decrypt to
+     * the base64url text and undo the encoding so Room keeps the exact
+     * device-key bytes; local reads through ApiCredentialsKeyHydration are
+     * unchanged. Undecodable values yield null rather than corrupt bytes.
+     */
+    private fun decodeApiKeyBytes(doc: DocumentSnapshot): ByteArray? {
+        val encrypted = doc.getEncryptedField(ctx, "encrypted_api_key") ?: return null
+        val ref = FirestoreSensitiveFieldRefMapping.sensitiveFieldRef(collectionPath, "encrypted_api_key")
+        val base64url =
+            ctx.sensitiveSelfHealer.decryptForRead(ref, doc.id, encrypted, "FIRESTORE") ?: return null
+        return runCatching { Base64.getUrlDecoder().decode(base64url) }.getOrNull()
     }
 }

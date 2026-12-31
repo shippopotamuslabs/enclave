@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data
 
+import com.browntowndev.enclave.application.port.content.LegacyCloudDocRewritePort
 import com.browntowndev.enclave.application.port.repository.SyncOrchestratorPort
 import com.browntowndev.enclave.application.port.update.UpdateCheckPreferencesPort
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreLegacyCloudRewriter
 import com.browntowndev.enclave.application.port.update.UpdateMetadataPort
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncOrchestratorImpl
 import com.browntowndev.enclave.core.infrastructure.data.update.DataStoreUpdateCheckPreferences
@@ -35,4 +37,8 @@ abstract class DataSyncRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindUpdateCheckPreferencesPort(impl: DataStoreUpdateCheckPreferences): UpdateCheckPreferencesPort
+
+    @Binds
+    @Singleton
+    abstract fun bindLegacyCloudDocRewritePort(impl: FirestoreLegacyCloudRewriter): LegacyCloudDocRewritePort
 }

@@ -137,7 +137,9 @@ class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
                 "tts_providers" to setOf("display_name", "voice_name", "model_name", "base_url"),
                 "live_voice_providers" to setOf("display_name", "voice_name", "model_name", "base_url"),
                 "media_providers" to setOf("display_name", "model_name", "base_url"),
-                "api_credentials" to setOf("display_name", "base_url"),
+                // ENC-1389: encrypted_api_key joins the catalog so the key bytes
+                // (base64url) ride encryptBatch like every other sensitive field.
+                "api_credentials" to setOf("display_name", "base_url", "encrypted_api_key"),
                 "studio_albums" to setOf("name"),
                 "studio_gallery" to setOf("prompt", "media_uri", "remote_url", "remote_thumbnail_url", "staging_remote_url"),
                 "documents" to setOf("json", "title", "author", "remote_url", "remote_preview_url", "extracted_text"),

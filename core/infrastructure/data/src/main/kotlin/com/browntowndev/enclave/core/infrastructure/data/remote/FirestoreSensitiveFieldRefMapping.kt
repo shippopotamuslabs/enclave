@@ -26,7 +26,9 @@ internal fun serverFieldHashKey(serverField: String): String = "${serverField}Co
  * `imageUrisJson`) plus one doc-level [FIRESTORE_ENVELOPE_FORMAT_FIELD] =
  * [FIRESTORE_ENVELOPE_FORMAT_V2]. The envelope itself stays in the server content
  * doc store, addressed by (collection, entityId, serverField). Docs without the
- * marker are legacy v1 device-key envelopes and keep the old read path (ENC-1389).
+ * marker that still carry catalog fields are legacy v1 device-key envelopes;
+ * ENC-1389 deleted that read path, so they fail closed until the startup
+ * rewrite pass converts them in place.
  */
 internal object FirestoreSensitiveFieldRefMapping {
     private val firestoreCollectionToRoomOwner =

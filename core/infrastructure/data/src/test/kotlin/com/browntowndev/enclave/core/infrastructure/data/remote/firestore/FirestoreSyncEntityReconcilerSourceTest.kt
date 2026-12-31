@@ -161,6 +161,61 @@ class FirestoreSyncEntityReconcilerSourceTest {
         }
 
     @Test
+    fun `legacy permanent sensitive boundary failure skips one doc with one outcome and continues`() =
+        runTest {
+            // Mirrors the event-applier legacy case: a markerless legacy doc
+            // fails hydration permanently (legacy_envelope_format), the
+            // reconciler skips it with one bounded outcome, and the
+            // remaining collections still apply.
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertFailure = { collectionPath, entityId ->
+                if (entityId == "legacy-doc") {
+                    SensitiveBoundaryException(
+                        message = "Sensitive boundary failed for $collectionPath/$entityId: field=systemPrompt present on legacy non-v2 doc",
+                        errorCode = "legacy_envelope_format",
+                        collectionPath = collectionPath,
+                        field = "systemPrompt",
+                    )
+                } else {
+                    null
+                }
+            }
+            val telemetry = FakeTelemetry()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                            "users/user-1/api_model_configs" to
+                                snapshotOf(
+                                    listOf(
+                                        document(
+                                            "legacy-doc",
+                                            mapOf("system_prompt" to "PCENC:v1:aes-gcm:legacy-value"),
+                                        ),
+                                    ),
+                                ),
+                            "users/user-1/default_models" to
+                                snapshotOf(listOf(document("default-1", emptyMap()))),
+                        ),
+                    localStore = localStore,
+                    telemetry = telemetry,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+
+            assertEquals(2, result.upsertsApplied)
+            assertEquals(1, result.upsertsSkipped)
+            val outcomes =
+                telemetry.emittedOperationOutcomes.filter {
+                    it.operationName == OperationName(OPERATION_SENSITIVE_HYDRATION)
+                }
+            assertEquals(1, outcomes.size, "outcomes=${telemetry.emittedOperationOutcomes}")
+            assertEquals(1, telemetry.emittedOperationOutcomes.size)
+        }
+
+    @Test
     fun `reconciliation counts a handler-reported skip as skipped, not applied`() =
         runTest {
             val localStore = RecordingSyncLocalStore()

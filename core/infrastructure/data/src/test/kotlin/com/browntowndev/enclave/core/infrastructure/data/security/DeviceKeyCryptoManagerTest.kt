@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
 import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
-import com.browntowndev.enclave.application.port.security.decryptBytesLegacyFallback
-import com.browntowndev.enclave.application.port.security.decryptLegacyFallback
 import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -141,38 +139,40 @@ class DeviceKeyCryptoManagerTest {
     }
 
 
+    // ENC-1389: the shared legacy-fallback helpers are deleted; the bound
+    // AAD is the only cloud-boundary decrypt, so pre-AAD null-AAD ciphertext
+    // fails closed under a bound AAD and only decrypts under null AAD.
     @Test
-    fun `legacy null-AAD ciphertext decrypts through legacy fallback helpers`() {
+    fun `legacy null-AAD ciphertext fails under bound AAD and decrypts under null`() {
         val softwareManager = DeviceKeyCryptoManager(SoftwareDeviceKeyProvider())
         val legacyCiphertext = softwareManager.encrypt("legacy-secret", null).getOrThrow()
+        assertTrue(softwareManager.decrypt(legacyCiphertext, aad).isFailure)
         assertEquals(
             "legacy-secret",
-            softwareManager.decryptLegacyFallback(legacyCiphertext, aad).getOrThrow(),
+            softwareManager.decrypt(legacyCiphertext, null).getOrThrow(),
         )
 
         val legacyBytes = byteArrayOf(9, 8, 7, 6)
         val legacyBytesCiphertext = softwareManager.encryptBytes(legacyBytes, null).getOrThrow()
+        assertTrue(softwareManager.decryptBytes(legacyBytesCiphertext, aad).isFailure)
         assertArrayEquals(
             legacyBytes,
-            softwareManager.decryptBytesLegacyFallback(legacyBytesCiphertext, aad).getOrThrow(),
+            softwareManager.decryptBytes(legacyBytesCiphertext, null).getOrThrow(),
         )
     }
 
     @Test
-    fun `AAD-bound ciphertext fails under null and wrong AAD including fallbacks`() {
+    fun `AAD-bound ciphertext fails under null and wrong AAD`() {
         val softwareManager = DeviceKeyCryptoManager(SoftwareDeviceKeyProvider())
         val wrongAad = "other-aad".toByteArray(Charsets.UTF_8)
         val ciphertext = softwareManager.encrypt("secret-value", aad).getOrThrow()
         assertTrue(softwareManager.decrypt(ciphertext, null).isFailure)
         assertTrue(softwareManager.decrypt(ciphertext, wrongAad).isFailure)
-        // Fallbacks return a failed Result (they do not throw) when neither
-        // the bound AAD nor legacy null AAD decrypts the ciphertext.
-        assertTrue(softwareManager.decryptLegacyFallback(ciphertext, wrongAad).isFailure)
-        assertEquals("secret-value", softwareManager.decryptLegacyFallback(ciphertext, aad).getOrThrow())
+        assertEquals("secret-value", softwareManager.decrypt(ciphertext, aad).getOrThrow())
 
         val bytesCiphertext = softwareManager.encryptBytes(byteArrayOf(1, 2, 3), aad).getOrThrow()
         assertTrue(softwareManager.decryptBytes(bytesCiphertext, null).isFailure)
         assertTrue(softwareManager.decryptBytes(bytesCiphertext, wrongAad).isFailure)
-        assertTrue(softwareManager.decryptBytesLegacyFallback(bytesCiphertext, wrongAad).isFailure)
+        assertArrayEquals(byteArrayOf(1, 2, 3), softwareManager.decryptBytes(bytesCiphertext, aad).getOrThrow())
     }
 }
