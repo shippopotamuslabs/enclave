@@ -4,10 +4,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveStudioGenerati
 import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorRequest
 import com.browntowndev.enclave.domain.model.config.MediaCapability
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
@@ -45,7 +42,6 @@ class StudioGenerationCoordinator
     @Inject
     constructor(
         private val session: StudioGenerationSession,
-        private val errorHandler: ViewModelErrorHandler,
         private val operationOutcomeEmitter: OperationOutcomeEmitter,
     ) {
         val isGenerating: StateFlow<Boolean> = session.isGenerating
@@ -76,10 +72,14 @@ class StudioGenerationCoordinator
         private var pendingDetailVideoSourceAssetId: String? = null
         private var pendingDetailVideoSourceCreatedAt: Long? = null
 
+        // Stored scope: the non-suspend start path launches outcomes here.
+        private var observerScope: CoroutineScope? = null
+
         fun startObservers(
             scope: CoroutineScope,
             onActiveGeneration: (ActiveStudioGeneration) -> Unit = {},
         ) {
+            observerScope = scope
             session.startObservers(scope, onActiveGeneration)
             session.ephemeralMedia
                 .onEach { media -> resolveDetailVideoGeneration(media) }
@@ -166,35 +166,50 @@ class StudioGenerationCoordinator
                     generationFailureRecorder.reset()
                 }
                 StudioGenerationSession.StartOutcome.AlreadyActive -> {
-                    // One expected outcome per rejected tap; the start path is
-                    // not suspend, so the handler owns the emission.
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "studio.generation.start",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = GENERATION_ALREADY_ACTIVE_MESSAGE,
-                            cause = null,
-                            errorType = OperationErrorType.VALIDATION_FAILED,
-                            devMessage = "studio_generation_already_active",
-                        ),
+                    // Bounded token studio_generation_already_active (emitFailure has no devMessage).
+                    reportRejectedStart(
+                        operationName = "studio.generation.start",
+                        message = GENERATION_ALREADY_ACTIVE_MESSAGE,
+                        errorType = OperationErrorType.VALIDATION_FAILED,
+                        warningPrefix = "Failed to emit operation outcome studio.generation.start",
                     )
-                    _error.value = GENERATION_ALREADY_ACTIVE_MESSAGE
                 }
                 is StudioGenerationSession.StartOutcome.DispatchFailed -> {
                     // No throwable survives the session boundary (ENC-1184): the
                     // dispatch outcome kind itself maps to the bounded upstream bucket.
-                    errorHandler.handleError(
-                        ViewModelErrorRequest(
-                            operationName = "studio.generation.dispatch",
-                            classification = FailureClassification.EXPECTED,
-                            userMessage = GENERATION_START_FAILED_MESSAGE,
-                            cause = null,
-                            errorType = OperationErrorType.HTTP_5XX,
-                            devMessage = "studio_generation_dispatch_failed",
-                        ),
+                    // Bounded token: studio_generation_dispatch_failed.
+                    reportRejectedStart(
+                        operationName = "studio.generation.dispatch",
+                        message = GENERATION_START_FAILED_MESSAGE,
+                        errorType = OperationErrorType.HTTP_5XX,
+                        warningPrefix = "Failed to emit operation outcome studio.generation.dispatch",
                     )
-                    _error.value = GENERATION_START_FAILED_MESSAGE
                 }
+            }
+        }
+
+        // Telemetry-only outcome plus the single _error surfacing; also clears
+        // an armed detail-video pending entry so a rejected start cannot strand
+        // the video state on Loading or misattribute a later video.
+        private fun reportRejectedStart(
+            operationName: String,
+            message: String,
+            errorType: OperationErrorType,
+            warningPrefix: String,
+        ) {
+            observerScope?.launch {
+                operationOutcomeEmitter.emitFailure(
+                    tag = TAG,
+                    warningPrefix = warningPrefix,
+                    operationName = operationName,
+                    errorType = errorType,
+                )
+            }
+            _error.value = message
+            pendingDetailVideoSourceAssetId?.let { sourceAssetId ->
+                _videoGenerationState.value =
+                    VideoGenerationState.Error(sourceAssetId = sourceAssetId, message = message)
+                clearPendingDetailVideoGeneration()
             }
         }
 

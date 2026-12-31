@@ -23,7 +23,6 @@ import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeUiSelectionRepository
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.MediaCapability
@@ -139,7 +138,6 @@ class MultimodalViewModelOverrideTest {
         generationCoordinator =
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, fakeDispatcher),
-                FakeViewModelErrorHandler(),
                 OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
             )
         getStudioCapablePresetsUseCase =

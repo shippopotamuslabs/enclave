@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.media.GenerationSettings
 import com.browntowndev.enclave.domain.model.media.ImageGenerationProgress
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.StudioModelOverride
@@ -54,7 +55,6 @@ class StudioGenerationCoordinatorTest {
         coordinator =
             StudioGenerationCoordinator(
                 StudioGenerationSession(studioRepository, dispatcher),
-                errorHandler,
                 OperationOutcomeEmitter(telemetry = telemetryPort, clock = SystemClock()),
             )
     }
@@ -105,83 +105,64 @@ class StudioGenerationCoordinatorTest {
         }
 
     @Test
-    fun beginGenerationAttempt_activeGeneration_rejectsDuplicateBeforeDispatch() {
-        activeGenerationFlow.value =
-            ActiveStudioGeneration(
-                id = "existing-gen",
-                prompt = "first",
+    fun beginGenerationAttempt_alreadyActive_recordsOneExpectedOutcome() =
+        runTest {
+            coordinator.startObservers(this)
+            activeGenerationFlow.value = activeGeneration()
+
+            coordinator.beginGenerationAttempt(
+                submittedPrompt = "second",
                 mediaType = MediaCapability.IMAGE,
+                continualMode = false,
                 settings = ImageGenerationSettings(),
             )
+            advanceUntilIdle()
 
-        coordinator.beginGenerationAttempt(
-            submittedPrompt = "second",
-            mediaType = MediaCapability.IMAGE,
-            continualMode = false,
-            settings = ImageGenerationSettings(),
-        )
+            assertAlreadyActiveOutcome()
 
-        assertEquals("Another media generation is already in progress.", coordinator.error.value)
-        assertTrue(dispatcher.startedCalls.isEmpty())
-    }
-
-    @Test
-    fun beginGenerationAttempt_alreadyActive_recordsOneExpectedOutcome() {
-        activeGenerationFlow.value =
-            ActiveStudioGeneration(
-                id = "existing-gen",
-                prompt = "first",
-                mediaType = MediaCapability.IMAGE,
-                settings = ImageGenerationSettings(),
-            )
-
-        coordinator.beginGenerationAttempt(
-            submittedPrompt = "second",
-            mediaType = MediaCapability.IMAGE,
-            continualMode = false,
-            settings = ImageGenerationSettings(),
-        )
-
-        assertEquals("Another media generation is already in progress.", coordinator.error.value)
-        assertTrue(dispatcher.startedCalls.isEmpty())
-        assertEquals(listOf("studio.generation.start"), errorHandler.handledOperationNames)
-        assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-        assertEquals(listOf("studio_generation_already_active"), errorHandler.handledMessages)
-        assertEquals(listOf(OperationErrorType.VALIDATION_FAILED), errorHandler.handledRequests.map { it.errorType })
-        assertEquals(
-            listOf("Another media generation is already in progress."),
-            errorHandler.handledUserMessages,
-        )
-        assertTrue(errorHandler.handledThrowables.isEmpty())
-    }
+            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
+        }
 
     @Test
     fun startDetailVideoGeneration_alreadyActive_recordsOneOutcomeOnly() =
         runTest {
-            activeGenerationFlow.value =
-                ActiveStudioGeneration(
-                    id = "existing-gen",
-                    prompt = "first",
-                    mediaType = MediaCapability.IMAGE,
-                    settings = ImageGenerationSettings(),
-                )
-            val sourceAsset =
-                StudioMediaAsset(
-                    id = "source-1",
-                    localUri = "file://reference.jpg",
-                    prompt = "Animate this",
-                    mediaType = MediaCapability.IMAGE.name,
-                    createdAt = 1L,
-                )
+            coordinator.startObservers(this)
+            activeGenerationFlow.value = activeGeneration()
+            val sourceAsset = sourceMediaAsset()
 
             coordinator.startDetailVideoGeneration(sourceAsset)
+            advanceUntilIdle()
 
-            assertEquals("Another media generation is already in progress.", coordinator.error.value)
-            assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
-            assertTrue(dispatcher.startedCalls.isEmpty())
-            assertEquals(listOf("studio.generation.start"), errorHandler.handledOperationNames)
-            assertEquals(listOf("studio_generation_already_active"), errorHandler.handledMessages)
-            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+            assertAlreadyActiveOutcome()
+            assertEquals(
+                VideoGenerationState.Error(
+                    sourceAssetId = "source-1",
+                    message = "Another media generation is already in progress.",
+                ),
+                coordinator.videoGenerationState.value,
+            )
+
+            // Misattribution guard: a later newer video must not resolve the
+            // rejected tap as Success now that the pending entry is cleared.
+            val generatedVideo =
+                sourceMediaAsset(
+                    id = "video-1",
+                    localUri = "file://generated.mp4",
+                    mediaType = MediaCapability.VIDEO.name,
+                    createdAt = 2L,
+                )
+            ephemeralMediaFlow.value = listOf(sourceAsset, generatedVideo)
+            advanceUntilIdle()
+
+            assertEquals(
+                VideoGenerationState.Error(
+                    sourceAssetId = "source-1",
+                    message = "Another media generation is already in progress.",
+                ),
+                coordinator.videoGenerationState.value,
+            )
+
+            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
         }
 
     @Test
@@ -263,7 +244,6 @@ class StudioGenerationCoordinatorTest {
             val continualCoordinator =
                 StudioGenerationCoordinator(
                     StudioGenerationSession(studioRepository, fakeContinualDispatcher),
-                    FakeViewModelErrorHandler(),
                     OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
                 )
             continualCoordinator.startObservers(this)
@@ -404,22 +384,28 @@ class StudioGenerationCoordinatorTest {
         }
 
     @Test
-    fun startGeneration_dispatchFailure_setsDeliberateErrorAndRecordsHandler() {
-        dispatcher.startFailure = IllegalStateException("queue exploded")
+    fun startGeneration_dispatchFailure_recordsOneExpectedOutcome() =
+        runTest {
+            coordinator.startObservers(this)
+            dispatcher.startFailure = IllegalStateException("queue exploded")
 
-        coordinator.startGeneration(
-            prompt = "prompt",
-            mediaType = MediaCapability.IMAGE,
-            settings = ImageGenerationSettings(),
-        )
+            coordinator.startGeneration(
+                prompt = "prompt",
+                mediaType = MediaCapability.IMAGE,
+                settings = ImageGenerationSettings(),
+            )
+            advanceUntilIdle()
 
-        assertEquals("Failed to start generation. Please try again.", coordinator.error.value)
-        assertEquals(listOf("studio.generation.dispatch"), errorHandler.handledOperationNames)
-        assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-        assertEquals(listOf("studio_generation_dispatch_failed"), errorHandler.handledMessages)
-        assertEquals(listOf(OperationErrorType.HTTP_5XX), errorHandler.handledRequests.map { it.errorType })
-        assertEquals(listOf("Failed to start generation. Please try again."), errorHandler.handledUserMessages)
-    }
+            assertEquals("Failed to start generation. Please try again.", coordinator.error.value)
+            assertTrue(errorHandler.handledRequests.isEmpty())
+            val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
+            assertEquals("studio.generation.dispatch", outcome.operationName.value)
+            assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
+
+            coroutineContext[Job]?.cancelChildren(CancellationException("test complete"))
+        }
 
     @Test
     fun observeGenerationError_engineFailure_recordsOneExpectedOutcome() =
@@ -585,4 +571,36 @@ class StudioGenerationCoordinatorTest {
             assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
+
+    private fun activeGeneration(
+        id: String = "existing-gen",
+        prompt: String = "first",
+        mediaType: MediaCapability = MediaCapability.IMAGE,
+        settings: GenerationSettings = ImageGenerationSettings(),
+    ) = ActiveStudioGeneration(id = id, prompt = prompt, mediaType = mediaType, settings = settings)
+
+    private fun sourceMediaAsset(
+        id: String = "source-1",
+        localUri: String = "file://reference.jpg",
+        prompt: String = "Animate this",
+        mediaType: String = MediaCapability.IMAGE.name,
+        createdAt: Long = 1L,
+    ) = StudioMediaAsset(
+        id = id,
+        localUri = localUri,
+        prompt = prompt,
+        mediaType = mediaType,
+        createdAt = createdAt,
+    )
+
+    private fun assertAlreadyActiveOutcome() {
+        assertEquals("Another media generation is already in progress.", coordinator.error.value)
+        assertTrue(dispatcher.startedCalls.isEmpty())
+        assertTrue(errorHandler.handledRequests.isEmpty())
+        val outcome = telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().single()
+        assertEquals("studio.generation.start", outcome.operationName.value)
+        assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+        assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+        assertEquals(OperationErrorType.VALIDATION_FAILED, outcome.errorType)
+    }
 }

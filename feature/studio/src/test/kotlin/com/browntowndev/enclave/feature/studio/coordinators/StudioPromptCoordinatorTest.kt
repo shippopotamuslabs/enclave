@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.repository.ActiveStudioGenerati
 import com.browntowndev.enclave.application.usecase.studio.StudioGenerationSession
 import com.browntowndev.enclave.core.testing.FakeStudioPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.OperationOutcomeEmitter
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
@@ -21,7 +20,6 @@ class StudioPromptCoordinatorTest {
     private val generationCoordinator =
         StudioGenerationCoordinator(
             StudioGenerationSession(studioRepository, FakeStudioGenerationDispatcher()),
-            FakeViewModelErrorHandler(),
             OperationOutcomeEmitter(telemetry = FakeTelemetry(), clock = SystemClock()),
         )
 
