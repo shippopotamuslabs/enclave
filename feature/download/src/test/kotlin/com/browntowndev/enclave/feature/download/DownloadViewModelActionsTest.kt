@@ -136,7 +136,7 @@ class DownloadViewModelActionsTest {
             viewModel.startDownloads()
             advanceUntilIdle()
 
-            viewModel.pauseDownloads()
+            viewModel.transportActions.pauseDownloads()
 
             assertEquals(1, orchestrator.pauseCount)
 
@@ -153,7 +153,7 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            viewModel.resumeDownloads()
+            viewModel.transportActions.resumeDownloads()
             advanceUntilIdle()
 
             assertEquals(1, orchestrator.resumeCount)
@@ -165,7 +165,7 @@ class DownloadViewModelActionsTest {
             val viewModel = createViewModel(autoStartDownloads = false)
             advanceUntilIdle()
 
-            viewModel.cancelDownloads()
+            viewModel.transportActions.cancelDownloads()
             advanceUntilIdle()
 
             assertEquals(1, orchestrator.cancelCount)
