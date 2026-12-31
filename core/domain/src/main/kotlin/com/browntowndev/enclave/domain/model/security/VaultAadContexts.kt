@@ -9,17 +9,12 @@ package com.browntowndev.enclave.domain.model.security
  * - [wrappedDek]: bound inside the DEK wrap itself; the tagged blob layout lives in
  *   `CryptoManagerImpl`. No entity id exists for the vault anchor.
  * - [vaultVerification]: bound on the verification-magic ciphertext wherever it is created.
- * - [apiCredentialsEncryptedApiKey]: per-credential context for `encryptedApiKey`, keyed by
- *   the persisted credential id, mirroring the catalog field name.
  * - [cloudBlob]: per-entity context for Firebase Storage blobs (`users/{uid}/.../{id}`).
  */
 object VaultAadContexts {
     val wrappedDek: ByteArray = "EnclaveVault|wrappedDek|v1".toByteArray(Charsets.UTF_8)
 
     val vaultVerification: ByteArray = "EnclaveVault|vaultVerification|v1".toByteArray(Charsets.UTF_8)
-
-    fun apiCredentialsEncryptedApiKey(credentialId: String): ByteArray =
-        "ApiCredentialsEntity|encryptedApiKey|$credentialId".toByteArray(Charsets.UTF_8)
 
     fun cloudBlob(
         owner: String,

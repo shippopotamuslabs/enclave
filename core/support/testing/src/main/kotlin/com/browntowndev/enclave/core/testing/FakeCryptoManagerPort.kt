@@ -26,6 +26,8 @@ class FakeCryptoManagerPort : CryptoManagerPort {
     var encryptResult: Result<ByteArray> = Result.success(ByteArray(0))
     var decryptResult: Result<String> = Result.success("")
     val decryptCalls = mutableListOf<Pair<ByteArray, ByteArray?>>()
+    var deriveKekResult: Result<ByteArray> = Result.success(ByteArray(32) { 0x0A })
+    var unwrapDekResult: Result<ByteArray>? = null
 
     /** Overrides [decodeBase64] when a test needs specific decoded bytes. */
     var decodeBase64Override: ((String) -> ByteArray)? = null
@@ -44,8 +46,7 @@ class FakeCryptoManagerPort : CryptoManagerPort {
         password: String,
         salt: ByteArray,
         iterations: Int,
-    ): Result<ByteArray> =
-        Result.success(ByteArray(32) { 0x0A })
+    ): Result<ByteArray> = deriveKekResult
 
     override fun generateDek(size: Int): ByteArray = ByteArray(size) { DEK_FILL }
 
@@ -55,7 +56,8 @@ class FakeCryptoManagerPort : CryptoManagerPort {
 
     override fun wrapDek(dek: ByteArray, kek: ByteArray): Result<ByteArray> = Result.success(dek)
 
-    override fun unwrapDek(wrapped: ByteArray, kek: ByteArray): Result<ByteArray> = Result.success(wrapped)
+    override fun unwrapDek(wrapped: ByteArray, kek: ByteArray): Result<ByteArray> =
+        unwrapDekResult ?: Result.success(wrapped)
 
     override fun cacheDek(dek: ByteArray): Result<Unit> {
         cacheDekCalls += dek
