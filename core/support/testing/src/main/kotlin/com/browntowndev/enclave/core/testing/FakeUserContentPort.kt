@@ -146,31 +146,80 @@ class FakeUserContentPort : UserContentPort {
         }
     }
 
+    /** Recorded chunk encrypt calls as (entityId, index, byteCount), in call order (ENC-1388). */
+    val encryptChunkCalls = mutableListOf<Triple<String, Int, Int>>()
+
+    /** Recorded chunk decrypt calls as (entityId, index), in call order (ENC-1388). */
+    val decryptChunkCalls = mutableListOf<Pair<String, Int>>()
+
+    /** When set, chunk encrypt at this index throws instead of sealing (mid-upload failure knob). */
+    var encryptChunkFailureAtIndex: Int? = null
+
+    /** Throwable thrown by the chunk-encrypt failure knob; defaults to a transport-style failure. */
+    var encryptChunkFailure: Throwable =
+        UserContentException(
+            errorType = OperationErrorType.fromHttpStatus(HTTP_BAD_REQUEST),
+            message = "Fake chunk encrypt failure.",
+            httpStatus = HTTP_BAD_REQUEST,
+        )
+
+    /** When set, every chunk decrypt throws it (mid-download failure knob). */
+    var decryptChunkFailure: Throwable? = null
+
+    /** Sealed envelopes retained server-side by (entityId, index), mirroring stored mode (ENC-1388). */
+    private val envelopeByEntityIndex = mutableMapOf<Pair<String, Int>, String>()
+
     override suspend fun encryptChunk(
         entityId: String,
         index: Int,
         bytes: ByteArray,
     ): UserContentEncryptedChunk {
+        encryptChunkCalls += Triple(entityId, index, bytes.size)
+        if (encryptChunkFailureAtIndex == index) throw encryptChunkFailure
         val envelope = "PCENC:v2:kms:fake:$entityId:$index:${bytes.sha256Hex()}"
         bytesByEnvelope[envelope] = bytes.copyOf()
-        return UserContentEncryptedChunk(entityId, index, envelope, chunkHashSha3Hex = bytes.sha256Hex())
+        envelopeByEntityIndex[entityId to index] = envelope
+        return UserContentEncryptedChunk(entityId, index, envelope, chunkHashSha3Hex = bytes.sha3Hex())
     }
 
     override suspend fun decryptChunk(
         entityId: String,
         index: Int,
-        envelope: String,
-    ): ByteArray =
-        bytesByEnvelope[envelope]?.copyOf()
-            ?: throw UserContentException(
+        envelope: String?,
+    ): ByteArray {
+        decryptChunkCalls += entityId to index
+        decryptChunkFailure?.let { throw it }
+        val decryptFailure =
+            UserContentException(
                 errorType = OperationErrorType.fromHttpStatus(HTTP_BAD_REQUEST),
                 message = "User content chunk decryption failed.",
                 httpStatus = HTTP_BAD_REQUEST,
             )
+        if (envelope.isNullOrEmpty()) {
+            // Stored mode: decrypt the retained envelope for this index.
+            val stored =
+                envelopeByEntityIndex[entityId to index]
+                    ?: throw UserContentException(
+                        errorType = OperationErrorType.fromHttpStatus(HTTP_NOT_FOUND),
+                        message = "User content chunk not found.",
+                        httpStatus = HTTP_NOT_FOUND,
+                    )
+            return bytesByEnvelope[stored]?.copyOf() ?: throw decryptFailure
+        }
+        // Supplied mode: the envelope must have been sealed for exactly this
+        // (entityId, index); a swapped-position envelope is rejected.
+        if (!envelope.startsWith("PCENC:v2:kms:fake:$entityId:$index:")) {
+            throw decryptFailure
+        }
+        return bytesByEnvelope[envelope]?.copyOf() ?: throw decryptFailure
+    }
 
     /** SHA3-256 hex of this string's UTF-8 bytes, matching the server content hash. */
-    private fun String.sha3Hex(): String =
-        MessageDigest.getInstance("SHA3-256").digest(toByteArray(Charsets.UTF_8)).toLowercaseHex()
+    private fun String.sha3Hex(): String = toByteArray(Charsets.UTF_8).sha3Hex()
+
+    /** SHA3-256 hex of these bytes, matching the server chunk hash (ENC-1388). */
+    private fun ByteArray.sha3Hex(): String =
+        MessageDigest.getInstance("SHA3-256").digest(this).toLowercaseHex()
 
     private companion object {
         const val HTTP_NOT_FOUND: Int = 404

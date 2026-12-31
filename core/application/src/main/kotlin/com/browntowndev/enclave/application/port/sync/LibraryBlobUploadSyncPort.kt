@@ -17,11 +17,6 @@ interface LibraryBlobUploadSyncPort {
 
     suspend fun markUploadFailed(id: String)
 
-    suspend fun updateStagingUrl(
-        id: String,
-        plainUrl: String,
-    )
-
     suspend fun markUploaded(
         id: String,
         plainRemoteUrl: String,

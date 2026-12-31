@@ -1,6 +1,13 @@
 package com.browntowndev.enclave.application.usecase.sync
 
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
+import com.browntowndev.enclave.application.port.content.BlobIntegrityException
+import com.browntowndev.enclave.application.port.content.UserContentPort
+import com.browntowndev.enclave.application.port.content.decodeBlobManifest
+import com.browntowndev.enclave.application.port.content.downloadVerifiedBlob
+import com.browntowndev.enclave.application.port.content.isBlobManifest
+import com.browntowndev.enclave.application.port.content.libraryBlobEntityId
+import com.browntowndev.enclave.application.port.content.libraryPreviewEntityId
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.sync.LibraryBlobDownloadSyncPort
 import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDownload
@@ -10,9 +17,11 @@ import javax.inject.Inject
 
 /**
  * Materializes cloud `LibraryItem` binaries and previews whose bytes never landed
- * locally: downloads ciphertext from `users/{uid}/`, decrypts with the
- * cached DEK (preserving legacy null-AAD fallback for studio media), and delegates
- * local encrypted persistence to [LibraryBlobDownloadSyncPort].
+ * locally. ENC-1388: entities whose remote-url slot holds a blob manifest
+ * decrypt through the chunked user-content endpoints and verify the
+ * full-blob SHA3-256 before any local cache write; entities with a legacy
+ * Firebase Storage URL keep the device-key Storage read (ENC-1389 removal
+ * target). An entity with neither manifest nor legacy state fails closed.
  */
 class DownloadLibraryBlobsFromCloudUseCase
     @Inject
@@ -20,6 +29,7 @@ class DownloadLibraryBlobsFromCloudUseCase
         private val syncPort: LibraryBlobDownloadSyncPort,
         private val cloudStoragePort: CloudStoragePort,
         private val cryptoManager: CryptoManagerPort,
+        private val userContentPort: UserContentPort,
         private val userIdProvider: () -> String?,
     ) {
         sealed interface Outcome {
@@ -64,6 +74,19 @@ class DownloadLibraryBlobsFromCloudUseCase
             item: PendingLibraryBlobDownload,
             failures: MutableList<Throwable>,
         ) {
+            val remote = item.remoteUrl
+            if (isBlobManifest(remote)) {
+                downloadChunked(remote, libraryBlobEntityId(item.id), failures) { decrypted ->
+                    syncPort.materializeDownloadedFile(item.id, decrypted)
+                }
+                return
+            }
+            if (remote.isNullOrBlank()) {
+                failures += IllegalStateException("No blob manifest or legacy remote state for library item ${item.id}")
+                return
+            }
+            // Legacy read path (ENC-1389 removal target): device-key
+            // Firebase Storage ciphertext under the canonical path.
             val location = syncPort.primaryBlobLocation(expectedUid, item.id, item.sourceKind)
             downloadAndDecrypt(
                 path = location.path,
@@ -79,6 +102,18 @@ class DownloadLibraryBlobsFromCloudUseCase
             item: PendingLibraryBlobDownload,
             failures: MutableList<Throwable>,
         ) {
+            val remote = item.remotePreviewUrl
+            if (isBlobManifest(remote)) {
+                downloadChunked(remote, libraryPreviewEntityId(item.id), failures) { decrypted ->
+                    syncPort.materializeDownloadedPreview(item.id, decrypted)
+                }
+                return
+            }
+            if (remote.isNullOrBlank()) {
+                failures += IllegalStateException("No blob manifest or legacy remote state for library preview ${item.id}")
+                return
+            }
+            // Legacy read path (ENC-1389 removal target).
             val location = syncPort.previewBlobLocation(expectedUid, item.id)
             downloadAndDecrypt(
                 path = location.path,
@@ -86,6 +121,40 @@ class DownloadLibraryBlobsFromCloudUseCase
                 failures = failures,
             ) { decrypted ->
                 syncPort.materializeDownloadedPreview(item.id, decrypted)
+            }
+        }
+
+        private suspend fun downloadChunked(
+            remoteManifest: String?,
+            expectedEntityId: String,
+            failures: MutableList<Throwable>,
+            onVerified: suspend (ByteArray) -> Unit,
+        ) {
+            val manifest =
+                decodeBlobManifest(remoteManifest)
+            if (manifest == null) {
+                failures += BlobIntegrityException("Malformed blob manifest; failing closed")
+                return
+            }
+            // ENC-1388 entity binding: a manifest sealed for another item
+            // (or for the preview instead of the primary) must never
+            // materialize here, even if its hashes verify.
+            if (manifest.entityId != expectedEntityId) {
+                failures +=
+                    BlobIntegrityException(
+                        "Blob manifest entity ${manifest.entityId} does not match expected $expectedEntityId; failing closed",
+                    )
+                return
+            }
+            try {
+                // Verification completes inside downloadVerifiedBlob; the
+                // local cache write happens only with verified bytes.
+                val verified = userContentPort.downloadVerifiedBlob(manifest)
+                onVerified(verified)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures += e
             }
         }
 

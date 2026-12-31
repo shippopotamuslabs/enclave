@@ -8,7 +8,6 @@ class FakeCloudStoragePort(
 ) : CloudStoragePort {
     val objects: MutableMap<String, ByteArray> = linkedMapOf()
     var downloadFailure: Throwable? = null
-    var uploadFailure: Throwable? = null
     var deleteFailure: Throwable? = null
 
     override suspend fun downloadBytes(
@@ -18,18 +17,6 @@ class FakeCloudStoragePort(
         downloadFailure?.let { throw it }
         return objects[path] ?: error("Missing $path")
     }
-
-    override suspend fun uploadBytes(
-        path: String,
-        bytes: ByteArray,
-    ) {
-        uploadFailure?.let { throw it }
-        objects[path] = bytes
-    }
-
-    override suspend fun downloadUrl(path: String): String = "https://storage.test/$path"
-
-    override suspend fun exists(path: String): Boolean = objects.containsKey(path)
 
     override suspend fun delete(path: String) {
         deleteFailure?.let { throw it }
@@ -41,7 +28,6 @@ class FakeCloudStoragePort(
     fun clear() {
         objects.clear()
         downloadFailure = null
-        uploadFailure = null
         deleteFailure = null
     }
 }

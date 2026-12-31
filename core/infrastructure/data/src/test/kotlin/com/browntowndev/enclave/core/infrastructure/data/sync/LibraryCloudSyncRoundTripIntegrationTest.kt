@@ -6,7 +6,9 @@ package com.browntowndev.enclave.core.infrastructure.data.sync
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.sync.DownloadLibraryBlobsFromCloudUseCase
 import com.browntowndev.enclave.application.usecase.sync.SyncLibraryBlobsToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
@@ -32,7 +34,9 @@ import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntit
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
 import com.browntowndev.enclave.core.testing.FakeCloudStoragePort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
@@ -71,6 +75,10 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
     private val localEncryption = FakeLocalDataEncryptionService()
     private val crypto = RealAesGcmCryptoManager()
     private val cloudStorage = FakeCloudStoragePort("bucket-rt")
+    private val userContent = FakeUserContentPort()
+
+    private fun ownerFor(uid: String) =
+        LocalDataOwner(FakeSettingsPort(initial = SettingsData(localDataOwnerUid = uid)))
     private val mediaStore by lazy { EncryptedMediaFileStore(crypto) }
     private val healer by lazy { testSensitiveSelfHealer(localEncryption) }
 
@@ -138,14 +146,22 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             )
 
             val adapter = LibraryBlobUploadSyncAdapter(context, database.libraryItemSyncDao(), mediaStore, healer)
-            val uploadOutcome = SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
+            val uploadOutcome =
+                SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto, userContent, ownerFor("uid-rt")) { "uid-rt" }("uid-rt")
             assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = true), uploadOutcome)
 
-            // Cloud Storage holds ciphertext only — never plaintext.
-            assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/doc-pdf-1").contentEquals(pdfPlain))
-            assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/doc-pdf-1/preview").contentEquals(pdfPreview))
-            assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/cac-html-1").contentEquals(htmlPlain))
-            assertFalse(cloudStorage.objects.getValue("users/uid-rt/library/cac-html-1/preview").contentEquals(htmlPreview))
+            // ENC-1388: nothing lands in Firebase Storage; the remote-url slots hold
+            // chunk manifests whose envelopes never contain plaintext.
+            assertTrue(cloudStorage.objects.isEmpty())
+            val uploadedPdf =
+                SensitiveEntityFieldEncryptors.decrypt(
+                    requireNotNull(database.libraryItemDao().getItemById("doc-pdf-1")),
+                    healer,
+                    null,
+                )
+            assertTrue(uploadedPdf.remoteUrl!!.startsWith("blobmanifest:v2|library-blob-doc-pdf-1|"))
+            assertTrue(uploadedPdf.remotePreviewUrl!!.startsWith("blobmanifest:v2|library-preview-doc-pdf-1|"))
+            assertFalse(uploadedPdf.remoteUrl!!.contains("Secret quarterly report"))
 
             // Export Firestore metadata directly from real SQLite Room rows.
             val ctx =
@@ -187,7 +203,8 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
             // Download & decrypt onto Device B via real SQLite Room DAOs.
             val downloadAdapter =
                 LibraryBlobDownloadSyncAdapter(context, database.libraryItemDao(), database.libraryItemSyncDao(), mediaStore, healer)
-            val downloadOutcome = DownloadLibraryBlobsFromCloudUseCase(downloadAdapter, cloudStorage, crypto) { "uid-rt" }("uid-rt")
+            val downloadOutcome =
+                DownloadLibraryBlobsFromCloudUseCase(downloadAdapter, cloudStorage, crypto, userContent) { "uid-rt" }("uid-rt")
             assertEquals(DownloadLibraryBlobsFromCloudUseCase.Outcome.Completed(emptyList()), downloadOutcome)
 
             val restoredPdfRaw = requireNotNull(database.libraryItemDao().getItemById("doc-pdf-1")) { "Missing restored doc-pdf-1" }
@@ -234,7 +251,8 @@ class LibraryCloudSyncRoundTripIntegrationTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
             val adapter = LibraryBlobUploadSyncAdapter(context, database.libraryItemSyncDao(), mediaStore, healer)
-            val outcome = SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto) { "uid-del" }("uid-del")
+            val outcome =
+                SyncLibraryBlobsToCloudUseCase(adapter, cloudStorage, crypto, userContent, ownerFor("uid-del")) { "uid-del" }("uid-del")
 
             assertEquals(SyncLibraryBlobsToCloudUseCase.Outcome.Completed(emptyList(), anyMetadataUpdated = false), outcome)
             assertTrue(cloudStorage.objects.isEmpty())

@@ -11,6 +11,9 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.browntowndev.enclave.application.port.content.UserContentException
+import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.sync.SyncLibraryBlobsToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.InMemoryEnclaveDatabaseExtension
@@ -22,7 +25,9 @@ import com.browntowndev.enclave.core.infrastructure.data.security.EncryptedMedia
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveEntityFieldEncryptors
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -31,7 +36,6 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageException
 import com.google.firebase.storage.StorageMetadata
 import com.google.firebase.storage.StorageReference
 import io.mockk.every
@@ -59,8 +63,11 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     private val storage = mockk<FirebaseStorage>(relaxed = true)
     private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
+    private val userContent = FakeUserContentPort()
     private val localEncryption = FakeLocalDataEncryptionService()
     private val userIdProvider = { "user123" }
+    private val localDataOwner =
+        LocalDataOwner(FakeSettingsPort(initial = SettingsData(localDataOwnerUid = "user123")))
     private lateinit var syncTrigger: CloudSyncTrigger
 
     private lateinit var worker: MediaCloudSyncWorker
@@ -96,11 +103,19 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
     }
 
     @Test
-    fun `doWork recovers from stagingRemoteUrl if present`() =
+    fun `doWork re-seals chunks when only a legacy stagingRemoteUrl is present`() =
         runBlocking {
-            // Arrange
+            // Arrange: ENC-1388 — a legacy staged Storage URL no longer skips
+            // the upload; the row re-seals via chunks and records a manifest.
             val mediaId = "media1"
             val stagingUrl = "https://firebasestorage.googleapis.com/v0/b/bucket/o/users%2Fuser123%2Fmedia%2Fmedia1?alt=media"
+            val mediaFile =
+                kotlin.io.path
+                    .createTempFile(suffix = ".jpg")
+                    .toFile()
+            mediaFile.deleteOnExit()
+            EncryptedMediaFileStore(cryptoManager).writeEncryptedOrThrow(mediaFile, byteArrayOf(1, 2, 3))
+            cryptoManager.encryptBytesCalls.clear()
             val media =
                 LibraryItemEntity(
                     id = mediaId,
@@ -109,19 +124,12 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     segment = "MEDIA",
                     sourceKind = "STUDIO_MEDIA",
                     syncStatus = "PENDING_UPLOAD",
-                    localUri = "file:///tmp/media1.jpg",
+                    localUri = "file://${mediaFile.absolutePath}",
                     prompt = "test",
                     mediaType = "IMAGE",
                     stagingRemoteUrl = "PCENC:v1:aes-gcm:$stagingUrl",
                 )
             database.libraryItemDao().insertItem(media)
-
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            val metadata = StorageMetadata.Builder().build()
-
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.metadata } returns Tasks.forResult(metadata)
-            every { storageRef.downloadUrl } returns Tasks.forResult(android.net.Uri.parse(stagingUrl))
 
             // Act
             val result = worker.doWork()
@@ -131,13 +139,13 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.sync", outcome.operationName.value)
             assertEquals(OperationOutcomeKind.SUCCESS, outcome.outcome)
-            // We did NOT try to read the file or encrypt it (the recovered URL is used as-is)
+            // No device-key blob encrypt and no Storage upload on the migrated path.
             assertTrue(cryptoManager.encryptBytesCalls.isEmpty())
-            // We did NOT try to upload
-            verify(exactly = 0) { storageRef.putBytes(any()) }
-            // It was marked uploaded with the recovered URL and the staging URL cleared
+            verify(exactly = 0) { storage.reference }
+            assertEquals(listOf(Triple("library-blob-$mediaId", 0, 3)), userContent.encryptChunkCalls)
+            // It was marked uploaded with a manifest and the staging URL cleared.
             val stored = database.libraryItemDao().getItemById(mediaId)
-            assertEquals("PCENC:v1:aes-gcm:$stagingUrl", stored?.remoteUrl)
+            assertTrue(stored?.remoteUrl?.contains("blobmanifest:v2") == true)
             assertEquals("UPLOADED", stored?.syncStatus)
             assertNull(stored?.stagingRemoteUrl)
         }
@@ -167,9 +175,15 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.putBytes(any()) } throws storageNotAuthorized()
+            // ENC-1388: the entitlement gate surfaces on chunk encrypt as a
+            // typed user-content 403 (terminal, not retried).
+            userContent.encryptChunkFailureAtIndex = 0
+            userContent.encryptChunkFailure =
+                UserContentException(
+                    errorType = OperationErrorType.AUTH_NOT_ENTITLED,
+                    message = "User content not entitled.",
+                    httpStatus = 403,
+                )
 
             // Act
             val result = worker.doWork()
@@ -178,8 +192,7 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
             assertEquals(ListenableWorker.Result.failure(), result)
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("media.cloud.sync", outcome.operationName.value)
-            assertEquals(FailureClassification.EXCEPTIONAL, outcome.effectiveFailureClass)
-            assertEquals(OperationErrorType.UNEXPECTED_FAILURE, outcome.errorType)
+            assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, outcome.errorType)
             assertEquals(true, outcome.isTerminal)
         }
 
@@ -208,9 +221,9 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                 ),
             )
 
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.putBytes(any()) } throws RuntimeException("connection reset")
+            // ENC-1388: transient transport failure on chunk encrypt.
+            userContent.encryptChunkFailureAtIndex = 0
+            userContent.encryptChunkFailure = RuntimeException("connection reset")
 
             // Act
             val result = worker.doWork()
@@ -252,6 +265,55 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
 
             assertEquals(ListenableWorker.Result.failure(), result)
             verify(exactly = 0) { storage.reference }
+        }
+
+    @Test
+    fun `doWork records terminal session_aborted outcome on owner mismatch`() =
+        runBlocking {
+            val mismatchOwner =
+                LocalDataOwner(FakeSettingsPort(initial = SettingsData(localDataOwnerUid = "other-owner")))
+            val factory =
+                object : androidx.work.WorkerFactory() {
+                    override fun createWorker(
+                        appContext: Context,
+                        workerClassName: String,
+                        workerParameters: WorkerParameters,
+                    ): ListenableWorker =
+                        MediaCloudSyncWorker(
+                            appContext,
+                            workerParameters,
+                            SyncLibraryBlobsToCloudUseCase(
+                                LibraryBlobUploadSyncAdapter(
+                                    appContext,
+                                    database.libraryItemSyncDao(),
+                                    EncryptedMediaFileStore(cryptoManager),
+                                    testSensitiveSelfHealer(localEncryption),
+                                ),
+                                FirebaseCloudStorageAdapter(storage),
+                                cryptoManager,
+                                userContent,
+                                mismatchOwner,
+                                userIdProvider,
+                            ),
+                            userIdProvider,
+                            syncTrigger,
+                            telemetry,
+                            SystemClock(),
+                        )
+                }
+            val ownerMismatchWorker =
+                TestListenableWorkerBuilder<MediaCloudSyncWorker>(context)
+                    .setInputData(workDataOf(CloudSyncTrigger.KEY_ORIGIN_UID to "user123"))
+                    .setWorkerFactory(factory)
+                    .build()
+
+            val result = ownerMismatchWorker.doWork()
+
+            assertEquals(ListenableWorker.Result.failure(), result)
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+            assertEquals("media.cloud.sync", outcome.operationName.value)
+            assertEquals(true, outcome.isTerminal)
+            assertTrue(userContent.encryptChunkCalls.isEmpty())
         }
 
     @Test
@@ -314,22 +376,14 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     healer,
                 ),
             )
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.putBytes(any()) } returns uploadTask
-            every { uploadTask.isComplete } returns true
-            every { uploadTask.isSuccessful } returns true
-            every { uploadTask.exception } returns null
-            every { uploadTask.result } returns mockk(relaxed = true)
-            every { storageRef.downloadUrl } returns Tasks.forResult(android.net.Uri.parse("https://example.com/media"))
 
             // Act
             val result = worker.doWork()
 
             // Assert
             assertEquals(ListenableWorker.Result.success(), result)
-            verify(exactly = 1) { storageRef.putBytes(any()) }
+            verify(exactly = 0) { storage.reference }
+            assertEquals(listOf(Triple("library-blob-$mediaId", 0, 3)), userContent.encryptChunkCalls)
             assertEquals("UPLOADED", database.libraryItemDao().getItemById(mediaId)?.syncStatus)
         }
 
@@ -388,15 +442,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     healer,
                 ),
             )
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
-            every { storage.reference.child("users/user123/media/$mediaId") } returns storageRef
-            every { storageRef.putBytes(any()) } returns uploadTask
-            every { uploadTask.isComplete } returns true
-            every { uploadTask.isSuccessful } returns true
-            every { uploadTask.exception } returns null
-            every { uploadTask.result } returns mockk(relaxed = true)
-            every { storageRef.downloadUrl } returns Tasks.forResult(android.net.Uri.parse("https://example.com/media"))
 
             val result = worker.doWork()
 
@@ -430,15 +475,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     healer,
                 ),
             )
-            val storageRef = mockk<StorageReference>(relaxed = true)
-            val uploadTask = mockk<com.google.firebase.storage.UploadTask>(relaxed = true)
-            every { storage.reference.child("users/user123/library/$docId") } returns storageRef
-            every { storageRef.putBytes(any()) } returns uploadTask
-            every { uploadTask.isComplete } returns true
-            every { uploadTask.isSuccessful } returns true
-            every { uploadTask.exception } returns null
-            every { uploadTask.result } returns mockk(relaxed = true)
-            every { storageRef.downloadUrl } returns Tasks.forResult(android.net.Uri.parse("https://example.com/doc"))
 
             val result = worker.doWork()
 
@@ -452,13 +488,6 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     .get()
             assertTrue(enqueued.isNotEmpty())
         }
-
-    private fun storageNotAuthorized(): StorageException {
-        val exception = mockk<StorageException>()
-        every { exception.errorCode } returns StorageException.ERROR_NOT_AUTHORIZED
-        every { exception.cause } returns null
-        return exception
-    }
 
     private inner class MediaCloudSyncWorkerFactory : androidx.work.WorkerFactory() {
         override fun createWorker(
@@ -478,6 +507,8 @@ class MediaCloudSyncWorkerTest : InMemoryEnclaveDatabaseTest() {
                     ),
                     FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
+                    userContent,
+                    localDataOwner,
                     userIdProvider,
                 ),
                 userIdProvider,

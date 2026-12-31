@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.sync
 
+import com.browntowndev.enclave.application.port.content.BlobIntegrityException
+import com.browntowndev.enclave.application.port.content.UserContentException
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunResult
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -103,4 +105,41 @@ class SyncPermissionDeniedTest {
             listOf<Throwable>(RuntimeException("boom")).toWorkerResult(),
         )
     }
+
+    @Test
+    fun `blob integrity failures map to SHA256_MISMATCH and stop terminally`() {
+        val error = BlobIntegrityException("hash mismatch")
+
+        assertEquals(OperationErrorType.SHA256_MISMATCH, error.syncOperationErrorType())
+        assertTrue(error.isTerminalSyncFailure())
+        assertEquals(WorkerRunResult.failure(), listOf<Throwable>(error).toWorkerResult())
+        assertEquals(
+            OperationErrorType.SHA256_MISMATCH,
+            RuntimeException("wrapper", error).syncOperationErrorType(),
+        )
+    }
+
+    @Test
+    fun `user content entitlement denial is terminal and transient 503 retries`() {
+        val denied =
+            UserContentException(
+                errorType = OperationErrorType.AUTH_NOT_ENTITLED,
+                message = "not entitled",
+                httpStatus = 403,
+            )
+        assertEquals(OperationErrorType.AUTH_NOT_ENTITLED, denied.syncOperationErrorType())
+        assertTrue(denied.isTerminalSyncFailure())
+        assertEquals(WorkerRunResult.failure(), listOf<Throwable>(denied).toWorkerResult())
+
+        val transient =
+            UserContentException(
+                errorType = OperationErrorType.HTTP_5XX,
+                message = "unavailable",
+                httpStatus = 503,
+            )
+        assertEquals(OperationErrorType.HTTP_5XX, transient.syncOperationErrorType())
+        assertFalse(transient.isTerminalSyncFailure())
+        assertEquals(WorkerRunResult.retry(), listOf<Throwable>(transient).toWorkerResult())
+    }
+
 }

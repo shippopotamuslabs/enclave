@@ -11,7 +11,9 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.sync.SyncMessageFilesToCloudUseCase
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
@@ -36,7 +38,9 @@ import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveRoomReadRepairApplier
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.artifact.ArtifactGenerationRequest
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -89,6 +93,9 @@ class ArtifactSyncIntegrationTest {
         }
     private val telemetry = FakeTelemetry()
     private val cryptoManager = FakeCryptoManagerPort()
+    private val userContent = FakeUserContentPort()
+    private val localDataOwner =
+        LocalDataOwner(FakeSettingsPort(initial = SettingsData(localDataOwnerUid = "user123")))
     private val userIdProvider: () -> String? = { "user123" }
 
     private lateinit var repository: ChatRepositoryImpl
@@ -446,6 +453,8 @@ class ArtifactSyncIntegrationTest {
                     MessageFileCloudSyncAdapter(database.messageFileDao(), FakeLocalDataEncryptionService()),
                     FirebaseCloudStorageAdapter(storage),
                     cryptoManager,
+                    userContent,
+                    localDataOwner,
                     userIdProvider,
                 ),
                 userIdProvider,

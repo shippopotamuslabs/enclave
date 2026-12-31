@@ -13,7 +13,6 @@ class FakeLibraryBlobUploadSyncPort : LibraryBlobUploadSyncPort {
     var pendingDeletionsList: List<PendingLibraryBlobDeletion> = emptyList()
     val localFiles: MutableMap<String, ByteArray> = mutableMapOf()
     val failedUploadIds: MutableList<String> = mutableListOf()
-    val stagingUrls: MutableMap<String, String> = mutableMapOf()
     val uploadedPrimaryUrls: MutableMap<String, String> = mutableMapOf()
     val uploadedPreviewUrls: MutableMap<String, String> = mutableMapOf()
     val cloudDeletedIds: MutableList<String> = mutableListOf()
@@ -36,13 +35,6 @@ class FakeLibraryBlobUploadSyncPort : LibraryBlobUploadSyncPort {
 
     override suspend fun markUploadFailed(id: String) {
         failedUploadIds += id
-    }
-
-    override suspend fun updateStagingUrl(
-        id: String,
-        plainUrl: String,
-    ) {
-        stagingUrls[id] = plainUrl
     }
 
     override suspend fun markUploaded(

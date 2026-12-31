@@ -37,6 +37,13 @@ class MessageFileCloudSyncAdapter
                             )
                         },
                     hasRemoteUrl = file.remoteUrl != null,
+                    remoteUrl =
+                        file.remoteUrl?.let {
+                            localEncryption.decryptString(
+                                it,
+                                AadContext("MessageFileEntity", "remoteUrl", file.id).toBytes(),
+                            )
+                        },
                 )
             }
 
@@ -44,19 +51,6 @@ class MessageFileCloudSyncAdapter
 
         override suspend fun markFailed(id: String) {
             messageFileDao.updateStatus(id, "FAILED")
-        }
-
-        override suspend fun updateStagingUrl(
-            id: String,
-            plainUrl: String,
-        ) {
-            messageFileDao.updateStagingUrl(
-                id,
-                localEncryption.encryptString(
-                    plainUrl,
-                    AadContext("MessageFileEntity", "stagingRemoteUrl", id).toBytes(),
-                ),
-            )
         }
 
         override suspend fun markUploaded(

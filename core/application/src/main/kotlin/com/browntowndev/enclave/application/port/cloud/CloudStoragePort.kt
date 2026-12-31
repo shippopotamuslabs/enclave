@@ -11,16 +11,6 @@ interface CloudStoragePort {
         maxBytes: Long = MAX_DOWNLOAD_BYTES,
     ): ByteArray
 
-    suspend fun uploadBytes(
-        path: String,
-        bytes: ByteArray,
-    )
-
-    suspend fun downloadUrl(path: String): String
-
-    /** True when an object exists at [path]; false when missing or on any lookup failure. */
-    suspend fun exists(path: String): Boolean
-
     /** Deletes [path] if present; lookup/cleanup failures after a missing object are not errors. */
     suspend fun delete(path: String)
 

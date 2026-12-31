@@ -49,10 +49,16 @@ interface UserContentPort {
         bytes: ByteArray,
     ): UserContentEncryptedChunk
 
+    /**
+     * Decrypts one chunk. A null or empty [envelope] selects stored mode:
+     * the server decrypts the envelope it retained for (`entityId`, `index`)
+     * at encrypt time (ENC-1388), so callers need not hold envelopes. A
+     * non-empty [envelope] decrypts the caller-held envelope (back-compat).
+     */
     suspend fun decryptChunk(
         entityId: String,
         index: Int,
-        envelope: String,
+        envelope: String? = null,
     ): ByteArray
 
     /** Splits [bytes] into [USER_CONTENT_CHUNK_BYTES] parts and encrypts each in order. */

@@ -167,14 +167,20 @@ class RemoteUserContentPort
         override suspend fun decryptChunk(
             entityId: String,
             index: Int,
-            envelope: String,
+            envelope: String?,
         ): ByteArray {
+            // Null/empty envelope omits the field entirely: stored mode, the
+            // server decrypts the retained chunk (a stored-missing chunk
+            // answers 404 chunk_not_found, which requireSuccess surfaces as
+            // a UserContentException carrying httpStatus 404).
             val body =
                 buildJsonObject {
                     put("collection", USER_CONTENT_CHUNK_COLLECTION)
                     put("entityId", entityId)
                     put("index", index)
-                    put("envelope", envelope)
+                    if (!envelope.isNullOrEmpty()) {
+                        put("envelope", envelope)
+                    }
                 }
             val result =
                 transport.postJson(USER_CONTENT_DECRYPT_CHUNK_FUNCTION, body).requireSuccess()

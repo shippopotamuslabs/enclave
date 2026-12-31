@@ -50,7 +50,6 @@ class LibraryBlobUploadSyncAdapter
                         previewUri = item.previewUri,
                         remoteUrl = item.remoteUrl,
                         remotePreviewUrl = item.remotePreviewUrl,
-                        stagingDownloadUrl = item.stagingRemoteUrl,
                     )
                 }
         }
@@ -72,13 +71,6 @@ class LibraryBlobUploadSyncAdapter
 
         override suspend fun markUploadFailed(id: String) {
             libraryItemSyncDao.markUploadFailed(id)
-        }
-
-        override suspend fun updateStagingUrl(
-            id: String,
-            plainUrl: String,
-        ) {
-            libraryItemSyncDao.updateStagingUrl(id, encryptLibraryItemUrl(healer, id, "stagingRemoteUrl", plainUrl))
         }
 
         override suspend fun markUploaded(

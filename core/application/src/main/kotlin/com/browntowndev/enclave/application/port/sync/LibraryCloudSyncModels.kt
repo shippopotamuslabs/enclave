@@ -10,7 +10,6 @@ data class PendingLibraryBlobUpload(
     val previewUri: String?,
     val remoteUrl: String?,
     val remotePreviewUrl: String?,
-    val stagingDownloadUrl: String?,
 )
 
 /** One soft-deleted `LibraryItem` whose cloud blob(s) must be purged. */
@@ -20,12 +19,18 @@ data class PendingLibraryBlobDeletion(
     val hasRemotePreview: Boolean,
 )
 
-/** One cloud-uploaded `LibraryItem` missing its local file and/or local preview. */
+/**
+ * One cloud-uploaded `LibraryItem` missing its local file and/or local preview.
+ * [remoteUrl] / [remotePreviewUrl] are the decrypted metadata-slot values:
+ * a chunked-blob manifest (ENC-1388) or a legacy Firebase Storage URL.
+ */
 data class PendingLibraryBlobDownload(
     val id: String,
     val sourceKind: LibrarySourceKind,
     val needsPrimaryBlob: Boolean,
     val needsPreviewBlob: Boolean,
+    val remoteUrl: String? = null,
+    val remotePreviewUrl: String? = null,
 )
 
 /**

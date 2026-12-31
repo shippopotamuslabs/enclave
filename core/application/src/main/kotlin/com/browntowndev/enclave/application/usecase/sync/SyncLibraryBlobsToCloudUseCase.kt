@@ -1,10 +1,15 @@
 package com.browntowndev.enclave.application.usecase.sync
 
 import com.browntowndev.enclave.application.port.cloud.CloudStoragePort
+import com.browntowndev.enclave.application.port.content.UserContentPort
+import com.browntowndev.enclave.application.port.content.libraryBlobEntityId
+import com.browntowndev.enclave.application.port.content.libraryPreviewEntityId
+import com.browntowndev.enclave.application.port.content.encryptBlobToManifest
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.sync.LibraryBlobUploadSyncPort
 import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobDeletion
 import com.browntowndev.enclave.application.port.sync.PendingLibraryBlobUpload
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 
@@ -13,6 +18,12 @@ import javax.inject.Inject
  * and deletes pending cloud deletions under `users/{uid}/`.
  * Storage, DAO, and at-rest encryption live behind ports; the driving worker
  * owns origin verification and WorkManager mapping.
+ *
+ * ENC-1388: new uploads seal through the chunked user-content endpoints and
+ * record a blob manifest in the existing remote-url metadata slots; the
+ * device-key Firebase Storage path remains only for deleting legacy objects
+ * (ENC-1389 owns legacy rewrite/deletion). Local cache files stay
+ * device-key encrypted at rest, unchanged.
  */
 class SyncLibraryBlobsToCloudUseCase
     @Inject
@@ -20,6 +31,8 @@ class SyncLibraryBlobsToCloudUseCase
         private val syncPort: LibraryBlobUploadSyncPort,
         private val cloudStoragePort: CloudStoragePort,
         private val cryptoManager: CryptoManagerPort,
+        private val userContentPort: UserContentPort,
+        private val localDataOwner: LocalDataOwner,
         private val userIdProvider: () -> String?,
     ) {
         sealed interface Outcome {
@@ -43,6 +56,12 @@ class SyncLibraryBlobsToCloudUseCase
         suspend operator fun invoke(expectedUid: String): Outcome {
             if (!cryptoManager.isDeviceKeyAvailable()) {
                 return Outcome.Locked
+            }
+            // ENC-1387 pattern: verify the signed-in uid against the persisted
+            // local-data owner BEFORE any server chunk-encrypt side effect.
+            // A mismatch aborts fail-closed; the worker records the outcome.
+            if (!isSessionValid(expectedUid) || localDataOwner.isAccountSwitch(expectedUid)) {
+                return Outcome.Aborted
             }
             val pendingUploads = syncPort.pendingUploads()
             val pendingDeletions = syncPort.pendingDeletions()
@@ -84,25 +103,25 @@ class SyncLibraryBlobsToCloudUseCase
             userId: String,
             runState: RunState,
         ): Boolean {
-            val uploadedPrimaryUrl =
+            val uploadedPrimaryManifest =
                 if (item.remoteUrl.isNullOrBlank()) {
-                    uploadPrimaryBlob(item = item, userId = userId, failures = runState.failures) ?: return true
+                    uploadPrimaryBlob(item = item, failures = runState.failures) ?: return true
                 } else {
                     null
                 }
             if (!isSessionValid(userId)) return false
-            val uploadedPreviewUrl =
+            val uploadedPreviewManifest =
                 if (!item.previewUri.isNullOrBlank() && item.remotePreviewUrl.isNullOrBlank()) {
-                    uploadPreviewBlob(item = item, userId = userId, failures = runState.failures)
+                    uploadPreviewBlob(item = item, failures = runState.failures)
                 } else {
                     null
                 }
             if (!isSessionValid(userId)) return false
-            if (uploadedPrimaryUrl != null) {
-                syncPort.markUploaded(item.id, uploadedPrimaryUrl, uploadedPreviewUrl)
+            if (uploadedPrimaryManifest != null) {
+                syncPort.markUploaded(item.id, uploadedPrimaryManifest, uploadedPreviewManifest)
                 runState.anyMetadataUpdated = true
-            } else if (uploadedPreviewUrl != null) {
-                syncPort.markPreviewUploaded(item.id, uploadedPreviewUrl)
+            } else if (uploadedPreviewManifest != null) {
+                syncPort.markPreviewUploaded(item.id, uploadedPreviewManifest)
                 runState.anyMetadataUpdated = true
             }
             return true
@@ -110,37 +129,28 @@ class SyncLibraryBlobsToCloudUseCase
 
         private suspend fun uploadPrimaryBlob(
             item: PendingLibraryBlobUpload,
-            userId: String,
             failures: MutableList<Throwable>,
         ): String? {
-            val location = syncPort.primaryBlobLocation(userId, item.id, item.sourceKind)
-            val path = location.path
-            val staged =
-                item.stagingDownloadUrl
-                    ?.takeIf { it.isNotBlank() }
-                    ?.takeIf { cloudStoragePort.exists(path) }
-            if (staged != null) return staged
             val fileBytes = syncPort.readLocalFileBytes(item.localUri)
             if (fileBytes == null) {
                 failures += IllegalStateException("Local library file missing for upload ${item.id}: ${item.localUri}")
                 syncPort.markUploadFailed(item.id)
                 return null
             }
-            val encrypted =
-                encryptOrNull(
-                    fileBytes = fileBytes,
-                    aad = location.aad,
-                    failures = failures,
-                ) ?: return null
-            cloudStoragePort.uploadBytes(path, encrypted)
-            val downloadUrl = cloudStoragePort.downloadUrl(path)
-            syncPort.updateStagingUrl(item.id, downloadUrl)
-            return downloadUrl
+            return try {
+                userContentPort.encryptBlobToManifest(libraryBlobEntityId(item.id), fileBytes).encode()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // No manifest is persisted on any chunk failure: the entity
+                // stays pending and a later run re-seals every chunk.
+                failures += e
+                null
+            }
         }
 
         private suspend fun uploadPreviewBlob(
             item: PendingLibraryBlobUpload,
-            userId: String,
             failures: MutableList<Throwable>,
         ): String? {
             val previewUri = item.previewUri ?: return null
@@ -149,30 +159,14 @@ class SyncLibraryBlobsToCloudUseCase
                 failures += IllegalStateException("Local library preview missing for upload ${item.id}: $previewUri")
                 return null
             }
-            val location = syncPort.previewBlobLocation(userId, item.id)
-            val encrypted =
-                encryptOrNull(
-                    fileBytes = previewBytes,
-                    aad = location.aad,
-                    failures = failures,
-                ) ?: return null
-            val previewPath = location.path
-            cloudStoragePort.uploadBytes(previewPath, encrypted)
-            return cloudStoragePort.downloadUrl(previewPath)
-        }
-
-        private fun encryptOrNull(
-            fileBytes: ByteArray,
-            aad: ByteArray,
-            failures: MutableList<Throwable>,
-        ): ByteArray? {
-            val encryptionResult = cryptoManager.encryptBytes(fileBytes, aad)
-            val failure = encryptionResult.exceptionOrNull()
-            if (failure != null) {
-                failures += failure
-                return null
+            return try {
+                userContentPort.encryptBlobToManifest(libraryPreviewEntityId(item.id), previewBytes).encode()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failures += e
+                null
             }
-            return encryptionResult.getOrThrow()
         }
 
         private suspend fun deletePendingItems(
@@ -183,6 +177,8 @@ class SyncLibraryBlobsToCloudUseCase
             for (deletion in pendingDeletions) {
                 if (!isSessionValid(userId)) return false
                 try {
+                    // Legacy Storage objects only: chunk envelopes have no
+                    // delete endpoint (ENC-1389 owns their lifecycle).
                     cloudStoragePort.delete(syncPort.primaryBlobLocation(userId, deletion.id, deletion.sourceKind).path)
                     if (deletion.hasRemotePreview) {
                         cloudStoragePort.delete(syncPort.previewBlobLocation(userId, deletion.id).path)
