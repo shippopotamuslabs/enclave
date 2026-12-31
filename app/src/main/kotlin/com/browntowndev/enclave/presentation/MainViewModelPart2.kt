@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.presentation
 
-import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -10,13 +9,12 @@ import kotlinx.coroutines.launch
  * threshold (ENC-1031).
  *
  * ENC-1364 (3b-1): the AndroidKeyStore device key is always available, so startup needs
- * no password, metadata, or KDF. Parameters stay for the [UnlockVaultScreen] call site.
+ * no password, metadata, or KDF.
  */
-fun MainViewModel.unlockVault(
-    password: String,
-    enableBiometric: Boolean = false,
-) {
-    if ((startupState.value as? AppStartupState.Ready)?.isUnlocking == true) return
+fun MainViewModel.unlockVault() {
+    val ready = startupState.value as? AppStartupState.Ready
+    if (ready?.isUnlocking == true) return
+    val wasLocked = ready?.isVaultLocked == true
 
     vmScope.launch(
         errorHandler.appCoroutineExceptionHandler(
@@ -26,7 +24,6 @@ fun MainViewModel.unlockVault(
             classification = FailureClassification.EXPECTED,
         ),
     ) {
-        DebugLog.d(MainViewModel.TAG, "unlockVault: device-key unlock passwordSupplied=${password.isNotEmpty()} bio=$enableBiometric")
         setVaultUnlocking()
 
         try {
@@ -39,10 +36,24 @@ fun MainViewModel.unlockVault(
                 return@launch
             }
             commitVaultUnlocked()
+            if (wasLocked) startSyncAfterRetryUnlock()
         } finally {
             clearVaultUnlockingAfterPasswordFailure()
         }
     }
+}
+
+/**
+ * Retry path only: a transient keystore failure locked the pane, so a successful
+ * unlock must also start the sync cold start never started.
+ */
+private suspend fun MainViewModel.startSyncAfterRetryUnlock() {
+    if ((startupState.value as? AppStartupState.Ready)?.pendingVaultReconciliation == null) {
+        mutableStartupStateFlow().update {
+            if (it is AppStartupState.Ready) it.copy(cloudSyncDeferred = false) else it
+        }
+    }
+    startCloudListenerIfEligible()
 }
 
 internal fun MainViewModel.setVaultUnlocking() {
@@ -54,11 +65,7 @@ internal fun MainViewModel.setVaultUnlocking() {
 private fun MainViewModel.clearVaultUnlockingAfterPasswordFailure() {
     mutableStartupStateFlow().update {
         if (it is AppStartupState.Ready && it.isUnlocking) {
-            it.copy(
-                isUnlocking = false,
-                unlockSyncProgress = null,
-                unlockSyncStatus = null,
-            )
+            it.copy(isUnlocking = false)
         } else {
             it
         }
@@ -74,8 +81,6 @@ internal fun MainViewModel.commitVaultUnlocked(transform: (AppStartupState.Ready
                     isVaultLocked = false,
                     vaultErrorMessage = if (it.cloudSyncDeferred) it.vaultErrorMessage else null,
                     isUnlocking = false,
-                    unlockSyncProgress = null,
-                    unlockSyncStatus = null,
                 ),
             )
         } else {

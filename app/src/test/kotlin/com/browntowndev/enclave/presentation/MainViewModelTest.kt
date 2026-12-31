@@ -12,8 +12,6 @@ import com.browntowndev.enclave.domain.model.security.VaultAadContexts
 import com.browntowndev.enclave.domain.security.VaultKeystoreAliases
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
-import com.browntowndev.enclave.application.port.repository.SyncProgress
-import com.browntowndev.enclave.application.port.security.BiometricCipherHandle
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
@@ -61,8 +59,6 @@ class MainViewModelTest {
     private val cryptoManager get() = fixture.cryptoManager
     private val cloudSyncPort get() = fixture.cloudSyncPort
     private val vaultMetadataPort get() = fixture.vaultMetadataPort
-    private val biometricPort get() = fixture.biometricPort
-    private val cipherPort get() = fixture.cipherPort
     private val createVaultUseCase get() = fixture.createVaultUseCase
     private val unlockVaultUseCase get() = fixture.unlockVaultUseCase
     private val detectVaultReconciliationStateUseCase get() = fixture.detectVaultReconciliationStateUseCase
@@ -131,7 +127,7 @@ class MainViewModelTest {
             cloudSyncPort.wrappedDekResult = Result.success(null)
 
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
 
             // Advance slightly to let the coroutine start and reach the first suspension point
             advanceTimeBy(100)
@@ -156,11 +152,9 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `locked startup exposes biometric unlock when secure value exists`() =
+    fun `locked startup sets device key unavailable message`() =
         runTest(testDispatcher) {
             cryptoManager.hasCachedKeyValue = false
-            biometricPort.isAvailable = true
-            biometricPort.hasSecureValueValue = true
 
             viewModel =
                 createViewModel()
@@ -168,8 +162,8 @@ class MainViewModelTest {
 
             val state = viewModel.startupState.value
             if (state is AppStartupState.Ready) {
-                assertTrue(state.isVaultLocked, "Locked vault should stay locked until biometric unlock")
-                assertTrue(state.isBiometricUnlockPossible, "Biometric unlock should be offered when secure value exists")
+                assertTrue(state.isVaultLocked, "Locked vault should stay locked until unlock")
+                assertEquals(LOCKED_VAULT_MESSAGE, state.vaultErrorMessage)
                 assertNull(state.initializationError)
             } else {
                 throw AssertionError("State should be Ready")
@@ -203,11 +197,10 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `unlockVault with existing biometric secure value does not request enrollment`() =
+    fun `unlockVault after transient lock unlocks and starts cloud sync`() =
         runTest(testDispatcher) {
+            authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
             cryptoManager.hasCachedKeyValue = false
-            biometricPort.isAvailable = true
-            biometricPort.hasSecureValueValue = true
             vaultMetadataPort.salt = "c2FsdA=="
             vaultMetadataPort.wrappedDek = "d3JhcA=="
 
@@ -215,32 +208,30 @@ class MainViewModelTest {
                 createViewModel()
             advanceUntilIdle()
             cryptoManager.hasCachedKeyValue = true
-            viewModel.unlockVault("password", enableBiometric = true)
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             val state = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(state.isBiometricEnrollmentPending)
             assertFalse(state.isVaultLocked)
             assertNull(state.vaultErrorMessage)
+            assertFalse(state.cloudSyncDeferred, "unlock must clear deferred sync so retry starts it")
+            assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
         }
 
     @Test
-    fun `unlockVault with biometric opt-in runs cloud reconciliation before enrollment`() =
+    fun `unlockVault runs cloud reconciliation`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
-            biometricPort.isAvailable = true
-            biometricPort.hasSecureValueValue = false
 
             viewModel =
                 createViewModel()
             advanceUntilIdle()
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
-            viewModel.unlockVault("password", enableBiometric = true)
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             val state = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(state.isBiometricEnrollmentPending)
             assertFalse(state.isVaultLocked)
         }
 
@@ -257,7 +248,7 @@ class MainViewModelTest {
             cryptoManager.generatedSalt = generatedSalt
 
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertEquals(1, initializeModelsUseCase.callCount)
@@ -268,272 +259,6 @@ class MainViewModelTest {
             assertNotNull(state.modelsResult)
             assertEquals("Vault is locked. Try again.", state.vaultErrorMessage)
             assertNull(state.initializationError)
-        }
-
-    @Test
-    fun `cancelBiometricEnrollment clears pending and unlocks vault`() =
-        runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = false
-            biometricPort.isAvailable = true
-            biometricPort.hasSecureValueValue = false
-
-            viewModel = createViewModel()
-            advanceUntilIdle()
-
-            stubAuthenticatedExistingVaultUnlock()
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
-            viewModel.unlockVault("password", enableBiometric = true)
-            advanceUntilIdle()
-
-            val pendingState = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(pendingState.isBiometricEnrollmentPending)
-            assertFalse(pendingState.isVaultLocked)
-
-            viewModel.cancelBiometricEnrollment()
-            advanceUntilIdle()
-
-            val finalState = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(finalState.isBiometricEnrollmentPending)
-            assertFalse(finalState.isVaultLocked)
-        }
-
-    @Test
-    fun `getBiometricDecryptCipher invalidates stale biometric when cipher is null but has secure value`() =
-        runTest(testDispatcher) {
-            cryptoManager.hasCachedKeyValue = false
-            biometricPort.isAvailable = true
-            biometricPort.hasSecureValueValue = true
-            cipherPort.decryptCipherHandle = null
-
-            viewModel = createViewModel()
-            advanceUntilIdle()
-
-            val before = viewModel.startupState.value as AppStartupState.Ready
-            assertTrue(before.isBiometricUnlockPossible)
-
-            val handle = viewModel.getBiometricDecryptCipher()
-            assertNull(handle)
-            advanceUntilIdle()
-
-            assertTrue(biometricPort.clearSecureValueCalls.contains(VaultKeystoreAliases.VAULT_DEK_SECURE_KEY))
-            val after = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(after.isBiometricUnlockPossible)
-            assertTrue(after.isVaultLocked)
-            assertEquals("Biometric key invalidated. Enter your vault password.", after.vaultErrorMessage)
-        }
-
-    @Test
-    fun `unlockWithBiometricCipher unwraps DEK and caches it`() =
-        runTest(testDispatcher) {
-            val dek = ByteArray(32) { 0x55.toByte() }
-            val handle = BiometricCipherHandle("test-token")
-            authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-            initializeModelsUseCase.delayMs = 1000
-            cipherPort.decryptResult = dek
-            val verification = "dGVzdC12ZXJpZmljYXRpb24="
-            cloudSyncPort.verificationResult = Result.success(verification)
-            cryptoManager.decryptResult =
-                Result.success(LoginWithGoogleUseCase.VAULT_VERIFICATION_MAGIC_STRING)
-
-            viewModel =
-                createViewModel()
-            advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(handle)
-
-            advanceTimeBy(100)
-
-            val intermediateState = viewModel.startupState.value as AppStartupState.Ready
-            assertTrue(intermediateState.isUnlocking, "isUnlocking should be true during biometric unlock")
-
-            advanceTimeBy(1000)
-            advanceUntilIdle()
-
-            assertEquals(1, initializeModelsUseCase.callCount)
-            assertEquals(1, cryptoManager.cacheDekCalls.size)
-            assertTrue(cryptoManager.cacheDekCalls.single().contentEquals(dek))
-            assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
-            val state = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(state.isUnlocking, "isUnlocking should be false after biometric unlock")
-            assertFalse(state.isVaultLocked)
-            assertNotNull(state.modelsResult)
-            assertNull(state.initializationError)
-        }
-
-    @Test
-    fun `unlockWithBiometricCipher commits without verification anchor proof`() =
-        runTest(testDispatcher) {
-            val dek = ByteArray(32) { 0x55.toByte() }
-            val handle = BiometricCipherHandle("test-token")
-            val cloudVerification = "Y2xvdWQtdmVyaWZpY2F0aW9u"
-            authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-            cipherPort.decryptResult = dek
-            cloudSyncPort.verificationResult = Result.success(cloudVerification)
-            vaultMetadataPort.verificationData = "bG9jYWwtdmVyaWZpY2F0aW9u"
-            cryptoManager.decryptResult =
-                Result.success(LoginWithGoogleUseCase.VAULT_VERIFICATION_MAGIC_STRING)
-            val ciphertextBytes = byteArrayOf(1, 2, 3)
-            cryptoManager.decodeBase64Override = { ciphertextBytes }
-
-            viewModel =
-                createViewModel()
-            advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(handle)
-            advanceUntilIdle()
-
-            assertEquals(0, cloudSyncPort.getVerificationDataCallCount)
-            assertEquals(0, vaultMetadataPort.getVerificationDataCallCount)
-            assertEquals(0, cryptoManager.decryptCalls.size)
-            assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
-        }
-
-    @Test
-    fun `unlockWithBiometricCipher commits when verification would fail`() =
-        runTest(testDispatcher) {
-            val dek = ByteArray(32) { 0x55.toByte() }
-            val handle = BiometricCipherHandle("test-token")
-            val cloudVerification = "Y2xvdWQtdmVyaWZpY2F0aW9u"
-            authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-            cipherPort.decryptResult = dek
-            cloudSyncPort.verificationResult = Result.success(cloudVerification)
-            cryptoManager.decryptResult = Result.failure(IllegalStateException("stale dek"))
-
-            viewModel =
-                createViewModel()
-            advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(handle)
-            advanceUntilIdle()
-
-            val state = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(state.isVaultLocked)
-            assertFalse(state.isBiometricUnlockPossible)
-            assertNull(state.vaultErrorMessage)
-            assertEquals(0, cryptoManager.clearKeyCallCount)
-            assertFalse(biometricPort.clearSecureValueCalls.contains("vault_dek"))
-            assertEquals(0, cloudSyncPort.count("startListening"))
-        }
-
-    @Test
-    fun `unlockWithBiometricCipher commits when verification anchor is missing`() =
-        runTest(testDispatcher) {
-            val dek = ByteArray(32) { 0x55.toByte() }
-            val handle = BiometricCipherHandle("test-token")
-            authManager.setAuthState(AuthState.Authenticated(UserProfile("u", "n", "e", null)))
-            cipherPort.decryptResult = dek
-            cloudSyncPort.verificationResult = Result.success(null)
-            vaultMetadataPort.verificationData = null
-            cryptoManager.decryptResult =
-                Result.success(LoginWithGoogleUseCase.VAULT_VERIFICATION_MAGIC_STRING)
-
-            viewModel =
-                createViewModel()
-            advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(handle)
-            advanceUntilIdle()
-
-            val state = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(state.isVaultLocked)
-            assertFalse(state.isBiometricUnlockPossible)
-            assertEquals(0, cloudSyncPort.getVerificationDataCallCount)
-            assertEquals(0, vaultMetadataPort.getVerificationDataCallCount)
-            assertTrue(cryptoManager.decryptCalls.isEmpty())
-            assertEquals(0, cryptoManager.clearKeyCallCount)
-            assertFalse(biometricPort.clearSecureValueCalls.contains("vault_dek"))
-            assertEquals(0, cloudSyncPort.count("startListening"))
-        }
-
-    @Test
-    fun `unlockWithBiometricCipher skips listener when vault reconciliation is pending`() =
-        runTest(testDispatcher) {
-            stubAuthenticatedExistingVaultUnlock()
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0xCC.toByte() },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-            detectVaultReconciliationStateUseCase.result = Result.success(payload)
-
-            viewModel =
-                createViewModel()
-            advanceUntilIdle()
-            viewModel.unlockVault("password")
-            advanceUntilIdle()
-
-            val pendingState = viewModel.startupState.value as AppStartupState.Ready
-            assertNull(pendingState.pendingVaultReconciliation)
-
-            val dek = ByteArray(32) { 0x55.toByte() }
-            val handle = BiometricCipherHandle("test-token")
-            cipherPort.decryptResult = dek
-            val verification = "dGVzdC12ZXJpZmljYXRpb24="
-            cloudSyncPort.verificationResult = Result.success(verification)
-            cryptoManager.decryptResult =
-                Result.success(LoginWithGoogleUseCase.VAULT_VERIFICATION_MAGIC_STRING)
-
-            val startListeningBaseline = cloudSyncPort.count("startListening")
-
-            viewModel.unlockWithBiometricCipher(handle)
-            advanceUntilIdle()
-
-            assertEquals(startListeningBaseline, cloudSyncPort.count("startListening"))
-            val state = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(state.isVaultLocked)
-            assertNull(state.pendingVaultReconciliation)
-        }
-
-    @Test
-    fun `unlockWithBiometricCipher surfaces error when unwrap fails`() =
-        runTest(testDispatcher) {
-            val handle = BiometricCipherHandle("test-token")
-            cipherPort.decryptResult = null
-
-            advanceUntilIdle()
-            viewModel.unlockWithBiometricCipher(handle)
-            advanceUntilIdle()
-
-            assertTrue(cryptoManager.cacheDekCalls.isEmpty())
-            assertEquals(0, cloudSyncPort.count("syncAll"))
-            assertEquals(0, cloudSyncPort.count("startListening"))
-            val state = viewModel.startupState.value as AppStartupState.Ready
-            assertTrue(state.isVaultLocked)
-            assertFalse(state.isBiometricUnlockPossible)
-            assertTrue(state.vaultErrorMessage?.contains("password", ignoreCase = true) == true)
-            assertTrue(cryptoManager.clearKeyCallCount >= 1)
-            assertTrue(biometricPort.clearSecureValueCalls.contains("vault_dek"))
-        }
-
-    @Test
-    fun `unlockWithBiometricCipher surfaces error when cache DEK fails`() =
-        runTest(testDispatcher) {
-            biometricPort.isAvailable = true
-            biometricPort.hasSecureValueValue = true
-            viewModel =
-                createViewModel()
-            advanceUntilIdle()
-
-            val dek = ByteArray(32) { 0x55.toByte() }
-            val handle = BiometricCipherHandle("test-token")
-            cipherPort.decryptResult = dek
-            cryptoManager.cacheDekResult = Result.failure(IllegalStateException("cache failed"))
-
-            val before = viewModel.startupState.value as AppStartupState.Ready
-            assertTrue(before.isBiometricUnlockPossible)
-
-            viewModel.unlockWithBiometricCipher(handle)
-            advanceUntilIdle()
-
-            assertEquals(1, cryptoManager.cacheDekCalls.size)
-            assertTrue(cryptoManager.cacheDekCalls.single().contentEquals(dek))
-            assertEquals(0, cloudSyncPort.count("syncAll"))
-            assertEquals(0, cloudSyncPort.count("startListening"))
-            val state = viewModel.startupState.value as AppStartupState.Ready
-            assertTrue(state.isVaultLocked)
-            assertFalse(state.isBiometricUnlockPossible)
-            assertTrue(state.vaultErrorMessage?.contains("password", ignoreCase = true) == true)
-            assertTrue(cryptoManager.clearKeyCallCount >= 1)
-            assertTrue(biometricPort.clearSecureValueCalls.contains("vault_dek"))
         }
 
     @Test
@@ -552,7 +277,6 @@ class MainViewModelTest {
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(state.isVaultLocked)
             assertTrue(state.cloudSyncDeferred)
-            assertFalse(state.isBiometricUnlockPossible)
         }
 
     @Test
@@ -600,15 +324,49 @@ class MainViewModelTest {
             val state = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(state.isVaultLocked)
             assertTrue(state.cloudSyncDeferred)
-            assertFalse(state.isBiometricUnlockPossible)
             assertNotNull(state.pendingVaultReconciliation)
 
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
             val afterUnlock = viewModel.startupState.value as AppStartupState.Ready
             assertTrue(afterUnlock.isVaultLocked)
             assertNotNull(afterUnlock.pendingVaultReconciliation)
             assertNull(afterUnlock.vaultErrorMessage)
+        }
+
+    @Test
+    fun `uid change locks with pending reconciliation then confirm adopts and unlocks`() =
+        runTest(testDispatcher) {
+            cryptoManager.hasCachedKeyValue = true
+            authManager.setAuthState(
+                AuthState.Authenticated(UserProfile("uid-a", "User A", "a@test.com", null)),
+            )
+            authManager.signInResult =
+                Result.success(UserProfile("uid-b", "User B", "b@test.com", null))
+            syncOrchestrator.syncProgressFlow = flowOf(null)
+
+            viewModel = createViewModel()
+            advanceUntilIdle()
+            viewModel.loginWithGoogle()
+            advanceUntilIdle()
+
+            // Locked + pending in one state: the dialog renders at the startup
+            // level regardless of the lock, so adoption stays reachable.
+            val lockedPending = viewModel.startupState.value as AppStartupState.Ready
+            assertTrue(lockedPending.isVaultLocked)
+            assertNotNull(lockedPending.pendingVaultReconciliation)
+            assertTrue(lockedPending.cloudSyncDeferred)
+
+            startCloudSyncListeningUseCase.calls.clear()
+            viewModel.confirmAdoptCloud()
+            advanceUntilIdle()
+
+            assertEquals(1, adoptCloudVaultUseCase.calls.size)
+            assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)
+            val adopted = viewModel.startupState.value as AppStartupState.Ready
+            assertFalse(adopted.isVaultLocked)
+            assertNull(adopted.pendingVaultReconciliation)
+            assertFalse(adopted.cloudSyncDeferred)
         }
 
     @Test
@@ -646,7 +404,7 @@ class MainViewModelTest {
             viewModel = createViewModel()
             advanceUntilIdle()
             cryptoManager.hasCachedKeyValue = true
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceTimeBy(100)
 
             val midUnlock = viewModel.startupState.value as AppStartupState.Ready
@@ -660,31 +418,6 @@ class MainViewModelTest {
         }
 
     @Test
-    fun `SCENARIO-16 unlock sync progress is wired and cleared on completion`() =
-        runTest(testDispatcher) {
-            stubAuthenticatedExistingVaultUnlock()
-            detectVaultReconciliationStateUseCase.result =
-                Result.success(VaultReconciliationOutcome.AlreadyMatching)
-
-            syncOrchestrator.syncProgressFlow =
-                flowOf(
-                    SyncProgress(0.5f, "Syncing updates (100/200)..."),
-                    null,
-                )
-            syncOrchestrator.startHandler = { Result.success(Unit) }
-
-            viewModel = createViewModel()
-            advanceUntilIdle()
-            viewModel.unlockVault("password")
-            advanceUntilIdle()
-
-            val state = viewModel.startupState.value as AppStartupState.Ready
-            assertFalse(state.isVaultLocked)
-            assertNull(state.unlockSyncProgress, "unlockSyncProgress must be null after sync completion")
-            assertNull(state.unlockSyncStatus, "unlockSyncStatus must be null after sync completion")
-        }
-
-    @Test
     fun `unlockVault clears previous incorrect-password error on retry`() =
         runTest(testDispatcher) {
             stubAuthenticatedExistingVaultUnlock()
@@ -694,7 +427,7 @@ class MainViewModelTest {
 
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("wrong-password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             val afterWrong = viewModel.startupState.value as AppStartupState.Ready
@@ -710,7 +443,7 @@ class MainViewModelTest {
                 Result.success(Unit)
             }
 
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertNull(
@@ -746,7 +479,7 @@ class MainViewModelTest {
             workerStartCloudSyncUseCase = realStartUseCase
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertTrue(adoptCloudVaultUseCase.calls.isEmpty())
@@ -766,7 +499,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             val state = viewModel.startupState.value as AppStartupState.Ready
@@ -791,7 +524,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertEquals(0, cloudSyncPort.count("startListening"))
@@ -820,7 +553,7 @@ class MainViewModelTest {
             workerStartCloudSyncUseCase = realStartUseCase
             viewModel = createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             viewModel.confirmAdoptCloud()
@@ -847,7 +580,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             viewModel.cancelReconciliation()
@@ -869,7 +602,7 @@ class MainViewModelTest {
             viewModel =
                 createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertEquals(listOf(false), startCloudSyncListeningUseCase.calls)

@@ -6,8 +6,6 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -22,8 +20,6 @@ private fun MainViewModel.markCloudSyncStarted() {
             it.copy(
                 cloudSyncDeferred = false,
                 vaultErrorMessage = null,
-                unlockSyncProgress = null,
-                unlockSyncStatus = null,
             )
         } else {
             it
@@ -37,8 +33,6 @@ private fun MainViewModel.markCloudSyncStartFailed() {
             it.copy(
                 cloudSyncDeferred = true,
                 vaultErrorMessage = "Failed to start cloud sync",
-                unlockSyncProgress = null,
-                unlockSyncStatus = null,
             )
         } else {
             it
@@ -46,33 +40,8 @@ private fun MainViewModel.markCloudSyncStartFailed() {
     }
 }
 
-private suspend fun <T> MainViewModel.withUnlockSyncProgress(block: suspend () -> T): T {
-    val progressJob =
-        vaultSession.syncProgress
-            .onEach { progress ->
-                mutableStartupStateFlow().update { state ->
-                    if (state is AppStartupState.Ready) {
-                        state.copy(
-                            unlockSyncProgress = progress?.fraction,
-                            unlockSyncStatus = progress?.status,
-                        )
-                    } else {
-                        state
-                    }
-                }
-            }.launchIn(vmScope)
-    return try {
-        block()
-    } finally {
-        progressJob.cancel()
-    }
-}
-
 internal suspend fun MainViewModel.startCloudSyncAndListen(initialUpload: Boolean): Boolean {
-    val result =
-        withUnlockSyncProgress {
-            vaultReconciler.startSync(uploadLocalFirst = initialUpload)
-        }
+    val result = vaultReconciler.startSync(uploadLocalFirst = initialUpload)
     return when (result) {
         is VaultReconcileResult.SyncStarted -> {
             markCloudSyncStarted()
@@ -128,7 +97,12 @@ fun MainViewModel.confirmAdoptCloud() {
         initializeModelsIfNeeded()
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) {
-                it.copy(pendingVaultReconciliation = null, cloudSyncDeferred = false)
+                it.copy(
+                    pendingVaultReconciliation = null,
+                    cloudSyncDeferred = false,
+                    isVaultLocked = false,
+                    vaultErrorMessage = null,
+                )
             } else {
                 it
             }
@@ -141,10 +115,7 @@ private suspend fun MainViewModel.runCloudAdoption(
     payload: VaultReconciliationOutcome.MismatchRequiresClobber,
 ): Boolean {
     // Adoption skips the local upload — Room is empty after clearAllData; nothing to push.
-    val result =
-        withUnlockSyncProgress {
-            vaultReconciler.confirmAdoption(payload)
-        }
+    val result = vaultReconciler.confirmAdoption(payload)
     return when (result) {
         is VaultReconcileResult.SyncStarted,
         is VaultReconcileResult.SyncSubscriptionRequired,

@@ -5,8 +5,6 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
-import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
@@ -19,7 +17,6 @@ import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
 import com.browntowndev.enclave.application.usecase.update.DismissAppUpdateUseCase
 import com.browntowndev.enclave.core.testing.FakeAuthManager
-import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeInstalledAppVersionPort
@@ -28,7 +25,6 @@ import com.browntowndev.enclave.core.testing.FakeUpdateCheckPreferencesPort
 import com.browntowndev.enclave.core.testing.FakeUpdateMetadataPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.testing.TestClock
-import com.browntowndev.enclave.presentation.MainBiometricDeps
 import com.browntowndev.enclave.presentation.MainStartupDeps
 import com.browntowndev.enclave.presentation.MainVaultDeps
 import com.browntowndev.enclave.presentation.MainViewModel
@@ -46,8 +42,6 @@ class MainViewModelTestFixture {
     val cryptoManager = FakeCryptoManagerPort()
     val cloudSyncPort = FakeCloudSyncPort()
     val vaultMetadataPort = FakeVaultMetadataPort()
-    val biometricPort = FakeBiometricPort()
-    val cipherPort = FakeBiometricCipherPort()
     val createVaultUseCase = FakeCreateVaultUseCase()
     val unlockVaultUseCase = FakeUnlockVaultUseCase()
     val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(events)
@@ -70,7 +64,6 @@ class MainViewModelTestFixture {
             VaultSessionInteractor(
                 cryptoManager = cryptoManager,
                 cloudSyncPort = cloudSyncPort,
-                biometricPort = biometricPort,
                 settingsRepository = settingsPort,
                 syncOrchestrator = syncOrchestrator,
             )
@@ -123,11 +116,6 @@ class MainViewModelTestFixture {
                 MainVaultDeps(
                     vaultSession = vaultSession,
                     vaultReconciler = vaultReconciler,
-                ),
-            biometricDeps =
-                MainBiometricDeps(
-                    getBiometricDecryptCipherUseCase = GetBiometricDecryptCipherUseCase(cipherPort),
-                    decryptBiometricDekUseCase = DecryptBiometricDekUseCase(cipherPort),
                 ),
             errorHandler = errorHandler,
         )

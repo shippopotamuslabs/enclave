@@ -54,10 +54,9 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Stateless vault-unlock UI body. Contains the full password + biometric-toggle + Google
- * sign-in UI used by both the full-screen `UnlockVaultScreen` and the `VaultReauthBottomSheet`
- * surfaced from Settings. Keeps `Surface` / `Scaffold` chrome to the host so the same body
- * can render fullscreen, inside a sheet, or anywhere else.
+ * Stateless vault-unlock UI body. The bottom-sheet re-auth surface is the sole
+ * production host. The host owns the sheet chrome/insets and keeps `Surface` /
+ * `Scaffold` chrome out of this body.
  *
  * Renders from the spec in both families (ENC-439): every color, shape,
  * and text style reads `EnclaveThemeAccessor.spec`, except the warning
@@ -73,7 +72,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * field (glass law — never haze directly behind body text).
  *
  * The host is responsible for:
- *  - Outer background colour and system-bar / IME insets.
+ *  - Sheet chrome, outer background colour and system-bar / IME insets.
  *  - Wiring the [onSubmitVaultPassword] callback to a ViewModel.
  *
  * @param showGoogleSignInOnUnauth when true and `authState` is unauthenticated/loading/error,

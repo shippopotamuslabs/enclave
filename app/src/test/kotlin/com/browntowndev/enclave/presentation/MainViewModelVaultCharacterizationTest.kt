@@ -88,7 +88,7 @@ class MainViewModelVaultCharacterizationTest {
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             val state = readyState(viewModel)
@@ -108,7 +108,7 @@ class MainViewModelVaultCharacterizationTest {
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertFalse(events.contains("bootstrap"))
@@ -128,7 +128,7 @@ class MainViewModelVaultCharacterizationTest {
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertEquals(0, fixture.cloudSyncPort.count("startListening"))
@@ -148,7 +148,7 @@ class MainViewModelVaultCharacterizationTest {
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertEquals(0, fixture.cloudSyncPort.count("startListening"))
@@ -174,7 +174,7 @@ class MainViewModelVaultCharacterizationTest {
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
 
             assertTrue(fixture.adoptCloudVaultUseCase.calls.isEmpty())
@@ -199,7 +199,7 @@ class MainViewModelVaultCharacterizationTest {
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
             viewModel.confirmAdoptCloud()
             advanceUntilIdle()
@@ -228,7 +228,7 @@ class MainViewModelVaultCharacterizationTest {
 
             val viewModel = fixture.createViewModel()
             advanceUntilIdle()
-            viewModel.unlockVault("password")
+            viewModel.unlockVault()
             advanceUntilIdle()
             viewModel.confirmAdoptCloud()
             advanceUntilIdle()
@@ -261,6 +261,5 @@ class MainViewModelVaultCharacterizationTest {
             val state = readyState(viewModel)
             assertTrue(state.isVaultLocked)
             assertTrue(state.cloudSyncDeferred)
-            assertFalse(state.isBiometricUnlockPossible)
         }
 }

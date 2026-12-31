@@ -25,9 +25,8 @@ import kotlinx.coroutines.launch
 internal fun MainViewModel.initializeApp() {
     vmScope.launch {
         val isLocked = vaultSession.isVaultLocked()
-        val isBioPossible = vaultSession.isBiometricUnlockPossible(isLocked)
 
-        DebugLog.d(MainViewModel.TAG, "initializeApp: isLocked=$isLocked, isBioPossible=$isBioPossible")
+        DebugLog.d(MainViewModel.TAG, "initializeApp: isLocked=$isLocked")
 
         try {
             val modelsResult =
@@ -44,7 +43,7 @@ internal fun MainViewModel.initializeApp() {
                 modelsResult = modelsResult,
                 initializationError = null,
                 isVaultLocked = isLocked,
-                isBiometricUnlockPossible = isBioPossible,
+                vaultErrorMessage = if (isLocked) LOCKED_VAULT_MESSAGE else null,
             )
             startColdStartSyncIfUnlocked(isLocked)
         } catch (e: CancellationException) {
@@ -60,7 +59,7 @@ internal fun MainViewModel.initializeApp() {
                 modelsResult = null,
                 initializationError = MainViewModel.MODEL_INITIALIZATION_ERROR,
                 isVaultLocked = isLocked,
-                isBiometricUnlockPossible = isBioPossible,
+                vaultErrorMessage = if (isLocked) LOCKED_VAULT_MESSAGE else null,
             )
         }
     }
@@ -89,11 +88,13 @@ private fun MainViewModel.collectOnboardingCompleted() {
     }.launchIn(vmScope)
 }
 
+internal const val LOCKED_VAULT_MESSAGE = "The device key is unavailable. Your data is not shown."
+
 private suspend fun MainViewModel.collectStartupState(
     modelsResult: DownloadModelsResult?,
     initializationError: String?,
     isVaultLocked: Boolean,
-    isBiometricUnlockPossible: Boolean,
+    vaultErrorMessage: String?,
 ) {
     // Enclave Cloud default users defer local downloads (ENC-588 routing fix).
     getDefaultModelsUseCase().onEach { assignments ->
@@ -143,8 +144,8 @@ private suspend fun MainViewModel.collectStartupState(
                     authState = vaultAuthUiState,
                     modelsResult = modelsResult,
                     initializationError = initializationError,
+                    vaultErrorMessage = vaultErrorMessage,
                     isVaultLocked = isVaultLocked,
-                    isBiometricUnlockPossible = isBiometricUnlockPossible,
                     onboardingCompleted = pendingOnboardingCompleted ?: onboardingCompleted,
                     availableVersionName = pendingUpdate?.versionName,
                     updateDownloadUrl = pendingUpdate?.downloadUrl,
@@ -266,7 +267,6 @@ fun MainViewModel.loginWithGoogle() {
             if (it is AppStartupState.Ready) {
                 it.copy(
                     isVaultLocked = true,
-                    isBiometricUnlockPossible = false,
                     vaultErrorMessage = null,
                     pendingVaultReconciliation = pendingForUidChange(uidChanged),
                     cloudSyncDeferred = true,
