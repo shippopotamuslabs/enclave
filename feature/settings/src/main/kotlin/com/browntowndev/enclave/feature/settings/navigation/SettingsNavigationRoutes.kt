@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.settings.ByokConfigureRoute
 import com.browntowndev.enclave.feature.settings.ByokConfigureViewModel
 import com.browntowndev.enclave.feature.settings.ByokCustomHeadersRoute
-import com.browntowndev.enclave.feature.settings.ConnectorsRoute
 import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureRoute
 import com.browntowndev.enclave.feature.settings.LiveVoiceConfigureViewModel
 import com.browntowndev.enclave.feature.settings.LocalModelConfigureRoute
@@ -294,17 +293,5 @@ internal fun NavGraphBuilder.settingsDetailRoute(
         popExitTransition = { settingsPopExitTransition() },
     ) {
         EnclaveGlassHost { content() }
-    }
-}
-
-internal fun NavGraphBuilder.settingsConnectorsRoute(
-    onNavigate: (String) -> Unit,
-    onPopBackStack: () -> Unit,
-) {
-    settingsDetailRoute(SettingsDestination.CONNECTORS) {
-        ConnectorsRoute(
-            onNavigateBack = { onPopBackStack() },
-            onNavigateToDestination = onNavigate,
-        )
     }
 }
