@@ -37,6 +37,9 @@ import kotlinx.serialization.json.jsonArray
  */
 // ENC-780: sanctioned per the rule's contract record - LiteRT native tool callbacks are synchronous; runBlocking bridges
 // the suspend tool loop at these sites only.
+// ENC-1059: FunctionNaming does not apply to the nested ToolSet classes below; their @Tool method names are the
+// snake_case native tool contract names the LiteRT runtime dispatches on, so they must not be renamed to camelCase.
+@Suppress("FunctionNaming")
 internal object LiteRtNativeToolsets {
     private const val TAG = "ConversationManagerPort"
 
@@ -89,7 +92,6 @@ internal object LiteRtNativeToolsets {
             else -> canonicalName
         }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchToolsToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -122,7 +124,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -146,7 +147,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalExtractToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -177,7 +177,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalImageInspectToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -197,7 +196,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchChatHistoryToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -223,7 +221,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchChatToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -245,7 +242,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalGetMessageContextToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -268,7 +264,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalStartArtifactToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -300,7 +295,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalAppendBlocksToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -336,7 +330,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchArtifactToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
