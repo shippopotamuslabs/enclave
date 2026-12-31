@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.ui.component.byok
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,19 +15,29 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
+import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.domain.util.formatFixed
+
+@Composable
+fun CustomHeadersList(
+    customHeaders: List<CustomHeaderUi>,
+    onNavigateToCustomHeaders: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.padding(horizontal = 8.dp).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        CustomHeadersPreview(customHeaders = customHeaders)
+        CustomHeadersConfigureRow(onNavigateToCustomHeaders = onNavigateToCustomHeaders)
+    }
+}
 
 @Composable
 internal fun CustomHeadersPreview(customHeaders: List<CustomHeaderUi>) {
@@ -90,58 +101,30 @@ internal fun CustomHeadersConfigureRow(onNavigateToCustomHeaders: () -> Unit) {
     }
 }
 
+@Preview(showBackground = true, name = "BYOK - Custom Headers List Only")
 @Composable
-fun ConfigurationHeader(text: String) {
-    Text(
-        text = text,
-        style = EnclaveThemeAccessor.spec.typography.titleSmall,
-        color = EnclaveThemeAccessor.colors.accent,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 8.dp),
-    )
-}
-
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
-@Composable
-fun TuningSlider(
-    label: String,
-    description: String,
-    value: Float,
-    range: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit,
-    enabled: Boolean = true,
-) {
-    var showDialog by remember { mutableStateOf(false) }
-    var textValue by remember(value) { mutableStateOf(value.formatFixed(2)) }
-
-    Column {
-        TuningSliderHeader(
-            label = label,
-            description = description,
-            value = value,
-            enabled = enabled,
-            onValueClick = { showDialog = true },
-        )
-        TuningSliderControl(value = value, range = range, onValueChange = onValueChange, enabled = enabled)
-    }
-
-    if (showDialog) {
-        TuningValueDialog(
-            tuningValueDialogArgs = TuningValueDialogArgs(
-                label = label,
-                range = range,
-                textValue = textValue,
-                onTextValueChange = { textValue = it },
-                onDismiss = { showDialog = false },
-                onSave = {
-                val newValue = textValue.toFloatOrNull()
-                if (newValue != null && newValue in range) {
-                    onValueChange(newValue)
-                    showDialog = false
-                }
-            },
-            ),
-        )
+fun PreviewByokCustomHeadersList() {
+    EnclaveTheme {
+        val headers =
+            listOf(
+                CustomHeaderUi("X-Custom-Header-1", "Value 1"),
+                CustomHeaderUi("X-Custom-Header-2", "Value 2"),
+                CustomHeaderUi("X-Custom-Header-3", "Value 3"),
+                CustomHeaderUi("X-Custom-Header-4", "Value 4"),
+            )
+        Column(
+            modifier =
+                Modifier
+                    .padding(16.dp)
+                    .enclaveSurface(
+                        backgroundColor = EnclaveThemeAccessor.colors.surfaceBase,
+                        borderColor = enclaveBorderColor(),
+                    ),
+        ) {
+            CustomHeadersList(
+                customHeaders = headers,
+                onNavigateToCustomHeaders = {},
+            )
+        }
     }
 }

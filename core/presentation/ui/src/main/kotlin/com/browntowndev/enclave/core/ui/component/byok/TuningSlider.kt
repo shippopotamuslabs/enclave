@@ -12,26 +12,70 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.PersistentTooltip
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.CustomHeaderUi
 import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorder
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
-import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
-import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.util.formatFixed
+
+// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+@Suppress("LongParameterList")
+@Composable
+fun TuningSlider(
+    label: String,
+    description: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Float) -> Unit,
+    enabled: Boolean = true,
+) {
+    var showDialog by remember { mutableStateOf(false) }
+    var textValue by remember(value) { mutableStateOf(value.formatFixed(2)) }
+
+    Column {
+        TuningSliderHeader(
+            label = label,
+            description = description,
+            value = value,
+            enabled = enabled,
+            onValueClick = { showDialog = true },
+        )
+        TuningSliderControl(value = value, range = range, onValueChange = onValueChange, enabled = enabled)
+    }
+
+    if (showDialog) {
+        TuningValueDialog(
+            tuningValueDialogArgs = TuningValueDialogArgs(
+                label = label,
+                range = range,
+                textValue = textValue,
+                onTextValueChange = { textValue = it },
+                onDismiss = { showDialog = false },
+                onSave = {
+                val newValue = textValue.toFloatOrNull()
+                if (newValue != null && newValue in range) {
+                    onValueChange(newValue)
+                    showDialog = false
+                }
+            },
+            ),
+        )
+    }
+}
 
 @Composable
 internal fun TuningSliderHeader(
@@ -144,59 +188,5 @@ internal fun TuningValueDialog(
                 )
             }
         },
-    )
-}
-
-@Preview(showBackground = true, name = "BYOK - Custom Headers List Only")
-@Composable
-fun PreviewByokCustomHeadersList() {
-    EnclaveTheme {
-        val headers =
-            listOf(
-                CustomHeaderUi("X-Custom-Header-1", "Value 1"),
-                CustomHeaderUi("X-Custom-Header-2", "Value 2"),
-                CustomHeaderUi("X-Custom-Header-3", "Value 3"),
-                CustomHeaderUi("X-Custom-Header-4", "Value 4"),
-            )
-        Column(
-            modifier =
-                Modifier
-                    .padding(16.dp)
-                    .enclaveSurface(
-                        backgroundColor = EnclaveThemeAccessor.colors.surfaceBase,
-                        borderColor = enclaveBorderColor(),
-                    ),
-        ) {
-            CustomHeadersList(
-                customHeaders = headers,
-                onNavigateToCustomHeaders = {},
-            )
-        }
-    }
-}
-
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
-@Composable
-fun PresetModelAndVisionSection(
-    config: ApiModelConfigUi,
-    selectedModelMetadata: DiscoveredApiModelUi?,
-    discovery: ApiModelDiscoveryUiState,
-    canFetchModels: Boolean,
-    onConfigChange: (ApiModelConfigUi) -> Unit,
-    callbacks: ModelDiscoveryFieldCallbacks,
-) {
-    val discoveredVisionCapability = selectedModelMetadata?.isMultimodal
-    ModelSelectionField(
-        config = config,
-        discovery = discovery,
-        canFetchModels = canFetchModels,
-        onConfigChange = onConfigChange,
-        callbacks = callbacks,
-    )
-    VisionCapabilitySwitch(
-        discoveredVisionCapability = discoveredVisionCapability,
-        config = config,
-        onConfigChange = onConfigChange,
     )
 }
