@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveBoundaryException
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.NoOpTelemetry
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -121,8 +122,16 @@ internal class FirestoreSyncEventApplier(
         // deadlocks or rolls back with the sync transaction (ENC-1288).
         val pendingReports = mutableListOf<PendingUpsertReport>()
         val applied =
-            localStore.withTransaction {
-                applyResolutionOrder(resolutionOrder, event, pendingReports)
+            try {
+                localStore.withTransaction {
+                    applyResolutionOrder(resolutionOrder, event, pendingReports)
+                }
+            } catch (e: SensitiveBoundaryException) {
+                // Permanent hydration failure: one bounded outcome (this layer),
+                // skip the doc, and let the caller advance the sequence.
+                // Transient failures are not SensitiveBoundaryException and propagate.
+                reportSensitiveBoundaryFailure(telemetry, e)
+                return false
             }
         for (report in pendingReports) {
             reportUpsertOutcome(
@@ -222,6 +231,30 @@ internal interface FirestoreSyncSourceDocumentStore {
 
 private const val SYNC_DEVICE_ID_FIELD = "_sync_device_id"
 internal const val SYNC_UPSERT_DECODE_OPERATION = "sync.upsert.decode"
+internal const val OPERATION_SENSITIVE_HYDRATION = "cloud.sync.sensitive_hydration"
+
+/**
+ * Single bounded emission for a permanent sensitive-boundary failure.
+ * Emitted at exactly one layer per failed doc (event applier, entity
+ * reconciler, or pending-sync delegate) so no doc records twice.
+ */
+internal suspend fun reportSensitiveBoundaryFailure(
+    telemetry: Telemetry,
+    failure: SensitiveBoundaryException,
+) {
+    telemetry.emitFailureOutcomeSafely(
+        operationName = OPERATION_SENSITIVE_HYDRATION,
+        errorType = failure.errorType(),
+        isTerminal = true,
+        timestampMs = System.currentTimeMillis(),
+        onFailure = { emitFailure ->
+            DebugLog.w(
+                FirestoreSyncContext.TAG,
+                "Failed to emit sensitive hydration outcome: ${emitFailure::class.simpleName}",
+            )
+        },
+    )
+}
 
 /** Single shared reporting policy for [UpsertLocalOutcome] across reconciler and event applier. */
 // ENC-1288 (LongParameterList, 6 params): keeps deterministic timestampMs seam for unit tests.

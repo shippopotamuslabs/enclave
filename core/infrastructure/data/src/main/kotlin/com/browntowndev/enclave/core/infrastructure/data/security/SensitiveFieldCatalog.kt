@@ -13,6 +13,9 @@ interface SensitiveFieldCatalog {
     fun allRefs(): Set<SensitiveFieldRef>
 
     fun firestoreFields(collectionPath: String): Set<String>
+
+    /** Firestore collection paths that carry sensitive fields (drift pin vs server whitelist). */
+    fun firestoreCollections(): Set<String> = emptySet()
 }
 
 class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
@@ -28,6 +31,8 @@ class StaticSensitiveFieldCatalog : SensitiveFieldCatalog {
     override fun allRefs(): Set<SensitiveFieldRef> = refs
 
     override fun firestoreFields(collectionPath: String): Set<String> = firestoreFields[collectionPath].orEmpty()
+
+    override fun firestoreCollections(): Set<String> = firestoreFields.keys
 
     private companion object {
         private val roomRefs =

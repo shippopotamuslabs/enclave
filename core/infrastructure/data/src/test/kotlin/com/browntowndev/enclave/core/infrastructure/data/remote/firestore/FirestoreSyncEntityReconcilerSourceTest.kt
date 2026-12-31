@@ -7,6 +7,7 @@ package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 import android.database.sqlite.SQLiteConstraintException
 import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveBoundaryException
 import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -113,6 +114,50 @@ class FirestoreSyncEntityReconcilerSourceTest {
                     "expected a skip warning naming the collection and doc, was ${logging.warningWithThrowableCalls}",
                 )
             }
+        }
+
+    @Test
+    fun `permanent sensitive boundary failure skips one doc with one sensitive_hydration outcome`() =
+        runTest {
+            val localStore = RecordingSyncLocalStore()
+            localStore.upsertFailure = { collectionPath, _ ->
+                if (collectionPath == "api_model_configs") {
+                    SensitiveBoundaryException(
+                        message = "Sensitive boundary failed for api_model_configs/bad-doc: decrypt failed",
+                        errorCode = "decrypt_failed",
+                        collectionPath = "api_model_configs",
+                        field = "systemPrompt",
+                    )
+                } else {
+                    null
+                }
+            }
+            val telemetry = FakeTelemetry()
+            val reconciler =
+                reconcilerWithSnapshots(
+                    snapshotsByPath =
+                        mapOf(
+                            "users/user-1/api_credentials" to
+                                snapshotOf(listOf(document("cred-1", mapOf("provider" to "OPENAI")))),
+                            "users/user-1/api_model_configs" to
+                                snapshotOf(listOf(document("bad-doc", emptyMap()))),
+                            "users/user-1/default_models" to
+                                snapshotOf(listOf(document("default-1", emptyMap()))),
+                        ),
+                    localStore = localStore,
+                    telemetry = telemetry,
+                )
+
+            val result = reconciler.reconcileFromCloudEntitySources("user-1")
+
+            assertEquals(2, result.upsertsApplied)
+            assertEquals(1, result.upsertsSkipped)
+            val outcomes =
+                telemetry.emittedOperationOutcomes.filter {
+                    it.operationName == OperationName(OPERATION_SENSITIVE_HYDRATION)
+                }
+            assertEquals(1, outcomes.size, "outcomes=${telemetry.emittedOperationOutcomes}")
+            assertEquals(1, telemetry.emittedOperationOutcomes.size)
         }
 
     @Test

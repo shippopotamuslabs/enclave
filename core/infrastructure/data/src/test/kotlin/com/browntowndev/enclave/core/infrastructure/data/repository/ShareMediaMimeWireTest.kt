@@ -3,8 +3,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
-import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.testing.FakeStudioPort
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
@@ -18,7 +18,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.test.runTest
-import okhttp3.OkHttpClient
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -55,9 +54,8 @@ class ShareMediaMimeWireTest {
             FirestoreShareRepository(
                 functions = functions,
                 studioRepository = studioRepository,
-                tokenPort = ProvidedInferenceTokenPort { "test-token" },
                 endpointsPort = ProvidedEndpointsPort { name -> "https://example.test/$name" },
-                okHttpClient = OkHttpClient(),
+                userContentPort = FakeUserContentPort(),
             )
         val message =
             Message(

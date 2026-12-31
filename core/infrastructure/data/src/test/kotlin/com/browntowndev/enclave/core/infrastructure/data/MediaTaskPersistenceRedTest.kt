@@ -8,6 +8,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMi
 import com.browntowndev.enclave.core.infrastructure.data.local.MediaProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncContext
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.fakeLocalDataOwner
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.MediaProviderSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.testEmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
@@ -182,6 +184,7 @@ class MediaTaskPersistenceRedTest {
                 FirestoreSensitiveFieldRepairer(
                     catalog = StaticSensitiveFieldCatalog(),
                     healer = healer,
+                    userContentPort = FakeUserContentPort(),
                 ),
             cryptoManager = FakeCryptoManagerPort(),
             emitter =
@@ -194,6 +197,7 @@ class MediaTaskPersistenceRedTest {
             embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
             userIdProvider = { "user-1" },
             purgeInProgress = AtomicBoolean(false),
+            localDataOwner = fakeLocalDataOwner(),
         )
     }
 

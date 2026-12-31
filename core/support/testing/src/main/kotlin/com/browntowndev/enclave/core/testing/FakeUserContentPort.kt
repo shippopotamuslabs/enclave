@@ -31,6 +31,16 @@ class FakeUserContentPort : UserContentPort {
     val plaintextByTarget = mutableMapOf<UserContentTarget, String>()
     private val bytesByEnvelope = mutableMapOf<String, ByteArray>()
 
+    /** Mirrors the server per-item plaintext cap (contentFunctions MAX_PLAINTEXT_CHARS). */
+    var maxPlaintextChars: Int = MAX_PLAINTEXT_CHARS
+
+    /** When set, batch encrypt/decrypt throw it (transient-failure knob). */
+    var encryptBatchFailure: Throwable? = null
+    var decryptBatchFailure: Throwable? = null
+
+    var encryptCallCount = 0
+    var decryptCallCount = 0
+
     override suspend fun enroll(): UserContentEnrollResult {
         enrollCallCount += 1
         if (enrollSuspendsUntilCancelled) delay(Long.MAX_VALUE)
@@ -44,6 +54,14 @@ class FakeUserContentPort : UserContentPort {
         target: UserContentTarget,
         plaintext: String,
     ): UserContentEncryptResult {
+        encryptCallCount += 1
+        if (plaintext.length > maxPlaintextChars) {
+            throw UserContentException(
+                errorType = OperationErrorType.fromHttpStatus(HTTP_BAD_REQUEST),
+                message = "User content plaintext too large.",
+                httpStatus = HTTP_BAD_REQUEST,
+            )
+        }
         plaintextByTarget[target] = plaintext
         return UserContentEncryptResult(target, contentHashSha3Hex = plaintext.sha256Hex())
     }
@@ -57,9 +75,19 @@ class FakeUserContentPort : UserContentPort {
             )
 
     override suspend fun encryptBatch(items: List<UserContentEncryptItem>): List<UserContentBatchEncryptResult> {
+        encryptCallCount += 1
+        encryptBatchFailure?.let { throw it }
         if (items.isEmpty()) return emptyList()
         return items.map { item ->
-            if (item.plaintext.isEmpty()) {
+            if (item.plaintext.length > maxPlaintextChars) {
+                UserContentBatchEncryptResult(
+                    collection = item.target.collection,
+                    entityId = item.target.entityId,
+                    field = item.target.field,
+                    ok = false,
+                    error = "plaintext_too_large",
+                )
+            } else if (item.plaintext.isEmpty()) {
                 UserContentBatchEncryptResult(
                     collection = item.target.collection,
                     entityId = item.target.entityId,
@@ -80,8 +108,10 @@ class FakeUserContentPort : UserContentPort {
         }
     }
 
-    override suspend fun decryptBatch(targets: List<UserContentTarget>): List<UserContentBatchDecryptResult> =
-        targets.map { target ->
+    override suspend fun decryptBatch(targets: List<UserContentTarget>): List<UserContentBatchDecryptResult> {
+        decryptCallCount += 1
+        decryptBatchFailure?.let { throw it }
+        return targets.map { target ->
             val plaintext = plaintextByTarget[target]
             if (plaintext == null) {
                 UserContentBatchDecryptResult(
@@ -101,6 +131,7 @@ class FakeUserContentPort : UserContentPort {
                 )
             }
         }
+    }
 
     override suspend fun encryptChunk(
         entityId: String,
@@ -127,5 +158,6 @@ class FakeUserContentPort : UserContentPort {
     private companion object {
         const val HTTP_NOT_FOUND: Int = 404
         const val HTTP_BAD_REQUEST: Int = 400
+        const val MAX_PLAINTEXT_CHARS: Int = 524_288
     }
 }

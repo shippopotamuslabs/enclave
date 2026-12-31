@@ -137,6 +137,9 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.config)
     implementation(libs.firebase.firestore)
+    // ENC-1387: compile-only for Firestore proto Values (snapshot factory);
+    // firebase-firestore 27.3.0 supplies protobuf-javalite classes at runtime on device.
+    compileOnly(libs.protobuf.javalite)
     implementation(libs.firebase.functions)
     implementation(libs.firebase.storage)
     implementation(libs.androidx.credentials)

@@ -4,17 +4,28 @@
 
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.application.port.content.UserContentTarget
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemEntity
+import com.browntowndev.enclave.core.infrastructure.data.remote.EntitySyncAdapter
+import com.browntowndev.enclave.core.infrastructure.data.remote.FIRESTORE_ENVELOPE_FORMAT_FIELD
+import com.browntowndev.enclave.core.infrastructure.data.remote.FIRESTORE_ENVELOPE_FORMAT_V2
+import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
 import com.browntowndev.enclave.core.infrastructure.data.remote.UpsertLocalOutcome
+import com.browntowndev.enclave.core.infrastructure.data.remote.serverFieldHashKey
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.ApiKeySyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.UtilityModelSyncHandler
 import com.browntowndev.enclave.core.infrastructure.data.remote.testFirestoreSyncDaos
+import com.browntowndev.enclave.core.infrastructure.data.repository.FakeLocalDataEncryptionService
 import com.browntowndev.enclave.core.infrastructure.data.security.ApiKeyManager
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveBoundaryException
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -35,13 +46,16 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
+import com.google.firebase.firestore.SetOptions
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
@@ -104,6 +118,159 @@ class FirestoreSyncProductionWiringTest {
                 )
                 assertEquals(0, logging.warningCalls.size)
             }
+        }
+
+    @Test
+    fun `v2 server-envelope doc hydrates via decryptBatch and lands Room-encrypted without write-back`() =
+        runTest {
+            val port = FakeUserContentPort()
+            port.plaintextByTarget[UserContentTarget("chats", "chat-1", "name")] = "My Chat"
+            val repairer =
+                FirestoreSensitiveFieldRepairer(
+                    StaticSensitiveFieldCatalog(),
+                    SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
+                    port,
+                )
+            var decodedName: String? = null
+            var upserted: String? = null
+            val adapter =
+                object : EntitySyncAdapter<String> {
+                    override val collectionPath: String = "chats"
+
+                    override suspend fun claimPending() = Unit
+
+                    override suspend fun getClaimedForSync(): List<String> = emptyList()
+
+                    override suspend fun markSynced(entities: List<String>) = Unit
+
+                    override suspend fun toFirestore(local: String): Map<String, Any?> = emptyMap()
+
+                    override fun fromFirestore(doc: DocumentSnapshot): String? {
+                        decodedName = doc.getString("name")
+                        return doc.id
+                    }
+
+                    override suspend fun upsertLocal(
+                        entity: String,
+                        doc: DocumentSnapshot,
+                        overwrite: Boolean,
+                    ): UpsertLocalOutcome {
+                        upserted = entity
+                        return UpsertLocalOutcome.Applied
+                    }
+
+                    override suspend fun deleteLocal(id: String) = Unit
+
+                    override fun getEntityId(entity: String): String = entity
+                }
+            val snapshot = mockk<DocumentSnapshot>()
+            every { snapshot.exists() } returns true
+            every { snapshot.data } returns
+                mapOf<String, Any?>(
+                    FIRESTORE_ENVELOPE_FORMAT_FIELD to FIRESTORE_ENVELOPE_FORMAT_V2,
+                    serverFieldHashKey("name") to "hash-1",
+                    "created_at" to 5L,
+                )
+            val docRef = mockk<DocumentReference>(relaxed = true)
+            every { docRef.get() } returns Tasks.forResult(snapshot)
+            val firestore = mockk<FirebaseFirestore>()
+            every { firestore.document("users/alice/chats/chat-1") } returns docRef
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = mapOf("chats" to adapter),
+                    repairer = repairer,
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    syncStateStore = TrackingSyncStateStore(initialSequence = 4),
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                )
+
+            val outcome =
+                localStore.upsert(
+                    collectionPath = "chats",
+                    entityId = "chat-1",
+                    data = emptyMap(),
+                    eventDeviceId = "device-b",
+                )
+
+            assertTrue(outcome is UpsertLocalOutcome.Applied, "was $outcome")
+            assertEquals("PCENC:v1:aes-gcm:My Chat", decodedName)
+            assertEquals("chat-1", upserted)
+            verify(exactly = 0) { docRef.set(any<Map<String, Any>>(), any<SetOptions>()) }
+        }
+
+    @Test
+    fun `v2 hydration failure rejects the doc fail-closed without applying sensitive fields`() {
+            val repairer =
+                FirestoreSensitiveFieldRepairer(
+                    StaticSensitiveFieldCatalog(),
+                    SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
+                    FakeUserContentPort(),
+                )
+            var upsertCalls = 0
+            val adapter =
+                object : EntitySyncAdapter<String> {
+                    override val collectionPath: String = "chats"
+
+                    override suspend fun claimPending() = Unit
+
+                    override suspend fun getClaimedForSync(): List<String> = emptyList()
+
+                    override suspend fun markSynced(entities: List<String>) = Unit
+
+                    override suspend fun toFirestore(local: String): Map<String, Any?> = emptyMap()
+
+                    override fun fromFirestore(doc: DocumentSnapshot): String? = doc.id
+
+                    override suspend fun upsertLocal(
+                        entity: String,
+                        doc: DocumentSnapshot,
+                        overwrite: Boolean,
+                    ): UpsertLocalOutcome {
+                        upsertCalls += 1
+                        return UpsertLocalOutcome.Applied
+                    }
+
+                    override suspend fun deleteLocal(id: String) = Unit
+
+                    override fun getEntityId(entity: String): String = entity
+                }
+            val snapshot = mockk<DocumentSnapshot>()
+            every { snapshot.exists() } returns true
+            every { snapshot.data } returns
+                mapOf<String, Any?>(
+                    FIRESTORE_ENVELOPE_FORMAT_FIELD to FIRESTORE_ENVELOPE_FORMAT_V2,
+                    serverFieldHashKey("name") to "hash-1",
+                )
+            val docRef = mockk<DocumentReference>(relaxed = true)
+            every { docRef.get() } returns Tasks.forResult(snapshot)
+            val firestore = mockk<FirebaseFirestore>()
+            every { firestore.document("users/alice/chats/chat-1") } returns docRef
+            val localStore =
+                RoomFirestoreSyncLocalStore(
+                    database = database,
+                    firestore = firestore,
+                    userIdProvider = { "alice" },
+                    adapterLookup = mapOf("chats" to adapter),
+                    repairer = repairer,
+                    embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
+                    syncStateStore = TrackingSyncStateStore(initialSequence = 4),
+                    pendingSyncLookup = FirestoreSyncPendingSyncLookup(database),
+                )
+
+            assertThrows(SensitiveBoundaryException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    localStore.upsert(
+                        collectionPath = "chats",
+                        entityId = "chat-1",
+                        data = emptyMap(),
+                        eventDeviceId = "device-b",
+                    )
+                }
+            }
+            assertEquals(0, upsertCalls)
         }
 
     @Test

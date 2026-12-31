@@ -3,9 +3,30 @@ package com.browntowndev.enclave.core.infrastructure.data.remote
 import com.browntowndev.enclave.core.infrastructure.data.security.PersistenceBoundary
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldRef
 
+/** Doc-level format marker for server-envelope docs (ENC-1387 v2); absent means legacy v1. */
+internal const val FIRESTORE_ENVELOPE_FORMAT_FIELD: String = "envelopeFormat"
+
+/** Value of [FIRESTORE_ENVELOPE_FORMAT_FIELD] on docs whose sensitive fields live server-side. */
+internal const val FIRESTORE_ENVELOPE_FORMAT_V2: Long = 2L
+
+/** True when [data] is a v2 server-envelope doc (marker equals [FIRESTORE_ENVELOPE_FORMAT_V2]). */
+internal fun isServerEnvelopeDoc(data: Map<String, Any?>): Boolean =
+    (data[FIRESTORE_ENVELOPE_FORMAT_FIELD] as? Number)?.toLong() == FIRESTORE_ENVELOPE_FORMAT_V2
+
+/** Per-field hash key beside the (absent) sensitive field; mirrors the server doc store naming. */
+internal fun serverFieldHashKey(serverField: String): String = "${serverField}ContentHashSha3Hex"
+
 /**
  * Maps Firestore collection paths and snake_case field names to [SensitiveFieldRef] rows used
  * for AAD construction (Room owner + Kotlin property field + Firestore document id).
+ *
+ * ENC-1387 Firestore wire format (v2): sensitive snake_case fields are absent from the
+ * client-written document. Each encrypted field instead carries
+ * `<serverField>ContentHashSha3Hex` (serverField = the camelCase Room field, e.g.
+ * `imageUrisJson`) plus one doc-level [FIRESTORE_ENVELOPE_FORMAT_FIELD] =
+ * [FIRESTORE_ENVELOPE_FORMAT_V2]. The envelope itself stays in the server content
+ * doc store, addressed by (collection, entityId, serverField). Docs without the
+ * marker are legacy v1 device-key envelopes and keep the old read path (ENC-1389).
  */
 internal object FirestoreSensitiveFieldRefMapping {
     private val firestoreCollectionToRoomOwner =

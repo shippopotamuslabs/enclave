@@ -23,17 +23,39 @@ import { getDefaultUserContentKms } from './userContentKms';
  * Content functions gate on ID-token auth + entitlement + rate limit.
  */
 
-const CONTENT_COLLECTIONS = ['messages'] as const;
+// ENC-1387: exactly the collections the client Firestore-boundary mapping
+// covers (StaticSensitiveFieldCatalog.firestoreFields). putField/getField are
+// collection-generic, so whitelisting is the whole server change.
+const CONTENT_COLLECTIONS = [
+    'chats',
+    'messages',
+    'chat_summaries',
+    'memories',
+    'vision_analysis',
+    'message_files',
+    'web_search_sources',
+    'message_transcript_segments',
+    'api_model_configs',
+    'local_model_configs',
+    'tts_providers',
+    'live_voice_providers',
+    'media_providers',
+    'api_credentials',
+    'studio_albums',
+    'studio_gallery',
+    'documents',
+    'library_item_states',
+] as const;
 type ContentCollection = (typeof CONTENT_COLLECTIONS)[number];
 
 const ENTITY_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const FIELD_RE = /^[a-z][A-Za-z0-9]{0,31}$/;
-const MAX_PLAINTEXT_CHARS = 65536;
+const MAX_PLAINTEXT_CHARS = 524288;
 const DEFAULT_FIELD = 'body';
 const MAX_BATCH_ITEMS = 100;
 const MAX_BATCH_PLAINTEXT_CHARS = 1_000_000;
 // 'blobs' is whitelisted for the chunk handlers only (ENC-1385). The batch
-// handlers keep CONTENT_COLLECTIONS; slice 4f extends it when entities wire in.
+// handlers keep CONTENT_COLLECTIONS (extended in ENC-1387).
 const CHUNK_COLLECTION = 'blobs';
 const MAX_CHUNK_INDEX = 100_000;
 const MAX_CHUNK_BYTES = 262_144;

@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.security
 
+import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRefMapping
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -44,6 +45,46 @@ class SensitiveFieldCatalogTest {
     fun scnSec001_utilityModelEntityHasNoSensitiveEncryptedFields() {
         assertEquals(0, catalog.sensitiveFields("UtilityModelEntity").size)
         assertEquals(0, catalog.firestoreFields("utility_models").size)
+    }
+
+    @Test
+    fun firestoreCollections_matchesServerContentCollectionsAndServerFieldConstraints() {
+        // Golden mirror of CONTENT_COLLECTIONS in
+        // functions/src/content/contentFunctions.ts (ENC-1387 drift pin).
+        val golden =
+            setOf(
+                "chats",
+                "messages",
+                "chat_summaries",
+                "memories",
+                "vision_analysis",
+                "message_files",
+                "web_search_sources",
+                "message_transcript_segments",
+                "api_model_configs",
+                "local_model_configs",
+                "tts_providers",
+                "live_voice_providers",
+                "media_providers",
+                "api_credentials",
+                "studio_albums",
+                "studio_gallery",
+                "documents",
+                "library_item_states",
+            )
+        assertEquals(18, golden.size)
+        assertEquals(golden, catalog.firestoreCollections())
+
+        // Mirror of FIELD_RE + reserved keys in contentFunctions.ts isValidField.
+        val serverFieldRe = Regex("^[a-z][A-Za-z0-9]{0,31}$")
+        golden.forEach { collection ->
+            catalog.firestoreFields(collection).forEach { snakeField ->
+                val serverField = FirestoreSensitiveFieldRefMapping.sensitiveFieldRef(collection, snakeField).field
+                assertTrue(serverFieldRe.matches(serverField), "$collection/$snakeField -> $serverField")
+                assertTrue(serverField != "contentUpdatedAtMs", "$collection/$snakeField -> $serverField")
+                assertTrue(!serverField.endsWith("ContentHashSha3Hex"), "$collection/$snakeField -> $serverField")
+            }
+        }
     }
 
     @Test

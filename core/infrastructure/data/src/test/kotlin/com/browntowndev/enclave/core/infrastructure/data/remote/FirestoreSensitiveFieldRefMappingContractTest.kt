@@ -15,8 +15,10 @@ import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiv
 import com.browntowndev.enclave.core.infrastructure.data.sync.EmbeddingRegenerationCoordinator
 import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.core.infrastructure.data.testWorkManager
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.fakeLocalDataOwner
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.firestore.FirebaseFirestore
 import io.mockk.mockk
@@ -105,6 +107,7 @@ class FirestoreSensitiveFieldRefMappingContractTest {
                 FirestoreSensitiveFieldRepairer(
                     catalog = StaticSensitiveFieldCatalog(),
                     healer = healer,
+                    userContentPort = FakeUserContentPort(),
                 ),
             cryptoManager = FakeCryptoManagerPort(),
             emitter =
@@ -123,6 +126,7 @@ class FirestoreSensitiveFieldRefMappingContractTest {
                 ),
             userIdProvider = { "alice" },
             purgeInProgress = AtomicBoolean(false),
+            localDataOwner = fakeLocalDataOwner(),
         )
     }
 }

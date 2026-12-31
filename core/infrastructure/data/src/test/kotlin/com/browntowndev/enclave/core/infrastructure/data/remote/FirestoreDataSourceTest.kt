@@ -1148,7 +1148,7 @@ class FirestoreDataSourceTest {
             }
 
         @Test
-        fun `SCN-PENDING-002 adapter encrypted payload fields are preserved`() =
+        fun `SCN-PENDING-002 sensitive fields leave via server envelope, doc carries hash and marker`() =
             runTest {
                 val capture = PendingChatUploadCapture()
                 val dataSource = pendingChatDataSource(capture)
@@ -1157,10 +1157,14 @@ class FirestoreDataSourceTest {
                 capture.applyCapturedBatch()
 
                 assertTrue(result.isSuccess)
-                assertEquals("cipher-name", capture.writeMap["name"])
+                // ENC-1387: sensitive name leaves via the server content port; the
+                // Firestore doc carries only its hash + the v2 format marker.
+                assertFalse(capture.writeMap.containsKey("name"), "writeMap=${capture.writeMap}")
+                assertTrue(capture.writeMap["nameContentHashSha3Hex"] is String)
+                assertEquals(2L, capture.writeMap["envelopeFormat"])
                 assertEquals("device-a", capture.writeMap["_sync_device_id"])
                 org.junit.jupiter.api.Assertions
-                    .assertFalse(capture.writeMap.values.contains("Roadmap"))
+                    .assertFalse(capture.writeMap.values.contains("cipher-name"))
             }
 
         private fun pendingChatDataSource(capture: PendingChatUploadCapture): FirestoreDataSource {

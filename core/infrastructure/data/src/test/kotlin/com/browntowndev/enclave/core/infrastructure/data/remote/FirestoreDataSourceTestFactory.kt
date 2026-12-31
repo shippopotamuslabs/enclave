@@ -4,6 +4,8 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.fakeLocalDataOwner
+import com.browntowndev.enclave.core.testing.FakeUserContentPort
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiCredentialsDao
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiKeyManager
 import com.browntowndev.enclave.core.infrastructure.data.FakeApiModelConfigurationsDao
@@ -293,7 +295,7 @@ internal fun createTestFirestoreDataSource(
                                 localEncryption = localEncryption,
                                 sensitiveSelfHealer = healer,
                                 firestoreSensitiveFieldRepairer =
-                                    FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer),
+                                    FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer, FakeUserContentPort()),
                                 cryptoManager = cryptoManager,
                                 emitter = emitter,
                                 apiKeyManager = apiKeyManager,
@@ -302,6 +304,7 @@ internal fun createTestFirestoreDataSource(
                                 purgeInProgress = purgeInProgress,
                                 searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
                                 settingsRepository = resolvedSettingsRepository,
+                                localDataOwner = fakeLocalDataOwner(),
                             ),
                     ),
                 syncStateStore = syncStateStore,
@@ -359,6 +362,8 @@ internal fun createTestFirestoreDataSource(
             settingsRepository = resolvedSettingsRepository,
             feedIntegrityRecovery = resolvedFeedIntegrityRecovery,
             deleteAccountCallable = deleteAccountCallable,
+            userContentPort = FakeUserContentPort(),
+            localDataOwner = fakeLocalDataOwner(),
         )
     return FirestoreDataSource(facade, externalScope, syncTrigger)
 }
@@ -376,7 +381,7 @@ internal fun testFeedIntegrityRecovery(
             daos = testFirestoreSyncDaos(),
             localEncryption = localEncryption,
             sensitiveSelfHealer = healer,
-            firestoreSensitiveFieldRepairer = FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer),
+            firestoreSensitiveFieldRepairer = FirestoreSensitiveFieldRepairer(StaticSensitiveFieldCatalog(), healer, FakeUserContentPort()),
             cryptoManager = FakeCryptoManagerPort(),
             emitter =
                 SyncExpectedFailureEmitter(
@@ -388,6 +393,7 @@ internal fun testFeedIntegrityRecovery(
             embeddingCoordinator = testEmbeddingRegenerationCoordinator(),
             userIdProvider = { "test-user-id" },
             purgeInProgress = AtomicBoolean(false),
+            localDataOwner = fakeLocalDataOwner(),
         )
     return FirestoreSyncFeedIntegrityRecovery(
         metaClient = FakeFirestoreSyncFeedMetaClient(dummyFirestore),

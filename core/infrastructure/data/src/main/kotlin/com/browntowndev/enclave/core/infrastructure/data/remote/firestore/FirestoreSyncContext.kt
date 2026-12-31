@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.core.infrastructure.data.local.ChatEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.MessageEntity
 import com.browntowndev.enclave.core.infrastructure.data.remote.FirestoreSensitiveFieldRepairer
@@ -39,6 +40,8 @@ internal class FirestoreSyncContext(
     // `DataModule`.
     val searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
     val settingsRepository: SettingsRepositoryImpl? = null,
+    // ENC-1387: per-batch owner re-verification in the pending sync path (required).
+    val localDataOwner: LocalDataOwner,
 ) {
     // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
@@ -56,6 +59,7 @@ internal class FirestoreSyncContext(
         purgeInProgress: AtomicBoolean,
         searchToolSettingsSyncQueue: SearchToolSettingsSyncQueue? = null,
         settingsRepository: SettingsRepositoryImpl? = null,
+        localDataOwner: LocalDataOwner,
     ) : this(
         firestoreProvider = { firestore },
         daos = daos,
@@ -70,6 +74,7 @@ internal class FirestoreSyncContext(
         purgeInProgress = purgeInProgress,
         searchToolSettingsSyncQueue = searchToolSettingsSyncQueue,
         settingsRepository = settingsRepository,
+        localDataOwner = localDataOwner,
     )
 
     val firestore: FirebaseFirestore
