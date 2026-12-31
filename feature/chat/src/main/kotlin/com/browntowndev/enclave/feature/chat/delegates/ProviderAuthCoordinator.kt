@@ -8,9 +8,11 @@ import com.browntowndev.enclave.application.usecase.inference.ResolveProviderAut
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.feature.chat.handleGitHubBrowserOpenFailed
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +45,7 @@ class ProviderAuthCoordinator
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
         private val observeProviderAuthPromptUseCase: ObserveProviderAuthPromptUseCase,
         private val resolveProviderAuthPromptUseCase: ResolveProviderAuthPromptUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) {
         private val _cardState = MutableStateFlow<ProviderAuthCardUiState?>(null)
         val cardState: StateFlow<ProviderAuthCardUiState?> = _cardState.asStateFlow()
@@ -89,7 +92,13 @@ class ProviderAuthCoordinator
 
         fun onBrowserOpenFailed(error: Exception) {
             val requestId = _cardState.value?.requestId ?: return
-            DebugLog.d(TAG, "Provider auth browser open failed (" + error.javaClass.simpleName + ")")
+            val devMessage =
+                errorHandler.handleGitHubBrowserOpenFailed(
+                    operationName = "chat.providerauth.browser.open",
+                    label = "Provider auth browser open failed",
+                    error = error,
+                )
+            DebugLog.d(TAG, devMessage)
             _cardState.value = ProviderAuthCardUiState.Failed(requestId)
         }
 
