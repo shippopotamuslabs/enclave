@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.application.usecase.security
 
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeBiometricPort
 import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
@@ -410,7 +408,7 @@ private class RecordingBootstrap(
 private class RecordingUnlock(
     private val events: MutableList<String>,
 ) : UnlockVaultFromStoredMetadataUseCase(
-        UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelPort(), FakeApiKeyProvider()),
+        UnlockVaultUseCase(FakeCryptoManagerPort()),
         FakeCryptoManagerPort(),
         FakeVaultMetadataPort(),
         FakeCloudSyncPort(),

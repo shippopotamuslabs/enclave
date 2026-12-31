@@ -2,8 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.security
 
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
 import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
-import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import kotlinx.coroutines.test.runTest
@@ -309,7 +307,7 @@ class CryptoManagerImplTest {
     private fun storedMetadataUnlock(vaultPort: FakeVaultMetadataPort): UnlockVaultFromStoredMetadataUseCase =
         UnlockVaultFromStoredMetadataUseCase(
             unlockVaultUseCase =
-                UnlockVaultUseCase(cryptoManager, FakeApiModelPort(), FakeApiKeyProvider()),
+                UnlockVaultUseCase(cryptoManager),
             cryptoManager = cryptoManager,
             vaultMetadataPort = vaultPort,
             cloudSyncPort = FakeCloudSyncPort(),

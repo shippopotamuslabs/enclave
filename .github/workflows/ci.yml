@@ -43,7 +43,9 @@ name: CI
 
 "on":
   pull_request:
-    types: [opened, synchronize, reopened, edited]
+    # Omit `edited`: body/title edits cancel in-flight runs via concurrency and
+    # overwrite the PR Overview with skipped checks.
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   schedule:

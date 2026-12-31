@@ -102,7 +102,6 @@ import com.browntowndev.enclave.application.usecase.settings.UpdateThemeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateTranscriptionModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.UpdateXSearchEnabledUseCase
 import com.browntowndev.enclave.application.usecase.telemetry.ObserveUsageSpendSummaryUseCase
-import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeAuthManager
 import com.browntowndev.enclave.core.testing.FakeCacCredentialPort
@@ -1164,7 +1163,7 @@ class FakeCreateVaultUseCase(
 class FakeUnlockVaultFromStoredMetadataUseCase(
     private val events: MutableList<String>? = null,
 ) : UnlockVaultFromStoredMetadataUseCase(
-        UnlockVaultUseCase(FakeCryptoManagerPort(), FakeApiModelPort(), FakeApiKeyProvider()),
+        UnlockVaultUseCase(FakeCryptoManagerPort()),
         FakeCryptoManagerPort(),
         FakeVaultMetadataPort(),
         FakeCloudSyncPort(),
