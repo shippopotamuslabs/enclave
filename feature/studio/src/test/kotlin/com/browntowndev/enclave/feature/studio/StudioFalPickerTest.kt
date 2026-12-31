@@ -181,7 +181,7 @@ class StudioFalPickerTest {
             backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
             advanceUntilIdle()
 
-            viewModel.onOpenModelPicker()
+            viewModel.promptSettingsActions.onOpenModelPicker()
             advanceUntilIdle()
 
             val options = viewModel.uiState.value.modelPickerAssets.mediaAssets
@@ -189,9 +189,9 @@ class StudioFalPickerTest {
             assertTrue(option.requiresMaterialization)
             assertEquals(vaultAlias, option.falCredentialAlias)
 
-            viewModel.onStageModelSelection(option)
+            viewModel.promptSettingsActions.onStageModelSelection(option)
             advanceUntilIdle()
-            viewModel.onConfirmModelSelection()
+            viewModel.mediaAlbumActions.onConfirmModelSelection()
             advanceUntilIdle()
 
             val committed = overrideCoordinator.state.value.committedOverride
@@ -203,7 +203,7 @@ class StudioFalPickerTest {
             assertEquals("fal-ai/flux/schnell", saved.modelName)
             assertEquals(vaultAlias, saved.credentialAlias)
 
-            viewModel.onPromptChange("a sunset")
+            viewModel.promptSettingsActions.onPromptChange("a sunset")
             viewModel.generate()
             advanceUntilIdle()
             assertEquals(committed, fakeDispatcher.lastStarted?.override)
@@ -218,7 +218,7 @@ class StudioFalPickerTest {
             backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
             advanceUntilIdle()
 
-            viewModel.onOpenModelPicker()
+            viewModel.promptSettingsActions.onOpenModelPicker()
             advanceUntilIdle()
 
             val options = viewModel.uiState.value.modelPickerAssets.mediaAssets
@@ -226,9 +226,9 @@ class StudioFalPickerTest {
             assertEquals("", option.falCredentialAlias)
             assertTrue(option.requiresMaterialization)
 
-            viewModel.onStageModelSelection(option)
+            viewModel.promptSettingsActions.onStageModelSelection(option)
             advanceUntilIdle()
-            viewModel.onConfirmModelSelection()
+            viewModel.mediaAlbumActions.onConfirmModelSelection()
             advanceUntilIdle()
 
             val committed = overrideCoordinator.state.value.committedOverride as StudioModelOverride.MediaProvider
@@ -245,7 +245,7 @@ class StudioFalPickerTest {
             assertEquals("", resolved.credentialAlias)
             assertNull(ByokVaultCredentialMarker.vaultCredentialIdFromAlias(resolved.credentialAlias))
 
-            viewModel.onPromptChange("a sunset")
+            viewModel.promptSettingsActions.onPromptChange("a sunset")
             viewModel.generate()
             advanceUntilIdle()
             assertEquals(committed, fakeDispatcher.lastStarted?.override)
@@ -263,14 +263,14 @@ class StudioFalPickerTest {
             backgroundScope.launch(testDispatcher) { viewModel.uiState.collect {} }
             advanceUntilIdle()
 
-            viewModel.onOpenModelPicker()
+            viewModel.promptSettingsActions.onOpenModelPicker()
             advanceUntilIdle()
             val imageAssets = viewModel.uiState.value.modelPickerAssets
             assertTrue(imageAssets.localAssets.any { it.displayName == "SD Pack" }, imageAssets.localAssets.toString())
 
-            viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
+            viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.VIDEO.toUi())
             advanceUntilIdle()
-            viewModel.onOpenModelPicker()
+            viewModel.promptSettingsActions.onOpenModelPicker()
             advanceUntilIdle()
             val videoAssets = viewModel.uiState.value.modelPickerAssets
             assertTrue(

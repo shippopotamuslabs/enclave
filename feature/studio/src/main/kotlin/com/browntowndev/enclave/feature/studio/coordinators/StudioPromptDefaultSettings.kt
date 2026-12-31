@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.media.ImageGenerationSettings
 import com.browntowndev.enclave.domain.model.media.MusicGenerationSettings
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
 
+/** Default generation settings for a media type, preserving any reference image. */
 internal fun defaultSettingsFor(
     type: MediaCapability,
     referenceImageUri: String?,

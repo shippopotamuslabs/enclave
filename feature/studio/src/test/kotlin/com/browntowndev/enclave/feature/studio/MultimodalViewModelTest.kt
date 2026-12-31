@@ -247,7 +247,7 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onPromptChange("sunset mountains")
+            viewModel.promptSettingsActions.onPromptChange("sunset mountains")
             viewModel.generate()
             assertTrue(viewModel.uiState.value.isGenerating)
 
@@ -278,7 +278,7 @@ class MultimodalViewModelTest {
         runTest {
             viewModel = createViewModel()
 
-            viewModel.onPromptChange("blocked studio prompt but trusted")
+            viewModel.promptSettingsActions.onPromptChange("blocked studio prompt but trusted")
             val job =
                 backgroundScope.launch(testDispatcher) {
                     viewModel.uiState.collect {}
@@ -300,7 +300,7 @@ class MultimodalViewModelTest {
                 assertEquals("", initial.prompt)
                 assertFalse(initial.isGenerating)
 
-                viewModel.onPromptChange("studio prompt")
+                viewModel.promptSettingsActions.onPromptChange("studio prompt")
                 val updated = awaitItem()
                 assertEquals("studio prompt", updated.prompt)
 
@@ -427,7 +427,7 @@ class MultimodalViewModelTest {
 
             assertTrue(viewModel.uiState.value.isCapabilitiesLoading)
 
-            viewModel.onMediaTypeChange(MediaCapability.VIDEO.toUi())
+            viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.VIDEO.toUi())
             assertTrue(
                 viewModel.uiState.value.isCapabilitiesLoading,
                 "Loading must stay active until the superseding fetch completes",
@@ -448,7 +448,7 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onPromptChange("rejected prompt")
+            viewModel.promptSettingsActions.onPromptChange("rejected prompt")
             viewModel.generate()
 
             generationErrorFlow.value = "Prompt rejected due to moderation."
@@ -466,7 +466,7 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onPromptChange("mock microsoft")
+            viewModel.promptSettingsActions.onPromptChange("mock microsoft")
             viewModel.generate()
             advanceUntilIdle()
 
@@ -494,7 +494,7 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onPromptChange("studio prompt")
+            viewModel.promptSettingsActions.onPromptChange("studio prompt")
             viewModel.generate()
             assertEquals("", viewModel.uiState.value.prompt)
 
@@ -511,8 +511,8 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onPromptChange("scroll prompt")
-            viewModel.onContinualModeToggle(true)
+            viewModel.promptSettingsActions.onPromptChange("scroll prompt")
+            viewModel.promptSettingsActions.onContinualModeToggle(true)
 
             // Before generate, threshold hit is ignored
             viewModel.onGenerativeScrollThresholdVisible(anchorAssetId = "anchor-0")
@@ -561,8 +561,8 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onPromptChange("first prompt")
-            viewModel.onContinualModeToggle(true)
+            viewModel.promptSettingsActions.onPromptChange("first prompt")
+            viewModel.promptSettingsActions.onContinualModeToggle(true)
             viewModel.generate()
             assertTrue(viewModel.uiState.value.isContinualGenerationActive)
 
@@ -571,7 +571,7 @@ class MultimodalViewModelTest {
                 listOf(StudioMediaAsset(id = "1", localUri = "uri", prompt = "p", mediaType = "IMAGE", createdAt = 1L))
             advanceUntilIdle()
 
-            viewModel.onPromptChange("second prompt")
+            viewModel.promptSettingsActions.onPromptChange("second prompt")
             viewModel.onGenerativeScrollThresholdVisible(anchorAssetId = "anchor-1")
 
             assertFalse(viewModel.uiState.value.isContinualGenerationActive)
@@ -610,8 +610,8 @@ class MultimodalViewModelTest {
                 )
             advanceUntilIdle()
 
-            viewModel.toggleMediaSelection(assetId)
-            viewModel.onToggleSaveBottomSheet()
+            viewModel.mediaAlbumActions.toggleMediaSelection(assetId)
+            viewModel.mediaAlbumActions.onToggleSaveBottomSheet()
 
             viewModel.onSaveSelectedMediaToAlbum("album-123")
 
@@ -660,7 +660,7 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
 
-            viewModel.onAnimateMedia(
+            viewModel.mediaAlbumActions.onAnimateMedia(
                 assetId = assetId,
                 autoAnimate = true,
                 customPrompt = "custom prompt",
@@ -692,7 +692,7 @@ class MultimodalViewModelTest {
                 )
             advanceUntilIdle()
 
-            viewModel.shareMedia(setOf(assetId))
+            viewModel.mediaAlbumActions.shareMedia(setOf(assetId))
             advanceUntilIdle()
             assertEquals(listOf(listOf("cache://ephemeral.jpg") to "*/*"), shareMediaCalls)
             job.cancel()
@@ -724,7 +724,7 @@ class MultimodalViewModelTest {
             ephemeralMediaFlow.value = emptyList()
             advanceUntilIdle()
 
-            viewModel.shareSingleMedia(assetId)
+            viewModel.mediaAlbumActions.shareSingleMedia(assetId)
             advanceUntilIdle()
 
             assertEquals(listOf(listOf(persistedUri) to "image/*"), shareMediaCalls)
@@ -757,7 +757,7 @@ class MultimodalViewModelTest {
             ephemeralMediaFlow.value = emptyList()
             advanceUntilIdle()
 
-            viewModel.shareMedia(setOf(assetId))
+            viewModel.mediaAlbumActions.shareMedia(setOf(assetId))
             advanceUntilIdle()
 
             assertEquals(listOf(listOf(persistedUri) to "*/*"), shareMediaCalls)
@@ -802,7 +802,7 @@ class MultimodalViewModelTest {
                 )
             advanceUntilIdle()
 
-            viewModel.shareMedia(setOf(ephemeralId, persistedId))
+            viewModel.mediaAlbumActions.shareMedia(setOf(ephemeralId, persistedId))
             advanceUntilIdle()
 
             assertEquals(1, shareMediaCalls.size)
@@ -822,7 +822,7 @@ class MultimodalViewModelTest {
             ephemeralMediaFlow.value = emptyList()
             advanceUntilIdle()
 
-            viewModel.shareSingleMedia("missing")
+            viewModel.mediaAlbumActions.shareSingleMedia("missing")
             advanceUntilIdle()
 
             assertTrue(shareMediaCalls.isEmpty())
@@ -855,7 +855,7 @@ class MultimodalViewModelTest {
             ephemeralMediaFlow.value = emptyList()
             advanceUntilIdle()
 
-            viewModel.shareSingleMedia(assetId)
+            viewModel.mediaAlbumActions.shareSingleMedia(assetId)
             advanceUntilIdle()
 
             assertEquals(listOf(listOf(persistedUri) to "video/*"), shareMediaCalls)
@@ -1019,7 +1019,7 @@ class MultimodalViewModelTest {
                 backgroundScope.launch(testDispatcher) {
                     viewModel.uiState.collect {}
                 }
-            viewModel.onMicClick()
+            viewModel.promptSettingsActions.onMicClick()
             assertEquals(1, listenToSpeechCallCount)
             job.cancel()
         }
@@ -1141,7 +1141,7 @@ class MultimodalViewModelTest {
             mediaProviderRepository.emitProviders(emptyList())
 
             viewModel = createViewModel()
-            viewModel.onUpdateReferenceImage("file://reference.jpg")
+            viewModel.promptSettingsActions.onUpdateReferenceImage("file://reference.jpg")
             val job =
                 backgroundScope.launch(testDispatcher) {
                     viewModel.uiState.collect {}
@@ -1166,7 +1166,7 @@ class MultimodalViewModelTest {
             mediaProviderRepository.emitProviders(emptyList())
 
             viewModel = createViewModel()
-            viewModel.onUpdateReferenceImage("file://reference.jpg")
+            viewModel.promptSettingsActions.onUpdateReferenceImage("file://reference.jpg")
             val job =
                 backgroundScope.launch(testDispatcher) {
                     viewModel.uiState.collect {}
@@ -1192,7 +1192,7 @@ class MultimodalViewModelTest {
     @Test
     fun `onMediaTypeChange persists the media type`() =
         runTest {
-            viewModel.onMediaTypeChange(MediaCapability.MUSIC.toUi())
+            viewModel.promptSettingsActions.onMediaTypeChange(MediaCapability.MUSIC.toUi())
             advanceUntilIdle()
 
             assertEquals(listOf(MediaCapability.MUSIC), setStudioMediaTypeCalls)
@@ -1206,7 +1206,7 @@ class MultimodalViewModelTest {
                     viewModel.uiState.collect {}
                 }
             dispatcher.startFailure = RuntimeException("dispatch boom")
-            viewModel.onPromptChange("sunset mountains")
+            viewModel.promptSettingsActions.onPromptChange("sunset mountains")
             viewModel.generate()
             advanceUntilIdle()
 
@@ -1234,7 +1234,7 @@ class MultimodalViewModelTest {
             assertFalse(viewModel.uiState.value.isImageGenerationConfigured)
             assertNull(viewModel.uiState.value.activeModelDisplayName)
 
-            viewModel.onPromptChange("unconfigured prompt")
+            viewModel.promptSettingsActions.onPromptChange("unconfigured prompt")
             viewModel.generate()
             advanceUntilIdle()
 
@@ -1254,12 +1254,12 @@ class MultimodalViewModelTest {
             advanceUntilIdle()
             assertTrue(viewModel.uiState.value.isImageGenerationConfigured)
 
-            viewModel.onUpdateReferenceImage("file://reference.jpg")
+            viewModel.promptSettingsActions.onUpdateReferenceImage("file://reference.jpg")
             advanceUntilIdle()
 
             assertFalse(viewModel.uiState.value.isImageGenerationConfigured)
 
-            viewModel.onPromptChange("edit without edit model")
+            viewModel.promptSettingsActions.onPromptChange("edit without edit model")
             viewModel.generate()
             advanceUntilIdle()
 

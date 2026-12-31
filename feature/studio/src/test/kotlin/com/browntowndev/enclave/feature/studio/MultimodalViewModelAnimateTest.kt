@@ -157,7 +157,7 @@ class MultimodalViewModelAnimateTest {
                 }
 
             // When
-            viewModel.onAnimateMedia(
+            viewModel.mediaAlbumActions.onAnimateMedia(
                 assetId = assetId,
                 autoAnimate = true,
             )
@@ -195,7 +195,7 @@ class MultimodalViewModelAnimateTest {
                 }
 
             // When
-            viewModel.onAnimateMedia(
+            viewModel.mediaAlbumActions.onAnimateMedia(
                 assetId = assetId,
                 autoAnimate = false,
             )
@@ -230,7 +230,7 @@ class MultimodalViewModelAnimateTest {
                 }
 
             // When
-            viewModel.onAnimateMedia(
+            viewModel.mediaAlbumActions.onAnimateMedia(
                 assetId = assetId,
                 autoAnimate = true,
                 customPrompt = "Custom Prompt",
