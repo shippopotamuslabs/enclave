@@ -2,10 +2,13 @@
 
 | File | Family | License |
 |------|--------|---------|
-| `res/font/ibm_plex_sans_*.ttf` | IBM Plex Sans | [OFL 1.1](https://openfontlicense.org/) |
-| `res/font/source_serif4_*.ttf` | Source Serif 4 | [OFL 1.1](https://openfontlicense.org/) |
+| `res/font/inter_regular.ttf` | Inter | [OFL 1.1](https://openfontlicense.org/) |
+| `res/font/inter_medium.ttf` | Inter | [OFL 1.1](https://openfontlicense.org/) |
+| `res/font/inter_semibold.ttf` | Inter | [OFL 1.1](https://openfontlicense.org/) |
+| `res/font/inter_bold.ttf` | Inter | [OFL 1.1](https://openfontlicense.org/) |
 
-Latin subset files from [Fontsource](https://fontsource.org/) (v5.2.5) for reliable Compose Preview and offline use.
+Latin subset files from [Fontsource](https://fontsource.org/) for reliable Compose Preview and offline use.
 
-- **IBM Plex Sans** — app chrome, user bubbles, metadata labels (`EnclaveUiFontFamily`).
-- **Source Serif 4** — assistant markdown body (`EnclaveReadingFontFamily` / `LlmBodyTextStyle`).
+- **Inter** — assistant markdown body, headings, lists, tables, and captions (`EnclaveMarkdownFontFamily` / `EnclaveReadingFontFamily` / `LlmBodyTextStyle`, weights 400/500/600/700) (ENC-1391).
+- App UI type uses the gospel system-sans fallback (`FontFamily.Default` via `EnclaveTypography.uiFontFamily`); this module bundles no UI-chrome font.
+- Source Serif 4 was removed from this module in ENC-1391 (Android). The desktop crate keeps its own Source Serif 4 copies for desktop Markdown; see `desktop/src/icons.rs`.

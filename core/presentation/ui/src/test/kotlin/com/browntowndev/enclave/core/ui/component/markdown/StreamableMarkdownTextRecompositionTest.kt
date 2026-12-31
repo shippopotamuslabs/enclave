@@ -40,18 +40,18 @@ class StreamableMarkdownTextRecompositionTest {
 
     @Test
     fun `markdownTheme applies custom body style when provided`() {
-        val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
+        val custom = LlmBodyTextStyle.copy(fontSize = 20.sp, lineHeight = 30.sp)
         val theme = markdownTheme(spec = TonalSpec.resolve(dark = true), bodyStyle = custom)
-        assertEquals(18.sp, theme.typography.text.fontSize)
-        assertEquals(29.sp, theme.typography.text.lineHeight)
+        assertEquals(20.sp, theme.typography.text.fontSize)
+        assertEquals(30.sp, theme.typography.text.lineHeight)
     }
 
     @Test
     fun `markdownTheme applies custom body style in light mode when provided`() {
-        val custom = LlmBodyTextStyle.copy(fontSize = 18.sp, lineHeight = 29.sp)
+        val custom = LlmBodyTextStyle.copy(fontSize = 20.sp, lineHeight = 30.sp)
         val theme = markdownTheme(spec = TonalSpec.resolve(dark = false), bodyStyle = custom)
-        assertEquals(18.sp, theme.typography.text.fontSize)
-        assertEquals(29.sp, theme.typography.text.lineHeight)
+        assertEquals(20.sp, theme.typography.text.fontSize)
+        assertEquals(30.sp, theme.typography.text.lineHeight)
     }
 
     @Test

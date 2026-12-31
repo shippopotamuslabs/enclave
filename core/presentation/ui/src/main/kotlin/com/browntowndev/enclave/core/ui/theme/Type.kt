@@ -8,30 +8,36 @@ import androidx.compose.ui.unit.sp
 import com.browntowndev.enclave.core.ui.R
 
 /**
- * Assistant markdown / long-form replies. Source Serif 4 — lighter than Merriweather,
- * still distinct from UI sans.
+ * Assistant markdown / long-form replies (ENC-1391): Inter, bundled for
+ * weights 400/500/600/700. Inter replaces the former Source Serif 4
+ * reading family for Markdown content only; app UI type stays on the
+ * gospel system-sans fallback (`FontFamily.Default`, see
+ * `EnclaveTypography.uiFontFamily`).
  */
-val EnclaveReadingFontFamily: FontFamily =
+val EnclaveMarkdownFontFamily: FontFamily =
     FontFamily(
-        Font(R.font.source_serif4_regular, FontWeight.Normal),
-        Font(R.font.source_serif4_bold, FontWeight.Bold),
+        Font(R.font.inter_regular, FontWeight.Normal),
+        Font(R.font.inter_medium, FontWeight.Medium),
+        Font(R.font.inter_semibold, FontWeight.SemiBold),
+        Font(R.font.inter_bold, FontWeight.Bold),
     )
 
-/** Body style for [com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText] and markdown theme. */
+/**
+ * The spec reading family (ENC-1391): the same Inter family under its
+ * long-standing reading-style name. `spec.typography.readingTextStyle`
+ * carries this family, so Markdown prose, headings, lists, tables,
+ * and captions all render in Inter.
+ */
+val EnclaveReadingFontFamily: FontFamily = EnclaveMarkdownFontFamily
+
+/** Body style for [com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText] and markdown theme: Inter 16sp/24sp (~1.5x), Regular, 0 letter spacing (ENC-1391). */
 val LlmBodyTextStyle: TextStyle =
     TextStyle(
-        fontFamily = EnclaveReadingFontFamily,
+        fontFamily = EnclaveMarkdownFontFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 16.sp,
-        lineHeight = 26.sp,
+        lineHeight = 24.sp,
         letterSpacing = 0.sp,
-    )
-
-/** Assistant-response reading body (ENC-782): [LlmBodyTextStyle] enlarged to 18/29 for chat replies. */
-val LlmAssistantBodyTextStyle: TextStyle =
-    LlmBodyTextStyle.copy(
-        fontSize = 18.sp,
-        lineHeight = 29.sp,
     )
 
 /**

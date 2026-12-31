@@ -9,8 +9,10 @@
 //! - **Streaming**: tokens arrive via `Message::ChatStreamTick`; `markdown::Content::push_str`
 //!   performs incremental parsing so committed blocks stay stable while the tail grows.
 //! - **Target UI**: assistant transcript (no bubble), mirroring Android `StreamableMarkdownText`.
-//! - **Fonts**: Source Serif 4 body (Android `EnclaveReadingFontFamily` /
-//!   `LlmBodyTextStyle`); platform monospace for code (`FontFamily.Monospace`).
+//! - **Fonts**: Source Serif 4 body (desktop-local; Android Markdown
+//!   moved to Inter 16sp/24sp in ENC-1391 — desktop keeps Source Serif 4
+//!   until a desktop ticket moves it); platform monospace for code
+//!   (`FontFamily.Monospace`).
 //! - **Theming**: Neobrutalist tokens from [`theme`](../theme.rs).
 //!
 //! Uses [`markdown::Content::push_str`] for incremental parsing and a
@@ -90,7 +92,8 @@ impl Default for StreamingMarkdownState {
 }
 
 pub fn markdown_settings(app_theme: AppTheme) -> markdown::Settings {
-    // Android `LlmBodyTextStyle`: 16sp body, 26sp line height.
+    // Desktop-local reading size: 16 body. (Android `LlmBodyTextStyle`
+    // is now Inter 16sp/24sp per ENC-1391; desktop keeps its serif body.)
     markdown::Settings::with_text_size(16, markdown_style(app_theme))
 }
 

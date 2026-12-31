@@ -57,7 +57,11 @@ ripple/state-layer/content-color details to Material primitives fed by the
 - **Typography semantics:** `labelLarge` for buttons, body as reading style,
   gospel `bodySmall` letter-spacing adjustment, never weight 300; gospel font
   families (Shippopotamus Sans, falling back to Roboto Flex/Google Sans Flex
-  variable until a gospel font asset ships).
+  variable until a gospel font asset ships). Markdown reading text is the
+  ENC-1391 exception: assistant Markdown in ChatScreen uses bundled Inter
+  (400/500/600/700, `EnclaveMarkdownFontFamily` / `LlmBodyTextStyle` 16sp/24sp)
+  for prose, headings, lists, tables, and captions. App UI type stays on
+  the gospel system-sans fallback; Source Serif 4 no longer ships on Android.
 - **Borders/elevation:** borders on outlined variants only (1dp outline
   role, 2dp accent when focused); filled/tonal/elevated variants are borderless
   and separate via tonal tiers + standard M3 elevation. That elevation is not
@@ -129,7 +133,7 @@ dark-first intent; 48dp targets; tonal no-hard-shadow direction.
 |---|---|---|
 | C1–C6 | Accent, dark surfaces, text ramp, borders, pure black/white, light+Dynamic Color | **Resolved for Material (Tonal):** gospel palette live via `ShippopotamusTokens`. |
 | C7 | Hard shadows / Neo geometry | **Closed by removal (ENC-1050):** the Neo family is deleted; no hard offset shadows remain except the locked user-bubble shadow. |
-| C8 | Typography | Open. Legacy `Type.kt` reading style is preserve-mode; the Neo IBM Plex scale branch is deleted (ENC-1050); new work follows gospel M3 scale. |
+| C8 | Typography | Open. `Type.kt` Markdown reading style is Inter 16sp/24sp since ENC-1391 (headings/code per `Theme.kt`); the Neo IBM Plex scale branch is deleted (ENC-1050); new UI work follows the gospel M3 scale on the system-sans fallback. |
 | C9 | Spacing system | Open. No Spacing object yet; use spec roles (§2 exceptions) over ad-hoc padding. |
 | C10 | Component metrics | Open (heights/switch/nav/field metrics). Button shape: see §2 (pill ratified, ENC-1052). |
 | C11 | Input bar | Open vs field spec, but §4 lock wins for existing chat input until explicitly migrated. |

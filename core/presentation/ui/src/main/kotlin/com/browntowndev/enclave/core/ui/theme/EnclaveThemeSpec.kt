@@ -458,8 +458,8 @@ private fun styleSpecFrom(style: TextStyle): EnclaveTextStyleSpec =
 
 /**
  * Tonal typography (ENC-38): system sans (`FontFamily.Default`) UI with the
- * bundled Source Serif 4 reading style (the canonical [LlmBodyTextStyle]
- * from `Type.kt`). All fifteen scale roles — display
+ * bundled Inter reading style (the canonical [LlmBodyTextStyle] from
+ * `Type.kt`, ENC-1391). All fifteen scale roles — display
  * included — are extracted from Gospel `ShippopotamusTypography` so the
  * gospel token object stays the single source for the Material scale;
  * deltas vs the former `Type.kt` values are recorded in the ENC-38

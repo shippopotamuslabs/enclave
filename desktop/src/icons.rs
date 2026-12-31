@@ -3,9 +3,11 @@
 use iced::widget::svg;
 use once_cell::sync::Lazy;
 
-// Font assets mirror Android `core/presentation/ui/.../theme/Type.kt`:
-// - `EnclaveUiFontFamily`: IBM Plex Sans (UI chrome, user bubbles, input)
-// - `EnclaveReadingFontFamily`: Source Serif 4 (assistant reading body)
+// Font assets (desktop-local; Android diverged in ENC-1391):
+// - IBM Plex Sans (UI chrome, user bubbles, input) — desktop only
+// - Source Serif 4 (assistant reading body) — desktop only; Android
+//   Markdown moved to Inter (`EnclaveMarkdownFontFamily`) in ENC-1391,
+//   while desktop keeps Source Serif 4 until a desktop ticket moves it
 // - Code spans/blocks: platform monospace (Compose `FontFamily.Monospace`)
 
 // IBM Plex Sans — UI chrome
