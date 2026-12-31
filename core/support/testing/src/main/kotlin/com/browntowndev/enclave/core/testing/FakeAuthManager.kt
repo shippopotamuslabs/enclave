@@ -24,6 +24,9 @@ class FakeAuthManager(
 
     override suspend fun signInWithGoogle(): Result<UserProfile> {
         signInCallCount++
+        // Mirror the Firebase auth-state listener: a successful sign-in emits
+        // Authenticated so collectors observe the new account (ENC-1372).
+        signInResult.onSuccess { setAuthState(AuthState.Authenticated(it)) }
         return signInResult
     }
 
@@ -31,6 +34,9 @@ class FakeAuthManager(
 
     override suspend fun signOut(): Result<Unit> {
         signOutCallCount++
+        // Mirror the Firebase auth-state listener: a successful sign-out emits
+        // Unauthenticated (ENC-1372 regression coverage for the cancel path).
+        signOutResult.onSuccess { setAuthState(AuthState.Unauthenticated) }
         return signOutResult
     }
 }

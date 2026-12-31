@@ -11,10 +11,6 @@ class TosSheetTest {
     private val preferencesUseCases = FakeSettingsPreferencesUseCases()
     private val authUseCases = FakeSettingsAuthUseCases()
     private val errorHandler = FakeViewModelErrorHandler()
-    private val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
-    private val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
-    private val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
-    private val createVaultUseCase = FakeCreateVaultUseCase()
     private val cryptoManager =
         com.browntowndev.enclave.core.testing
             .FakeCryptoManagerPort()
@@ -39,15 +35,14 @@ class TosSheetTest {
                     com.browntowndev.enclave.application.usecase.security.VaultReconciler(
                         cryptoManager = cryptoManager,
                         cloudSyncPort = cloudSyncPort,
-                        vaultMetadataPort = vaultMetadataPort,
-                        detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                        bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                        unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                        createVaultUseCase = createVaultUseCase,
-                        adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                        cleanupPort = com.browntowndev.enclave.core.testing.FakeCleanupRepository(),
+                        biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort(),
                         startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                     ),
                 transientState = SettingsTransientStateHolder(),
+                localDataOwner = com.browntowndev.enclave.application.usecase.security.LocalDataOwner(
+                    com.browntowndev.enclave.core.testing.FakeSettingsPort(),
+                ),
             )
         sheetVisibility = MutableStateFlow(SheetVisibilityState())
     }

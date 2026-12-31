@@ -260,6 +260,7 @@ class LocalModelConfigureViewModelTest {
                     SettingsAuthUseCasesImpl(
                         loginWithGoogle = loginWithGoogleUseCase,
                         logout = logoutUseCase,
+                        signOutWithoutLocalTeardown = FakeSignOutWithoutLocalTeardownUseCase(),
                         getAuthState = getAuthStateUseCase,
                     ),
                 memories = SettingsMemoriesUseCasesImpl(memoriesRepository),

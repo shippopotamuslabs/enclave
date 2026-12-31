@@ -7,7 +7,8 @@ import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
 import com.browntowndev.enclave.application.usecase.security.StartInitialSyncUseCase
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultFromStoredMetadataUseCase
+import com.browntowndev.enclave.application.usecase.auth.SignOutWithoutLocalTeardownUseCase
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -42,11 +43,8 @@ class MainViewModelTestFixture {
     val cryptoManager = FakeCryptoManagerPort()
     val cloudSyncPort = FakeCloudSyncPort()
     val vaultMetadataPort = FakeVaultMetadataPort()
-    val createVaultUseCase = FakeCreateVaultUseCase()
-    val unlockVaultUseCase = FakeUnlockVaultUseCase()
-    val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase(events)
-    val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(events)
-    val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase(events)
+    val cleanupRepository = com.browntowndev.enclave.core.testing.FakeCleanupRepository()
+    val biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort()
     val startCloudSyncListeningUseCase = FakeStartCloudSyncListeningUseCase(events)
     val errorHandler = FakeViewModelErrorHandler()
     val syncOrchestrator = FakeSyncOrchestrator()
@@ -71,18 +69,8 @@ class MainViewModelTestFixture {
             VaultReconciler(
                 cryptoManager = cryptoManager,
                 cloudSyncPort = cloudSyncPort,
-                vaultMetadataPort = vaultMetadataPort,
-                detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                unlockVaultFromStoredMetadataUseCase =
-                    UnlockVaultFromStoredMetadataUseCase(
-                        unlockVaultUseCase = unlockVaultUseCase,
-                        cryptoManager = cryptoManager,
-                        vaultMetadataPort = vaultMetadataPort,
-                        cloudSyncPort = cloudSyncPort,
-                    ),
-                createVaultUseCase = createVaultUseCase,
-                adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                cleanupPort = cleanupRepository,
+                biometricPort = biometricPort,
                 startInitialSyncUseCase =
                     StartInitialSyncUseCase(
                         syncOrchestrator = syncOrchestrator,
@@ -116,6 +104,8 @@ class MainViewModelTestFixture {
                 MainVaultDeps(
                     vaultSession = vaultSession,
                     vaultReconciler = vaultReconciler,
+                    signOutWithoutLocalTeardownUseCase = SignOutWithoutLocalTeardownUseCase(authManager),
+                    localDataOwner = LocalDataOwner(settingsPort),
                 ),
             errorHandler = errorHandler,
         )

@@ -81,6 +81,7 @@ internal data class SettingsUiStateCreateArgs(
     val syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
     val syncRetryRequired: Boolean = false,
     val isGoogleSignInInFlight: Boolean = false,
+    val accountSwitchWipe: AccountSwitchWipeState = AccountSwitchWipeState(),
     val localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> = emptyMap(),
     val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
     val enabledModelsState: EnabledModelsState =
@@ -173,6 +174,10 @@ class SettingsUiStateAssembler
             val syncIndexingStatus = args.syncIndexingStatus
             val syncRetryRequired = args.syncRetryRequired
             val isGoogleSignInInFlight = args.isGoogleSignInInFlight
+            val pendingAccountSwitchWipe = args.accountSwitchWipe.pendingAccountSwitchWipe
+            val isAccountSwitchWipeRunning = args.accountSwitchWipe.isAccountSwitchWipeRunning
+            val accountSwitchWipeLocalDataMayBeDeleted =
+                args.accountSwitchWipe.accountSwitchWipeLocalDataMayBeDeleted
             val localModelPresence = args.localModelPresence
             val providedMonthlyUsageResult = args.providedMonthlyUsageResult
             val accountPresence = authState.toAccountPresence(persistedSettings.accountPresenceChoice)
@@ -382,6 +387,9 @@ class SettingsUiStateAssembler
                         // Failed status never renders a second retry affordance.
                         showSyncRetry = syncRetryRequired && syncIndexingStatus == SyncIndexingStatus.Idle,
                         isGoogleSignInInFlight = isGoogleSignInInFlight,
+                        pendingAccountSwitchWipe = pendingAccountSwitchWipe,
+                        isAccountSwitchWipeRunning = isAccountSwitchWipeRunning,
+                        accountSwitchWipeLocalDataMayBeDeleted = accountSwitchWipeLocalDataMayBeDeleted,
                     ),
                 customization =
                     CustomizationUiState(

@@ -120,6 +120,7 @@ private class StubSettingsMediaUseCases : SettingsMediaUseCases {
 private class StubSettingsAuthUseCases : SettingsAuthUseCases {
     override val loginWithGoogle: LoginWithGoogleUseCase get() = unused()
     override val logout: LogoutUseCase get() = unused()
+    override val signOutWithoutLocalTeardown: com.browntowndev.enclave.application.usecase.auth.SignOutWithoutLocalTeardownUseCase get() = unused()
     override val getAuthState: GetAuthStateUseCase get() = unused()
 }
 

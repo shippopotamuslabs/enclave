@@ -86,6 +86,19 @@ open class LogoutUseCase
         }
     }
 
+/**
+ * Signs out without local teardown (ENC-1372). Local data stays on this device.
+ * Unlike [LogoutUseCase], this never clears Room, the device key, or vault metadata.
+ * The account-switch cancel path uses this so the previous account keeps its data.
+ */
+open class SignOutWithoutLocalTeardownUseCase
+    @Inject
+    constructor(
+        private val authManager: AuthManagerPort,
+    ) {
+        open suspend operator fun invoke(): Result<Unit> = authManager.signOut()
+    }
+
 open class GetAuthStateUseCase
     @Inject
     constructor(

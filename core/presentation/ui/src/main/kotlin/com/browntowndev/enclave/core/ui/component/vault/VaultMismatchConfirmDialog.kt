@@ -19,30 +19,33 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
- * Confirmation dialog the user must accept before [com.browntowndev.enclave.domain.usecase
- * .security.AdoptCloudVaultUseCase] runs. The adopter is destructive — it wipes all local Room
- * data — so silent execution is forbidden.
+ * Confirmation dialog the user must accept before the account-switch wipe runs.
+ * The wipe is destructive — it deletes all local data on this device — so silent
+ * execution is forbidden (ENC-1372).
  *
  * On the canonical [EnclaveAlertDialog] spec chrome (ENC-439, ENC-446 extraction):
  * panel shape, `surfaceRaised` container, `textPrimary` title, `textMuted` body.
  *
- * @param isReconciling when true, the confirm and cancel buttons disable and a spinner replaces
- *   the confirm-button label so the user knows the clobber is in flight.
+ * @param isWipeInProgress when true, the confirm and cancel buttons disable and a spinner
+ *   replaces the confirm-button label so the user knows the wipe is in flight.
+ * @param localDataMayBeDeleted when true, a previous wipe attempt already started deleting
+ *   local data, so the copy must not promise that cancelling keeps the data (ENC-1372).
  */
 @Composable
 fun VaultMismatchConfirmDialog(
-    isReconciling: Boolean,
+    isWipeInProgress: Boolean,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
+    localDataMayBeDeleted: Boolean = false,
 ) {
     val spec = EnclaveThemeAccessor.spec
 
     EnclaveAlertDialog(
-        onDismissRequest = { if (!isReconciling) onCancel() },
+        onDismissRequest = { if (!isWipeInProgress) onCancel() },
         properties =
             DialogProperties(
-                dismissOnBackPress = !isReconciling,
-                dismissOnClickOutside = !isReconciling,
+                dismissOnBackPress = !isWipeInProgress,
+                dismissOnClickOutside = !isWipeInProgress,
             ),
         icon = {
             Icon(
@@ -54,46 +57,60 @@ fun VaultMismatchConfirmDialog(
         },
         title = {
             Text(
-                text = "Replace local data with cloud?",
+                text = "You signed in with a different account.",
                 style = spec.typography.titleLarge,
             )
         },
         text = {
-            VaultMismatchDialogText(spec = spec)
+            VaultMismatchDialogText(spec = spec, localDataMayBeDeleted = localDataMayBeDeleted)
         },
         confirmButton = {
             EnclaveTextButton(
                 onClick = onConfirm,
-                enabled = !isReconciling,
+                enabled = !isWipeInProgress,
             ) {
-                VaultMismatchConfirmLabel(isReconciling = isReconciling, spec = spec)
+                VaultMismatchConfirmLabel(isWipeInProgress = isWipeInProgress, spec = spec)
             }
         },
         dismissButton = {
             EnclaveTextButton(
                 text = "Cancel",
                 onClick = onCancel,
-                enabled = !isReconciling,
+                enabled = !isWipeInProgress,
             )
         },
     )
 }
 
 @Composable
-private fun VaultMismatchDialogText(spec: com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec) {
+private fun VaultMismatchDialogText(
+    spec: com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec,
+    localDataMayBeDeleted: Boolean,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "This device's encryption key does not match the one stored in your account.",
+            text = "The local data on this device belongs to the previous account.",
             style = spec.typography.bodyMedium,
         )
         Text(
             text =
-                "Continuing will erase all local chats, memories, and studio media on this " +
-                    "device, then re-download everything from your account. This cannot be undone.",
+                if (localDataMayBeDeleted) {
+                    "Local data on this device may already have been deleted. " +
+                        "Delete local data and continue signing in with the new account? " +
+                        "This cannot be undone."
+                } else {
+                    "Delete local data on this device and continue signing in with the new account? " +
+                        "This cannot be undone."
+                },
             style = spec.typography.bodyMedium,
         )
         Text(
-            text = "Cancel keeps your local data intact and skips cloud sync for this session.",
+            text =
+                if (localDataMayBeDeleted) {
+                    "Cancel signs you out of the new account. It does not restore local data."
+                } else {
+                    "Cancel keeps the local data. The app signs you out of the new account."
+                },
             style = spec.typography.bodySmall,
             color = spec.colors.textMuted,
         )
@@ -102,21 +119,21 @@ private fun VaultMismatchDialogText(spec: com.browntowndev.enclave.core.ui.theme
 
 @Composable
 private fun VaultMismatchConfirmLabel(
-    isReconciling: Boolean,
+    isWipeInProgress: Boolean,
     spec: com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec,
 ) {
-    if (isReconciling) {
+    if (isWipeInProgress) {
         EnclaveCircularProgressIndicator(
             modifier = Modifier.size(18.dp),
             color = spec.colors.error,
         )
         Text(
-            text = "  Replacing...",
+            text = "  Deleting...",
             color = spec.colors.error,
         )
     } else {
         Text(
-            text = "Replace local",
+            text = "Delete local data",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = spec.colors.error,

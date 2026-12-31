@@ -28,6 +28,9 @@ open class StartInitialSyncUseCase
             }
         }
 
+        /** Cancels enqueued and running sync work through the orchestrator (ENC-1372). */
+        open fun cancelSyncWork() = syncOrchestrator.cancelSyncWork()
+
         open suspend fun retrySyncAndIndexing() {
             if (entitlementPort.entitlementState.value.cloudSyncGateFailureOrNull() == null) {
                 syncOrchestrator.enqueueInitialSync(uploadLocalFirst = false)

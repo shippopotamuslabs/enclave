@@ -15,6 +15,7 @@ class FakeBiometricPort : BiometricPort {
 
     private val secureValues = mutableMapOf<String, String>()
     val clearSecureValueCalls = mutableListOf<String>()
+    var clearSecureValueFailure: Throwable? = null
     var authenticateResult: Result<Unit> = Result.success(Unit)
 
     fun seedSecureValue(key: String, value: String = "sealed") {
@@ -47,6 +48,7 @@ class FakeBiometricPort : BiometricPort {
 
     override fun clearSecureValue(key: String) {
         clearSecureValueCalls += key
+        clearSecureValueFailure?.let { throw it }
         secureValues.remove(key)
     }
 }

@@ -69,6 +69,12 @@ internal class SettingsViewModel
 
         fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope)
 
+
+        fun onConfirmAccountSwitchWipe() = generalDelegate.onConfirmAccountSwitchWipe(viewModelScope)
+
+        fun onCancelAccountSwitchWipe() =
+            generalDelegate.onCancelAccountSwitchWipe(viewModelScope) { byokState.snackbarChannel.trySend(it) }
+
         fun onLogout() = generalDelegate.onLogout(viewModelScope)
 
         fun onRetrySyncAndIndexing() = generalDelegate.onRetrySyncAndIndexing(viewModelScope)

@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
+import com.browntowndev.enclave.application.usecase.auth.SignOutWithoutLocalTeardownUseCase
 import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
@@ -143,6 +144,7 @@ class SettingsAuthUseCasesImpl
     constructor(
         override val loginWithGoogle: LoginWithGoogleUseCase,
         override val logout: LogoutUseCase,
+        override val signOutWithoutLocalTeardown: SignOutWithoutLocalTeardownUseCase,
         override val getAuthState: GetAuthStateUseCase,
     ) : SettingsAuthUseCases
 

@@ -171,8 +171,12 @@ class FakeCleanupRepository : CleanupPort {
     /** When set, [clearUserContent] throws this after recording the call. */
     var clearUserContentFailure: Throwable? = null
 
+    /** When set, [clearAllData] throws this after recording the call. */
+    var clearAllDataFailure: Throwable? = null
+
     override suspend fun clearAllData() {
         clearAllDataCallCount++
+        clearAllDataFailure?.let { throw it }
     }
 
     override suspend fun clearUserContent() {

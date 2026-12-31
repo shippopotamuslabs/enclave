@@ -65,8 +65,11 @@ class FakeCloudSyncPort : CloudSyncPort {
         record("stopListening")
     }
 
+    var stopListeningAndAwaitFailure: Throwable? = null
+
     override suspend fun stopListeningAndAwait() {
         record("stopListeningAndAwait")
+        stopListeningAndAwaitFailure?.let { throw it }
     }
 
     var clearLocalPersistenceResult: Result<Unit> = Result.success(Unit)

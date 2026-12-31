@@ -205,6 +205,13 @@ internal data class DeletionTransientState(
     val reassignmentOptions: List<ReassignmentOptionUi> = emptyList(),
 )
 
+/** ENC-1372: account-switch wipe confirmation state for the settings home slice. */
+internal data class AccountSwitchWipeState(
+    val pendingAccountSwitchWipe: Boolean = false,
+    val isAccountSwitchWipeRunning: Boolean = false,
+    val accountSwitchWipeLocalDataMayBeDeleted: Boolean = false,
+)
+
 internal data class SettingsUiStateSources(
     val persistedSettings: Flow<SettingsData>,
     val localAssets: Flow<List<LocalModelAsset>>,
@@ -236,6 +243,7 @@ internal data class SettingsUiStateSources(
         kotlinx.coroutines.flow.flowOf(com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle),
     val syncRetryRequired: StateFlow<Boolean> = MutableStateFlow(false),
     val isGoogleSignInInFlight: StateFlow<Boolean> = MutableStateFlow(false),
+    val accountSwitchWipe: Flow<AccountSwitchWipeState> = flowOf(AccountSwitchWipeState()),
     val usageSpendSummary: Flow<UsageSpendSummary>,
     val modelPackRows: Flow<List<ModelPackSettingsRow>> = kotlinx.coroutines.flow.flowOf(emptyList()),
     val localModelPresence: Flow<Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow>> =
@@ -308,6 +316,7 @@ class SettingsUiStateFactory
                         syncIndexingStatus = searchAndSyncIndexing.syncIndexingStatus,
                         syncRetryRequired = searchAndSyncIndexing.syncRetryRequired,
                         isGoogleSignInInFlight = searchAndSyncIndexing.isGoogleSignInInFlight,
+                        accountSwitchWipe = searchAndSyncIndexing.accountSwitchWipe,
                         localModelPresence = localModelPresence,
                         providedMonthlyUsageResult = providedMonthlyUsageResult,
                         enabledModelsState = repository.enabledModelsState,

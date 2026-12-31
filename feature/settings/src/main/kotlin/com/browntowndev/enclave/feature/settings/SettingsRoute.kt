@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.browntowndev.enclave.core.ui.component.assignment.toDefaultModelTarget
+import com.browntowndev.enclave.core.ui.component.vault.VaultMismatchConfirmDialog
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
@@ -116,6 +117,15 @@ private fun SettingsRouteContent(
     onDeleteVaultCredential: (VaultDeleteRequest, () -> Unit) -> Unit,
     onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
 ) {
+    // ENC-1372: account-switch wipe confirmation after a settings sign-in changed uid.
+    if (uiState.home.pendingAccountSwitchWipe) {
+        VaultMismatchConfirmDialog(
+            isWipeInProgress = uiState.home.isAccountSwitchWipeRunning,
+            onConfirm = viewModel::onConfirmAccountSwitchWipe,
+            onCancel = viewModel::onCancelAccountSwitchWipe,
+            localDataMayBeDeleted = uiState.home.accountSwitchWipeLocalDataMayBeDeleted,
+        )
+    }
     SettingsScreen(
         onDeleteApiModelConfig = { id, onSuccess -> viewModel.onDeleteApiModelConfig(ApiModelConfigurationId(id), onSuccess) },
         onDeleteApiModelAsset = { id, onSuccess -> viewModel.onDeleteApiModelAsset(ApiCredentialsId(id), onSuccess) },

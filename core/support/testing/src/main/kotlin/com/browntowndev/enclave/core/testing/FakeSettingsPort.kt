@@ -223,6 +223,10 @@ class FakeSettingsPort(
         mutate { it.copy(accountPresenceChoice = choice) }
     }
 
+    override suspend fun updateLocalDataOwnerUid(uid: String?) {
+        mutate { it.copy(localDataOwnerUid = uid) }
+    }
+
     override suspend fun updateAgeConfirmed(confirmed: Boolean) {
         ageConfirmed = confirmed
         mutate { it.copy(ageConfirmed = confirmed) }

@@ -70,6 +70,7 @@ class SettingsRepositoryImpl
             private val DICTATION_STYLE_KEY = stringPreferencesKey("settings_dictation_style")
             private val ONBOARDING_COMPLETED_KEY = booleanPreferencesKey("settings_onboarding_completed")
             private val ACCOUNT_PRESENCE_CHOICE_KEY = stringPreferencesKey("settings_account_presence_choice")
+            private val LOCAL_DATA_OWNER_UID_KEY = stringPreferencesKey("settings_local_data_owner_uid")
             private val AGE_CONFIRMED_KEY = booleanPreferencesKey("settings_age_confirmed")
             private val AUTOMATIC_ERROR_TRACKING_ENABLED_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
@@ -169,6 +170,7 @@ class SettingsRepositoryImpl
                                     null
                                 }
                             },
+                        localDataOwnerUid = preferences[LOCAL_DATA_OWNER_UID_KEY],
                         ageConfirmed = preferences[AGE_CONFIRMED_KEY] ?: false,
                         automaticErrorTrackingEnabled =
                             preferences[AUTOMATIC_ERROR_TRACKING_ENABLED_KEY] ?: false,
@@ -318,6 +320,16 @@ class SettingsRepositoryImpl
         override suspend fun updateAccountPresenceChoice(choice: AccountPresenceChoice) {
             dataStore.edit { preferences ->
                 preferences[ACCOUNT_PRESENCE_CHOICE_KEY] = choice.name
+            }
+        }
+
+        override suspend fun updateLocalDataOwnerUid(uid: String?) {
+            dataStore.edit { preferences ->
+                if (uid == null) {
+                    preferences.remove(LOCAL_DATA_OWNER_UID_KEY)
+                } else {
+                    preferences[LOCAL_DATA_OWNER_UID_KEY] = uid
+                }
             }
         }
 

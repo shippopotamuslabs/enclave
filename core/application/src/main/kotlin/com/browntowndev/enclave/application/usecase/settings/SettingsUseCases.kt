@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.settings
 import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.auth.LogoutUseCase
+import com.browntowndev.enclave.application.usecase.auth.SignOutWithoutLocalTeardownUseCase
 import com.browntowndev.enclave.application.usecase.byok.ClearDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
@@ -115,6 +116,7 @@ interface SettingsMediaUseCases {
 interface SettingsAuthUseCases {
     val loginWithGoogle: LoginWithGoogleUseCase
     val logout: LogoutUseCase
+    val signOutWithoutLocalTeardown: SignOutWithoutLocalTeardownUseCase
     val getAuthState: GetAuthStateUseCase
 }
 

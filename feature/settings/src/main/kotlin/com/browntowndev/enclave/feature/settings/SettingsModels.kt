@@ -142,6 +142,12 @@ data class SettingsHomeUiState(
     val showSyncRetry: Boolean = false,
     /** ENC-1371: true while a Google sign-in sequence is in flight; disables sign-in buttons. */
     val isGoogleSignInInFlight: Boolean = false,
+    /** ENC-1372: true while an account-switch wipe confirmation is pending after sign-in. */
+    val pendingAccountSwitchWipe: Boolean = false,
+    /** ENC-1372: true while the confirmed account-switch wipe runs. */
+    val isAccountSwitchWipeRunning: Boolean = false,
+    /** ENC-1372: a wipe attempt may already have deleted local data; cancel copy must not promise otherwise. */
+    val accountSwitchWipeLocalDataMayBeDeleted: Boolean = false,
 )
 
 @Immutable

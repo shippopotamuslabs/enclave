@@ -86,10 +86,6 @@ class SettingsViewModelEventTest {
                 .FakeEmbeddingProgressPort()
 
         val deletionHelper = SettingsDeletionHelper(settingsUseCases.deletion, reassignmentOptionUiMapper, errorHandler)
-        val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
-        val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
-        val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
-        val createVaultUseCase = FakeCreateVaultUseCase()
         val cryptoManager =
             com.browntowndev.enclave.core.testing
                 .FakeCryptoManagerPort()
@@ -107,15 +103,14 @@ class SettingsViewModelEventTest {
                 com.browntowndev.enclave.application.usecase.security.VaultReconciler(
                     cryptoManager = cryptoManager,
                     cloudSyncPort = cloudSyncPort,
-                    vaultMetadataPort = vaultMetadataPort,
-                    detectVaultReconciliationStateUseCase = detectVaultReconciliationStateUseCase,
-                    bootstrapCloudVaultFromLocalUseCase = bootstrapCloudVaultFromLocalUseCase,
-                    unlockVaultFromStoredMetadataUseCase = FakeUnlockVaultFromStoredMetadataUseCase(),
-                    createVaultUseCase = createVaultUseCase,
-                    adoptCloudVaultUseCase = adoptCloudVaultUseCase,
+                    cleanupPort = com.browntowndev.enclave.core.testing.FakeCleanupRepository(),
+                    biometricPort = com.browntowndev.enclave.core.testing.FakeBiometricPort(),
                     startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                 ),
                 transientState = SettingsTransientStateHolder(),
+                localDataOwner = com.browntowndev.enclave.application.usecase.security.LocalDataOwner(
+                    com.browntowndev.enclave.core.testing.FakeSettingsPort(),
+                ),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val localModelsDelegate =

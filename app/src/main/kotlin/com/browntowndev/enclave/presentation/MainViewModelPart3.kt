@@ -4,14 +4,13 @@ import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
-import com.browntowndev.enclave.application.usecase.security.VaultReconciler
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
+import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Cloud-reconciliation flow split out of [MainViewModel] so the class stays under the TooManyFunctions
- * threshold (ENC-1031).
+ * Cloud-sync start and account-switch wipe flow split out of [MainViewModel] so the class
+ * stays under the TooManyFunctions threshold (ENC-1031, ENC-1372).
  */
 
 private fun MainViewModel.markCloudSyncStarted() {
@@ -59,8 +58,10 @@ internal suspend fun MainViewModel.startCloudSyncAndListen(initialUpload: Boolea
             markCloudSyncStartFailed()
             false
         }
-        else -> {
-            DebugLog.e(MainViewModel.TAG, "startCloudSyncAndListen: unexpected sync result")
+        is VaultReconcileResult.WipeFailedBeforeDestructive,
+        is VaultReconcileResult.WipeFailedAfterDestructiveStart,
+        -> {
+            DebugLog.e(MainViewModel.TAG, "startCloudSyncAndListen: unexpected wipe result")
             markCloudSyncStartFailed()
             false
         }
@@ -68,40 +69,48 @@ internal suspend fun MainViewModel.startCloudSyncAndListen(initialUpload: Boolea
 }
 
 /**
- * User confirmed the destructive clobber. Runs the adopter (wipes Room, caches cloud
- * DEK, persists cloud metadata, clears the biometric Keystore alias) and then starts
- * the Firestore listener so Room re-populates from cloud.
+ * User confirmed the account-switch wipe. Deletes local data on this device, then starts
+ * the Firestore listener so this device re-populates from the new account.
  */
-fun MainViewModel.confirmAdoptCloud() {
+fun MainViewModel.confirmAccountSwitchWipe() {
     val ready = startupState.value as? AppStartupState.Ready ?: return
-    val pending = ready.pendingVaultReconciliation ?: return
-    if (pending.isReconciling) return
-    val payload = pendingVaultReconciliationPayload ?: return
+    if (!ready.pendingAccountSwitchWipe || ready.isUnlocking) return
+    // ENC-1372: set synchronously before launching so a fast double-tap cannot
+    // start a second wipe; every failure path below clears it again.
+    mutableStartupStateFlow().update {
+        if (it is AppStartupState.Ready) it.copy(isUnlocking = true) else it
+    }
 
     vmScope.launch(
         errorHandler.appCoroutineExceptionHandler(
             ViewModelOperationNames.VAULT_CLOUD_ADOPT,
-            "Failed to adopt cloud vault",
-            "Failed to replace local data with cloud",
+            "Failed to delete local data for account switch",
+            "Failed to delete local data",
             classification = FailureClassification.EXPECTED,
         ),
     ) {
-        mutableStartupStateFlow().update {
-            if (it is AppStartupState.Ready) {
-                it.copy(pendingVaultReconciliation = pending.copy(isReconciling = true))
-            } else {
-                it
-            }
-        }
-        if (!runCloudAdoption(pending, payload)) return@launch
+        if (!runAccountSwitchWipe()) return@launch
         initializeModelsIfNeeded()
+        // The wipe succeeded: local data now belongs to the signed-in account.
+        val newOwnerUid =
+            ((startupState.value as? AppStartupState.Ready)?.authState as? VaultAuthUiState.Authenticated)
+                ?.user
+                ?.uid
+                ?: lastAuthenticatedUid
+        if (newOwnerUid != null) {
+            localDataOwner.setOwnerUid(newOwnerUid)
+            ownerClaimAttemptedUid = newOwnerUid
+        }
+        pendingWipePreviousUid = null
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) {
                 it.copy(
-                    pendingVaultReconciliation = null,
+                    pendingAccountSwitchWipe = false,
+                    localDataMayBeDeleted = false,
                     cloudSyncDeferred = false,
                     isVaultLocked = false,
                     vaultErrorMessage = null,
+                    isUnlocking = false,
                 )
             } else {
                 it
@@ -110,54 +119,77 @@ fun MainViewModel.confirmAdoptCloud() {
     }
 }
 
-private suspend fun MainViewModel.runCloudAdoption(
-    pending: PendingReconciliation,
-    payload: VaultReconciliationOutcome.MismatchRequiresClobber,
-): Boolean {
-    // Adoption skips the local upload — Room is empty after clearAllData; nothing to push.
-    val result = vaultReconciler.confirmAdoption(payload)
-    return when (result) {
+private suspend fun MainViewModel.runAccountSwitchWipe(): Boolean {
+    // The wipe skips the local upload — Room is empty after clearAllData; nothing to push.
+    return when (val result = vaultReconciler.confirmAccountSwitchWipe()) {
         is VaultReconcileResult.SyncStarted,
         is VaultReconcileResult.SyncSubscriptionRequired,
         -> {
             markCloudSyncStarted()
-            pendingVaultReconciliationPayload = null
             true
         }
         is VaultReconcileResult.SyncFailed -> {
-            DebugLog.e(
-                MainViewModel.TAG,
-                "startCloudSyncAndListen: cloud sync worker failed: ${result.cause?.message}",
+            // The wipe already deleted local data; only the sync start failed.
+            reportVaultFailure("vault_sync_failed", result.cause, "Failed to start cloud sync")
+            failAccountSwitchWipe("Failed to start cloud sync", localDataMayBeDeleted = true)
+            false
+        }
+        is VaultReconcileResult.WipeFailedBeforeDestructive -> {
+            reportVaultFailure(
+                "vault_wipe_failed",
+                result.cause,
+                "Failed to delete local data on this device",
             )
-            pendingVaultReconciliationPayload = null
-            markCloudSyncStartFailed()
-            failCloudAdoption(pending, null)
+            failAccountSwitchWipe("Failed to delete local data on this device", localDataMayBeDeleted = false)
             false
         }
-        is VaultReconcileResult.AdoptFailed -> {
-            DebugLog.e(MainViewModel.TAG, "confirmAdoptCloud: adoption failed", result.cause)
-            failCloudAdoption(pending, "Failed to replace local data with cloud")
-            false
-        }
-        else -> {
-            failCloudAdoption(pending, null)
+        is VaultReconcileResult.WipeFailedAfterDestructiveStart -> {
+            reportVaultFailure(
+                "vault_wipe_failed",
+                result.cause,
+                "Failed to delete local data on this device",
+            )
+            failAccountSwitchWipe("Failed to delete local data on this device", localDataMayBeDeleted = true)
             false
         }
     }
 }
 
-private fun MainViewModel.failCloudAdoption(
-    pending: PendingReconciliation,
-    vaultErrorMessage: String?,
+private fun MainViewModel.failAccountSwitchWipe(
+    vaultErrorMessage: String,
+    localDataMayBeDeleted: Boolean,
 ) {
     mutableStartupStateFlow().update {
         if (it is AppStartupState.Ready) {
             it.copy(
-                pendingVaultReconciliation = pending.copy(isReconciling = false),
-                vaultErrorMessage = vaultErrorMessage ?: it.vaultErrorMessage,
+                isUnlocking = false,
+                cloudSyncDeferred = true,
+                localDataMayBeDeleted = localDataMayBeDeleted,
+                vaultErrorMessage = vaultErrorMessage,
             )
         } else {
             it
         }
     }
+}
+
+/**
+ * ENC-1372: records exactly one EXPECTED outcome for a returned confirm-wipe
+ * failure, mirroring the settings `reportVaultSyncFailure` mapping
+ * (`vault.reconcile`, bounded reason as dev message). The launch handler
+ * never sees these returned variants, so recording here cannot double-emit.
+ */
+private fun MainViewModel.reportVaultFailure(
+    reason: String,
+    cause: Throwable?,
+    userMessage: String,
+) {
+    val failureCause = cause ?: IllegalStateException(reason)
+    errorHandler.handleExpected(
+        operationName = "vault.reconcile",
+        userMessage = userMessage,
+        cause = failureCause,
+        errorType = appFailureErrorType(failureCause),
+        devMessage = reason,
+    )
 }

@@ -10,6 +10,7 @@ import androidx.work.WorkerParameters
 import androidx.work.impl.utils.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
@@ -58,11 +59,19 @@ class SyncOrchestratorImplTest {
         workManager = WorkManager.getInstance(context)
         telemetry = FakeTelemetry()
         currentUid = "user-1"
+        val emitter =
+            SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
         orchestrator =
             SyncOrchestratorImpl(
                 workManager,
                 { currentUid },
-                SyncExpectedFailureEmitter(telemetry, SystemClock(), CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+                emitter,
+                CloudSyncTrigger(
+                    workManager,
+                    FakeEntitlementPort(),
+                    emitter,
+                    CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+                ),
             )
     }
 

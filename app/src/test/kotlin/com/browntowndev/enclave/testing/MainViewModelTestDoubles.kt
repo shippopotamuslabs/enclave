@@ -3,8 +3,6 @@ package com.browntowndev.enclave.testing
 import kotlinx.coroutines.Dispatchers
 
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeBiometricPort
-import com.browntowndev.enclave.core.testing.FakeCleanupRepository
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
@@ -19,24 +17,17 @@ import com.browntowndev.enclave.core.testing.FakeUtilityModelPort
 import com.browntowndev.enclave.core.testing.download.FakeModelDownloadOrchestrator
 import com.browntowndev.enclave.core.testing.FakeModelFileScanner
 import com.browntowndev.enclave.core.testing.FakeTransactionProvider
-import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.domain.model.download.ModelScanResult
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.download.CheckModelEligibilityUseCase
 import com.browntowndev.enclave.application.usecase.download.CheckModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.download.ResolveSd15QnnPackCatalogAssetUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
-import com.browntowndev.enclave.application.usecase.security.AdoptCloudVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.BootstrapCloudVaultFromLocalUseCase
-import com.browntowndev.enclave.application.usecase.security.CreateVaultUseCase
-import com.browntowndev.enclave.application.usecase.security.DetectVaultReconciliationStateUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
-import com.browntowndev.enclave.application.usecase.security.UnlockVaultUseCase
 import kotlinx.coroutines.delay
 
 /**
@@ -100,87 +91,10 @@ class FakeInitializeModelsUseCase(
     }
 }
 
-class FakeCreateVaultUseCase : CreateVaultUseCase(FakeCryptoManagerPort()) {
-    val calls = mutableListOf<Pair<String, ByteArray>>()
-    var result: Result<ByteArray> = Result.success(byteArrayOf(1, 2, 3))
 
-    override suspend fun invoke(password: String, salt: ByteArray): Result<ByteArray> {
-        calls += password to salt
-        return result
-    }
-}
 
-class FakeUnlockVaultUseCase :
-    UnlockVaultUseCase(FakeCryptoManagerPort()) {
-    var callCount = 0
-    var result: Result<Unit> = Result.success(Unit)
 
-    override suspend fun invoke(
-        password: String,
-        salt: ByteArray,
-        wrappedDek: ByteArray,
-        kdfIterations: Int,
-    ): Result<Unit> {
-        callCount++
-        return result
-    }
-}
 
-class FakeDetectVaultReconciliationStateUseCase(
-    private val events: MutableList<String>? = null,
-) : DetectVaultReconciliationStateUseCase(
-        FakeCryptoManagerPort(),
-        FakeVaultMetadataPort(),
-        FakeCloudSyncPort(),
-    ) {
-    var result: Result<VaultReconciliationOutcome> =
-        Result.success(VaultReconciliationOutcome.NoCloudVault)
-
-    /** Runs inside invoke before the result is returned (for mid-flight state assertions). */
-    var invokeHook: ((String) -> Unit)? = null
-    val calls = mutableListOf<String>()
-
-    override suspend fun invoke(password: String): Result<VaultReconciliationOutcome> {
-        calls += password
-        events?.add("detect")
-        invokeHook?.invoke(password)
-        return result
-    }
-}
-
-class FakeAdoptCloudVaultUseCase(
-    private val events: MutableList<String>? = null,
-) : AdoptCloudVaultUseCase(
-        FakeCryptoManagerPort(),
-        FakeVaultMetadataPort(),
-        FakeCleanupRepository(),
-        FakeBiometricPort(),
-        FakeCloudSyncPort(),
-    ) {
-    val calls = mutableListOf<VaultReconciliationOutcome.MismatchRequiresClobber>()
-    var result: Result<Unit> = Result.success(Unit)
-
-    override suspend fun invoke(
-        payload: VaultReconciliationOutcome.MismatchRequiresClobber,
-    ): Result<Unit> {
-        calls += payload
-        events?.add("adopt")
-        return result
-    }
-}
-
-class FakeBootstrapCloudVaultFromLocalUseCase(
-    private val events: MutableList<String>? = null,
-) : BootstrapCloudVaultFromLocalUseCase(FakeVaultMetadataPort(), FakeCloudSyncPort()) {
-    var callCount = 0
-    var result: Result<Unit> = Result.success(Unit)
-
-    override suspend fun invoke(): Result<Unit> {
-        callCount++
-        events?.add("bootstrap")
-        return result
-    }
-}
 
 class FakeStartCloudSyncListeningUseCase(
     private val events: MutableList<String>? = null,

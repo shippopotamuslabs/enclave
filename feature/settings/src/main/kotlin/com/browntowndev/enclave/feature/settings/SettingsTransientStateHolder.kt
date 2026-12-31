@@ -32,6 +32,17 @@ internal class SettingsTransientStateHolder
         // disables the sign-in buttons (single-flight guard lives in the delegate).
         val isGoogleSignInInFlight = MutableStateFlow(false)
 
+        // ENC-1372: true while an account-switch wipe confirmation is pending
+        // after a settings sign-in changed the authenticated uid.
+        val pendingAccountSwitchWipe = MutableStateFlow(false)
+
+        // ENC-1372: true while the confirmed account-switch wipe runs.
+        val isAccountSwitchWipeRunning = MutableStateFlow(false)
+
+        // ENC-1372: a wipe attempt already started deleting local data, so the
+        // confirmation must not promise that cancelling keeps the data.
+        val accountSwitchWipeLocalDataMayBeDeleted = MutableStateFlow(false)
+
         fun onUsageSpendPeriodChange(period: UsagePeriodUi) {
             usageSpendPeriod.value = period
         }
@@ -47,5 +58,8 @@ internal class SettingsTransientStateHolder
             currentXApiKey.value = ""
             syncRetryRequired.value = false
             isGoogleSignInInFlight.value = false
+            pendingAccountSwitchWipe.value = false
+            isAccountSwitchWipeRunning.value = false
+            accountSwitchWipeLocalDataMayBeDeleted.value = false
         }
     }

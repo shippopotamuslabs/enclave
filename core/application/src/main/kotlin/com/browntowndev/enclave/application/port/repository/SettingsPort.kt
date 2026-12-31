@@ -40,6 +40,10 @@ data class SettingsData(
     val tavilyVaultCredentialId: String? = null,
     val exaVaultCredentialId: String? = null,
     val xVaultCredentialId: String? = null,
+    // ENC-1372: persisted uid that owns the local data on this device. Survives
+    // process death and sign-out so a later sign-in as a different account can be
+    // detected after a cold start. Null on fresh installs and legacy data.
+    val localDataOwnerUid: String? = null,
 ) {
     /**
      * Whether the selected web-search backend can run: the toggle is on and
@@ -107,6 +111,9 @@ interface SettingsPort {
     suspend fun updateOnboardingCompleted(completed: Boolean)
 
     suspend fun updateAccountPresenceChoice(choice: AccountPresenceChoice)
+
+    /** Persists the uid that owns local data; `null` clears it (ENC-1372). */
+    suspend fun updateLocalDataOwnerUid(uid: String?)
 
     suspend fun updateAgeConfirmed(confirmed: Boolean)
 

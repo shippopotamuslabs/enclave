@@ -7,7 +7,6 @@ import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.application.port.auth.AuthState
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.update.AppUpdateResult
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
@@ -24,26 +23,21 @@ import kotlinx.coroutines.launch
 
 internal fun MainViewModel.initializeApp() {
     vmScope.launch {
-        val isLocked = vaultSession.isVaultLocked()
+        val coldStartGate = resolveColdStartOwnerGate()
+        val ownerGate = coldStartGate.ownerGate
+        val isLocked = vaultSession.isVaultLocked() || ownerGate
 
         DebugLog.d(MainViewModel.TAG, "initializeApp: isLocked=$isLocked")
 
         try {
-            val modelsResult =
-                if (isLocked) {
-                    null
-                } else {
-                    resumePendingIndexingOnLaunch()
-                    // Suspends until network fetch, DB update, and cache init complete.
-                    // Returns DownloadModelsResult with scan result to avoid duplicate scanning.
-                    initializeModelsUseCase()
-                }
+            val modelsResult = initialModelsResult(isLocked)
 
             collectStartupState(
                 modelsResult = modelsResult,
                 initializationError = null,
                 isVaultLocked = isLocked,
                 vaultErrorMessage = if (isLocked) LOCKED_VAULT_MESSAGE else null,
+                cloudSyncDeferred = ownerGate,
             )
             startColdStartSyncIfUnlocked(isLocked)
         } catch (e: CancellationException) {
@@ -65,6 +59,16 @@ internal fun MainViewModel.initializeApp() {
     }
 }
 
+private suspend fun MainViewModel.initialModelsResult(isLocked: Boolean): DownloadModelsResult? =
+    if (isLocked) {
+        null
+    } else {
+        resumePendingIndexingOnLaunch()
+        // Suspends until network fetch, DB update, and cache init complete.
+        // Returns DownloadModelsResult with scan result to avoid duplicate scanning.
+        initializeModelsUseCase()
+    }
+
 private fun MainViewModel.startColdStartSyncIfUnlocked(isLocked: Boolean) {
     if (isLocked) return
     vmScope.launch {
@@ -73,7 +77,7 @@ private fun MainViewModel.startColdStartSyncIfUnlocked(isLocked: Boolean) {
             ready != null && !ready.isVaultLocked && ready.authState is VaultAuthUiState.Authenticated
         }
         mutableStartupStateFlow().update {
-            if (it is AppStartupState.Ready && it.pendingVaultReconciliation == null) it.copy(cloudSyncDeferred = false) else it
+            if (it is AppStartupState.Ready && !it.pendingAccountSwitchWipe) it.copy(cloudSyncDeferred = false) else it
         }
         startCloudListenerIfEligible()
     }
@@ -95,6 +99,7 @@ private suspend fun MainViewModel.collectStartupState(
     initializationError: String?,
     isVaultLocked: Boolean,
     vaultErrorMessage: String?,
+    cloudSyncDeferred: Boolean = false,
 ) {
     // Enclave Cloud default users defer local downloads (ENC-588 routing fix).
     getDefaultModelsUseCase().onEach { assignments ->
@@ -113,25 +118,19 @@ private suspend fun MainViewModel.collectStartupState(
     collectOnboardingCompleted()
     val onboardingCompleted = vaultSession.onboardingCompleted()
     getAuthStateUseCase().onEach { authState ->
+        val authenticatedUid = (authState as? AuthState.Authenticated)?.user?.uid
         if (authState is AuthState.Authenticated) {
             lastAuthenticatedUid = authState.user.uid
         }
+        val gate = ownerGateFor(authenticatedUid)
         val vaultAuthUiState = authState.toVaultAuthUiState()
         val dekCached = !vaultSession.isVaultLocked()
-        val vaultLockedNow = !dekCached
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) {
-                // Cached DEK is authoritative — auth token refresh must never re-lock an active session.
-                // While unlock work is in flight, keep the gate state stable until commitVaultUnlocked().
-                val nextVaultLocked =
-                    when {
-                        dekCached -> false
-                        it.isUnlocking -> it.isVaultLocked
-                        else -> vaultLockedNow
-                    }
                 it.copy(
                     authState = vaultAuthUiState,
-                    isVaultLocked = nextVaultLocked,
+                    isVaultLocked = nextVaultLocked(it, gate, authenticatedUid, dekCached),
+                    pendingAccountSwitchWipe = it.pendingAccountSwitchWipe || gate.ownerMismatch,
                 )
             } else {
                 // An update check resolving before startup completes is
@@ -145,7 +144,9 @@ private suspend fun MainViewModel.collectStartupState(
                     modelsResult = modelsResult,
                     initializationError = initializationError,
                     vaultErrorMessage = vaultErrorMessage,
-                    isVaultLocked = isVaultLocked,
+                    isVaultLocked = isVaultLocked || gate.ownerMismatch,
+                    pendingAccountSwitchWipe = gate.ownerMismatch,
+                    cloudSyncDeferred = cloudSyncDeferred || gate.ownerMismatch,
                     onboardingCompleted = pendingOnboardingCompleted ?: onboardingCompleted,
                     availableVersionName = pendingUpdate?.versionName,
                     updateDownloadUrl = pendingUpdate?.downloadUrl,
@@ -233,42 +234,35 @@ fun MainViewModel.loginWithGoogle() {
             classification = FailureClassification.EXPECTED,
         ),
     ) {
-        val previousUid =
-            ((startupState.value as? AppStartupState.Ready)?.authState as? VaultAuthUiState.Authenticated)
-                ?.user
-                ?.uid
-                ?: lastAuthenticatedUid
         val signedInProfile = loginWithGoogleUseCase().getOrThrow()
-        val uidChanged = previousUid != signedInProfile.uid
-        lastAuthenticatedUid = signedInProfile.uid
-        pendingVaultReconciliationPayload = null
-        if (!uidChanged && !vaultSession.isVaultLocked()) {
-            // Same-user sign-in finished after local unlock (slow OAuth). Preserve session.
-            DebugLog.d(MainViewModel.TAG, "loginWithGoogle: same user vault already unlocked, preserving session")
-            commitVaultUnlocked()
-            mutableStartupStateFlow().update {
-                if (it is AppStartupState.Ready) {
-                    it.copy(
-                        cloudSyncDeferred = false,
-                        vaultErrorMessage = null,
-                        pendingVaultReconciliation = null,
-                    )
-                } else {
-                    it
-                }
-            }
-            startCloudListenerIfEligible()
+        val signedInUid = signedInProfile.uid
+        lastAuthenticatedUid = signedInUid
+        // ENC-1372: the persisted local-data owner decides the switch, so a sign-in
+        // as a different account is gated even from a signed-out cold start.
+        val isSwitch = localDataOwner.isAccountSwitch(signedInUid)
+        if (!isSwitch && !vaultSession.isVaultLocked()) {
+            preserveSessionAfterSignIn(signedInUid)
             return@launch
         }
-        // UID changed or vault locked: drop any cached DEK and require password unlock + vault reconciliation.
+        // Account switch or vault locked: drop any cached DEK, cancel sync work, and
+        // lock. A switch also raises the wipe confirmation and records the owner as
+        // the previous uid; a same/fresh sign-in claims ownership (sync starts after
+        // the vault unlock retry on this locked path).
         vaultReconciler.prepareForReauth()
-        markUidChangedPayload(uidChanged)
+        if (isSwitch) {
+            pendingWipePreviousUid = localDataOwner.ownerUid()
+        } else {
+            localDataOwner.setOwnerUid(signedInUid)
+            ownerClaimAttemptedUid = signedInUid
+            pendingWipePreviousUid = null
+        }
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) {
                 it.copy(
                     isVaultLocked = true,
                     vaultErrorMessage = null,
-                    pendingVaultReconciliation = pendingForUidChange(uidChanged),
+                    pendingAccountSwitchWipe = isSwitch,
+                    localDataMayBeDeleted = false,
                     cloudSyncDeferred = true,
                 )
             } else {
@@ -278,9 +272,28 @@ fun MainViewModel.loginWithGoogle() {
     }
 }
 
-private fun MainViewModel.markUidChangedPayload(uidChanged: Boolean) {
-    if (!uidChanged) return
-    pendingVaultReconciliationPayload = VaultReconciliationOutcome.MismatchRequiresClobber(ByteArray(32), "", "", null)
+/**
+ * Same-user (or fresh) sign-in finished after local unlock (slow OAuth): preserve
+ * the session and claim local-data ownership where sync (re)starts.
+ */
+private suspend fun MainViewModel.preserveSessionAfterSignIn(signedInUid: String) {
+    DebugLog.d(MainViewModel.TAG, "loginWithGoogle: same user vault already unlocked, preserving session")
+    localDataOwner.setOwnerUid(signedInUid)
+    ownerClaimAttemptedUid = signedInUid
+    pendingWipePreviousUid = null
+    commitVaultUnlocked()
+    mutableStartupStateFlow().update {
+        if (it is AppStartupState.Ready) {
+            it.copy(
+                cloudSyncDeferred = false,
+                vaultErrorMessage = null,
+                pendingAccountSwitchWipe = false,
+                localDataMayBeDeleted = false,
+            )
+        } else {
+            it
+        }
+    }
+    startCloudListenerIfEligible()
 }
 
-private fun pendingForUidChange(uidChanged: Boolean): PendingReconciliation? = if (uidChanged) PendingReconciliation() else null

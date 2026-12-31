@@ -5,6 +5,8 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
+import com.browntowndev.enclave.application.usecase.auth.SignOutWithoutLocalTeardownUseCase
+import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
@@ -35,4 +37,6 @@ class MainVaultDeps
     constructor(
         val vaultSession: VaultSessionInteractor,
         val vaultReconciler: VaultReconciler,
+        val signOutWithoutLocalTeardownUseCase: SignOutWithoutLocalTeardownUseCase,
+        val localDataOwner: LocalDataOwner,
     )

@@ -28,7 +28,7 @@ fun MainViewModel.unlockVault() {
 
         try {
             initializeModelsIfNeeded()
-            if ((startupState.value as? AppStartupState.Ready)?.pendingVaultReconciliation != null) return@launch
+            if ((startupState.value as? AppStartupState.Ready)?.pendingAccountSwitchWipe == true) return@launch
             if (vaultSession.isVaultLocked()) {
                 mutableStartupStateFlow().update {
                     if (it is AppStartupState.Ready) it.copy(vaultErrorMessage = "Vault is locked. Try again.") else it
@@ -48,7 +48,7 @@ fun MainViewModel.unlockVault() {
  * unlock must also start the sync cold start never started.
  */
 private suspend fun MainViewModel.startSyncAfterRetryUnlock() {
-    if ((startupState.value as? AppStartupState.Ready)?.pendingVaultReconciliation == null) {
+    if ((startupState.value as? AppStartupState.Ready)?.pendingAccountSwitchWipe != true) {
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) it.copy(cloudSyncDeferred = false) else it
         }
