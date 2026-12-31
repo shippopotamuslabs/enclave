@@ -293,6 +293,34 @@ class MainViewModelVaultCharacterizationTest {
             assertEquals(1, fixture.fakeInitializeModelsUseCase.callCount)
         }
 
+    // ENC-1349: gate verdict is OVERLAP, so model init stays pre-Ready and sync
+    // starts only after it completes. Gate model init itself (ENC-1348 gated
+    // only the sync await, which cannot observe this ordering).
+    @Test
+    fun `unlocked cold start does not start sync while model init is gated`() =
+        runTest(testDispatcher) {
+            stubAuthenticatedExistingVaultUnlock()
+            val releaseModels = CompletableDeferred<Unit>()
+            fixture.fakeInitializeModelsUseCase.gate = releaseModels
+
+            val viewModel = fixture.createViewModel()
+            advanceUntilIdle()
+
+            assertEquals(1, fixture.fakeInitializeModelsUseCase.callCount)
+            assertTrue(viewModel.startupState.value is AppStartupState.Loading)
+            assertTrue(fixture.syncOrchestrator.awaitCalls.isEmpty())
+            assertTrue(fixture.syncOrchestrator.enqueueCalls.isEmpty())
+            assertFalse(events.contains("startSync"))
+
+            releaseModels.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals(listOf(false), fixture.syncOrchestrator.awaitCalls)
+            assertTrue(events.indexOf("initModelsDone") >= 0)
+            assertTrue(events.indexOf("initModelsDone") < events.indexOf("startSync"))
+            assertNotNull(readyState(viewModel).modelsResult)
+        }
+
     @Test
     fun `unlocked cold start sync failure after commit stays unlocked deferred with error and no second VM outcome`() =
         runTest(testDispatcher) {

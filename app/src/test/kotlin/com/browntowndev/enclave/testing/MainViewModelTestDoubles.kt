@@ -28,6 +28,7 @@ import com.browntowndev.enclave.application.usecase.modelconfig.SyncLocalModelRe
 import com.browntowndev.enclave.application.usecase.modelconfig.SyncUtilityModelRegistryUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncListeningUseCase
 import com.browntowndev.enclave.application.usecase.security.StartCloudSyncResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 
 /**
@@ -82,11 +83,14 @@ class FakeInitializeModelsUseCase(
     var result: DownloadModelsResult = emptyModelsResult()
     var delayMs: Long = 0
     var callCount = 0
+    var gate: CompletableDeferred<Unit>? = null
 
     override suspend fun invoke(): DownloadModelsResult {
         callCount++
         events?.add("initModels")
+        gate?.await()
         if (delayMs > 0) delay(delayMs)
+        events?.add("initModelsDone")
         return result
     }
 }
