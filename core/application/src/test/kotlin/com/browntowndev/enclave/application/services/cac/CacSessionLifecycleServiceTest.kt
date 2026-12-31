@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -44,6 +45,10 @@ class CacSessionLifecycleServiceTest {
     private fun newService(
         pollIntervalMs: Long = 10L,
         pollTimeoutMs: Long = 50L,
+        artifactPort: com.browntowndev.enclave.core.testing.FakeCacArtifactPort =
+            com.browntowndev.enclave.core.testing.FakeCacArtifactPort(),
+        itemPort: com.browntowndev.enclave.core.testing.FakeLibraryItemPort =
+            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
     ): CacSessionLifecycleService =
         CacSessionLifecycleService(
             sessionPort,
@@ -52,7 +57,7 @@ class CacSessionLifecycleServiceTest {
             scheduler,
             com.browntowndev.enclave.application.services.cac.CacSessionArtifactPull(
                 scheduler = artifactScheduler,
-                ingestArtifacts = testIngestArtifactsUseCase(messagePort),
+                ingestArtifacts = testIngestArtifactsUseCase(messagePort, artifactPort, itemPort),
                 messagePort = messagePort,
             ),
             pollIntervalMs,
@@ -645,21 +650,84 @@ class CacSessionLifecycleServiceTest {
             assertTrue(sessionPort.toolCalls.none { it.startsWith("writeFile:") })
         }
 
+    @Test
+    fun `pullArtifactsAfterTurn enqueues backstop and keeps the session alive`() =
+        runTest {
+            seedBinding()
+            seedDaemonState()
+            val origin = com.browntowndev.enclave.domain.model.chat.MessageId("msg-turn")
+
+            newService().pullArtifactsAfterTurn("chat-1", origin)
+
+            assertEquals(listOf(Triple("session-1", "chat-1", "msg-turn")), artifactScheduler.enqueued)
+            assertTrue(sessionPort.calls.isEmpty())
+            val stored = store.stored("chat-1")!!
+            assertEquals(CacSessionStatus.RUNNING, stored.status)
+            assertTrue(!stored.pendingStop)
+        }
+
+    @Test
+    fun `pullArtifactsAfterTurn runs the inline ingest anchored to the origin message`() =
+        runTest {
+            seedBinding()
+            seedDaemonState()
+            val artifactPort = com.browntowndev.enclave.core.testing.FakeCacArtifactPort()
+            val itemPort = com.browntowndev.enclave.core.testing.FakeLibraryItemPort()
+            val bytes = "turn output".toByteArray()
+            val sha =
+                java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            artifactPort.seed(
+                "session-1",
+                com.browntowndev.enclave.domain.model.cac.CacArtifactInfo(
+                    "art-1",
+                    "notes.txt",
+                    "text/plain",
+                    bytes.size.toLong(),
+                    sha,
+                ),
+                com.browntowndev.enclave.domain.model.cac.CacArtifactDownload(bytes, "text/plain"),
+            )
+            val origin = com.browntowndev.enclave.domain.model.chat.MessageId("msg-turn")
+
+            newService(artifactPort = artifactPort, itemPort = itemPort)
+                .pullArtifactsAfterTurn("chat-1", origin)
+
+            val items = itemPort.observeAllItems().first()
+            assertEquals(1, items.size)
+            assertEquals(origin, items.single().provenance.messageId)
+            assertEquals(listOf("art-1"), artifactPort.ackedArtifactIds)
+        }
+
+    @Test
+    fun `pullArtifactsAfterTurn pulls nothing for terminal pending-stop or missing bindings`() =
+        runTest {
+            val origin = com.browntowndev.enclave.domain.model.chat.MessageId("msg-turn")
+
+            newService().pullArtifactsAfterTurn("chat-missing", origin)
+            assertTrue(artifactScheduler.enqueued.isEmpty())
+
+            seedBinding(status = CacSessionStatus.DONE)
+            newService().pullArtifactsAfterTurn("chat-1", origin)
+            assertTrue(artifactScheduler.enqueued.isEmpty())
+
+            seedBinding(pendingStop = true)
+            newService().pullArtifactsAfterTurn("chat-1", origin)
+            assertTrue(artifactScheduler.enqueued.isEmpty())
+            assertTrue(sessionPort.calls.isEmpty())
+        }
+
 }
 
 /** Real ingest use case over empty fakes: inline pull is a no-op list call in lifecycle tests. */
 internal fun testIngestArtifactsUseCase(messagePort: com.browntowndev.enclave.application.port.repository.MessagePort =
     com.browntowndev.enclave.core.testing.FakeMessagePort(),
-): com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase =
-    com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase(
+    artifactPort: com.browntowndev.enclave.core.testing.FakeCacArtifactPort =
         com.browntowndev.enclave.core.testing.FakeCacArtifactPort(),
-        com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
-            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
-            com.browntowndev.enclave.core.testing.TestClock(0L),
-            com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort(),
-            com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
-        ),
-        com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort(),
-        com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort(),
-        messagePort,
+    itemPort: com.browntowndev.enclave.core.testing.FakeLibraryItemPort =
+        com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+): com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase =
+    com.browntowndev.enclave.core.testing.fakeIngestCacSessionArtifactsUseCase(
+        messagePort = messagePort,
+        artifactPort = artifactPort,
+        itemPort = itemPort,
     )

@@ -134,6 +134,7 @@ import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCas
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
+import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.application.port.media.SpeechState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -964,6 +965,53 @@ class RecordingInferenceOrchestrator(
         super.clearOptimisticUser()
     }
 }
+
+/**
+ * [com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator]
+ * over the standard fakes (ENC-1357): the one construction turn-end pull
+ * tests share instead of hand-rolling the collaborator graph.
+ */
+fun fakeInferenceOrchestrator(
+    chatUseCases: FakeChatUseCases,
+    applicationScope: kotlinx.coroutines.CoroutineScope,
+    pullCacArtifactsAfterTurnUseCase: com.browntowndev.enclave.application.usecase.cac.PullCacArtifactsAfterTurnUseCase? =
+        null,
+    settingsUseCases: SettingsUseCases = FakeChatSettingsUseCases(),
+    cancelInferenceUseCase: com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase =
+        FakeCancelInferenceUseCase(),
+    reconcileDeadTurnsUseCase: com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase? =
+        null,
+    errorHandler: com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler =
+        FakeViewModelErrorHandler(),
+    savedStateHandle: androidx.lifecycle.SavedStateHandle = androidx.lifecycle.SavedStateHandle(),
+    turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
+): com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator =
+    com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator(
+        chatUseCases = chatUseCases,
+        settingsUseCases = settingsUseCases,
+        cancelInferenceUseCase = cancelInferenceUseCase,
+        activeChatTurnSnapshotUseCase =
+            com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(
+                FakeActiveChatTurnSnapshotPort(),
+            ),
+        requestTurnCancelUseCase =
+            com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
+        reconcileDeadTurnsUseCase =
+            reconcileDeadTurnsUseCase
+                ?: com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
+                    FakeChatPort(),
+                    turnSessionRegistry,
+                    com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
+                    com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
+                ),
+        errorHandler = errorHandler,
+        savedStateHandle = savedStateHandle,
+        stopPipelineUseCase =
+            com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
+        applicationScope = applicationScope,
+        pullCacArtifactsAfterTurnUseCase =
+            pullCacArtifactsAfterTurnUseCase ?: com.browntowndev.enclave.application.usecase.cac.PullCacArtifactsAfterTurnUseCase.inactive(),
+    )
 
 // ---------- ChatUseCases bundle fake ----------
 

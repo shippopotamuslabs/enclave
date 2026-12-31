@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -77,6 +78,19 @@ interface CacSessionLifecyclePort {
         chatId: String,
         status: CacSessionStatus,
     ): CacChatBinding?
+
+    /**
+     * Pulls CAC artifacts after a completed chat turn (ENC-1357) while the
+     * bound session stays alive: enqueues the WorkManager backstop, then
+     * runs the inline ingest anchored to [originMessageId] (the producing
+     * assistant message). No-op when the chat has no binding, the binding
+     * is tombstoned (`pendingStop`), or the session is already terminal.
+     * Pull failures never throw into the turn; the backstop retries.
+     */
+    suspend fun pullArtifactsAfterTurn(
+        chatId: String,
+        originMessageId: MessageId,
+    ) {}
 }
 
 /** No-op lifecycle for contexts without a binding store (tests, previews). */
@@ -121,4 +135,9 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
         chatId: String,
         status: CacSessionStatus,
     ): CacChatBinding? = null
+
+    override suspend fun pullArtifactsAfterTurn(
+        chatId: String,
+        originMessageId: MessageId,
+    ) = Unit
 }
