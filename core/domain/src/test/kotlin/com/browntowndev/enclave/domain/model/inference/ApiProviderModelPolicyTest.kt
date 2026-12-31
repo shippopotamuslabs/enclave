@@ -358,29 +358,29 @@ class ApiProviderModelPolicyTest {
             )
 
         cases.forEach { expectation ->
-            assertEquals(expectation.isMultiAgent, ApiProviderModelPolicy.isXaiMultiAgentModel(expectation.modelId), expectation.modelId)
+            assertEquals(expectation.isMultiAgent, XaiModelPolicy.isXaiMultiAgentModel(expectation.modelId), expectation.modelId)
             assertEquals(
                 expectation.isGrok420Reasoning,
-                ApiProviderModelPolicy.isXaiGrok420ReasoningModel(expectation.modelId),
+                XaiModelPolicy.isXaiGrok420ReasoningModel(expectation.modelId),
                 expectation.modelId,
             )
             assertEquals(
                 expectation.isGrok4ReasoningFamily,
-                ApiProviderModelPolicy.isXaiGrok4ReasoningFamily(expectation.modelId),
+                XaiModelPolicy.isXaiGrok4ReasoningFamily(expectation.modelId),
                 expectation.modelId,
             )
             assertEquals(
                 expectation.isGrok4NonReasoningFamily,
-                ApiProviderModelPolicy.isXaiGrok4NonReasoningFamily(expectation.modelId),
+                XaiModelPolicy.isXaiGrok4NonReasoningFamily(expectation.modelId),
                 expectation.modelId,
             )
-            assertEquals(expectation.isGrok3, ApiProviderModelPolicy.isXaiGrok3Model(expectation.modelId), expectation.modelId)
-            assertEquals(expectation.isGrok3Mini, ApiProviderModelPolicy.isXaiGrok3MiniModel(expectation.modelId), expectation.modelId)
-            assertEquals(expectation.isReasoningModel, ApiProviderModelPolicy.isXaiReasoningModel(expectation.modelId), expectation.modelId)
-            assertEquals(expectation.isGrok420Family, ApiProviderModelPolicy.isXaiGrok420Family(expectation.modelId), expectation.modelId)
+            assertEquals(expectation.isGrok3, XaiModelPolicy.isXaiGrok3Model(expectation.modelId), expectation.modelId)
+            assertEquals(expectation.isGrok3Mini, XaiModelPolicy.isXaiGrok3MiniModel(expectation.modelId), expectation.modelId)
+            assertEquals(expectation.isReasoningModel, XaiModelPolicy.isXaiReasoningModel(expectation.modelId), expectation.modelId)
+            assertEquals(expectation.isGrok420Family, XaiModelPolicy.isXaiGrok420Family(expectation.modelId), expectation.modelId)
             assertEquals(
                 expectation.isChatReasoningContentModel,
-                ApiProviderModelPolicy.isXaiChatReasoningContentModel(expectation.modelId),
+                XaiModelPolicy.isXaiChatReasoningContentModel(expectation.modelId),
                 expectation.modelId,
             )
         }
@@ -389,25 +389,25 @@ class ApiProviderModelPolicyTest {
     @Test
     fun `SCN-POLICY-001 deepseek-reasoner classified as reasoner model`() {
         val modelId = "deepseek-reasoner"
-        assertTrue(ApiProviderModelPolicy.isDeepSeekReasonerModel(modelId))
-        assertFalse(ApiProviderModelPolicy.supportsDeepSeekClientTools(modelId))
-        assertTrue(ApiProviderModelPolicy.shouldStripReasoningContentOnAssistantReplay(modelId))
+        assertTrue(DeepSeekModelPolicy.isDeepSeekReasonerModel(modelId))
+        assertFalse(DeepSeekModelPolicy.supportsDeepSeekClientTools(modelId))
+        assertTrue(DeepSeekModelPolicy.shouldStripReasoningContentOnAssistantReplay(modelId))
     }
 
     @Test
     fun `SCN-POLICY-002 deepseek-chat classified as chat model`() {
         val modelId = "deepseek-chat"
-        assertTrue(ApiProviderModelPolicy.isDeepSeekChatModel(modelId))
-        assertTrue(ApiProviderModelPolicy.supportsDeepSeekClientTools(modelId))
-        assertFalse(ApiProviderModelPolicy.shouldStripReasoningContentOnAssistantReplay(modelId))
+        assertTrue(DeepSeekModelPolicy.isDeepSeekChatModel(modelId))
+        assertTrue(DeepSeekModelPolicy.supportsDeepSeekClientTools(modelId))
+        assertFalse(DeepSeekModelPolicy.shouldStripReasoningContentOnAssistantReplay(modelId))
     }
 
     @Test
     fun `SCN-POLICY-003 deepseek-v4-pro classified as V4 family`() {
         val modelId = "deepseek-v4-pro"
-        assertTrue(ApiProviderModelPolicy.isDeepSeekV4FamilyModel(modelId))
-        assertTrue(ApiProviderModelPolicy.isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget = 2048))
-        assertFalse(ApiProviderModelPolicy.isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget = 0))
+        assertTrue(DeepSeekModelPolicy.isDeepSeekV4FamilyModel(modelId))
+        assertTrue(DeepSeekModelPolicy.isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget = 2048))
+        assertFalse(DeepSeekModelPolicy.isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget = 0))
     }
 
     @Test
@@ -528,15 +528,15 @@ class ApiProviderModelPolicyTest {
     @Test
     fun `SCN-POLICY-008 deepseek reasoning effort maps LOW to high and XHIGH to max`() {
         val modelId = "deepseek-v4-pro"
-        assertEquals("high", ApiProviderModelPolicy.deepSeekReasoningEffortForApi(ApiReasoningEffort.LOW))
-        assertEquals("max", ApiProviderModelPolicy.deepSeekReasoningEffortForApi(ApiReasoningEffort.XHIGH))
-        assertTrue(ApiProviderModelPolicy.isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget = 1024))
+        assertEquals("high", DeepSeekModelPolicy.deepSeekReasoningEffortForApi(ApiReasoningEffort.LOW))
+        assertEquals("max", DeepSeekModelPolicy.deepSeekReasoningEffortForApi(ApiReasoningEffort.XHIGH))
+        assertTrue(DeepSeekModelPolicy.isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget = 1024))
     }
 
     @Test
     fun `SCN-INFER-EDGE-001 openrouter prefixed model ids normalize without false reasoner match`() {
         val modelId = "openrouter/deepseek/deepseek-r1"
-        assertFalse(ApiProviderModelPolicy.isDeepSeekReasonerModel(modelId))
+        assertFalse(DeepSeekModelPolicy.isDeepSeekReasonerModel(modelId))
     }
 
     @Test
@@ -669,10 +669,11 @@ class ApiProviderModelPolicyTest {
     @Test
     fun `parameterSupport embeds the reasoningPolicy for the same provider and model`() {
         val embedded =
-            ApiProviderModelPolicy.parameterSupport(
-                provider = ApiProvider.XAI,
-                modelId = "grok-4.3",
-            ).reasoningPolicy
+            ApiProviderModelPolicy
+                .parameterSupport(
+                    provider = ApiProvider.XAI,
+                    modelId = "grok-4.3",
+                ).reasoningPolicy
 
         assertEquals(
             listOf(
@@ -690,7 +691,7 @@ class ApiProviderModelPolicyTest {
     }
 
     @Test
-    fun `filterMediaModels narrows by capability provider and required tasks` () {
+    fun `filterMediaModels narrows by capability provider and required tasks`() {
         val models =
             listOf(
                 DiscoveredApiModel(id = "img-model", isImageGenerationCapable = true),
@@ -733,7 +734,7 @@ class ApiProviderModelPolicyTest {
     }
 
     @Test
-    fun `filterMediaModels FAL MUSIC uses audio-generation metadata over model id` () {
+    fun `filterMediaModels FAL MUSIC uses audio-generation metadata over model id`() {
         val models =
             listOf(
                 DiscoveredApiModel(id = "fal-ai/stable-audio", isAudioGenerationCapable = true),
@@ -753,7 +754,7 @@ class ApiProviderModelPolicyTest {
     }
 
     @Test
-    fun `mediaModelTypesFor derives slots from tasks with capability fallback` () {
+    fun `mediaModelTypesFor derives slots from tasks with capability fallback`() {
         assertEquals(
             setOf(ModelType.IMAGE_GENERATION, ModelType.IMAGE_EDIT),
             mediaModelTypesFor(
@@ -774,5 +775,4 @@ class ApiProviderModelPolicyTest {
             mediaModelTypesFor(MediaCapability.MUSIC, emptySet()),
         )
     }
-
 }

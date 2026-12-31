@@ -13,34 +13,32 @@ import kotlin.math.min
 @Suppress("MagicNumber")
 object ConversationScorer {
     /**
-     * @param userText Concatenated text of all user turns (lowercase preferred but not required).
-     * @param title Conversation title.
-     * @param userTokenCount Pre-computed CL100K token count for user text.
-     * @param createdAtMs Conversation creation timestamp, null if unknown (gets recency = 0.5).
-     * @param oldestMs Oldest conversation in the run (used for recency normalisation).
-     * @param newestMs Newest conversation in the run (used for recency normalisation).
+     * Inputs for [score]: concatenated user text (lowercase preferred but not required),
+     * conversation title, pre-computed CL100K token count for user text, conversation
+     * creation timestamp (null if unknown, gets recency = 0.5), and the oldest/newest
+     * timestamps in the run (used for recency normalisation).
      */
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun score(
-        userText: String,
-        title: String,
-        userTokenCount: Int,
-        createdAtMs: Long?,
-        oldestMs: Long,
-        newestMs: Long,
-    ): Float {
-        val lower = userText.lowercase()
+    data class ScoreInput(
+        val userText: String,
+        val title: String,
+        val userTokenCount: Int,
+        val createdAtMs: Long?,
+        val oldestMs: Long,
+        val newestMs: Long,
+    )
+
+    fun score(input: ScoreInput): Float {
+        val lower = input.userText.lowercase()
         val words = lower.split(SharedTextPatterns.WHITESPACE_REGEX).filter { it.isNotBlank() }
         val wordCount = max(1, words.size)
 
-        val volume = volumeScore(userTokenCount)
+        val volume = volumeScore(input.userTokenCount)
         val firstPerson = firstPersonScore(words, wordCount)
         val affect = affectScore(words, wordCount)
         val stance = stanceScore(lower)
-        val title = titleScore(title.lowercase())
-        val recency = recencyScore(createdAtMs, oldestMs, newestMs)
-        val noise = noiseScore(userText)
+        val title = titleScore(input.title.lowercase())
+        val recency = recencyScore(input.createdAtMs, input.oldestMs, input.newestMs)
+        val noise = noiseScore(input.userText)
 
         val p = ConversationScoringPolicy
         val weightedSum =

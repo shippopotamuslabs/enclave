@@ -49,21 +49,23 @@ class DefaultModelTargetTest {
     fun `resolveDefaultModelTarget requires exactly one target`() {
         assertEquals(
             DefaultModelTarget.Local(LocalModelConfigurationId("l1")),
-            resolveDefaultModelTarget(localConfigId = LocalModelConfigurationId("l1")),
+            resolveDefaultModelTarget(LegacyDefaultModelTargetIds(localConfigId = LocalModelConfigurationId("l1"))),
         )
         assertEquals(
             DefaultModelTarget.Provided("catalog-1"),
-            resolveDefaultModelTarget(providedModelId = "catalog-1"),
+            resolveDefaultModelTarget(LegacyDefaultModelTargetIds(providedModelId = "catalog-1")),
         )
-        assertThrows(IllegalArgumentException::class.java) { resolveDefaultModelTarget() }
+        assertThrows(IllegalArgumentException::class.java) { resolveDefaultModelTarget(LegacyDefaultModelTargetIds()) }
         assertThrows(IllegalArgumentException::class.java) {
             resolveDefaultModelTarget(
-                localConfigId = LocalModelConfigurationId("l1"),
-                apiConfigId = ApiModelConfigurationId("a1"),
+                LegacyDefaultModelTargetIds(
+                    localConfigId = LocalModelConfigurationId("l1"),
+                    apiConfigId = ApiModelConfigurationId("a1"),
+                ),
             )
         }
         assertThrows(IllegalArgumentException::class.java) {
-            resolveDefaultModelTarget(providedModelId = " ")
+            resolveDefaultModelTarget(LegacyDefaultModelTargetIds(providedModelId = " "))
         }
     }
 }

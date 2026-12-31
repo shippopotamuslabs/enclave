@@ -47,6 +47,16 @@ sealed interface DefaultModelTarget {
     }
 }
 
+/** Legacy nullable-id bag for [resolveDefaultModelTarget]: one field per target kind, all null by default. */
+data class LegacyDefaultModelTargetIds(
+    val localConfigId: LocalModelConfigurationId? = null,
+    val apiConfigId: ApiModelConfigurationId? = null,
+    val ttsProviderId: TtsProviderId? = null,
+    val mediaProviderId: MediaProviderId? = null,
+    val liveVoiceProviderId: LiveVoiceProviderId? = null,
+    val providedModelId: String? = null,
+)
+
 /**
  * The one place a legacy nullable-id bag is converted to a [DefaultModelTarget].
  *
@@ -56,24 +66,15 @@ sealed interface DefaultModelTarget {
  * lives in exactly one function. Throws [IllegalArgumentException] when the
  * bag does not name exactly one target, mirroring the entity invariant.
  */
-// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
-fun resolveDefaultModelTarget(
-    localConfigId: LocalModelConfigurationId? = null,
-    apiConfigId: ApiModelConfigurationId? = null,
-    ttsProviderId: TtsProviderId? = null,
-    mediaProviderId: MediaProviderId? = null,
-    liveVoiceProviderId: LiveVoiceProviderId? = null,
-    providedModelId: String? = null,
-): DefaultModelTarget {
+fun resolveDefaultModelTarget(ids: LegacyDefaultModelTargetIds): DefaultModelTarget {
     val targets =
         listOfNotNull(
-            localConfigId?.let { DefaultModelTarget.Local(it) },
-            apiConfigId?.let { DefaultModelTarget.Api(it) },
-            ttsProviderId?.let { DefaultModelTarget.Tts(it) },
-            mediaProviderId?.let { DefaultModelTarget.Media(it) },
-            liveVoiceProviderId?.let { DefaultModelTarget.LiveVoice(it) },
-            providedModelId?.let { DefaultModelTarget.Provided(it) },
+            ids.localConfigId?.let { DefaultModelTarget.Local(it) },
+            ids.apiConfigId?.let { DefaultModelTarget.Api(it) },
+            ids.ttsProviderId?.let { DefaultModelTarget.Tts(it) },
+            ids.mediaProviderId?.let { DefaultModelTarget.Media(it) },
+            ids.liveVoiceProviderId?.let { DefaultModelTarget.LiveVoice(it) },
+            ids.providedModelId?.let { DefaultModelTarget.Provided(it) },
         )
     require(targets.size == 1) {
         "Exactly one default-model target must be non-null (was ${targets.size})"

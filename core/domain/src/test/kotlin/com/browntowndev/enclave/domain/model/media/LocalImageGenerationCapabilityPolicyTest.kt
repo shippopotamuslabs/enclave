@@ -10,7 +10,10 @@ import org.junit.jupiter.api.Test
 class LocalImageGenerationCapabilityPolicyTest {
     @Test
     fun `CAP-005 Gen2 QNN supports SD15 and blocks SDXL with exact reason`() {
-        val capabilities = LocalImageGenerationCapabilityPolicy.resolve(SnapdragonTier.GEN2, LocalImageGenTriState.YES)
+        val capabilities =
+            LocalImageGenerationCapabilityPolicy.resolve(
+                LocalImageGenerationCapabilityPolicy.ResolveInput(SnapdragonTier.GEN2, LocalImageGenTriState.YES),
+            )
 
         assertEquals(LocalImageGenTriState.YES, capabilities.sd15NpuSupported)
         assertEquals(LocalImageGenTriState.NO, capabilities.sdxlNpuSupported)
@@ -19,7 +22,10 @@ class LocalImageGenerationCapabilityPolicyTest {
 
     @Test
     fun `CAP-006 Gen3 QNN supports SD15 SDXL and Juggernaut`() {
-        val capabilities = LocalImageGenerationCapabilityPolicy.resolve(SnapdragonTier.GEN3_PLUS, LocalImageGenTriState.YES)
+        val capabilities =
+            LocalImageGenerationCapabilityPolicy.resolve(
+                LocalImageGenerationCapabilityPolicy.ResolveInput(SnapdragonTier.GEN3_PLUS, LocalImageGenTriState.YES),
+            )
 
         assertEquals(LocalImageGenTriState.YES, capabilities.sd15NpuSupported)
         assertEquals(LocalImageGenTriState.YES, capabilities.sdxlNpuSupported)
@@ -28,7 +34,10 @@ class LocalImageGenerationCapabilityPolicyTest {
 
     @Test
     fun `CAP-009 Gen2 QNN blocks Juggernaut with exact reason`() {
-        val capabilities = LocalImageGenerationCapabilityPolicy.resolve(SnapdragonTier.GEN2, LocalImageGenTriState.YES)
+        val capabilities =
+            LocalImageGenerationCapabilityPolicy.resolve(
+                LocalImageGenerationCapabilityPolicy.ResolveInput(SnapdragonTier.GEN2, LocalImageGenTriState.YES),
+            )
 
         assertEquals(LocalImageGenTriState.NO, capabilities.juggernautXlNpuSupported)
         assertEquals(
@@ -39,7 +48,10 @@ class LocalImageGenerationCapabilityPolicyTest {
 
     @Test
     fun `CAP-007 QNN probe failure blocks all local image pack downloads`() {
-        val capabilities = LocalImageGenerationCapabilityPolicy.resolve(SnapdragonTier.GEN3_PLUS, LocalImageGenTriState.NO)
+        val capabilities =
+            LocalImageGenerationCapabilityPolicy.resolve(
+                LocalImageGenerationCapabilityPolicy.ResolveInput(SnapdragonTier.GEN3_PLUS, LocalImageGenTriState.NO),
+            )
 
         assertFalse(capabilities.isAnyBackendUsable)
         // ENC-791 characterization divergence: the live port maps an NO NPU to
@@ -58,9 +70,11 @@ class LocalImageGenerationCapabilityPolicyTest {
     fun `characterization NO NPU with MNN probe recommends the CPU fallback`() {
         val capabilities =
             LocalImageGenerationCapabilityPolicy.resolve(
-                SnapdragonTier.GEN2,
-                LocalImageGenTriState.NO,
-                mnnProbeResult = 2,
+                LocalImageGenerationCapabilityPolicy.ResolveInput(
+                    SnapdragonTier.GEN2,
+                    LocalImageGenTriState.NO,
+                    mnnProbeResult = 2,
+                ),
             )
 
         assertEquals(LocalImageGenTriState.UNKNOWN, capabilities.sd15NpuSupported)
@@ -75,9 +89,11 @@ class LocalImageGenerationCapabilityPolicyTest {
     fun `characterization UNKNOWN NPU on Gen3Plus yields UNKNOWN SDXL and no recommendation without MNN`() {
         val capabilities =
             LocalImageGenerationCapabilityPolicy.resolve(
-                SnapdragonTier.GEN3_PLUS,
-                LocalImageGenTriState.UNKNOWN,
-                mnnProbeResult = 0,
+                LocalImageGenerationCapabilityPolicy.ResolveInput(
+                    SnapdragonTier.GEN3_PLUS,
+                    LocalImageGenTriState.UNKNOWN,
+                    mnnProbeResult = 0,
+                ),
             )
 
         assertEquals(LocalImageGenTriState.UNKNOWN, capabilities.sd15NpuSupported)
@@ -92,10 +108,12 @@ class LocalImageGenerationCapabilityPolicyTest {
     fun `characterization insufficient RAM preserves probed NPU and blocks the CPU fallback`() {
         val capabilities =
             LocalImageGenerationCapabilityPolicy.resolve(
-                SnapdragonTier.GEN3_PLUS,
-                LocalImageGenTriState.YES,
-                totalMemoryBytes = 4L * 1024 * 1024 * 1024,
-                mnnProbeResult = 2,
+                LocalImageGenerationCapabilityPolicy.ResolveInput(
+                    SnapdragonTier.GEN3_PLUS,
+                    LocalImageGenTriState.YES,
+                    totalMemoryBytes = 4L * 1024 * 1024 * 1024,
+                    mnnProbeResult = 2,
+                ),
             )
 
         assertEquals(LocalImageGenTriState.YES, capabilities.npuAvailable)
@@ -110,10 +128,12 @@ class LocalImageGenerationCapabilityPolicyTest {
         val sunk = mutableListOf<String>()
         val capabilities =
             LocalImageGenerationCapabilityPolicy.resolve(
-                SnapdragonTier.GEN1,
-                LocalImageGenTriState.YES,
-                mnnProbeResult = 0,
-                diagnosticsSink = { sunk += it },
+                LocalImageGenerationCapabilityPolicy.ResolveInput(
+                    SnapdragonTier.GEN1,
+                    LocalImageGenTriState.YES,
+                    mnnProbeResult = 0,
+                    diagnosticsSink = { sunk += it },
+                ),
             )
 
         val expected =
@@ -129,9 +149,11 @@ class LocalImageGenerationCapabilityPolicyTest {
     fun `characterization UNKNOWN tier with MNN probe keeps the CPU fallback`() {
         val capabilities =
             LocalImageGenerationCapabilityPolicy.resolve(
-                SnapdragonTier.UNKNOWN,
-                LocalImageGenTriState.NO,
-                mnnProbeResult = 1,
+                LocalImageGenerationCapabilityPolicy.ResolveInput(
+                    SnapdragonTier.UNKNOWN,
+                    LocalImageGenTriState.NO,
+                    mnnProbeResult = 1,
+                ),
             )
 
         assertEquals(LocalImageGenTriState.NO, capabilities.sd15NpuSupported)
@@ -142,7 +164,10 @@ class LocalImageGenerationCapabilityPolicyTest {
 
     @Test
     fun `CAP-014 Gen1 QNN blocks SD15 NPU because graphs need Hexagon V73`() {
-        val capabilities = LocalImageGenerationCapabilityPolicy.resolve(SnapdragonTier.GEN1, LocalImageGenTriState.YES)
+        val capabilities =
+            LocalImageGenerationCapabilityPolicy.resolve(
+                LocalImageGenerationCapabilityPolicy.ResolveInput(SnapdragonTier.GEN1, LocalImageGenTriState.YES),
+            )
 
         assertEquals(LocalImageGenTriState.NO, capabilities.sd15NpuSupported)
         assertEquals(LocalImageGenTriState.NO, capabilities.sdxlNpuSupported)
@@ -154,7 +179,10 @@ class LocalImageGenerationCapabilityPolicyTest {
 
     @Test
     fun `MUT-002 QNN only SDXL-family gate fails because Gen2 QNN blocks SDXL and Juggernaut`() {
-        val capabilities = LocalImageGenerationCapabilityPolicy.resolve(SnapdragonTier.GEN2, LocalImageGenTriState.YES)
+        val capabilities =
+            LocalImageGenerationCapabilityPolicy.resolve(
+                LocalImageGenerationCapabilityPolicy.ResolveInput(SnapdragonTier.GEN2, LocalImageGenTriState.YES),
+            )
 
         assertEquals("Requires Snapdragon 8 Gen 3+ with QNN.", capabilities.disabledReasonsByModelId[LocalImageGenerationModelId.SDXL_QNN])
         assertEquals(

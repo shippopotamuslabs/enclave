@@ -235,11 +235,13 @@ class ContextWindowPlannerTest {
 
             val total =
                 ContextWindowPlanner.estimatePromptTokens(
-                    history = history,
-                    systemPrompt = systemPrompt,
-                    currentPrompt = currentPrompt,
-                    toolResultPayloads = toolResults,
-                    tokenCounter = LengthTokenCounter,
+                    ContextWindowPlanner.PromptEstimateInput(
+                        history = history,
+                        systemPrompt = systemPrompt,
+                        currentPrompt = currentPrompt,
+                        toolResultPayloads = toolResults,
+                        tokenCounter = LengthTokenCounter,
+                    ),
                 )
 
             assertEquals(22 + 5 + 9 + 19 + 8 + 30 + 15 + 30, total)
@@ -250,11 +252,13 @@ class ContextWindowPlannerTest {
         fun handlesEmptyInputs() {
             val total =
                 ContextWindowPlanner.estimatePromptTokens(
-                    history = emptyList(),
-                    systemPrompt = null,
-                    currentPrompt = "Hi",
-                    toolResultPayloads = emptyList(),
-                    tokenCounter = LengthTokenCounter,
+                    ContextWindowPlanner.PromptEstimateInput(
+                        history = emptyList(),
+                        systemPrompt = null,
+                        currentPrompt = "Hi",
+                        toolResultPayloads = emptyList(),
+                        tokenCounter = LengthTokenCounter,
+                    ),
                 )
             assertEquals(2, total)
         }
@@ -264,21 +268,25 @@ class ContextWindowPlannerTest {
         fun toolCallOverheadAdded() {
             val singleResult =
                 ContextWindowPlanner.estimatePromptTokens(
-                    history = emptyList(),
-                    systemPrompt = null,
-                    currentPrompt = "",
-                    toolResultPayloads = listOf("abc"), // 3 tokens + 30 overhead
-                    tokenCounter = LengthTokenCounter,
+                    ContextWindowPlanner.PromptEstimateInput(
+                        history = emptyList(),
+                        systemPrompt = null,
+                        currentPrompt = "",
+                        toolResultPayloads = listOf("abc"), // 3 tokens + 30 overhead
+                        tokenCounter = LengthTokenCounter,
+                    ),
                 )
             assertEquals(3 + ContextWindowPlanner.TOOL_CALL_OVERHEAD_TOKENS, singleResult)
 
             val twoResults =
                 ContextWindowPlanner.estimatePromptTokens(
-                    history = emptyList(),
-                    systemPrompt = null,
-                    currentPrompt = "",
-                    toolResultPayloads = listOf("a", "b"), // 1+30 + 1+30
-                    tokenCounter = LengthTokenCounter,
+                    ContextWindowPlanner.PromptEstimateInput(
+                        history = emptyList(),
+                        systemPrompt = null,
+                        currentPrompt = "",
+                        toolResultPayloads = listOf("a", "b"), // 1+30 + 1+30
+                        tokenCounter = LengthTokenCounter,
+                    ),
                 )
             assertEquals(2 + 2 * ContextWindowPlanner.TOOL_CALL_OVERHEAD_TOKENS, twoResults)
         }
@@ -382,9 +390,11 @@ class ContextWindowPlannerTest {
 
             val estimatedTokens =
                 ContextWindowPlanner.estimatePromptTokens(
-                    history = history,
-                    systemPrompt = null,
-                    currentPrompt = "Short prompt",
+                    ContextWindowPlanner.PromptEstimateInput(
+                        history = history,
+                        systemPrompt = null,
+                        currentPrompt = "Short prompt",
+                    ),
                 )
 
             assertTrue(
@@ -410,10 +420,12 @@ class ContextWindowPlannerTest {
 
             val estimatedTokens =
                 ContextWindowPlanner.estimatePromptTokens(
-                    history = shortHistory,
-                    systemPrompt = "You are a helpful assistant.",
-                    currentPrompt = "What's the weather?",
-                    tokenCounter = JTokkitTokenCounter,
+                    ContextWindowPlanner.PromptEstimateInput(
+                        history = shortHistory,
+                        systemPrompt = "You are a helpful assistant.",
+                        currentPrompt = "What's the weather?",
+                        tokenCounter = JTokkitTokenCounter,
+                    ),
                 )
 
             assertFalse(

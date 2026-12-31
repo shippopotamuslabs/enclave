@@ -16,7 +16,7 @@ class ConversationScorerTest {
         createdAtMs: Long? = now,
         oldestMs: Long = weekAgo,
         newestMs: Long = now,
-    ) = ConversationScorer.score(userText, title, userTokenCount, createdAtMs, oldestMs, newestMs)
+    ) = ConversationScorer.score(ConversationScorer.ScoreInput(userText, title, userTokenCount, createdAtMs, oldestMs, newestMs))
 
     // --- Volume ---
 

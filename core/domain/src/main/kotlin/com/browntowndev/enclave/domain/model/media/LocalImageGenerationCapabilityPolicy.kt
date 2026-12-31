@@ -6,6 +6,16 @@ object LocalImageGenerationCapabilityPolicy {
     const val MIN_RAM_BYTES = 8L * 1024 * 1024 * 1024
     const val SDXL_BLOCKED_REASON = "Requires Snapdragon 8 Gen 3+ with QNN."
 
+    /** Probed hardware facts for [resolve]: tier, NPU probe, RAM, ABI, MNN probe, and diagnostic sink. */
+    data class ResolveInput(
+        val snapdragonTier: SnapdragonTier,
+        val npuAvailable: LocalImageGenTriState,
+        val totalMemoryBytes: Long = Long.MAX_VALUE,
+        val isArm64: Boolean = true,
+        val mnnProbeResult: Int = 0,
+        val diagnosticsSink: (String) -> Unit = {},
+    )
+
     /**
      * Single source of the local image generation gating logic.
      *
@@ -30,40 +40,31 @@ object LocalImageGenerationCapabilityPolicy {
      * their own diagnostics list (the port, for probe diagnostics) pass a
      * sink that appends to it.
      */
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun resolve(
-        snapdragonTier: SnapdragonTier,
-        npuAvailable: LocalImageGenTriState,
-        totalMemoryBytes: Long = Long.MAX_VALUE,
-        isArm64: Boolean = true,
-        mnnProbeResult: Int = 0,
-        diagnosticsSink: (String) -> Unit = {},
-    ): LocalImageGenerationCapabilities {
+    fun resolve(input: ResolveInput): LocalImageGenerationCapabilities {
         val emittedDiagnostics = mutableListOf<String>()
         val emitDiagnostic: (String) -> Unit = { message ->
             emittedDiagnostics += message
-            diagnosticsSink(message)
+            input.diagnosticsSink(message)
         }
 
-        val hardwareBlocked = !isArm64 || totalMemoryBytes < MIN_RAM_BYTES
+        val hardwareBlocked = !input.isArm64 || input.totalMemoryBytes < MIN_RAM_BYTES
 
-        val sd15Npu = resolveSd15Npu(hardwareBlocked, snapdragonTier, npuAvailable, emitDiagnostic)
+        val sd15Npu = resolveSd15Npu(hardwareBlocked, input.snapdragonTier, input.npuAvailable, emitDiagnostic)
         val sd15Cpu =
             when {
                 hardwareBlocked -> LocalImageGenTriState.NO
-                mnnProbeResult >= 1 -> LocalImageGenTriState.YES
+                input.mnnProbeResult >= 1 -> LocalImageGenTriState.YES
                 else -> LocalImageGenTriState.NO
             }
-        val sdxlNpu = resolveSdxlNpu(hardwareBlocked, snapdragonTier, npuAvailable)
+        val sdxlNpu = resolveSdxlNpu(hardwareBlocked, input.snapdragonTier, input.npuAvailable)
         // Juggernaut shares the SDXL-family QNN gate (Gen3+).
         val juggernautNpu = sdxlNpu
 
         val disabledReasons =
             buildMap {
                 if (sdxlNpu == LocalImageGenTriState.NO &&
-                    npuAvailable == LocalImageGenTriState.YES &&
-                    snapdragonTier != SnapdragonTier.GEN3_PLUS
+                    input.npuAvailable == LocalImageGenTriState.YES &&
+                    input.snapdragonTier != SnapdragonTier.GEN3_PLUS
                 ) {
                     put(LocalImageGenerationModelId.SDXL_QNN, SDXL_BLOCKED_REASON)
                     put(LocalImageGenerationModelId.JUGGERNAUT_XL_QNN, SDXL_BLOCKED_REASON)
@@ -80,8 +81,8 @@ object LocalImageGenerationCapabilityPolicy {
             }
 
         return LocalImageGenerationCapabilities(
-            snapdragonTier = snapdragonTier,
-            npuAvailable = npuAvailable,
+            snapdragonTier = input.snapdragonTier,
+            npuAvailable = input.npuAvailable,
             sd15NpuSupported = sd15Npu,
             sd15CpuSupported = sd15Cpu,
             sdxlNpuSupported = sdxlNpu,

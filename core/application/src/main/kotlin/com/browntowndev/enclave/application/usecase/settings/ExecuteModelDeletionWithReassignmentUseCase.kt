@@ -8,9 +8,9 @@ import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModel
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteLocalModelUseCase
 import com.browntowndev.enclave.application.usecase.modelconfig.DeleteModelPackUseCase
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LegacyDefaultModelTargetIds
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
-import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
@@ -113,12 +113,13 @@ open class ExecuteModelDeletionWithReassignmentUseCase
                     setDefaultModelUseCase(
                         modelType,
                         resolveDefaultModelTarget(
-                            localConfigId = replacementLocalConfigId,
-                            apiConfigId = replacementApiConfigId,
-                            mediaProviderId = replacementMediaProviderId,
+                            LegacyDefaultModelTargetIds(
+                                localConfigId = replacementLocalConfigId,
+                                apiConfigId = replacementApiConfigId,
+                                mediaProviderId = replacementMediaProviderId,
+                            ),
                         ),
-                    )
-                        .failureOrNull()
+                    ).failureOrNull()
                 if (slotFailure != null) {
                     return slotFailure
                 }

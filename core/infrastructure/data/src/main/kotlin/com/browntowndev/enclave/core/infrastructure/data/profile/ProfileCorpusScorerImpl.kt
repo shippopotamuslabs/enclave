@@ -95,12 +95,14 @@ class ProfileCorpusScorerImpl
 
                     val score =
                         ConversationScorer.score(
-                            userText = userText,
-                            title = conv.title,
-                            userTokenCount = conv.userTokenCount,
-                            createdAtMs = conv.createdAtMs,
-                            oldestMs = oldestMs,
-                            newestMs = newestMs,
+                            ConversationScorer.ScoreInput(
+                                userText = userText,
+                                title = conv.title,
+                                userTokenCount = conv.userTokenCount,
+                                createdAtMs = conv.createdAtMs,
+                                oldestMs = oldestMs,
+                                newestMs = newestMs,
+                            ),
                         )
 
                     dao.updateSignalScore(conv.id, score)

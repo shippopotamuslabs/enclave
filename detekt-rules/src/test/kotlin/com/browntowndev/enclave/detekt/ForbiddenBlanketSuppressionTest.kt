@@ -104,6 +104,7 @@ class ForbiddenBlanketSuppressionTest {
                 """
                 abstract class ViewModel
                 class ProbeViewModel
+                    // ENC-1431: test fixture mirrors ctor suppression under test.
                     @Suppress("LongParameterList")
                     constructor() : ViewModel()
                 """.trimIndent(),
