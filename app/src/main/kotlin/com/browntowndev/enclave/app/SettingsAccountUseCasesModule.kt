@@ -4,10 +4,8 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCasesImpl
 import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsDataControlsUseCasesImpl
-import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsLiveVoiceUseCasesImpl
-import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsMediaUseCasesImpl
+import com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases
+import com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCasesImpl
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
 import com.browntowndev.enclave.application.usecase.settings.SettingsUseCases
@@ -20,14 +18,10 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class SettingsUseCasesModulePart2 {
+abstract class SettingsAccountUseCasesModule {
     @Binds
     @Singleton
-    abstract fun bindSettingsLiveVoiceUseCases(impl: SettingsLiveVoiceUseCasesImpl): SettingsLiveVoiceUseCases
-
-    @Binds
-    @Singleton
-    abstract fun bindSettingsMediaUseCases(impl: SettingsMediaUseCasesImpl): SettingsMediaUseCases
+    abstract fun bindSettingsDeletionUseCases(impl: SettingsDeletionUseCasesImpl): SettingsDeletionUseCases
 
     @Binds
     @Singleton
