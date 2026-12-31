@@ -22,10 +22,11 @@ internal object TelemetryInputTokenMetrics {
                 messageRows.mapNotNull { TelemetrySummaryBuilder.normalizedInputTokens(it) }.maxOrNull() ?: 0
             }
 
-    fun sumCacheReadInputTokens(rows: List<TurnTelemetry>): Int? = sumOrNull(rows) { it.cacheReadInputTokens }
+    fun sumCacheReadInputTokens(rows: List<TurnTelemetry>): Int? =
+        TelemetrySummaryMetrics.sumOrNull(rows) { it.cacheReadInputTokens }
 
     fun sumCacheWriteInputTokens(rows: List<TurnTelemetry>): Int? =
-        sumOrNull(rows) { it.cacheWriteInputTokens ?: it.cacheCreationInputTokens }
+        TelemetrySummaryMetrics.sumOrNull(rows) { it.cacheWriteInputTokens ?: it.cacheCreationInputTokens }
 
     /**
      * Cache read on the API hop with peak prompt size for each message. Aligns with
