@@ -1,99 +1,17 @@
 import { createHash } from 'node:crypto';
 import { expect } from 'chai';
-import { EventEmitter } from 'node:events';
 import 'mocha';
 import { createEntitlementRequiredError } from '../entitlement/assertEntitled';
 import { createFakeKmsEnvelopeClient } from '../inference/byokTestFakes';
-import { ContentDocStore, StoredField } from './contentDocStore';
 import { USER_CONTENT_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
-import { contentFunctionOptions, ContentFunctionsDeps, handleUserContentDecrypt, handleUserContentEncrypt, handleUserContentEnroll } from './contentFunctions';
-import { UserDekStore } from './userDekStore';
+import { call, expectError, makeDeps } from './contentTestFakes';
+import { contentFunctionOptions, handleUserContentDecrypt, handleUserContentEncrypt, handleUserContentEnroll } from './contentFunctions';
 
 /** ENC-1362: handler tests for user-content enroll/encrypt/decrypt. */
 
 const PLAINTEXT = 'hello secret content xyz-1362';
 const ENC_BODY = { collection: 'messages', entityId: 'entity-1', plaintext: PLAINTEXT };
-const tick = async (): Promise<void> => undefined;
-
-class FakeRequest extends EventEmitter {
-    method?: string = 'POST';
-    headers: { authorization?: string } = { authorization: 'Bearer tok-a' };
-    body: unknown;
-    constructor(o: { headers?: { authorization?: string }; body?: unknown } = {}) {
-        super();
-        if (o.headers) this.headers = o.headers;
-        if (o.body !== undefined) this.body = o.body;
-    }
-}
-
-class FakeResponse extends EventEmitter {
-    statusCode = 0;
-    headersSent = false;
-    jsonBody: unknown;
-    status(code: number): this { this.statusCode = code; return this; }
-    json(body: unknown): void { this.jsonBody = body; this.headersSent = true; }
-    writeHead(): void { this.headersSent = true; }
-    write(): boolean { this.headersSent = true; return true; }
-    end(): void { this.headersSent = true; }
-    errorCode(): string { return (this.jsonBody as { error: { code: string } }).error.code; }
-}
-
-class InMemoryDekStore implements UserDekStore {
-    private readonly map = new Map<string, string>();
-    async getWrappedDek(uid: string): Promise<string | undefined> { return this.map.get(uid); }
-    async putWrappedDekIfAbsent(uid: string, wrapped: string): Promise<string> {
-        const existing = this.map.get(uid);
-        if (existing !== undefined) return existing;
-        this.map.set(uid, wrapped);
-        return wrapped;
-    }
-    async deleteWrappedDek(uid: string): Promise<void> { this.map.delete(uid); }
-}
-
-class InMemoryDocStore implements ContentDocStore {
-    readonly map = new Map<string, StoredField>();
-    private key(uid: string, c: string, id: string, f: string): string { return `${uid}|${c}|${id}|${f}`; }
-    async putField(uid: string, c: string, id: string, f: string, env: string, hash: string, _atMs: number) {
-        this.map.set(this.key(uid, c, id, f), { envelope: env, contentHashSha3Hex: hash });
-    }
-    async getField(uid: string, c: string, id: string, f: string): Promise<StoredField | undefined> {
-        return this.map.get(this.key(uid, c, id, f));
-    }
-}
-
-type Handler = (req: FakeRequest, res: FakeResponse, deps: ContentFunctionsDeps) => Promise<void>;
-
-function makeDeps() {
-    const dekStore = new InMemoryDekStore();
-    const docStore = new InMemoryDocStore();
-    const deps: ContentFunctionsDeps = {
-        verifyIdToken: async (token) => {
-            if (token === 'tok-a') return { uid: 'user-a' };
-            throw Object.assign(new Error('bad token'), { code: 'auth/invalid' });
-        },
-        assertEntitled: async () => undefined,
-        rateLimiter: { assertAndRecord: tick },
-        dekStore, docStore,
-        kms: createFakeKmsEnvelopeClient(Buffer.alloc(32, 0xab)),
-        nowMs: () => 1_700_000_000_000,
-    };
-    return { deps, dekStore, docStore };
-}
-
-async function call(
-    handler: Handler, deps: ContentFunctionsDeps, body: unknown,
-    headers?: { authorization?: string },
-): Promise<FakeResponse> {
-    const res = new FakeResponse();
-    await handler(new FakeRequest({ body, ...(headers ? { headers } : {}) }), res, deps);
-    return res;
-}
-
 const dec = (entityId: string) => ({ collection: 'messages', entityId });
-const expectError = (res: FakeResponse, status: number, code: string) => {
-    expect(res.statusCode).to.equal(status);
-    expect(res.errorCode()).to.equal(code);
-};
 
 describe('userContent functions (ENC-1362)', () => {
     it('pins the dedicated user-content service account (ENC-1382)', () => {

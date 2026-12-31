@@ -77,6 +77,20 @@ describe('callableGuard (ENC-355)', () => {
             // Window expires cleanly after 60s from earliest entries.
             await limiter.assertAndRecord('alice', policy, t0 + 61_001);
         });
+
+        it('recordAttempts appends count timestamps and enforces quota atomically', async () => {
+            const limiter = new InMemoryCallableRateLimiter();
+            const t0 = 1_700_000_000_000;
+            await limiter.recordAttempts!('alice', policy, 2, t0);
+            await expectCode(
+                () => limiter.recordAttempts!('alice', policy, 1, t0 + 1_000),
+                'resource-exhausted',
+            );
+            await expectCode(
+                () => limiter.assertAndRecord('alice', policy, t0 + 1_000),
+                'resource-exhausted',
+            );
+        });
     });
 
     describe('createFirestoreCallableRateLimiter', () => {
@@ -122,6 +136,50 @@ describe('callableGuard (ENC-355)', () => {
                 buckets: Record<string, number[]>;
             };
             expect(stored.buckets.backfillSyncFeed).to.deep.equal([1_700_000_000_000]);
+        });
+
+        it('recordAttempts appends count timestamps in one transaction', async () => {
+            const docs = new Map<string, Record<string, unknown>>();
+            const fakeFirestore = {
+                collection: (col: string) => ({
+                    doc: (id: string) => ({ path: `${col}/${id}` }),
+                }),
+                runTransaction: async (fn: (tx: unknown) => Promise<void>) => {
+                    const tx = {
+                        get: async (ref: { path: string }) => {
+                            const existing = docs.get(ref.path);
+                            return {
+                                exists: existing !== undefined,
+                                data: () => existing,
+                            };
+                        },
+                        set: (
+                            ref: { path: string },
+                            payload: Record<string, unknown>,
+                        ) => {
+                            const prev = docs.get(ref.path) ?? {};
+                            docs.set(ref.path, { ...prev, ...payload });
+                        },
+                    };
+                    await fn(tx);
+                },
+            } as unknown as admin.firestore.Firestore;
+            const limiter = createFirestoreCallableRateLimiter(fakeFirestore);
+            const policy: CallableRateLimitPolicy = {
+                bucket: 'backfillSyncFeed',
+                windowMs: 60_000,
+                maxRequests: 5,
+            };
+            const t0 = 1_700_000_000_000;
+            await limiter.recordAttempts!('alice', policy, 3, t0);
+            const stored = docs.get('callable_rate_limits/alice') as {
+                buckets: Record<string, number[]>;
+            };
+            expect(stored.buckets.backfillSyncFeed).to.deep.equal([t0, t0, t0]);
+            await expectCode(
+                () => limiter.recordAttempts!('alice', policy, 3, t0 + 1_000),
+                'resource-exhausted',
+            );
         });
     });
 
