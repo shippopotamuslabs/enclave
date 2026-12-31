@@ -35,11 +35,16 @@ abstract class DataSecurityRepositoryModule {
     @Singleton
     abstract fun bindApiKeyProvider(impl: ApiKeyProviderImpl): ApiKeyProviderPort
 
-    // Device-key binding lands with ENC-1364 vault deletion.
+    @Binds
+    @Singleton
+    abstract fun bindDeviceKeyProvider(
+        impl: com.browntowndev.enclave.core.infrastructure.data.security.AndroidKeyStoreDeviceKeyProvider,
+    ): com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyProvider
+
     @Binds
     @Singleton
     abstract fun bindCryptoManager(
-        impl: com.browntowndev.enclave.core.infrastructure.data.security.CryptoManagerImpl,
+        impl: com.browntowndev.enclave.core.infrastructure.data.security.DeviceKeyCryptoManager,
     ): com.browntowndev.enclave.application.port.security.CryptoManagerPort
 
     @Binds

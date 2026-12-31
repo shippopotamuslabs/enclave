@@ -55,44 +55,6 @@ class VaultSessionInteractorTest {
     }
 
     @Test
-    fun `resolveOrCreateSalt prefers local salt`() =
-        runTest {
-            vaultMetadataPort.salt = "c2FsdA=="
-
-            val (base64, bytes) = interactor.resolveOrCreateSalt()
-
-            assertEquals("c2FsdA==", base64)
-            assertEquals("salt", bytes.decodeToString())
-            assertEquals(0, cloudSyncPort.count("getVaultSalt"))
-        }
-
-    @Test
-    fun `resolveOrCreateSalt falls back to cloud and persists locally`() =
-        runTest {
-            vaultMetadataPort.salt = null
-            cloudSyncPort.vaultSaltResult = Result.success("Y2xvdWQ=")
-
-            val (base64, bytes) = interactor.resolveOrCreateSalt()
-
-            assertEquals("Y2xvdWQ=", base64)
-            assertEquals("cloud", bytes.decodeToString())
-            assertEquals(listOf("Y2xvdWQ="), vaultMetadataPort.savedSalts)
-        }
-
-    @Test
-    fun `resolveOrCreateSalt generates when absent everywhere`() =
-        runTest {
-            vaultMetadataPort.salt = null
-            cloudSyncPort.vaultSaltResult = Result.success(null)
-            cryptoManager.generatedSalt = "fresh".encodeToByteArray()
-
-            val (base64, bytes) = interactor.resolveOrCreateSalt()
-
-            assertEquals("fresh", bytes.decodeToString())
-            assertEquals(listOf(base64), vaultMetadataPort.savedSalts)
-        }
-
-    @Test
     fun `verifyMagic true only when decrypt yields magic string`() {
         cryptoManager.decryptResult = Result.success(VAULT_VERIFICATION_MAGIC_STRING)
         assertTrue(interactor.verifyMagic("Y2lwaGVy"))

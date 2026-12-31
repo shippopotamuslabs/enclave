@@ -187,13 +187,11 @@ internal class SettingsGeneralDelegate
                     "Failed to reconcile vault",
                 ),
             ) {
-                when (val result = vaultReconciler.reconcile(password, dekAlreadyCached = false)) {
-                    is VaultReconcileResult.SyncStarted -> vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                    is VaultReconcileResult.RequiresClobber -> {
-                        pendingCloudClobberPayload = result.payload
-                        vaultReauthSheet.value = VaultReauthSheetState.ConfirmClobber()
-                    }
-                    else -> vaultReauthFailureSignal(result)?.let { signal ->
+                val result = vaultReconciler.startSync(uploadLocalFirst = false)
+                if (result is VaultReconcileResult.SyncStarted) {
+                    vaultReauthSheet.value = VaultReauthSheetState.Hidden
+                } else {
+                    vaultReauthFailureSignal(result)?.let { signal ->
                         reportVaultReauthFailure(signal, VAULT_RECONCILE_OPERATION, signal.userMessage)
                         showReauthError(vaultReauthSheet, signal.userMessage)
                     }

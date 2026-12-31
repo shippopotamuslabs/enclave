@@ -7,9 +7,11 @@ import com.browntowndev.enclave.core.ui.error.ViewModelOperationNames
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.update.AppUpdateResult
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
@@ -44,6 +46,7 @@ internal fun MainViewModel.initializeApp() {
                 isVaultLocked = isLocked,
                 isBiometricUnlockPossible = isBioPossible,
             )
+            startColdStartSyncIfUnlocked(isLocked)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -60,6 +63,20 @@ internal fun MainViewModel.initializeApp() {
                 isBiometricUnlockPossible = isBioPossible,
             )
         }
+    }
+}
+
+private fun MainViewModel.startColdStartSyncIfUnlocked(isLocked: Boolean) {
+    if (isLocked) return
+    vmScope.launch {
+        startupState.first {
+            val ready = it as? AppStartupState.Ready
+            ready != null && !ready.isVaultLocked && ready.authState is VaultAuthUiState.Authenticated
+        }
+        mutableStartupStateFlow().update {
+            if (it is AppStartupState.Ready && it.pendingVaultReconciliation == null) it.copy(cloudSyncDeferred = false) else it
+        }
+        startCloudListenerIfEligible()
     }
 }
 
@@ -244,13 +261,14 @@ fun MainViewModel.loginWithGoogle() {
         }
         // UID changed or vault locked: drop any cached DEK and require password unlock + vault reconciliation.
         vaultReconciler.prepareForReauth()
+        markUidChangedPayload(uidChanged)
         mutableStartupStateFlow().update {
             if (it is AppStartupState.Ready) {
                 it.copy(
                     isVaultLocked = true,
                     isBiometricUnlockPossible = false,
                     vaultErrorMessage = null,
-                    pendingVaultReconciliation = null,
+                    pendingVaultReconciliation = pendingForUidChange(uidChanged),
                     cloudSyncDeferred = true,
                 )
             } else {
@@ -259,3 +277,10 @@ fun MainViewModel.loginWithGoogle() {
         }
     }
 }
+
+private fun MainViewModel.markUidChangedPayload(uidChanged: Boolean) {
+    if (!uidChanged) return
+    pendingVaultReconciliationPayload = VaultReconciliationOutcome.MismatchRequiresClobber(ByteArray(32), "", "", null)
+}
+
+private fun pendingForUidChange(uidChanged: Boolean): PendingReconciliation? = if (uidChanged) PendingReconciliation() else null
