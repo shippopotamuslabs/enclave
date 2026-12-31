@@ -5,8 +5,6 @@ import com.browntowndev.enclave.application.usecase.auth.GetAuthStateUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.download.InitializeModelsUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResumePendingIndexingUseCase
-import com.browntowndev.enclave.application.usecase.security.DecryptBiometricDekUseCase
-import com.browntowndev.enclave.application.usecase.security.GetBiometricDecryptCipherUseCase
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.security.VaultSessionInteractor
 import com.browntowndev.enclave.application.usecase.update.CheckForAppUpdateUseCase
@@ -37,12 +35,4 @@ class MainVaultDeps
     constructor(
         val vaultSession: VaultSessionInteractor,
         val vaultReconciler: VaultReconciler,
-    )
-
-/** Biometric dependencies for [MainViewModel] (ENC-1031 grouping). */
-class MainBiometricDeps
-    @Inject
-    constructor(
-        val getBiometricDecryptCipherUseCase: GetBiometricDecryptCipherUseCase,
-        val decryptBiometricDekUseCase: DecryptBiometricDekUseCase,
     )

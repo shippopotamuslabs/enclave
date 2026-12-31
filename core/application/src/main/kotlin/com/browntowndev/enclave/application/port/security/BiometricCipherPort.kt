@@ -7,8 +7,8 @@ package com.browntowndev.enclave.application.port.security
  * (encrypt or decrypt mode, fixed before the prompt) and stores it in
  * [cipherToken]. Application and presentation code carry the handle without
  * seeing the cipher type: infrastructure unwraps it privately for
- * `doFinal`, and `BiometricPromptHelper` is the single unwrap point that
- * hands the cipher to `BiometricPrompt.CryptoObject` at the prompt call site.
+ * `doFinal` and hands the cipher to `BiometricPrompt.CryptoObject`
+ * at the prompt call site.
  */
 data class BiometricCipherHandle(
     val cipherToken: Any,

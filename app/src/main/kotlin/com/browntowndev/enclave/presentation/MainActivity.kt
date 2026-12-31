@@ -8,30 +8,32 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
+import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.VaultMismatchConfirmDialog
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
-import com.browntowndev.enclave.feature.settings.components.UnlockVaultScreen
-import com.browntowndev.enclave.presentation.security.BiometricPromptCoordinator
-import com.browntowndev.enclave.presentation.security.BiometricPromptHelper
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : androidx.fragment.app.FragmentActivity() {
@@ -39,11 +41,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private val appViewModel: EnclaveAppViewModel by viewModels()
 
     private var latestIntent by mutableStateOf<Intent?>(null)
-    private lateinit var biometricHelper: BiometricPromptHelper
-
-    companion object {
-        private const val TAG = "MainActivity"
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splashScreen = installSplashScreen()
@@ -51,7 +48,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
         enableEdgeToEdge()
         window.isNavigationBarContrastEnforced = false
         latestIntent = intent
-        biometricHelper = BiometricPromptHelper(this)
 
         // Gatekeeper: Keeps the native splash screen visible while state is Loading
         splashScreen.setKeepOnScreenCondition {
@@ -88,96 +84,33 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             }
             is AppStartupState.Ready -> {
                 if (currentState.isVaultLocked) {
-                    VaultLockedContent(currentState)
+                    VaultLockedContent(
+                        errorMessage = currentState.vaultErrorMessage,
+                        onRetryClick = { viewModel.unlockVault() },
+                        onSignInClick =
+                            if (
+                                currentState.authState !is VaultAuthUiState.Authenticated &&
+                                currentState.pendingVaultReconciliation == null
+                            ) {
+                                { viewModel.loginWithGoogle() }
+                            } else {
+                                null
+                            },
+                    )
                 } else {
                     VaultUnlockedContent(currentState)
                 }
-            }
-        }
-    }
-
-    @Composable
-    private fun VaultLockedContent(currentState: AppStartupState.Ready) {
-        val scope = rememberCoroutineScope()
-        val biometricCoordinator = remember { BiometricPromptCoordinator() }
-
-        suspend fun promptBiometricUnlock() {
-            val cipherHandle = viewModel.getBiometricDecryptCipher()
-            if (cipherHandle == null) {
-                DebugLog.e(TAG, "Biometric unlock requested but decrypt cipher is unavailable")
-                return
-            }
-            val result =
-                biometricHelper.showPrompt(
-                    title = "Unlock Vault",
-                    subtitle = "Scan to unlock your encrypted data",
-                    cipherHandle = cipherHandle,
-                )
-            result.onSuccess { authenticatedHandle ->
-                authenticatedHandle?.let { viewModel.unlockWithBiometricCipher(it) }
-            }
-        }
-
-        fun runBiometricUnlockPrompt() {
-            scope.launch {
-                try {
-                    promptBiometricUnlock()
-                } finally {
-                    biometricCoordinator.finishPrompt()
+                // Adoption must stay reachable while locked: a UID change locks the
+                // vault and sets pending reconciliation in the same state update.
+                currentState.pendingVaultReconciliation?.let { pending ->
+                    VaultMismatchConfirmDialog(
+                        isReconciling = pending.isReconciling,
+                        onConfirm = { viewModel.confirmAdoptCloud() },
+                        onCancel = { viewModel.cancelReconciliation() },
+                    )
                 }
             }
         }
-
-        fun launchBiometricPromptIfAllowed() {
-            biometricCoordinator.tryStartPrompt(
-                isEnabled = currentState.isBiometricUnlockPossible,
-                isUnlocking = currentState.isUnlocking,
-            ) {
-                runBiometricUnlockPrompt()
-            }
-        }
-
-        fun launchBiometricPromptFromUser() {
-            biometricCoordinator.tryStartUserPrompt(
-                isEnabled = currentState.isBiometricUnlockPossible,
-            ) {
-                runBiometricUnlockPrompt()
-            }
-        }
-
-        // Auto-trigger biometric if available
-        if (currentState.isBiometricUnlockPossible) {
-            BiometricVaultUnlockEffect(
-                isEnabled = true,
-                isUnlocking = currentState.isUnlocking,
-                onPrompt = { launchBiometricPromptIfAllowed() },
-            )
-        }
-
-        UnlockVaultScreen(
-            authState = currentState.authState,
-            isUnlocking = currentState.isUnlocking,
-            isVaultLocked = currentState.isVaultLocked,
-            isBiometricEnrollmentPending = currentState.isBiometricEnrollmentPending,
-            isBiometricUnlockConfigured = currentState.isBiometricUnlockPossible,
-            errorMessage = currentState.vaultErrorMessage,
-            unlockSyncProgress = currentState.unlockSyncProgress,
-            unlockSyncStatus = currentState.unlockSyncStatus,
-            onLoginClick = {
-                DebugLog.d(TAG, "UnlockVaultScreen: Sign in clicked")
-                viewModel.loginWithGoogle()
-            },
-            onSubmitVaultPassword = { password, enableBiometric ->
-                DebugLog.d(TAG, "Vault dialog submitted bio=$enableBiometric")
-                viewModel.unlockVault(password, enableBiometric)
-            },
-            onBiometricUnlockClick =
-                if (currentState.isBiometricUnlockPossible) {
-                    { launchBiometricPromptFromUser() }
-                } else {
-                    null
-                },
-        )
     }
 
     @Composable
@@ -200,14 +133,6 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             },
             onUpdateDismissed = { viewModel.dismissAppUpdate() },
         )
-
-        currentState.pendingVaultReconciliation?.let { pending ->
-            VaultMismatchConfirmDialog(
-                isReconciling = pending.isReconciling,
-                onConfirm = { viewModel.confirmAdoptCloud() },
-                onCancel = { viewModel.cancelReconciliation() },
-            )
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -217,29 +142,87 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     }
 }
 
+/**
+ * Locked pane (ENC-1369): the device key is unavailable, so the app shows no content.
+ * The user can retry the unlock or, when signed out with no adoption pending, sign in.
+ */
 @Composable
-private fun BiometricVaultUnlockEffect(
-    isEnabled: Boolean,
-    isUnlocking: Boolean,
-    onPrompt: () -> Unit,
+fun VaultLockedContent(
+    errorMessage: String?,
+    onRetryClick: () -> Unit,
+    onSignInClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    DisposableEffect(lifecycleOwner, isEnabled, isUnlocking) {
-        if (isEnabled) {
-            onPrompt()
-        }
-
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    onPrompt()
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = ShippopotamusSpacing.s24),
+        contentAlignment = Alignment.Center,
+    ) {
+        EnclavePanel(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(ShippopotamusSpacing.s16)) {
+                Text(
+                    text = errorMessage ?: "The vault is locked.",
+                    style = EnclaveThemeAccessor.spec.typography.titleMedium,
+                    color = EnclaveThemeAccessor.colors.textPrimary,
+                )
+                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
+                Text(
+                    text =
+                        "Your data is still on this device, but it is not shown. " +
+                            "Tap Try again to open it.",
+                    style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                    color = EnclaveThemeAccessor.colors.textMuted,
+                )
+                Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+                EnclavePrimaryButton(text = "Try again", onClick = onRetryClick)
+                if (onSignInClick != null) {
+                    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
+                    EnclaveTextButton(text = "Sign in", onClick = onSignInClick)
                 }
             }
-        lifecycleOwner.lifecycle.addObserver(observer)
-
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 }
+
+@Preview(name = "Vault Locked Tonal Light", showBackground = true)
+@Composable
+private fun VaultLockedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        VaultLockedContent(
+            errorMessage = "The device key is unavailable. Your data is not shown.",
+            onRetryClick = {},
+            onSignInClick = {},
+        )
+    }
+}
+
+@Preview(name = "Vault Locked Tonal Dark", showBackground = true)
+@Composable
+private fun VaultLockedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        VaultLockedContent(
+            errorMessage = "The device key is unavailable. Your data is not shown.",
+            onRetryClick = {},
+            onSignInClick = {},
+        )
+    }
+}
+
+@Preview(name = "Vault Locked No Error Tonal Light", showBackground = true)
+@Composable
+private fun VaultLockedNoErrorTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        VaultLockedContent(errorMessage = null, onRetryClick = {}, onSignInClick = null)
+    }
+}
+
+@Preview(name = "Vault Locked No Error Tonal Dark", showBackground = true)
+@Composable
+private fun VaultLockedNoErrorTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        VaultLockedContent(errorMessage = null, onRetryClick = {}, onSignInClick = {})
+    }
+}
+
