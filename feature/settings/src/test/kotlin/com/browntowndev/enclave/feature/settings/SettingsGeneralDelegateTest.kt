@@ -16,11 +16,11 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -39,6 +39,7 @@ class SettingsGeneralDelegateTest {
     private val cryptoManager = FakeCryptoManagerPort()
     private val vaultMetadataPort = FakeVaultMetadataPort()
     private val cloudSyncPort = FakeCloudSyncPort()
+    private val transientState = SettingsTransientStateHolder()
 
     private lateinit var delegate: SettingsGeneralDelegate
 
@@ -61,7 +62,16 @@ class SettingsGeneralDelegateTest {
                         adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                         startInitialSyncUseCase = startInitialSyncUseCase,
                     ),
-            )
+                    transientState = transientState,
+                )
+    }
+
+    // ENC-1371: sheetless path — sign in, prepare, start sync in one call.
+    private fun TestScope.signInAndStartSync(target: SettingsGeneralDelegate = delegate) {
+        authUseCases.loginWithGoogle.result =
+            Result.success(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
+        target.onLoginWithGoogle(this)
+        advanceUntilIdle()
     }
 
     @Test
@@ -101,16 +111,10 @@ class SettingsGeneralDelegateTest {
         }
 
     @Test
-    fun `google sign-in clears cached dek and stops cloud listeners before re-auth sheet`() =
+    fun `google sign-in clears cached dek and stops cloud listeners before sync starts`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
-            authUseCases.loginWithGoogle.result =
-                Result.success(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
+            signInAndStartSync()
 
-            delegate.onLoginWithGoogle(this, sheet)
-            advanceUntilIdle()
-
-            assertEquals(VaultReauthSheetState.EnterPassword(), sheet.value)
             assertEquals(1, cryptoManager.clearKeyCallCount)
             assertEquals(1, cloudSyncPort.count("stopListening"))
             assertEquals(0, cloudSyncPort.count("startListening"))
@@ -119,16 +123,13 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `no cloud vault with local material bootstraps then unlocks and syncs`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.NoCloudVault)
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = "wrapped-b64"
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
@@ -138,7 +139,6 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `no cloud vault and no local vault creates the first vault`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             val salt = ByteArray(16) { 0x11 }
             val wrappedDek = ByteArray(32) { 0x22 }
             val verificationCiphertext = ByteArray(8) { 0x33 }
@@ -150,102 +150,69 @@ class SettingsGeneralDelegateTest {
             createVaultUseCase.result = Result.success(wrappedDek)
             startInitialSyncUseCase.result = StartCloudSyncResult.Started
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertEquals(0, cloudSyncPort.count("startListening"))
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
         }
 
     @Test
-    fun `already matching unlocks starts cloud sync and hides sheet`() =
+    fun `already matching unlocks starts cloud sync (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
             assertTrue(createVaultUseCase.calls.isEmpty())
         }
 
     @Test
-    fun `password mismatch shows inline error and keeps sheet open`() =
+    fun `password mismatch starts sync without unlock (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.PasswordMismatch)
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "wrong")
-            advanceUntilIdle()
+            signInAndStartSync()
 
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
         }
 
     @Test
-    fun `sync start failure keeps reauth sheet open with error`() =
+    fun `sync start failure surfaces snackbar error (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("replay failed"))
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Failed to start cloud sync",
-                ),
-                sheet.value,
-            )
+            assertEquals(listOf("Failed to start cloud sync"), errorHandler.handledUserMessages)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
         }
 
     @Test
-    fun `sync subscription required surfaces distinct message and keeps sheet open`() =
+    fun `sync subscription required surfaces distinct message (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Cloud sync needs an Enclave subscription.",
-                ),
-                sheet.value,
-            )
+            assertEquals(listOf("Cloud sync needs an Enclave subscription."), errorHandler.handledUserMessages)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
         }
 
     @Test
-    fun `SCN-ENTRY-003 settings reauth and adoption start ordered sync`() =
+    fun `SCN-ENTRY-003 settings sign-in starts ordered sync (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             val salt = ByteArray(16) { 0x11 }
             val wrappedDek = ByteArray(32) { 0x22 }
-            val payload =
-                VaultReconciliationOutcome.MismatchRequiresClobber(
-                    cloudDek = ByteArray(32) { 0x33 },
-                    cloudSalt = "cloud-salt",
-                    cloudWrappedDek = "cloud-wrapped",
-                    cloudVerification = null,
-                )
-
             // Drive the entry path through a REAL use case so the test fails when the use case
             // does not actually replay before starting the listener.
             cloudSyncPort.syncRemoteResult =
@@ -286,7 +253,8 @@ class SettingsGeneralDelegateTest {
                             adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                             startInitialSyncUseCase = realStartUseCase,
                         ),
-                )
+                        transientState = transientState,
+                    )
 
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
@@ -300,21 +268,11 @@ class SettingsGeneralDelegateTest {
                 }
             }
 
-            realDelegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync(realDelegate)
 
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), syncOrchestrator.startCalls)
 
-            realDelegate.pendingCloudClobberPayload = payload
-            sheet.value = VaultReauthSheetState.ConfirmClobber()
-            realDelegate.onConfirmAdoptCloud(this, sheet)
-            advanceUntilIdle()
-
-            // Adoption path must skip upload (uploadLocalFirst = false).
-            assertEquals(listOf(payload), adoptCloudVaultUseCase.calls)
-            assertEquals(listOf(false, false), syncOrchestrator.startCalls)
         }
 
     @Test
@@ -343,8 +301,7 @@ class SettingsGeneralDelegateTest {
     @Test
     fun `google sign-in failure records auth error type (ENC-1184)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
-            delegate.onLoginWithGoogle(CoroutineScope(coroutineContext + SupervisorJob()), sheet)
+            delegate.onLoginWithGoogle(CoroutineScope(coroutineContext + SupervisorJob()))
             advanceUntilIdle()
 
             val request = errorHandler.handledRequests.single()
@@ -370,31 +327,11 @@ class SettingsGeneralDelegateTest {
         assertEquals(reason, request.devMessage)
     }
 
-    private fun TestScope.submitReauth(): MutableStateFlow<VaultReauthSheetState> {
-        val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
-        delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-        advanceUntilIdle()
-        return sheet
-    }
-
-    private fun TestScope.driveToConfirmClobber(): MutableStateFlow<VaultReauthSheetState> {
-        delegate.pendingCloudClobberPayload =
-            VaultReconciliationOutcome.MismatchRequiresClobber(
-                cloudDek = ByteArray(32) { 0x33 },
-                cloudSalt = "cloud-salt",
-                cloudWrappedDek = "cloud-wrapped",
-                cloudVerification = null,
-            )
-        val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.ConfirmClobber())
-        assertTrue(errorHandler.handledRequests.isEmpty())
-        return sheet
-    }
-
     @Test
     fun `detector failure records one expected vault outcome (ENC-1185)`() =
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.failure(IllegalStateException("detector boom"))
-            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            signInAndStartSync()
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -402,7 +339,7 @@ class SettingsGeneralDelegateTest {
     fun `password mismatch records one expected vault outcome (ENC-1185)`() =
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.PasswordMismatch)
-            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            signInAndStartSync()
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -411,7 +348,7 @@ class SettingsGeneralDelegateTest {
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
             unlockVaultFromStoredMetadataUseCase.result = Result.failure(IllegalStateException("bad password"))
-            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            signInAndStartSync()
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -422,7 +359,7 @@ class SettingsGeneralDelegateTest {
             bootstrapCloudVaultFromLocalUseCase.result = Result.failure(IllegalStateException("bootstrap boom"))
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = "wrapped-b64"
-            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            signInAndStartSync()
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -432,7 +369,7 @@ class SettingsGeneralDelegateTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.NoCloudVault)
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = null
-            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            signInAndStartSync()
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -444,7 +381,7 @@ class SettingsGeneralDelegateTest {
             vaultMetadataPort.wrappedDek = null
             cryptoManager.generatedSalt = ByteArray(16) { 0x11 }
             createVaultUseCase.result = Result.failure(IllegalStateException("create boom"))
-            assertEquals(VaultReauthSheetState.Hidden, submitReauth().value)
+            signInAndStartSync()
             assertTrue(errorHandler.handledRequests.isEmpty())
         }
 
@@ -453,7 +390,7 @@ class SettingsGeneralDelegateTest {
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
-            submitReauth()
+            signInAndStartSync()
             assertSingleVaultRequest("vault.reconcile", "vault_sync_subscription_required", OperationErrorType.AUTH_NOT_ENTITLED)
         }
 
@@ -462,37 +399,76 @@ class SettingsGeneralDelegateTest {
         runTest {
             detectVaultReconciliationStateUseCase.result = Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
-            submitReauth()
+            signInAndStartSync()
             assertSingleVaultRequest("vault.reconcile", "vault_sync_failed", OperationErrorType.HTTP_5XX)
         }
 
+    // ENC-1371 Fix 2: subscription gate enqueues no work, so retain retry.
     @Test
-    fun `adopt failure records one expected adopt outcome (ENC-1185)`() =
+    fun `subscription required sign-in retains sync retry until retry launches`() =
         runTest {
-            adoptCloudVaultUseCase.result = Result.failure(IllegalStateException("adopt boom"))
-            val sheet = driveToConfirmClobber()
-            delegate.onConfirmAdoptCloud(this, sheet)
-            advanceUntilIdle()
-            assertSingleVaultRequest("vault.cloud.adopt", "vault_adopt_failed", OperationErrorType.HTTP_5XX)
-        }
-
-    @Test
-    fun `confirm sync failed records one expected adopt outcome (ENC-1185)`() =
-        runTest {
-            startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
-            val sheet = driveToConfirmClobber()
-            delegate.onConfirmAdoptCloud(this, sheet)
-            advanceUntilIdle()
-            assertSingleVaultRequest("vault.cloud.adopt", "vault_sync_failed", OperationErrorType.HTTP_5XX)
-        }
-
-    @Test
-    fun `confirm subscription required records one expected adopt outcome (ENC-1185)`() =
-        runTest {
+            detectVaultReconciliationStateUseCase.result =
+                Result.success(VaultReconciliationOutcome.AlreadyMatching)
             startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
-            val sheet = driveToConfirmClobber()
-            delegate.onConfirmAdoptCloud(this, sheet)
+
+            signInAndStartSync()
+
+            assertTrue(transientState.syncRetryRequired.value)
+            assertFalse(transientState.isGoogleSignInInFlight.value)
+
+            delegate.onRetrySyncAndIndexing(this)
             advanceUntilIdle()
-            assertSingleVaultRequest("vault.cloud.adopt", "vault_sync_subscription_required", OperationErrorType.AUTH_NOT_ENTITLED)
+
+            assertFalse(transientState.syncRetryRequired.value)
+            assertEquals(1, startInitialSyncUseCase.retryCount)
         }
+
+    @Test
+    fun `sync started sign-in clears retained sync retry`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result =
+                Result.success(VaultReconciliationOutcome.AlreadyMatching)
+            startInitialSyncUseCase.result = StartCloudSyncResult.SubscriptionRequired
+            signInAndStartSync()
+            assertTrue(transientState.syncRetryRequired.value)
+
+            startInitialSyncUseCase.result = StartCloudSyncResult.Started
+            signInAndStartSync()
+
+            assertFalse(transientState.syncRetryRequired.value)
+        }
+
+    @Test
+    fun `sync failed sign-in does not retain sync retry`() =
+        runTest {
+            detectVaultReconciliationStateUseCase.result =
+                Result.success(VaultReconciliationOutcome.AlreadyMatching)
+            startInitialSyncUseCase.result = StartCloudSyncResult.Failed(IllegalStateException("sync boom"))
+
+            signInAndStartSync()
+
+            assertFalse(transientState.syncRetryRequired.value)
+        }
+
+    // ENC-1371 Fix 3: double-tap performs one login sequence.
+    @Test
+    fun `second concurrent google sign-in performs one login sequence`() =
+        runTest {
+            authUseCases.loginWithGoogle.result =
+                Result.success(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
+
+            delegate.onLoginWithGoogle(this)
+            delegate.onLoginWithGoogle(this)
+            assertTrue(transientState.isGoogleSignInInFlight.value)
+            advanceUntilIdle()
+
+            assertEquals(1, authUseCases.loginWithGoogle.callCount)
+            assertFalse(transientState.isGoogleSignInInFlight.value)
+
+            delegate.onLoginWithGoogle(this)
+            advanceUntilIdle()
+
+            assertEquals(2, authUseCases.loginWithGoogle.callCount)
+        }
+
 }

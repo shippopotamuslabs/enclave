@@ -250,7 +250,6 @@ class SettingsMediaTasksRedTest {
                     currentExaApiKey = "",
                     currentXApiKey = "",
                     xSearchState = XSearchTransientState(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     usageSpendSummary =
                         UsageSpendSummary(
                             period = UsagePeriod.LIFETIME,
@@ -346,7 +345,6 @@ class SettingsMediaTasksRedTest {
                     currentExaApiKey = "",
                     currentXApiKey = "",
                     xSearchState = XSearchTransientState(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     usageSpendSummary =
                         UsageSpendSummary(
                             period = UsagePeriod.LIFETIME,
@@ -440,7 +438,6 @@ class SettingsMediaTasksRedTest {
                     currentExaApiKey = "",
                     currentXApiKey = "",
                     xSearchState = XSearchTransientState(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     usageSpendSummary =
                         UsageSpendSummary(
                             period = UsagePeriod.LIFETIME,

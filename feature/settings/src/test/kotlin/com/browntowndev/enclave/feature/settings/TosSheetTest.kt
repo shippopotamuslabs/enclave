@@ -47,6 +47,7 @@ class TosSheetTest {
                         adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                         startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                     ),
+                transientState = SettingsTransientStateHolder(),
             )
         sheetVisibility = MutableStateFlow(SheetVisibilityState())
     }

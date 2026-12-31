@@ -3,34 +3,20 @@ package com.browntowndev.enclave.core.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
 import com.browntowndev.enclave.core.ui.component.vault.VaultMismatchConfirmDialog
-import com.browntowndev.enclave.core.ui.component.vault.VaultReauthSheetBody
-import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
 /**
  * ENC-439 goldens for the vault surfaces that live in `:core:presentation:ui`, both
- * family (Tonal) x Light/Dark:
- *
- *  - [VaultMismatchConfirmDialog] live on the canonical
- *    `EnclaveAlertDialog` spec chrome.
- *  - The re-auth sheet body staged via the shared [EnclaveStagedSheet]
- *    harness (a live `EnclaveModalBottomSheet` records blank in the
- *    preview harness — ENC-443 precedent): the shared
- *    [VaultReauthSheetBody] production wiring (Google sign-in and
- *    biometric toggle hidden), so the staged render pins
- *    the sheet shape, raised container, drag handle, and scrim the
- *    production sheet now renders through `EnclaveModalBottomSheet`.
- *
- * No glass pair: the vault gate is a trust surface and neither the
- * sheet nor the dialog is a glazed surface.
+ * family (Tonal) x Light/Dark: [VaultMismatchConfirmDialog] live on the canonical
+ * `EnclaveAlertDialog` spec chrome.
+ * No glass pair: the vault gate is a trust surface and the dialog is
+ * not a glazed surface. The settings re-auth sheet and its goldens were
+ * deleted in ENC-1371 (sheetless sign-in flow).
  */
 
 @Composable
@@ -46,28 +32,6 @@ private fun VaultMismatchDialogSample() {
             onConfirm = {},
             onCancel = {},
         )
-    }
-}
-
-@Composable
-private fun VaultReauthSheetSample() {
-    // LocalContentColor mirrors the app root; previews have no enclosing
-    // content color.
-    CompositionLocalProvider(
-        LocalContentColor provides EnclaveThemeAccessor.colors.textPrimary,
-    ) {
-        EnclaveStagedSheet {
-            VaultReauthSheetBody(
-                authState = VaultAuthUiState.Unauthenticated,
-                errorMessage = null,
-                isUnlocking = false,
-                showConfirmDialog = false,
-                isReconciling = false,
-                onSubmitVaultPassword = {},
-                onConfirmAdoptCloud = {},
-                onCancelReconciliation = {},
-            )
-        }
     }
 }
 
@@ -88,32 +52,3 @@ fun VaultMismatchDialogTonalDarkPreview() {
         VaultMismatchDialogSample()
     }
 }
-
-@PreviewTest
-@Preview(
-    name = "VaultReauthSheet Tonal Light",
-    showBackground = true,
-    widthDp = 360,
-    heightDp = 1100,
-)
-@Composable
-fun VaultReauthSheetTonalLightPreview() {
-    ThemedSample(darkTheme = false) {
-        VaultReauthSheetSample()
-    }
-}
-
-@PreviewTest
-@Preview(
-    name = "VaultReauthSheet Tonal Dark",
-    showBackground = true,
-    widthDp = 360,
-    heightDp = 1100,
-)
-@Composable
-fun VaultReauthSheetTonalDarkPreview() {
-    ThemedSample(darkTheme = true) {
-        VaultReauthSheetSample()
-    }
-}
-

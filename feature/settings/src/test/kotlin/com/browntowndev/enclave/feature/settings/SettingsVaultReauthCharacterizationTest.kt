@@ -5,20 +5,20 @@ import com.browntowndev.enclave.application.usecase.security.VaultReconciliation
 import com.browntowndev.enclave.core.testing.FakeCloudSyncPort
 import com.browntowndev.enclave.core.testing.FakeCryptoManagerPort
 import com.browntowndev.enclave.core.testing.FakeVaultMetadataPort
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-1023 characterization: pins the two-phase settings re-auth ordering and error paths
- * before the shared VaultReconciler extraction. The refactor must keep every assertion
- * here green without changing expected behavior.
+ * ENC-1023 characterization, adapted in ENC-1371 to the sheetless sign-in flow:
+ * sign-in, prepare-for-reauth, then start-sync in one completion path. Outcome
+ * assertions (flow events, use-case calls) are preserved; sheet-state assertions
+ * are gone with the sheet. The settings confirm-adopt tests were deleted with
+ * the dead clobber plumbing (payload was never set in production).
  */
 class SettingsVaultReauthCharacterizationTest {
     private val preferencesUseCases = FakeSettingsPreferencesUseCases()
@@ -59,56 +59,48 @@ class SettingsVaultReauthCharacterizationTest {
                         adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                         startInitialSyncUseCase = startInitialSyncUseCase,
                     ),
+                transientState = SettingsTransientStateHolder(),
             )
     }
 
-    private fun clobberPayload() =
-        VaultReconciliationOutcome.MismatchRequiresClobber(
-            cloudDek = ByteArray(32) { 0x33 },
-            cloudSalt = "cloud-salt",
-            cloudWrappedDek = "cloud-wrapped",
-            cloudVerification = null,
-        )
+    // ENC-1371: sheetless path — sign in, prepare, start sync in one call.
+    private fun TestScope.signInAndStartSync() {
+        authUseCases.loginWithGoogle.result =
+            Result.success(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
+        delegate.onLoginWithGoogle(this)
+        advanceUntilIdle()
+    }
 
     @Test
-    fun `google sign in clears key then stops listening before enter password sheet`() =
+    fun `google sign in clears key then stops listening before sync starts`() =
         runTest {
             val recorder = mutableListOf<String>()
             cryptoManager.events = recorder
             cloudSyncPort.events = recorder
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
-            authUseCases.loginWithGoogle.result =
-                Result.success(UserProfile(uid = "uid-1", displayName = null, email = null, photoUrl = null))
 
-            delegate.onLoginWithGoogle(this, sheet)
-            advanceUntilIdle()
+            signInAndStartSync()
 
             assertEquals(listOf("clearKey", "stopListening"), recorder)
-            assertEquals(VaultReauthSheetState.EnterPassword(), sheet.value)
             assertEquals(0, cloudSyncPort.count("startListening"))
         }
 
     @Test
     fun `no cloud vault with local material detects then bootstraps then unlocks then syncs`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.NoCloudVault)
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = "wrapped-b64"
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
-    fun `no cloud vault bootstrap failure keeps sheet open without unlock or sync`() =
+    fun `no cloud vault bootstrap failure starts sync without unlock (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.NoCloudVault)
             bootstrapCloudVaultFromLocalUseCase.result =
@@ -116,39 +108,33 @@ class SettingsVaultReauthCharacterizationTest {
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = "wrapped-b64"
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
-    fun `no cloud vault with partial local material keeps sheet open without bootstrap or create`() =
+    fun `no cloud vault with partial local material starts sync without bootstrap or create (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.NoCloudVault)
             vaultMetadataPort.salt = "salt-b64"
             vaultMetadataPort.wrappedDek = null
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
             assertTrue(createVaultUseCase.calls.isEmpty())
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
     fun `no cloud vault and no local vault detects then creates then syncs without upload`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.NoCloudVault)
             vaultMetadataPort.salt = null
@@ -157,86 +143,38 @@ class SettingsVaultReauthCharacterizationTest {
             cryptoManager.encryptResult = Result.success(ByteArray(8) { 0x33 })
             createVaultUseCase.result = Result.success(ByteArray(32) { 0x22 })
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
             assertEquals(0, bootstrapCloudVaultFromLocalUseCase.callCount)
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
-    fun `detector failure keeps sheet open with generic error without unlock or sync`() =
+    fun `detector failure starts sync without unlock (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.failure(IllegalStateException("detector boom"))
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertTrue(unlockVaultFromStoredMetadataUseCase.calls.isEmpty())
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
     @Test
-    fun `already matching unlock failure keeps sheet open without sync`() =
+    fun `already matching unlock failure still starts sync (sheetless)`() =
         runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
             detectVaultReconciliationStateUseCase.result =
                 Result.success(VaultReconciliationOutcome.AlreadyMatching)
             unlockVaultFromStoredMetadataUseCase.result =
                 Result.failure(IllegalStateException("bad password"))
 
-            delegate.onSubmitVaultReauthPassword(this, sheet, "password")
-            advanceUntilIdle()
+            signInAndStartSync()
 
             assertEquals(listOf("startSync"), vaultFlowEvents)
             assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
         }
 
-    @Test
-    fun `confirm adopt runs adoption before starting sync without upload then hides sheet`() =
-        runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
-            val payload = clobberPayload()
-            delegate.pendingCloudClobberPayload = payload
-            sheet.value = VaultReauthSheetState.ConfirmClobber()
-
-            delegate.onConfirmAdoptCloud(this, sheet)
-            advanceUntilIdle()
-
-            assertEquals(listOf("adopt", "startSync"), vaultFlowEvents)
-            assertEquals(listOf(false), startInitialSyncUseCase.calls)
-            assertEquals(VaultReauthSheetState.Hidden, sheet.value)
-            assertNull(delegate.pendingCloudClobberPayload)
-        }
-
-    @Test
-    fun `adopt failure keeps sheet open with error and retains payload without sync`() =
-        runTest {
-            val sheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
-            val payload = clobberPayload()
-            delegate.pendingCloudClobberPayload = payload
-            sheet.value = VaultReauthSheetState.ConfirmClobber()
-            adoptCloudVaultUseCase.result = Result.failure(IllegalStateException("adopt boom"))
-
-            delegate.onConfirmAdoptCloud(this, sheet)
-            advanceUntilIdle()
-
-            assertEquals(listOf("adopt"), vaultFlowEvents)
-            assertTrue(startInitialSyncUseCase.calls.isEmpty())
-            assertEquals(
-                VaultReauthSheetState.EnterPassword(
-                    isUnlocking = false,
-                    errorMessage = "Failed to replace local data with cloud",
-                ),
-                sheet.value,
-            )
-            assertSame(payload, delegate.pendingCloudClobberPayload)
-        }
 }

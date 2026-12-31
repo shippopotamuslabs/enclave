@@ -987,14 +987,6 @@ class ModifierLastKonsistTest {
                     "bums:List<AlbumSelectionItem>=,onDismiss:()->Unit=,onMoveToAlbum:(String)-" +
                     ">Unit=,onAddAlbum:(String)->Unit=,modifier:Modifier=Modifier,title:String=" +
                     "\"SavetoAlbum\")",
-                "com.browntowndev.enclave.core.ui.component.vault.VaultUnlockContent(authSt" +
-                    "ate:VaultAuthUiState=,errorMessage:String?=,isUnlocking:Boolean=false,isVa" +
-                    "ultLocked:Boolean=true,isBiometricEnrollmentPending:Boolean=false,showGoog" +
-                    "leSignInOnUnauth:Boolean=true,showBiometricToggle:Boolean=true,initialBiom" +
-                    "etricEnabled:Boolean=false,onLoginClick:()->Unit=,onSubmitVaultPassword:(p" +
-                    "assword:String,enableBiometric:Boolean)->Unit=,onBiometricUnlockClick:(()-" +
-                    ">Unit)?=null,modifier:Modifier=Modifier,unlockSyncProgress:Float?=null,unl" +
-                    "ockSyncStatus:String?=null)",
             )
     }
 }

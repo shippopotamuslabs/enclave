@@ -234,7 +234,8 @@ internal data class SettingsUiStateSources(
     val xSearchState: StateFlow<XSearchTransientState>,
     val syncIndexingStatus: Flow<com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus> =
         kotlinx.coroutines.flow.flowOf(com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus.Idle),
-    val vaultReauthSheet: StateFlow<VaultReauthSheetState>,
+    val syncRetryRequired: StateFlow<Boolean> = MutableStateFlow(false),
+    val isGoogleSignInInFlight: StateFlow<Boolean> = MutableStateFlow(false),
     val usageSpendSummary: Flow<UsageSpendSummary>,
     val modelPackRows: Flow<List<ModelPackSettingsRow>> = kotlinx.coroutines.flow.flowOf(emptyList()),
     val localModelPresence: Flow<Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow>> =
@@ -266,10 +267,10 @@ class SettingsUiStateFactory
             combine(
                 SettingsUiStateFlowCombiner.observeRepositorySlice(sources),
                 SettingsUiStateFlowCombiner.observeEditorSlice(sources),
-                SettingsUiStateFlowCombiner.observeSearchAndVaultSlice(sources),
+                SettingsUiStateFlowCombiner.observeSearchAndSyncIndexingSlice(sources),
                 SettingsUiStateFlowCombiner.observeUsageSpendSlice(sources),
                 SettingsUiStateFlowCombiner.observePresenceSlice(sources),
-            ) { repository, editor, searchAndVault, usageSpendSlice, presenceSlice ->
+            ) { repository, editor, searchAndSyncIndexing, usageSpendSlice, presenceSlice ->
                 val usageSpendSummary = usageSpendSlice.usageSpendSummary
                 val providedMonthlyUsageResult = usageSpendSlice.providedMonthlyUsageResult
                 val modelPackRows = presenceSlice.modelPackRows
@@ -298,14 +299,15 @@ class SettingsUiStateFactory
                         deletionState = editor.deletionState,
                         memoriesState = editor.memoriesState,
                         dataControlsState = editor.dataControlsState,
-                        currentTavilyApiKey = searchAndVault.currentTavilyApiKey,
-                        currentExaApiKey = searchAndVault.currentExaApiKey,
-                        currentXApiKey = searchAndVault.currentXApiKey,
-                        xSearchState = searchAndVault.xSearchState,
-                        vaultReauthSheet = searchAndVault.vaultReauthSheet,
+                        currentTavilyApiKey = searchAndSyncIndexing.currentTavilyApiKey,
+                        currentExaApiKey = searchAndSyncIndexing.currentExaApiKey,
+                        currentXApiKey = searchAndSyncIndexing.currentXApiKey,
+                        xSearchState = searchAndSyncIndexing.xSearchState,
                         usageSpendSummary = usageSpendSummary,
                         modelPackRows = modelPackRows,
-                        syncIndexingStatus = searchAndVault.syncIndexingStatus,
+                        syncIndexingStatus = searchAndSyncIndexing.syncIndexingStatus,
+                        syncRetryRequired = searchAndSyncIndexing.syncRetryRequired,
+                        isGoogleSignInInFlight = searchAndSyncIndexing.isGoogleSignInInFlight,
                         localModelPresence = localModelPresence,
                         providedMonthlyUsageResult = providedMonthlyUsageResult,
                         enabledModelsState = repository.enabledModelsState,
@@ -392,7 +394,6 @@ class SettingsUiStateFactory
                     currentExaApiKey = currentExaApiKey,
                     currentXApiKey = MutableStateFlow(""),
                     xSearchState = MutableStateFlow(XSearchTransientState()),
-                    vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden),
                     usageSpendSummary = flowOf(zeroUsageSpendSummary()),
                     modelPackRows = modelPackRows,
                     localModelPresence = localModelPresence,

@@ -191,7 +191,9 @@ internal object SettingsUiStateFlowCombiner {
             }
         }
 
-    internal fun observeSearchAndVaultSlice(sources: SettingsUiStateSources): Flow<SettingsSearchAndVaultSlice> =
+    internal fun observeSearchAndSyncIndexingSlice(
+        sources: SettingsUiStateSources,
+    ): Flow<SettingsSearchAndSyncIndexingSlice> =
         with(sources) {
             combine(
                 combine(currentTavilyApiKey, currentExaApiKey, currentXApiKey, xSearchState) {
@@ -207,23 +209,18 @@ internal object SettingsUiStateFlowCombiner {
                         xSearchState = xSearchState,
                     )
                 },
-                combine(
-                    syncIndexingStatus,
-                    vaultReauthSheet,
-                ) { syncIndexingStatus, vaultReauthSheet ->
-                    SettingsVaultSlice(
-                        syncIndexingStatus = syncIndexingStatus,
-                        vaultReauthSheet = vaultReauthSheet,
-                    )
+                combine(syncIndexingStatus, syncRetryRequired, isGoogleSignInInFlight) { status, retryRequired, signInInFlight ->
+                    Triple(status, retryRequired, signInInFlight)
                 },
-            ) { searchKeys, vault ->
-                SettingsSearchAndVaultSlice(
+            ) { searchKeys, syncIndexing ->
+                SettingsSearchAndSyncIndexingSlice(
                     currentTavilyApiKey = searchKeys.currentTavilyApiKey,
                     currentExaApiKey = searchKeys.currentExaApiKey,
                     currentXApiKey = searchKeys.currentXApiKey,
                     xSearchState = searchKeys.xSearchState,
-                    syncIndexingStatus = vault.syncIndexingStatus,
-                    vaultReauthSheet = vault.vaultReauthSheet,
+                    syncIndexingStatus = syncIndexing.first,
+                    syncRetryRequired = syncIndexing.second,
+                    isGoogleSignInInFlight = syncIndexing.third,
                 )
             }
         }
@@ -327,16 +324,12 @@ internal data class SettingsSearchKeysSlice(
     val xSearchState: XSearchTransientState,
 )
 
-internal data class SettingsVaultSlice(
-    val syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus,
-    val vaultReauthSheet: VaultReauthSheetState,
-)
-
-internal data class SettingsSearchAndVaultSlice(
+internal data class SettingsSearchAndSyncIndexingSlice(
     val currentTavilyApiKey: String,
     val currentExaApiKey: String,
     val currentXApiKey: String,
     val xSearchState: XSearchTransientState,
     val syncIndexingStatus: com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus,
-    val vaultReauthSheet: VaultReauthSheetState,
+    val syncRetryRequired: Boolean = false,
+    val isGoogleSignInInFlight: Boolean = false,
 )

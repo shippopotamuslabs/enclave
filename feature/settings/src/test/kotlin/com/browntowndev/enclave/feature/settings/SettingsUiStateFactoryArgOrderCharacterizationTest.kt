@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.telemetry.UsagePeriod
 import com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -64,7 +65,6 @@ class SettingsUiStateFactoryArgOrderCharacterizationTest {
             currentExaApiKey = "",
             currentXApiKey = "",
             xSearchState = XSearchTransientState(),
-            vaultReauthSheet = VaultReauthSheetState.Hidden,
             usageSpendSummary = usageSpendSummary(),
         )
 
@@ -88,7 +88,6 @@ class SettingsUiStateFactoryArgOrderCharacterizationTest {
             factory.create(
                 SettingsUiStateCreateArgs(
                     usageSpendSummary = usageSpendSummary(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     xSearchState = XSearchTransientState(),
                     currentXApiKey = "",
                     currentExaApiKey = "",
@@ -116,5 +115,41 @@ class SettingsUiStateFactoryArgOrderCharacterizationTest {
             )
 
         assertEquals(canonical, reordered)
+    }
+
+    // ENC-1371: retained gated-start flag shows retry only while Idle.
+    @Test
+    fun `retained sync retry shows while indexing is Idle`() {
+        val state =
+            factory.create(
+                minimalArgs().copy(syncRetryRequired = true, isGoogleSignInInFlight = true),
+            )
+
+        assertTrue(state.home.showSyncRetry)
+        assertTrue(state.home.isGoogleSignInInFlight)
+    }
+
+    @Test
+    fun `retained sync retry does not double-render while indexing Failed`() {
+        val state =
+            factory.create(
+                minimalArgs().copy(
+                    syncRetryRequired = true,
+                    syncIndexingStatus =
+                        SyncIndexingStatus.Failed(
+                            phase = com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase.CLOUD_SYNC,
+                        ),
+                ),
+            )
+
+        assertFalse(state.home.showSyncRetry)
+    }
+
+    @Test
+    fun `no retained sync retry hides retry while indexing is Idle`() {
+        val state = factory.create(minimalArgs())
+
+        assertFalse(state.home.showSyncRetry)
+        assertFalse(state.home.isGoogleSignInInFlight)
     }
 }

@@ -115,6 +115,7 @@ class SettingsViewModelEventTest {
                     adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                     startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                 ),
+                transientState = SettingsTransientStateHolder(),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val localModelsDelegate =

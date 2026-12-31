@@ -57,7 +57,6 @@ class SettingsUsageSpendUiStateFactoryTest {
                     currentExaApiKey = "",
                     currentXApiKey = "",
                     xSearchState = XSearchTransientState(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     usageSpendSummary =
                         UsageSpendSummary(
                             period = UsagePeriod.LIFETIME,

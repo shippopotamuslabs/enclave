@@ -248,10 +248,4 @@ internal fun SettingsInfoSheetsHost(
         onShowUsageSpendSheet = info.onShowUsageSpendSheet,
         onUsageSpendPeriodChange = info.onUsageSpendPeriodChange,
     )
-    VaultReauthSheetSection(
-        uiState = uiState,
-        onSubmitVaultReauthPassword = info.onSubmitVaultReauthPassword,
-        onConfirmAdoptCloudFromSettings = info.onConfirmAdoptCloudFromSettings,
-        onCancelVaultReauth = info.onCancelVaultReauth,
-    )
 }

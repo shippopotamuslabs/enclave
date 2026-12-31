@@ -138,9 +138,6 @@ internal fun SettingsScreen(
     onConfirmDeletionWithReassignment: (ReassignmentIds) -> Unit,
     onDismissDeletionSafety: () -> Unit,
     onDeleteModelPack: (String) -> Unit = {},
-    onSubmitVaultReauthPassword: (String) -> Unit = {},
-    onConfirmAdoptCloudFromSettings: () -> Unit = {},
-    onCancelVaultReauth: () -> Unit = {},
     onRetrySyncClick: () -> Unit = {},
     onNavigateToConnectors: () -> Unit = {},
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
@@ -263,9 +260,6 @@ internal fun SettingsScreen(
             onShowTosSheet,
             onShowUsageSpendSheet,
             onUsageSpendPeriodChange,
-            onSubmitVaultReauthPassword,
-            onConfirmAdoptCloudFromSettings,
-            onCancelVaultReauth,
         )
     val listHolders =
         SettingsListHolders(
@@ -491,9 +485,6 @@ internal class SettingsInfoCallbacks(
     val onShowTosSheet: (Boolean) -> Unit,
     val onShowUsageSpendSheet: (Boolean) -> Unit,
     val onUsageSpendPeriodChange: (UsagePeriodUi) -> Unit,
-    val onSubmitVaultReauthPassword: (String) -> Unit,
-    val onConfirmAdoptCloudFromSettings: () -> Unit,
-    val onCancelVaultReauth: () -> Unit,
 )
 
 @Composable
@@ -541,6 +532,8 @@ private fun LazyListScope.settingsAccountItem(
             accountPresence = uiState.home.accountPresence,
             subscription = uiState.home.subscription,
             syncIndexingStatus = uiState.home.syncIndexingStatus,
+            showSyncRetry = uiState.home.showSyncRetry,
+            isGoogleSignInInFlight = uiState.home.isGoogleSignInInFlight,
             onLoginClick = account.onLoginClick,
             onLogoutClick = account.onLogoutClick,
             onRetrySyncClick = account.onRetrySyncClick,
