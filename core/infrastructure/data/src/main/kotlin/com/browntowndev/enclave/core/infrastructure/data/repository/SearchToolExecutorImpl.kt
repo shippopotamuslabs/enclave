@@ -16,6 +16,7 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.inference.WebSearchParams
 import com.browntowndev.enclave.domain.model.settings.SearchProvider
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -61,12 +62,9 @@ open class SearchToolExecutorImpl
 
             val inputs = resolveWebSearchInputs(settings, providedSearchRepository)
             if (inputs == null) {
-                telemetry?.emitToolExecutionOutcome(
+                emitSearchFailureOutcome(
+                    request = request,
                     startedAtMs = startedAtMs,
-                    toolName = request.toolName,
-                    success = false,
-                    provider = request.provider,
-                    modelId = request.modelId ?: request.modelType.name,
                     errorType =
                         providedSearchProxyErrorType(
                             ProvidedSearchProxyException.CODE_UNAUTHENTICATED,
@@ -117,12 +115,9 @@ open class SearchToolExecutorImpl
                 proxyLogPrefix = "Provided search",
                 networkLogPrefix = "Search",
                 onFailure = { _, errorType ->
-                    telemetry?.emitToolExecutionOutcome(
+                    emitSearchFailureOutcome(
+                        request = request,
                         startedAtMs = startedAtMs,
-                        toolName = request.toolName,
-                        success = false,
-                        provider = request.provider,
-                        modelId = request.modelId ?: request.modelType.name,
                         errorType = errorType,
                     )
                 },
@@ -132,6 +127,21 @@ open class SearchToolExecutorImpl
                     SearchProvider.EXA -> inputs.repository.exaSearch(query, byokCredentialId)
                 }
             }
+
+        private suspend fun emitSearchFailureOutcome(
+            request: ToolCallRequest,
+            startedAtMs: Long,
+            errorType: OperationErrorType,
+        ) {
+            telemetry?.emitToolExecutionOutcome(
+                startedAtMs = startedAtMs,
+                toolName = request.toolName,
+                success = false,
+                provider = request.provider,
+                modelId = request.modelId ?: request.modelType.name,
+                errorType = errorType,
+            )
+        }
 
         private suspend fun searchSuccessResult(
             request: ToolCallRequest,
