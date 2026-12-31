@@ -137,6 +137,7 @@ export const deleteUserAccount = onCall(deleteUserAccountOptions, async (req) =>
         nowMs: () => Date.now(),
         markAccountDeleted: async (ownerId) => { await billingRepo.markAccountDeleted(ownerId, Date.now()); },
         deleteStripeCustomerMappings: async (ownerId) => { await billingRepo.deleteCustomerMappingsByUid(ownerId); },
+        // ENC-1383: recursiveDelete also clears the server-only contentDek subcollection.
         recursiveDeleteUserDoc: async (ownerId) => { await firestore.recursiveDelete(firestore.doc(`users/${ownerId}`)); },
         deleteRateLimitDocs: async (ownerId) => { for (const collectionName of RATE_LIMIT_COLLECTIONS) await firestore.collection(collectionName).doc(ownerId).delete(); },
         deleteAuthUser: async (ownerId) => { await admin.auth().deleteUser(ownerId); },
