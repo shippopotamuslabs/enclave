@@ -75,21 +75,21 @@ fun WorkbenchRoute(
                     onNavigateBack = onNavigateBack,
                 ),
             repoPickerActions = workbenchRepoPickerActions(viewModel, context),
-            onSetupWithAgent = viewModel::onSetupWithAgent,
-            onManualConfigure = viewModel::onManualConfigure,
+            onSetupWithAgent = viewModel.setupCoordinator::onSetupWithAgent,
+            onManualConfigure = viewModel.setupCoordinator::onManualConfigure,
             formActions =
                 CacEnvironmentSetupFormActions(
-                    onNameChange = viewModel::onNameChange,
-                    onSetupScriptChange = viewModel::onSetupScriptChange,
-                    onComputeOptionSelected = viewModel::onComputeOptionSelected,
-                    onCustomVcpuChange = viewModel::onCustomVcpuChange,
-                    onCustomRamGbChange = viewModel::onCustomRamGbChange,
-                    onSave = viewModel::onSave,
+                    onNameChange = viewModel.formCoordinator::onNameChange,
+                    onSetupScriptChange = viewModel.formCoordinator::onSetupScriptChange,
+                    onComputeOptionSelected = viewModel.formCoordinator::onComputeOptionSelected,
+                    onCustomVcpuChange = viewModel.formCoordinator::onCustomVcpuChange,
+                    onCustomRamGbChange = viewModel.formCoordinator::onCustomRamGbChange,
+                    onSave = viewModel.formCoordinator::onSave,
                 ),
-            onApprove = viewModel::onApprove,
-            onPublish = viewModel::onPublish,
-            onSubmitLocalDraft = viewModel::onSubmitLocalDraft,
-            onEnvironmentSelected = viewModel::openReview,
+            onApprove = viewModel.reviewCoordinator::onApprove,
+            onPublish = viewModel.reviewCoordinator::onPublish,
+            onSubmitLocalDraft = viewModel.reviewCoordinator::onSubmitLocalDraft,
+            onEnvironmentSelected = viewModel.reviewCoordinator::openReview,
         )
     }
 }
@@ -179,13 +179,16 @@ private fun WorkbenchRouteEffects(
     workbenchRouteEffectsArgs: WorkbenchRouteEffectsArgs,
 ) {
     LaunchedEffect(workbenchRouteEffectsArgs.reviewEnvironmentName) {
-        workbenchRouteEffectsArgs.reviewEnvironmentName?.takeIf { it.isNotBlank() }?.let(workbenchRouteEffectsArgs.viewModel::openReview)
+        workbenchRouteEffectsArgs.reviewEnvironmentName?.takeIf { it.isNotBlank() }
+            ?.let(workbenchRouteEffectsArgs.viewModel.reviewCoordinator::openReview)
     }
     LaunchedEffect(workbenchRouteEffectsArgs.signedOut) {
         if (workbenchRouteEffectsArgs.signedOut) workbenchRouteEffectsArgs.onNavigateBack()
     }
     LaunchedEffect(workbenchRouteEffectsArgs.access) {
-        if (workbenchRouteEffectsArgs.access == CacAccessUi.Live) workbenchRouteEffectsArgs.viewModel.loadRepositories()
+        if (workbenchRouteEffectsArgs.access == CacAccessUi.Live) {
+            workbenchRouteEffectsArgs.viewModel.connectionCoordinator.loadRepositories()
+        }
     }
     LaunchedEffect(Unit) {
         workbenchRouteEffectsArgs.viewModel.events.collect { event ->
@@ -204,7 +207,7 @@ private fun workbenchBackAction(
     if (getStep() is WorkbenchStepUi.Setup) {
         onNavigateBack()
     } else {
-        viewModel.onBackToSetup()
+        viewModel.setupCoordinator.onBackToSetup()
     }
 }
 
@@ -213,11 +216,11 @@ private fun workbenchRepoPickerActions(
     context: android.content.Context,
 ): GitHubRepoPickerActions =
     GitHubRepoPickerActions(
-        onRepositorySelected = viewModel::onRepositorySelected,
-        onRetry = viewModel::loadRepositories,
+        onRepositorySelected = viewModel.setupCoordinator::onRepositorySelected,
+        onRetry = viewModel.connectionCoordinator::loadRepositories,
         onConnect = {
-            viewModel.onConnectGitHub { url ->
-                openGitHubUrl(context = context, url = url, onFail = viewModel::onBrowserOpenFailed)
+            viewModel.connectionCoordinator.onConnectGitHub { url ->
+                openGitHubUrl(context = context, url = url, onFail = viewModel.connectionCoordinator::onBrowserOpenFailed)
             }
         },
     )
