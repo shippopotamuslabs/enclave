@@ -2,14 +2,16 @@ package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.byok.DeleteApiModelConfigurationUseCaseImpl
-import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
-import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCaseImpl
-import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCase
-import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetApiModelAssetsUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
+import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCaseImpl
-import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
-import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCaseImpl
 import dagger.Binds
@@ -20,24 +22,22 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class ByokUseCasesModulePart2 {
+abstract class ByokModelUseCasesModule {
     @Binds
     @Singleton
-    abstract fun bindEnrollByokVaultCredentialUseCase(impl: EnrollByokVaultCredentialUseCaseImpl): EnrollByokVaultCredentialUseCase
+    abstract fun bindGetApiModelAssetsUseCase(impl: GetApiModelAssetsUseCaseImpl): GetApiModelAssetsUseCase
 
     @Binds
     @Singleton
-    abstract fun bindSaveByokCredentialUseCase(impl: SaveByokCredentialUseCaseImpl): SaveByokCredentialUseCase
+    abstract fun bindGetDefaultModelsUseCase(impl: GetDefaultModelsUseCaseImpl): GetDefaultModelsUseCase
 
     @Binds
     @Singleton
-    abstract fun bindDeleteByokVaultCredentialUseCase(impl: DeleteByokVaultCredentialUseCaseImpl): DeleteByokVaultCredentialUseCase
+    abstract fun bindFetchApiProviderModelsUseCase(impl: FetchApiProviderModelsUseCaseImpl): FetchApiProviderModelsUseCase
 
     @Binds
     @Singleton
-    abstract fun bindEnrollVaultCredentialByServerIdUseCase(
-        impl: com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCaseImpl,
-    ): com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCase
+    abstract fun bindFetchApiProviderModelDetailUseCase(impl: FetchApiProviderModelDetailUseCaseImpl): FetchApiProviderModelDetailUseCase
 
     @Binds
     @Singleton

@@ -1,13 +1,6 @@
 package com.browntowndev.enclave.app.tts
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import androidx.core.content.ContextCompat
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.ListenableFuture
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
@@ -60,8 +53,7 @@ class TtsPlaybackController
         private var currentRequestId: String? = null
         private var playbackJob: Job? = null
         private var statusJob: Job? = null
-        private var mediaControllerFuture: ListenableFuture<MediaController>? = null
-        private var mediaController: MediaController? = null
+        private val mediaConnection = TtsMediaControllerConnection(context) { error -> onMediaControllerConnectionFailed(error) }
 
         override fun play(text: String): Flow<TtsPlaybackStatus> {
             // Cancel any existing playback before publishing the state for the new request.
@@ -103,7 +95,7 @@ class TtsPlaybackController
 
                         // Start the Media3 playback service
                         withContext(Dispatchers.Main) {
-                            startPlaybackService(requestId)
+                            mediaConnection.startPlaybackService(requestId)
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -122,12 +114,12 @@ class TtsPlaybackController
 
         override fun pause() {
             if (currentRequestId == null) return
-            withMediaController { it.pause() }
+            mediaConnection.pause()
         }
 
         override fun resume() {
             if (currentRequestId == null) return
-            withMediaController { it.play() }
+            mediaConnection.resume()
         }
 
         private fun stopPlayback(emitStopped: Boolean) {
@@ -141,7 +133,7 @@ class TtsPlaybackController
                 ttsPlaybackRegistryUseCase.remove(requestId)
             }
             currentRequestId = null
-            stopPlaybackService()
+            mediaConnection.stopPlaybackService()
 
             if (emitStopped) {
                 statusFlow.value = TtsPlaybackStatus.Stopped
@@ -168,45 +160,8 @@ class TtsPlaybackController
                 }
         }
 
-        private fun startPlaybackService(requestId: String) {
-            // Plain explicit start only creates the service. Playback itself
-            // travels over the trusted MediaSession connection below, because
-            // the exported service ignores intent actions.
-            context.startForegroundService(Intent(context, TtsPlaybackService::class.java))
-            withMediaController { controller ->
-                val args = Bundle().apply { putString(TtsPlaybackService.EXTRA_REQUEST_ID, requestId) }
-                controller.sendCustomCommand(TtsPlaybackService.COMMAND_PLAY_REQUEST, args)
-            }
-        }
-
-        private fun withMediaController(onConnected: (MediaController) -> Unit) {
-            mediaController?.let {
-                onConnected(it)
-                return
-            }
-            val future =
-                mediaControllerFuture ?: MediaController
-                    .Builder(
-                        context,
-                        SessionToken(context, ComponentName(context, TtsPlaybackService::class.java)),
-                    ).buildAsync()
-                    .also { mediaControllerFuture = it }
-            future.addListener(
-                {
-                    runCatching { future.get() }
-                        .onSuccess { connected ->
-                            mediaController = connected
-                            onConnected(connected)
-                        }.onFailure { error ->
-                            onMediaControllerConnectionFailed(error)
-                        }
-                },
-                ContextCompat.getMainExecutor(context),
-            )
-        }
-
         /**
-         * Connection failure after [startPlaybackService] promised a
+         * Connection failure after [TtsMediaControllerConnection.startPlaybackService] promised a
          * foreground service: stop the service so it is not orphaned past
          * the Android 12+ foreground-start deadline, and reset playback
          * state via [stopPlayback] (same cleanup as [stop]).
@@ -221,16 +176,12 @@ class TtsPlaybackController
             stopPlayback(emitStopped = true)
         }
 
-        private fun stopPlaybackService() {
-            mediaController?.release()
-            mediaController = null
-            mediaControllerFuture?.let { MediaController.releaseFuture(it) }
-            mediaControllerFuture = null
-            val intent = Intent(context, TtsPlaybackService::class.java)
-            context.stopService(intent)
-        }
-
         companion object {
             private const val TAG = "TtsPlaybackCtrl"
         }
     }
+
+private fun TtsPlaybackStatus.isTerminal(): Boolean =
+    this is TtsPlaybackStatus.Completed ||
+        this is TtsPlaybackStatus.Error ||
+        this is TtsPlaybackStatus.Stopped

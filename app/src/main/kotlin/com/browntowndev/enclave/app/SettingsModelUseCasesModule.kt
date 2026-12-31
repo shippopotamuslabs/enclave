@@ -4,14 +4,10 @@ import com.browntowndev.enclave.application.usecase.settings.SettingsApiProvider
 import com.browntowndev.enclave.application.usecase.settings.SettingsApiProviderUseCasesImpl
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCasesImpl
-import com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsDeletionUseCasesImpl
 import com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsLocalModelUseCasesImpl
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCasesImpl
-import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCases
-import com.browntowndev.enclave.application.usecase.settings.SettingsTtsUseCasesImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -20,7 +16,7 @@ import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
-abstract class SettingsUseCasesModule {
+abstract class SettingsModelUseCasesModule {
     @Binds
     @Singleton
     abstract fun bindSettingsPreferencesUseCases(impl: SettingsPreferencesUseCasesImpl): SettingsPreferencesUseCases
@@ -36,12 +32,4 @@ abstract class SettingsUseCasesModule {
     @Binds
     @Singleton
     abstract fun bindSettingsAssignmentUseCases(impl: SettingsAssignmentUseCasesImpl): SettingsAssignmentUseCases
-
-    @Binds
-    @Singleton
-    abstract fun bindSettingsDeletionUseCases(impl: SettingsDeletionUseCasesImpl): SettingsDeletionUseCases
-
-    @Binds
-    @Singleton
-    abstract fun bindSettingsTtsUseCases(impl: SettingsTtsUseCasesImpl): SettingsTtsUseCases
 }
