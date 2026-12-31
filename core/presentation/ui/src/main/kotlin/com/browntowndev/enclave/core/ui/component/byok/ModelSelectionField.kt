@@ -226,3 +226,21 @@ private fun modelDiscoverIcon(hasModels: Boolean): androidx.compose.ui.graphics.
 
 private fun modelDiscoverLabel(hasModels: Boolean): String =
     if (!hasModels) "Discover Models" else "Refresh Models"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProviderModelSelectionField(
+    modelId: String,
+    discovery: ApiModelDiscoveryUiState,
+    canFetchModels: Boolean,
+    onModelIdChange: (String) -> Unit,
+    callbacks: ModelDiscoveryFieldCallbacks,
+) {
+    ModelSelectionField(
+        config = ApiModelConfigUi(modelId = modelId),
+        discovery = discovery,
+        canFetchModels = canFetchModels,
+        onConfigChange = { onModelIdChange(it.modelId) },
+        callbacks = callbacks,
+    )
+}
