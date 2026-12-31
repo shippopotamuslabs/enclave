@@ -8,6 +8,7 @@ name: "CodeQL Analysis"
 on:
   schedule:
     - cron: '30 1 * * 5'
+  workflow_dispatch:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
@@ -51,38 +52,23 @@ jobs:
         java-version: ${{ steps.java-version.outputs.version }}
         distribution: 'temurin'
 
+    # ENC-1056: scheduled java-kotlin tracing fails on Kotlin 2.5.0
+    # (CodeQL supports <2.4.30). build-mode: none creates the database
+    # without building the source code, per the codeql-action init
+    # inputs. build-mode: none for java-kotlin analyzes Java only and
+    # Kotlin is not scanned (repo has ~4,014 .kt files vs 2 .java).
+    # Kotlin scanning stays off until CodeQL supports the pinned
+    # Kotlin 2.5.0. Restoring traced builds (manual/autobuild + Gradle
+    # build step + the removed setup steps) is tracked in ENC-1392.
+    # The build signal comes from the ci.yml assemble jobs
+    # (assemble-debug, assemble-release-gate).
     - name: Initialize CodeQL
       uses: github/codeql-action/init@v4
       with:
         languages: 'java-kotlin'
-        build-mode: manual
+        build-mode: none
         tools: linked
         config-file: .github/codeql-config.yml
-
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v4
-      with:
-        gradle-version: wrapper
-
-    - name: Accept Android SDK Licenses
-      run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-
-    - name: Fetch stb_image.h
-      # image_io.cpp includes stb_image.h unconditionally and the engine's
-      # thirdparty dir is gitignored; the pin is single-sourced from
-      # scripts/native-deps-pins.sh (ENC-716).
-      run: |
-        source scripts/native-deps-pins.sh
-        mkdir -p local-image-gen-android/src/main/cpp/engine/thirdparty/stb
-        curl -fL -o local-image-gen-android/src/main/cpp/engine/thirdparty/stb/stb_image.h \
-          "https://raw.githubusercontent.com/nothings/stb/${STB_COMMIT}/stb_image.h"
-
-    - name: Build with Gradle
-      # We use assembleDebug to ensure all Kotlin/Java code is compiled
-      # --no-daemon and --no-build-cache are important so CodeQL can trace the full build
-      run: |
-        chmod +x gradlew
-        ./gradlew clean assembleDebug --no-daemon --no-build-cache --parallel -Pandroid.builder.sdk.download=true
 
     - name: Perform CodeQL Analysis
       uses: github/codeql-action/analyze@v4

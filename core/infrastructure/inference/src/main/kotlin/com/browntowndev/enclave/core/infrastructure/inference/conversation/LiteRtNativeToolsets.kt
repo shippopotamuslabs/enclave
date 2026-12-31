@@ -89,7 +89,6 @@ internal object LiteRtNativeToolsets {
             else -> canonicalName
         }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchToolsToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -122,7 +121,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -146,7 +144,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalExtractToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -177,7 +174,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalImageInspectToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -197,7 +193,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchChatHistoryToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -223,7 +218,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchChatToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -245,7 +239,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalGetMessageContextToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -268,7 +261,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalStartArtifactToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -300,7 +292,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalAppendBlocksToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
@@ -336,7 +327,6 @@ internal object LiteRtNativeToolsets {
             }
     }
 
-    @Suppress("FunctionNaming")
     internal class LocalSearchArtifactToolset(
         private val context: LiteRtToolContext,
     ) : ToolSet {
