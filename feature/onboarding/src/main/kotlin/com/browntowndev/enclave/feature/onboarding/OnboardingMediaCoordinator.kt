@@ -12,7 +12,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetU
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
-import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.byok.withClearedProviderFilters
 import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
 import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
@@ -42,6 +41,12 @@ internal class OnboardingMediaCoordinator(
     private val setDefaultModelUseCase: SetDefaultModelUseCase,
     private val errorHandler: ViewModelErrorHandler,
 ) {
+    private val mediaDiscovery =
+        MediaModelDiscovery(scope, uiState, discoverApiModelsUseCase, errorHandler)
+
+    private val falEnricher =
+        FalMediaEnricher(scope, uiState, fetchApiProviderModelDetailUseCase, errorHandler)
+
     fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) {
         val previous = uiState.value.mediaProviderAssetDraft
         val scopeChanged =
@@ -65,13 +70,13 @@ internal class OnboardingMediaCoordinator(
             )
         }
         if (scopeChanged) {
-            launchFetchMediaModels(scope, uiState, discoverApiModelsUseCase, errorHandler)
+            mediaDiscovery.launchFetchMediaModels()
         } else if (
             previous.modelName != asset.modelName &&
             asset.provider == ApiProviderUi.FAL &&
             asset.modelName.isNotBlank()
         ) {
-            enrichFalMediaTasks(scope, uiState, fetchApiProviderModelDetailUseCase, errorHandler, asset)
+            falEnricher.enrichFalMediaTasks(asset)
         }
     }
 
@@ -88,7 +93,7 @@ internal class OnboardingMediaCoordinator(
     }
 
     fun onFetchMediaModels() {
-        launchFetchMediaModels(scope, uiState, discoverApiModelsUseCase, errorHandler)
+        mediaDiscovery.launchFetchMediaModels()
     }
 
     fun onUpdateMediaModelSearchQuery(query: String) {
@@ -151,65 +156,4 @@ internal class OnboardingMediaCoordinator(
             }
         }
     }
-}
-
-internal data class MediaDiscoveryScope(
-    val provider: ApiProviderUi,
-    val capability: MediaCapabilityUi,
-    val baseUrl: String?,
-    val credentialAlias: String,
-)
-
-internal fun mediaDiscoveryScopeOf(draft: MediaProviderAssetUi): MediaDiscoveryScope =
-    MediaDiscoveryScope(
-        provider = draft.provider,
-        capability = draft.capability,
-        baseUrl = draft.baseUrl,
-        credentialAlias = draft.credentialAlias,
-    )
-
-private fun OnboardingUiState.isMediaDiscoveryScopeCurrent(scope: MediaDiscoveryScope): Boolean {
-    val draft = mediaProviderAssetDraft
-    return draft.provider == scope.provider &&
-        draft.capability == scope.capability &&
-        draft.baseUrl == scope.baseUrl &&
-        draft.credentialAlias == scope.credentialAlias
-}
-
-internal fun applyMediaDiscoverySuccess(
-    current: OnboardingUiState,
-    scope: MediaDiscoveryScope,
-    models: List<com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi>,
-    isTruncated: Boolean,
-): OnboardingUiState {
-    if (!current.isMediaDiscoveryScopeCurrent(scope)) {
-        return current
-    }
-    return current.copy(
-        mediaDiscovery =
-            current.mediaDiscovery.copy(
-                models = models,
-                filteredModels =
-                    filterDiscoveredModels(
-                        models,
-                        current.mediaDiscovery,
-                        requireChatCapability = false,
-                    ),
-                isLoading = false,
-                isTruncated = isTruncated,
-            ),
-    )
-}
-
-internal fun applyMediaDiscoveryFailure(
-    current: OnboardingUiState,
-    scope: MediaDiscoveryScope,
-): OnboardingUiState {
-    if (!current.isMediaDiscoveryScopeCurrent(scope)) {
-        return current
-    }
-    return current.copy(
-        mediaDiscovery = current.mediaDiscovery.copy(isLoading = false),
-        mediaDiscoveryError = "Media model discovery failed",
-    )
 }

@@ -33,12 +33,7 @@ import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
-import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
-import com.browntowndev.enclave.core.ui.component.byok.withClearedProviderFilters
-import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
-import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
-import com.browntowndev.enclave.core.ui.component.byok.withSortOption
 import com.browntowndev.enclave.core.ui.component.byok.freshApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
@@ -151,7 +146,38 @@ class OnboardingViewModel
 
         // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
         // change mid-flight, so stale discovery completions are discarded.
-        internal var discoveryGeneration = 0
+        internal val discoveryGeneration = OnboardingDiscoveryGeneration()
+
+        internal val apiProviderCoordinator =
+            OnboardingApiProviderCoordinator(
+                uiState = _uiState,
+                discoveryGeneration = discoveryGeneration,
+                applyApiModelMetadataDefaultsUseCase = applyApiModelMetadataDefaultsUseCase,
+            )
+
+        internal val modelDiscoveryCoordinator =
+            OnboardingModelDiscoveryCoordinator(
+                scope = viewModelScope,
+                uiState = _uiState,
+                discoveryGeneration = discoveryGeneration,
+                discoverApiModelsUseCase = discoverApiModelsUseCase,
+                testApiProviderConnectionUseCase = testApiProviderConnectionUseCase,
+                errorHandler = errorHandler,
+            )
+
+        internal val ttsCoordinator =
+            OnboardingTtsCoordinator(
+                scope = viewModelScope,
+                uiState = _uiState,
+                discoverApiModelsUseCase = discoverApiModelsUseCase,
+                errorHandler = errorHandler,
+            )
+
+        internal val termsCoordinator =
+            OnboardingTermsCoordinator(
+                uiState = _uiState,
+                onCompleteOnboarding = { completionCoordinator.complete() },
+            )
 
         // Bumped on every plan-refresh tap, so a timeout scheduled by an
         // earlier tap cannot clear a later tap's spinner (ENC-588).
@@ -182,50 +208,6 @@ class OnboardingViewModel
 
         fun onSkipMedia() {
             _uiState.update { it.copy(currentStep = COMPLETION_STEP) }
-        }
-
-        fun onTtsProviderConfirmed() {
-            _uiState.update { it.copy(isTtsConfigured = true) }
-        }
-
-        fun onFetchTtsModels() {
-            launchFetchTtsModels(viewModelScope, _uiState, discoverApiModelsUseCase, errorHandler)
-        }
-
-        fun onUpdateTtsModelSearchQuery(query: String) {
-            _uiState.update {
-                it.copy(
-                    ttsDiscovery = it.ttsDiscovery.withSearchQuery(query, requireChatCapability = false),
-                )
-            }
-        }
-
-        fun onToggleTtsModelProviderFilter(providerName: String) {
-            _uiState.update {
-                it.copy(
-                    ttsDiscovery =
-                        it.ttsDiscovery.withProviderFilterToggled(
-                            providerName,
-                            requireChatCapability = false,
-                        ),
-                )
-            }
-        }
-
-        fun onClearTtsModelProviderFilters() {
-            _uiState.update {
-                it.copy(
-                    ttsDiscovery = it.ttsDiscovery.withClearedProviderFilters(requireChatCapability = false),
-                )
-            }
-        }
-
-        fun onUpdateTtsModelSortOption(sortOption: ModelSortOption) {
-            _uiState.update {
-                it.copy(
-                    ttsDiscovery = it.ttsDiscovery.withSortOption(sortOption, requireChatCapability = false),
-                )
-            }
         }
 
         fun onCompleteOnboarding() {
