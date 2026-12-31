@@ -31,22 +31,13 @@ class InferenceOrchestratorSessionTest {
         savedStateHandle = SavedStateHandle()
         val settingsUseCases = FakeChatSettingsUseCases()
         orchestrator =
-            InferenceOrchestrator(
+            fakeInferenceOrchestrator(
                 chatUseCases = FakeChatUseCases(),
                 settingsUseCases = settingsUseCases,
-                cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
-                requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
-                reconcileDeadTurnsUseCase = com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
-                    FakeChatPort(),
-                    turnSessionRegistry,
-                    com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
-                    com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
-                ),
                 errorHandler = errorHandler,
                 savedStateHandle = savedStateHandle,
-                stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+                turnSessionRegistry = turnSessionRegistry,
             )
     }
 
@@ -134,17 +125,12 @@ class InferenceOrchestratorSessionTest {
                             throw IllegalStateException("db down")
                     }
                 val failingOrchestrator =
-                    InferenceOrchestrator(
+                    fakeInferenceOrchestrator(
                         chatUseCases = FakeChatUseCases(),
-                        settingsUseCases = FakeChatSettingsUseCases(),
-                        cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                        activeChatTurnSnapshotUseCase = com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(FakeActiveChatTurnSnapshotPort()),
-                        requestTurnCancelUseCase = com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
                         reconcileDeadTurnsUseCase = failingReconciler,
                         errorHandler = errorHandler,
-                        savedStateHandle = SavedStateHandle(),
-                        stopPipelineUseCase = com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                         applicationScope = this,
+                        turnSessionRegistry = turnSessionRegistry,
                     )
 
                 failingOrchestrator.syncActiveChatFromNavigation(ChatId("chat-fail"))

@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.FileAttachment
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.domain.util.ChatTurnTiming
@@ -98,7 +99,8 @@ open class InferenceOrchestrator
         private val stopPipelineUseCase: StopPipelineUseCase,
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         private val steerComposer: SteerComposerUseCase = SteerComposerUseCase.inactive(),
-        private val pullCacArtifactsAfterTurnUseCase: PullCacArtifactsAfterTurnUseCase? = null,
+        private val pullCacArtifactsAfterTurnUseCase: PullCacArtifactsAfterTurnUseCase =
+            PullCacArtifactsAfterTurnUseCase.inactive(),
     ) : ActiveChatIdOwner {
         // Built from the one injected composer (ENC-1251 review F1): a ctor
         // parameter would let Hilt construct a second, split SteerComposerUseCase
@@ -287,19 +289,33 @@ open class InferenceOrchestrator
                         "Failed to generate response. Please try again.",
                     ),
                 ) {
-                    val hasCompletedResponse =
+                    val collected =
                         collectGeneration(startGenerationArgs.input, startGenerationArgs.responseMode, startGenerationArgs
                             .backgroundInferenceEnabled, startGenerationArgs.userResult, startGenerationArgs.assistantMessageId)
-                    val turnCompleted =
-                        awaitBackgroundTerminal(hasCompletedResponse, startGenerationArgs.backgroundInferenceEnabled, startGenerationArgs
-                            .userResult, startGenerationArgs.turnKey)
+                    val terminal =
+                        if (collected.completed) {
+                            collected
+                        } else {
+                            awaitBackgroundTerminal(
+                                startGenerationArgs.backgroundInferenceEnabled,
+                                startGenerationArgs.userResult,
+                                startGenerationArgs.turnKey,
+                                startGenerationArgs.assistantMessageId,
+                            )
+                        }
                     // Turn-end CAC artifact pull (ENC-1357): exactly once per
                     // completed turn, on either the foreground-collect or
-                    // the background-snapshot terminal path.
-                    if (turnCompleted) {
+                    // the background-snapshot terminal path. The use case
+                    // gates on successful completion (failed/blocked turns
+                    // never pull) and reads the terminal snapshot when the
+                    // persisted row cannot carry the coding-tool evidence
+                    // (a finished-but-not-saved turn). A missing snapshot
+                    // falls back to the persisted-message gate.
+                    if (terminal.completed) {
                         pullArtifactsAfterTurn(
                             chatId = startGenerationArgs.userResult.chatId,
                             assistantMessageId = startGenerationArgs.assistantMessageId,
+                            terminalSnapshot = terminal.assistantSnapshot,
                         )
                     }
                     startDegradedFollowUp(startGenerationArgs)
@@ -472,10 +488,11 @@ open class InferenceOrchestrator
             backgroundInferenceEnabled: Boolean,
             userResult: UserPromptResult,
             assistantMessageId: MessageId,
-        ): Boolean {
+        ): TurnTerminal {
             var compactionFailureReported = false
             var notSavedFailureReported = false
             var hasCompletedResponse = false
+            var assistantSnapshot: MessageSnapshot? = null
             chatUseCases
                 .generateChatResponse(
                     prompt = input,
@@ -497,8 +514,11 @@ open class InferenceOrchestrator
                     }
                     hasCompletedResponse =
                         accumulatedMessages.messages.values.any { it.isComplete }
+                    accumulatedMessages.messages[assistantMessageId]
+                        ?.takeIf { it.isComplete }
+                        ?.let { assistantSnapshot = it }
                 }
-            return hasCompletedResponse
+            return TurnTerminal(completed = hasCompletedResponse, assistantSnapshot = assistantSnapshot)
         }
 
         private fun reportGenerationFailure(cause: Throwable) {
@@ -517,21 +537,22 @@ open class InferenceOrchestrator
         }
 
         /**
-         * True when the turn reached a completed terminal: already complete
-         * on the foreground collect, or observed complete on the
-         * background snapshot wait (ENC-1357).
+         * Completed terminal observed on the background snapshot wait
+         * (ENC-1357): the published snapshots are the same projected
+         * terminal states the foreground collect emits, so the
+         * assistant snapshot carries the transcript evidence (including
+         * a finished-but-not-saved turn) on this path too.
          */
         private suspend fun awaitBackgroundTerminal(
-            hasCompletedResponse: Boolean,
             backgroundInferenceEnabled: Boolean,
             userResult: UserPromptResult,
             turnKey: ActiveChatTurnKey,
-        ): Boolean {
+            assistantMessageId: MessageId,
+        ): TurnTerminal {
             // When background inference is enabled, the flow returns immediately
             // after starting the service. The actual response is published via
             // the snapshot port — observe it for the completed message.
-            if (hasCompletedResponse) return true
-            if (!backgroundInferenceEnabled) return false
+            if (!backgroundInferenceEnabled) return TurnTerminal(completed = false, assistantSnapshot = null)
             val terminalSnapshot =
                 activeChatTurnSnapshotUseCase.observe(turnKey)
                     .firstOrNull { snapshot ->
@@ -541,7 +562,11 @@ open class InferenceOrchestrator
             if (terminalSnapshot?.hasNotSavedMessage() == true) {
                 _messageNotSavedFailures.send(MessageNotSavedFailure(chatId = userResult.chatId))
             }
-            return terminalSnapshot != null
+            return TurnTerminal(
+                completed = terminalSnapshot != null,
+                assistantSnapshot =
+                    terminalSnapshot?.messages?.get(assistantMessageId)?.takeIf { it.isComplete },
+            )
         }
 
         /**
@@ -552,10 +577,10 @@ open class InferenceOrchestrator
         private suspend fun pullArtifactsAfterTurn(
             chatId: ChatId,
             assistantMessageId: MessageId,
+            terminalSnapshot: MessageSnapshot?,
         ) {
-            val pull = pullCacArtifactsAfterTurnUseCase ?: return
             try {
-                pull(chatId, assistantMessageId)
+                pullCacArtifactsAfterTurnUseCase(chatId, assistantMessageId, terminalSnapshot)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -722,6 +747,17 @@ open class InferenceOrchestrator
 
 
     }
+
+/**
+ * Terminal outcome of one generation collect (ENC-1357): [completed] is
+ * the any-message-complete predicate the pull trigger has always used;
+ * [assistantSnapshot] is the producing message's own terminal snapshot
+ * when it completed, threaded into the pull as coding-tool evidence.
+ */
+private data class TurnTerminal(
+    val completed: Boolean,
+    val assistantSnapshot: MessageSnapshot?,
+)
 
 data class PromptTooLargeFailure(
     val prompt: String,

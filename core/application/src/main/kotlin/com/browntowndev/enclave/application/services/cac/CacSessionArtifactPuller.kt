@@ -1,9 +1,7 @@
 package com.browntowndev.enclave.application.services.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.Role
 import kotlinx.coroutines.CancellationException
 
 /**
@@ -21,7 +19,7 @@ internal class CacSessionArtifactPuller(
         chatId: String,
         originMessageId: MessageId? = null,
     ) {
-        val origin = originMessageId ?: resolveOriginMessageId(chatId)
+        val origin = resolveCacOriginMessageId(pull.messagePort, chatId, originMessageId)
         pull.scheduler.enqueue(binding.sessionId, chatId, origin?.value)
         try {
             pull.ingestArtifacts(binding.sessionId, chatId, origin)
@@ -31,10 +29,4 @@ internal class CacSessionArtifactPuller(
             // Backstop work retries the pull; the turn must not fail on it.
         }
     }
-
-    private suspend fun resolveOriginMessageId(chatId: String): MessageId? =
-        pull.messagePort
-            .getMessagesForChat(ChatId(chatId))
-            .lastOrNull { it.role == Role.ASSISTANT }
-            ?.id
 }

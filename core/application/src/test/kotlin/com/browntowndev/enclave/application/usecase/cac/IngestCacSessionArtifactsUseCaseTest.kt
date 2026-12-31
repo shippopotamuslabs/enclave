@@ -26,7 +26,11 @@ import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
+import com.browntowndev.enclave.application.port.cac.CacArtifactPort
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -444,6 +448,36 @@ class IngestCacSessionArtifactsUseCaseTest {
             assertEquals(null, third.schemaHash)
         }
 
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun invoke_sameSessionSerializesAcrossInstances_diffSessionRunsParallel() =
+        runTest {
+            seedBytes("art-1", "notes.txt", "text/plain", "hello".toByteArray())
+            seedBytesOtherSession("art-2", "other.txt", "other".toByteArray())
+            val blockingPort = BlockingListPort(artifactPort, blockedSession = SESSION)
+            val useCaseA =
+                IngestCacSessionArtifactsUseCase(blockingPort, ingest, fileStore, titlePort, messagePort)
+            val useCaseB =
+                IngestCacSessionArtifactsUseCase(blockingPort, ingest, fileStore, titlePort, messagePort)
+
+            val first = async { useCaseA(SESSION, CHAT) }
+            blockingPort.entered.await()
+            val second = async { useCaseB(SESSION, CHAT) }
+            val other = async { useCaseB(SESSION_OTHER, CHAT) }
+            runCurrent()
+
+            // The second same-session ingest waits on the shared serializer
+            // before it can list artifacts; the other session runs free.
+            assertEquals(1, blockingPort.activeFor(SESSION))
+            assertTrue(other.isCompleted)
+
+            blockingPort.release.complete(Unit)
+            first.await()
+            second.await()
+
+            assertEquals(1, blockingPort.maxConcurrentFor(SESSION))
+        }
+
     private fun resetSessionArtifacts() {
         artifactPort.artifactsBySession[SESSION]?.clear()
     }
@@ -565,4 +599,57 @@ class IngestCacSessionArtifactsUseCaseTest {
         const val DOCX_MIME: String =
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     }
+}
+
+/**
+ * Artifact port whose listing for one session blocks on [release], so a
+ * test can hold one ingest inside its critical section deterministically.
+ */
+private class BlockingListPort(
+    private val delegate: FakeCacArtifactPort,
+    private val blockedSession: String,
+) : CacArtifactPort {
+    val entered = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+
+    private val activeBySession = mutableMapOf<String, Int>()
+    private val maxBySession = mutableMapOf<String, Int>()
+
+    fun activeFor(sessionId: String): Int = synchronized(this) { activeBySession[sessionId] ?: 0 }
+
+    fun maxConcurrentFor(sessionId: String): Int = synchronized(this) { maxBySession[sessionId] ?: 0 }
+
+    override suspend fun listArtifacts(sessionId: String): List<CacArtifactInfo> {
+        if (sessionId == blockedSession) {
+            synchronized(this) {
+                val active = (activeBySession[sessionId] ?: 0) + 1
+                activeBySession[sessionId] = active
+                maxBySession[sessionId] = maxOf(maxBySession[sessionId] ?: 0, active)
+            }
+            entered.complete(Unit)
+            try {
+                release.await()
+            } finally {
+                synchronized(this) {
+                    activeBySession[sessionId] = (activeBySession[sessionId] ?: 1) - 1
+                }
+            }
+        }
+        return delegate.listArtifacts(sessionId)
+    }
+
+    override suspend fun downloadArtifact(
+        sessionId: String,
+        artifactId: String,
+    ): CacArtifactDownload = delegate.downloadArtifact(sessionId, artifactId)
+
+    override suspend fun fetchOutboxManifest(
+        sessionId: String,
+        artifactId: String,
+    ): CacOutboxManifest? = delegate.fetchOutboxManifest(sessionId, artifactId)
+
+    override suspend fun ackArtifact(
+        sessionId: String,
+        artifactId: String,
+    ): Boolean = delegate.ackArtifact(sessionId, artifactId)
 }

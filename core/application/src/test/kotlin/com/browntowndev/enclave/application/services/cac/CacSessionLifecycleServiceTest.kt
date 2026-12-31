@@ -726,15 +726,8 @@ internal fun testIngestArtifactsUseCase(messagePort: com.browntowndev.enclave.ap
     itemPort: com.browntowndev.enclave.core.testing.FakeLibraryItemPort =
         com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
 ): com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase =
-    com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase(
-        artifactPort,
-        com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase(
-            itemPort,
-            com.browntowndev.enclave.core.testing.TestClock(0L),
-            com.browntowndev.enclave.core.testing.FakeLivingPublishGatePort(),
-            com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
-        ),
-        com.browntowndev.enclave.core.testing.FakeLibraryFileStorePort(),
-        com.browntowndev.enclave.core.testing.FakeLibraryItemTitlePort(),
-        messagePort,
+    com.browntowndev.enclave.core.testing.fakeIngestCacSessionArtifactsUseCase(
+        messagePort = messagePort,
+        artifactPort = artifactPort,
+        itemPort = itemPort,
     )

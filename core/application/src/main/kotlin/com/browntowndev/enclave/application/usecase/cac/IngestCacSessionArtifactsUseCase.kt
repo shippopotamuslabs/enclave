@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.cac.CacArtifactPort
 import com.browntowndev.enclave.application.port.repository.LibraryFileStorePort
 import com.browntowndev.enclave.application.port.repository.LibraryItemTitlePort
 import com.browntowndev.enclave.application.port.repository.MessagePort
+import com.browntowndev.enclave.application.services.cac.resolveCacOriginMessageId
 import com.browntowndev.enclave.application.usecase.library.IngestLibraryItemUseCase
 import com.browntowndev.enclave.application.usecase.library.LibraryIngestOutcome
 import com.browntowndev.enclave.application.usecase.library.LibraryIngestRequest
@@ -26,6 +27,8 @@ import com.browntowndev.enclave.domain.model.library.LibraryMimeResolver
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 import java.security.MessageDigest
 import javax.inject.Inject
@@ -82,7 +85,25 @@ class IngestCacSessionArtifactsUseCase
     ) {
         private val refusalNotifier = CacRefusalNotifier(messagePort)
 
+        /**
+         * Serialized per session across every caller (ENC-1357): the
+         * inline turn-end pull and the WorkManager backstop worker run
+         * through separate use-case instances (Hilt does not scope this
+         * class), so the lock registry is shared companion state. Two
+         * concurrent ingests of one session would double-ack a refused
+         * artifact and double-post its chat notice; different sessions
+         * still ingest in parallel.
+         */
         suspend operator fun invoke(
+            sessionId: String,
+            chatId: String? = null,
+            originMessageId: MessageId? = null,
+        ): CacArtifactIngestResult =
+            SESSION_INGEST_LOCKS.withLock(sessionId) {
+                ingestSessionArtifacts(sessionId, chatId, originMessageId)
+            }
+
+        private suspend fun ingestSessionArtifacts(
             sessionId: String,
             chatId: String? = null,
             originMessageId: MessageId? = null,
@@ -91,7 +112,15 @@ class IngestCacSessionArtifactsUseCase
             if (artifacts.isEmpty()) return CacArtifactIngestResult()
             val manifestArtifact = artifacts.firstOrNull { it.filename == MANIFEST_FILENAME }
             val manifest = manifestArtifact?.let { cacArtifactPort.fetchOutboxManifest(sessionId, it.artifactId) }
-            val origin = originMessageId ?: chatId?.let { resolveOriginMessageId(it) }
+            val origin =
+                chatId?.let {
+                    resolveCacOriginMessageId(
+                        messagePort,
+                        it,
+                        originMessageId,
+                        preferTerminalAssistant = true,
+                    )
+                }
             val ledger = IngestLedger()
             if (manifestArtifact != null && manifest == null) ledger.failed += manifestArtifact.artifactId
             drainOrphanSidecars(sessionId, artifacts, ledger)
@@ -381,13 +410,11 @@ class IngestCacSessionArtifactsUseCase
             }
         }
 
-        private suspend fun resolveOriginMessageId(chatId: String): MessageId? {
-            val assistants = messagePort.getMessagesForChat(ChatId(chatId)).filter { it.role == Role.ASSISTANT }
-            return (assistants.lastOrNull { it.messageState.isTerminal } ?: assistants.lastOrNull())?.id
-        }
 
         private companion object {
             const val MANIFEST_FILENAME: String = CacOutboxManifestContract.MANIFEST_FILENAME
+
+            val SESSION_INGEST_LOCKS: SessionMutexRegistry = SessionMutexRegistry()
         }
     }
 
@@ -432,6 +459,41 @@ private fun effectiveMimeType(
     listOf(artifact.mimeType, downloadMimeType)
         .map { it.substringBefore(';').trim() }
         .firstOrNull { it.isNotBlank() && it != OCTET_STREAM } ?: OCTET_STREAM
+
+/**
+ * Keyed per-session mutexes with refcount cleanup (ENC-1357): an entry
+ * exists only while a session ingest holds or waits on its lock, so the
+ * map stays bounded by in-flight sessions and never grows per session seen.
+ */
+private class SessionMutexRegistry {
+    private val guard = Any()
+    private val mutexes = mutableMapOf<String, Entry>()
+
+    private class Entry(
+        val mutex: Mutex = Mutex(),
+        var refs: Int = 0,
+    )
+
+    suspend fun <T> withLock(
+        sessionId: String,
+        block: suspend () -> T,
+    ): T {
+        val entry =
+            synchronized(guard) {
+                mutexes.getOrPut(sessionId) { Entry() }.also { it.refs += 1 }
+            }
+        try {
+            return entry.mutex.withLock { block() }
+        } finally {
+            synchronized(guard) {
+                entry.refs -= 1
+                if (entry.refs == 0 && !entry.mutex.isLocked && mutexes[sessionId] === entry) {
+                    mutexes.remove(sessionId)
+                }
+            }
+        }
+    }
+}
 
 private const val SIDECAR_SUFFIX: String = ".preview.pdf"
 private const val OCTET_STREAM: String = "application/octet-stream"

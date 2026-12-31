@@ -1,24 +1,26 @@
 package com.browntowndev.enclave.feature.chat
 
-import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.usecase.cac.PullCacArtifactsAfterTurnUseCase
-import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
-import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
-import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
+import com.browntowndev.enclave.core.testing.assistantMessageWithToolCall
 import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatResponseMode
 import com.browntowndev.enclave.domain.model.chat.Content
 import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
+import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
+import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.delegates.InferenceOrchestrator
 import kotlinx.coroutines.CoroutineScope
@@ -40,7 +42,6 @@ import org.junit.jupiter.api.extension.RegisterExtension
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class InferenceOrchestratorCacPullTest {
-    private val turnSessionRegistry = com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry()
     private val testDispatcher = StandardTestDispatcher()
 
     @RegisterExtension
@@ -61,27 +62,8 @@ class InferenceOrchestratorCacPullTest {
         mockSubmitPrompt(chatUseCases, chatId = ChatId("chat-1"))
 
         orchestrator =
-            InferenceOrchestrator(
+            fakeInferenceOrchestrator(
                 chatUseCases = chatUseCases,
-                settingsUseCases = FakeChatSettingsUseCases(),
-                cancelInferenceUseCase = FakeCancelInferenceUseCase(),
-                activeChatTurnSnapshotUseCase =
-                    com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnapshotUseCase(
-                        FakeActiveChatTurnSnapshotPort(),
-                    ),
-                requestTurnCancelUseCase =
-                    com.browntowndev.enclave.application.usecase.chat.RequestTurnCancelUseCase(turnSessionRegistry),
-                reconcileDeadTurnsUseCase =
-                    com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase(
-                        FakeChatPort(),
-                        turnSessionRegistry,
-                        com.browntowndev.enclave.application.usecase.chat.MemoryTurnSteerPort(),
-                        com.browntowndev.enclave.application.usecase.chat.NoopSteerHandoffWriter,
-                    ),
-                errorHandler = FakeViewModelErrorHandler(),
-                savedStateHandle = SavedStateHandle(),
-                stopPipelineUseCase =
-                    com.browntowndev.enclave.application.usecase.inference.StopPipelineUseCase(FakePipelineExecutorPort()),
                 applicationScope = applicationScope,
                 pullCacArtifactsAfterTurnUseCase = PullCacArtifactsAfterTurnUseCase(lifecycle, messagePort),
             )
@@ -126,33 +108,84 @@ class InferenceOrchestratorCacPullTest {
             assertTrue(lifecycle.pullAfterTurnCalls.isEmpty())
         }
 
+    @Test
+    @DisplayName("ENC-1357 — failed coding turn pulls nothing")
+    fun failedCodingTurn_pullsNothing() =
+        runTest(testDispatcher) {
+            seedTerminalTurn(
+                persisted =
+                    assistantMessageWithToolCall(
+                        id = "msg-1",
+                        messageState = MessageState.FAILED,
+                        failureKind = "TRANSPORT_FAILURE",
+                    ),
+                snapshotState = MessageState.FAILED,
+                outcome =
+                    TurnOutcome.Failed(
+                        TurnFailureKind.Classified(ChatInferenceFailureKind.TRANSPORT_FAILURE),
+                    ),
+            )
+
+            sendAndSettle()
+
+            assertTrue(lifecycle.pullAfterTurnCalls.isEmpty())
+        }
+
+    @Test
+    @DisplayName("ENC-1357 — blocked coding turn pulls nothing")
+    fun blockedCodingTurn_pullsNothing() =
+        runTest(testDispatcher) {
+            seedTerminalTurn(
+                persisted =
+                    assistantMessageWithToolCall(
+                        id = "msg-1",
+                        messageState = MessageState.FAILED,
+                        failureKind = "TOOL_BLOCKED",
+                    ),
+                snapshotState = MessageState.FAILED,
+                outcome =
+                    TurnOutcome.Failed(TurnFailureKind.Classified(ChatInferenceFailureKind.TOOL_BLOCKED)),
+            )
+
+            sendAndSettle()
+
+            assertTrue(lifecycle.pullAfterTurnCalls.isEmpty())
+        }
+
+    @Test
+    @DisplayName("ENC-1357 — finished-but-not-saved coding turn still pulls via snapshot evidence")
+    fun notSavedCodingTurn_pulls() =
+        runTest(testDispatcher) {
+            seedTerminalTurn(
+                persisted =
+                    Message(
+                        id = MessageId("msg-1"),
+                        chatId = ChatId("chat-1"),
+                        content = Content(text = ""),
+                        role = Role.ASSISTANT,
+                        messageState = MessageState.PROCESSING,
+                    ),
+                snapshotState = MessageState.COMPLETE,
+                outcome = TurnOutcome.NotSaved,
+                completedButNotSaved = true,
+            )
+
+            sendAndSettle()
+
+            val generation = chatUseCases.generateChatResponseUseCase.calls.single()
+            assertEquals(
+                listOf("chat-1" to generation.assistantMessageId),
+                lifecycle.pullAfterTurnCalls,
+            )
+        }
+
     private fun seedCompletedTurnWithTool(toolName: String) {
         chatUseCases.generateChatResponseUseCase.flow =
             flow {
                 val assistantMessageId = chatUseCases.generateChatResponseUseCase.calls.last().assistantMessageId
                 messagePort.seed(
                     listOf(
-                        Message(
-                            id = assistantMessageId,
-                            chatId = ChatId("chat-1"),
-                            content = Content(text = "done"),
-                            role = Role.ASSISTANT,
-                            messageState = MessageState.COMPLETE,
-                            transcriptSegments =
-                                listOf(
-                                    MessageTranscriptSegment.ToolCalls(
-                                        ordinal = 0,
-                                        calls =
-                                            listOf(
-                                                ToolCallRecord(
-                                                    callId = "call-1",
-                                                    toolName = toolName,
-                                                    status = ToolCallStatus.COMPLETED,
-                                                ),
-                                            ),
-                                    ),
-                                ),
-                        ),
+                        assistantMessageWithToolCall(id = assistantMessageId.value, toolName = toolName),
                     ),
                 )
                 emit(
@@ -166,12 +199,60 @@ class InferenceOrchestratorCacPullTest {
                                         content = "done",
                                         thinkingRaw = "",
                                         isComplete = true,
+                                        transcriptSegments = codingSegments(toolName),
                                     ),
                             ),
                     ),
                 )
             }
     }
+
+    private fun seedTerminalTurn(
+        persisted: Message,
+        snapshotState: MessageState,
+        outcome: TurnOutcome,
+        completedButNotSaved: Boolean = false,
+    ) {
+        chatUseCases.generateChatResponseUseCase.flow =
+            flow {
+                val assistantMessageId = chatUseCases.generateChatResponseUseCase.calls.last().assistantMessageId
+                messagePort.seed(listOf(persisted.copy(id = assistantMessageId)))
+                emit(
+                    AccumulatedMessages(
+                        messages =
+                            mapOf(
+                                assistantMessageId to
+                                    MessageSnapshot(
+                                        messageId = assistantMessageId,
+                                        modelType = ModelType.DEFAULT,
+                                        content = "done",
+                                        thinkingRaw = "",
+                                        isComplete = true,
+                                        messageState = snapshotState,
+                                        turnPhase = TurnPhase.Terminal(outcome),
+                                        completedButNotSaved = completedButNotSaved,
+                                        transcriptSegments = codingSegments("run_command"),
+                                    ),
+                            ),
+                    ),
+                )
+            }
+    }
+
+    private fun codingSegments(toolName: String): List<MessageTranscriptSegment> =
+        listOf(
+            MessageTranscriptSegment.ToolCalls(
+                ordinal = 0,
+                calls =
+                    listOf(
+                        ToolCallRecord(
+                            callId = "call-1",
+                            toolName = toolName,
+                            status = ToolCallStatus.COMPLETED,
+                        ),
+                    ),
+            ),
+        )
 
     private fun kotlinx.coroutines.test.TestScope.sendAndSettle() {
         launch {
