@@ -240,20 +240,29 @@ internal class SettingsViewModel
         fun onAutomaticErrorTrackingChange(enabled: Boolean) = dataControlsDelegate.onAutomaticErrorTrackingChange(viewModelScope, enabled)
 
         fun onConfirmDeleteAllChats() =
-            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllChats(viewModelScope, transientState.dataControlsState) {
+                byokState.snackbarChannel.trySend(it)
+            }
 
         fun onConfirmDeleteAllMedia() =
-            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMedia(viewModelScope, transientState.dataControlsState) {
+                byokState.snackbarChannel.trySend(it)
+            }
 
         fun onConfirmDeleteAllMemories() =
-            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllMemories(viewModelScope, transientState.dataControlsState) {
+                byokState.snackbarChannel.trySend(it)
+            }
 
         fun onConfirmDeleteAllArtifacts() =
-            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, transientState.dataControlsState) { byokState.snackbarChannel.trySend(it) }
+            dataControlsDelegate.onConfirmDeleteAllArtifacts(viewModelScope, transientState.dataControlsState) {
+                byokState.snackbarChannel.trySend(it)
+            }
 
         fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, transientState.dataControlsState)
 
-        fun onShowMemoriesSheet(show: Boolean) = memoriesDelegate.onShowMemoriesSheet(transientState.sheetVisibility, transientState.memoriesState, show)
+        fun onShowMemoriesSheet(show: Boolean) =
+            memoriesDelegate.onShowMemoriesSheet(transientState.sheetVisibility, transientState.memoriesState, show)
 
         fun onAddMemory() = memoriesDelegate.onAddMemory(transientState.memoriesState)
 
