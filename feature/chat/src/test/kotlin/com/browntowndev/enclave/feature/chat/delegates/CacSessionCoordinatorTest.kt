@@ -967,6 +967,11 @@ class CacSessionCoordinatorTest {
             val picker = coordinator.uiState.value.chooser?.repoPicker
             assertTrue(picker is GitHubRepoPickerUiState.Disconnected)
             assertEquals(GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.cac.github.connect", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.VALIDATION_FAILED, request.errorType)
+            assertEquals("CAC repo picker browser open failed (IllegalArgumentException)", request.devMessage)
         }
 
     @Test
@@ -984,6 +989,12 @@ class CacSessionCoordinatorTest {
             val picker = coordinator.uiState.value.chooser?.repoPicker
             assertTrue(picker is GitHubRepoPickerUiState.Disconnected)
             assertEquals(GITHUB_CONNECT_FAILED_COPY, (picker as GitHubRepoPickerUiState.Disconnected).message)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.cac.github.connect", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals(GITHUB_CONNECT_FAILED_COPY, request.userMessage)
+            assertEquals("CAC repo picker browser open failed (IllegalStateException)", request.devMessage)
         }
 
     // ENC-1338: a failed connect tap from Empty (connected, zero
@@ -1005,6 +1016,7 @@ class CacSessionCoordinatorTest {
                 GitHubRepoPickerUiState.Failed(GITHUB_CONNECT_FAILED_COPY),
                 coordinator.uiState.value.chooser?.repoPicker,
             )
+            assertEquals(listOf("chat.cac.github.connect"), errorHandler.handledOperationNames)
         }
 
     @Test

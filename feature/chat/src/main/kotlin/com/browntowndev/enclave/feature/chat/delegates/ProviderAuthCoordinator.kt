@@ -6,11 +6,14 @@ import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCa
 import com.browntowndev.enclave.application.usecase.inference.ObserveProviderAuthPromptUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.cac.ProviderAuthCardUiState
 import com.browntowndev.enclave.core.ui.cac.isValidGitHubConnectUrl
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
+import com.browntowndev.enclave.feature.chat.handleChatFailure
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,7 @@ class ProviderAuthCoordinator
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
         private val observeProviderAuthPromptUseCase: ObserveProviderAuthPromptUseCase,
         private val resolveProviderAuthPromptUseCase: ResolveProviderAuthPromptUseCase,
+        private val errorHandler: ViewModelErrorHandler,
     ) {
         private val _cardState = MutableStateFlow<ProviderAuthCardUiState?>(null)
         val cardState: StateFlow<ProviderAuthCardUiState?> = _cardState.asStateFlow()
@@ -90,6 +94,12 @@ class ProviderAuthCoordinator
         fun onBrowserOpenFailed(error: Exception) {
             val requestId = _cardState.value?.requestId ?: return
             DebugLog.d(TAG, "Provider auth browser open failed (" + error.javaClass.simpleName + ")")
+            errorHandler.handleChatFailure(
+                operationName = "chat.providerauth.browser.open",
+                userMessage = GITHUB_CONNECT_FAILED_COPY,
+                cause = error,
+                devMessage = "Provider auth browser open failed (${error.javaClass.simpleName})",
+            )
             _cardState.value = ProviderAuthCardUiState.Failed(requestId)
         }
 

@@ -45,6 +45,9 @@ class FakeProfileAnalysisPort : ProfileAnalysisPort {
     /** When set, [startAnalysis] records the call then throws this instead of returning. */
     var startAnalysisFailure: Throwable? = null
 
+    /** When set, [getLatestProfileSynthesis] records the call then throws this instead of returning. */
+    var getLatestSynthesisFailure: Throwable? = null
+
     override suspend fun prepareCorpus(
         corpusRunId: String,
         fileUris: List<String>,
@@ -67,6 +70,7 @@ class FakeProfileAnalysisPort : ProfileAnalysisPort {
 
     override suspend fun getLatestProfileSynthesis(corpusRunId: String): String? {
         getLatestSynthesisCalls += corpusRunId
+        getLatestSynthesisFailure?.let { throw it }
         return latestSynthesis
     }
 }

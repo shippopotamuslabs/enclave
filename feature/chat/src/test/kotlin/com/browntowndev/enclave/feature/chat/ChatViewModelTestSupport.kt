@@ -268,6 +268,7 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.inference.ResolveProviderAuthPromptUseCase(
                         providerAuthPromptPort,
                     ),
+                errorHandler = errorHandler,
             )
         val artifactExportCoordinator =
             ArtifactExportCoordinator(

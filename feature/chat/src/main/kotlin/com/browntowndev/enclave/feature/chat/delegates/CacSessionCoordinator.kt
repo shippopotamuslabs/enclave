@@ -289,6 +289,12 @@ class CacSessionCoordinator
         }
         fun onBrowserOpenFailed(error: Exception) {
             DebugLog.d(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
+            errorHandler.handleChatFailure(
+                operationName = "chat.cac.github.connect",
+                userMessage = GITHUB_CONNECT_FAILED_COPY,
+                cause = error,
+                devMessage = "CAC repo picker browser open failed (${error.javaClass.simpleName})",
+            )
             // ENC-1338: a failed connect tap from the Empty (connected,
             // zero repositories) state must not misreport the user as
             // Disconnected; surface the failure copy as Failed instead.

@@ -236,7 +236,28 @@ class ProfileBuilderViewModel
 
         private fun loadProfileContent() {
             viewModelScope.launch {
-                val profileText = getLatestProfileSynthesis(_uiState.value.corpusRunId)
+                val profileText =
+                    try {
+                        getLatestProfileSynthesis(_uiState.value.corpusRunId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        analysisFailureRecorder.runOnce {
+                            errorHandler.handleSettingsFailure(
+                                operationName = "profile.analysis.load",
+                                userMessage = "Failed to load profile",
+                                cause = e,
+                                devMessage = "profile_analysis_load_failed",
+                            )
+                        }
+                        _uiState.update {
+                            it.copy(
+                                isAnalysisComplete = false,
+                                analysisError = "Failed to load profile",
+                            )
+                        }
+                        return@launch
+                    }
                 if (profileText != null) {
                     _uiState.update {
                         it.copy(

@@ -407,4 +407,60 @@ class ProfileBuilderViewModelTest {
                 errorHandler.handledRequests.count { it.operationName == "profile.analysis.progress" },
             )
         }
+
+    @Test
+    fun `synthesis load failure records one expected outcome and surfaces analysis error`() =
+        runTest {
+            collectUiState(viewModel)
+            viewModel.onModelSelected("config-abc")
+            analysisPort.getLatestSynthesisFailure = IllegalStateException("load boom")
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 4,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = true,
+                    error = null,
+                )
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isAnalysisComplete)
+            assertEquals("Failed to load profile", state.analysisError)
+            assertEquals(PROFILE_BUILDER_STEP_PROGRESS, state.currentStep)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.analysis.load", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("profile_analysis_load_failed", request.devMessage)
+            assertEquals("Failed to load profile", request.userMessage)
+        }
+
+    @Test
+    fun `progress error with synthesis load failure records exactly one surface outcome`() =
+        runTest {
+            collectUiState(viewModel)
+            viewModel.onModelSelected("config-abc")
+            analysisPort.getLatestSynthesisFailure = IllegalStateException("load boom")
+            viewModel.startAnalysis()
+            advanceUntilIdle()
+
+            progressFlow.value =
+                ProfileAnalysisProgress(
+                    currentPass = 4,
+                    totalPasses = 4,
+                    isRunning = false,
+                    isComplete = true,
+                    error = "pass failed",
+                )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("profile.analysis.progress", request.operationName)
+            assertEquals("Failed to load profile", viewModel.uiState.value.analysisError)
+            assertFalse(viewModel.uiState.value.isAnalysisComplete)
+        }
 }
