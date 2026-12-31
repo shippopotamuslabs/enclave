@@ -213,4 +213,5 @@ class ToolOutcomeTelemetryTest {
         assertEquals(OperationErrorType.HTTP_5XX, toolSoftFailureErrorType(null))
         assertEquals(OperationErrorType.HTTP_5XX, toolSoftFailureErrorType("something_new"))
     }
+
 }
