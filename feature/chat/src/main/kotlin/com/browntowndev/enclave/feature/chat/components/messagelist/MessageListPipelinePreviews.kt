@@ -5,10 +5,55 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.PipelineStepUi
+import com.browntowndev.enclave.feature.chat.ThinkingDataUi
+
+// DRAFT_ONE - Generating with ThinkingData
+@Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Pipeline: DRAFT_ONE Generating with Thinking")
+@Composable
+fun PreviewPipelineDraftOneGeneratingWithThinking() {
+    MessageListPreviewHost { isPreview ->
+        MessageList(
+            modifier = Modifier.fillMaxSize(),
+            isPreview = isPreview,
+            hasActiveIndicator = true,
+            chatMode = ChatModeUi.COUNCIL,
+            messages =
+                listOf(
+                    ChatMessage(
+                        id = "1",
+                        chatId = "1",
+                        role = MessageRole.User,
+                        content = ContentUi(text = "Write me a function to sort a list"),
+                        formattedTimestamp = "10:30 AM",
+                    ),
+                    ChatMessage(
+                        id = "2",
+                        chatId = "1",
+                        role = MessageRole.Assistant,
+                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.DRAFT_ONE),
+                        formattedTimestamp = "10:29 AM",
+                        indicatorState =
+                            IndicatorState.Generating(
+                                thinkingData =
+                                    ThinkingDataUi(
+                                        thinkingDurationSeconds = 4,
+                                        thinkingRaw =
+                                            "Analyzing sorting algorithms...\n\n" +
+                                                "- Quick sort seems optimal here\n" +
+                                                "- Need to handle edge cases...",
+                                    ),
+                            ),
+                        modelDisplayName = "Qwen 3 8B",
+                    ),
+                ),
+        )
+    }
+}
 
 // DRAFT_ONE - Thinking (streaming)
 @Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Pipeline: DRAFT_ONE Thinking")
@@ -153,72 +198,4 @@ fun PreviewPipelineFinalAllStates() {
             messages = finalAllStatesMessages(),
         )
     }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Message list — processing")
-@Composable
-fun PreviewMessageListWithToolCall() {
-    MessageListPreviewHost { isPreview ->
-        val messageId = "active_msg"
-        MessageList(
-            modifier = Modifier.fillMaxSize(),
-            isPreview = isPreview,
-            hasActiveIndicator = true,
-            messages =
-                listOf(
-                    ChatMessage(
-                        id = "1",
-                        chatId = "1",
-                        role = MessageRole.User,
-                        content = ContentUi(text = "What is quantum computing?"),
-                        formattedTimestamp = "10:30 AM",
-                    ),
-                    ChatMessage(
-                        id = messageId,
-                        chatId = "1",
-                        role = MessageRole.Assistant,
-                        content = ContentUi(text = ""),
-                        formattedTimestamp = "10:31 AM",
-                        indicatorState = IndicatorState.Processing,
-                        modelDisplayName = "Qwen 3 8B",
-                    ),
-                ),
-        )
-    }
-}
-
-internal fun previewUserMessage(
-    id: String,
-    text: String,
-    timestamp: String,
-): ChatMessage =
-    ChatMessage(
-        id = id,
-        chatId = "1",
-        role = MessageRole.User,
-        content = ContentUi(text = text),
-        formattedTimestamp = timestamp,
-    )
-
-internal data class PreviewAssistantMessageArgs(
-    val id: String,
-    val text: String,
-    val timestamp: String,
-    val indicatorState: IndicatorState? = null,
-    val pipelineStep: PipelineStepUi? = null,
-    val modelDisplayName: String = "Qwen 3 8B",
-)
-
-internal fun previewAssistantMessage(
-    previewAssistantMessageArgs: PreviewAssistantMessageArgs,
-): ChatMessage {
-    return ChatMessage(
-        id = previewAssistantMessageArgs.id,
-        chatId = "1",
-        role = MessageRole.Assistant,
-        content = ContentUi(text = previewAssistantMessageArgs.text, pipelineStep = previewAssistantMessageArgs.pipelineStep),
-        formattedTimestamp = previewAssistantMessageArgs.timestamp,
-        indicatorState = previewAssistantMessageArgs.indicatorState,
-        modelDisplayName = previewAssistantMessageArgs.modelDisplayName,
-    )
 }

@@ -4,8 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
-import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewCopy
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentSetupFormCopy
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.feature.chat.R
 
 @Composable
@@ -35,27 +35,15 @@ internal fun WorkbenchFormCopy(): CacEnvironmentSetupFormCopy {
 }
 
 @Composable
-internal fun WorkbenchReviewCopy(): CacEnvironmentReviewCopy {
-    val resources = LocalResources.current
-    return CacEnvironmentReviewCopy(
-        title = stringResource(R.string.workbench_review_title),
-        nameLabel = stringResource(R.string.workbench_review_name),
-        repositoryLabel = stringResource(R.string.workbench_review_repo),
-        computeLabel = stringResource(R.string.workbench_review_compute),
-        setupScriptLabel = stringResource(R.string.workbench_form_script),
-        scriptHashLabel = stringResource(R.string.workbench_review_hash),
-        statusLabel = stringResource(R.string.workbench_review_status),
-        approveAction = stringResource(R.string.workbench_review_approve),
-        approvedAction = stringResource(R.string.workbench_review_approved),
-        statusText = { status -> resources.workbenchStatusText(status) },
-        publishAction = stringResource(R.string.workbench_review_publish),
-        retryPublishAction = stringResource(R.string.workbench_review_retry_publish),
-        publishingAction = stringResource(R.string.workbench_review_publishing),
-        publishedAction = stringResource(R.string.workbench_review_published),
-        submitDraftAction = stringResource(R.string.workbench_review_submit_draft),
-        revisionLabel = stringResource(R.string.workbench_review_revision),
-        versionLabel = stringResource(R.string.workbench_review_version),
-        checkpointLabel = stringResource(R.string.workbench_review_checkpoint),
-        publishErrorLabel = stringResource(R.string.workbench_review_publish_error),
+internal fun WorkbenchRepoPickerCopy(): GitHubRepoPickerCopy =
+    GitHubRepoPickerCopy(
+        loading = stringResource(R.string.workbench_repo_loading),
+        failed = stringResource(R.string.workbench_repo_failed),
+        connectPrompt = stringResource(R.string.workbench_repo_connect),
+        connectAction = stringResource(R.string.workbench_repo_connect_action),
+        empty = stringResource(R.string.workbench_repo_empty),
+        manageApp = stringResource(R.string.workbench_repo_manage),
+        retry = stringResource(R.string.workbench_repo_retry),
+        choosePrompt = stringResource(R.string.workbench_repo_choose),
+        showLoadingSpinner = true,
     )
-}

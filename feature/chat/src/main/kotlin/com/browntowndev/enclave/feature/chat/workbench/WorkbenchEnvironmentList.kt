@@ -18,10 +18,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewActions
-import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewCard
-import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewUiState
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerCopy
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
@@ -29,54 +25,6 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
-
-@Composable
-internal fun WorkbenchReviewStep(
-    step: WorkbenchStepUi.Review,
-    resources: Resources,
-    onApprove: () -> Unit,
-    onPublish: () -> Unit,
-    onSubmitLocalDraft: () -> Unit,
-) {
-    val review = step.review
-    CacEnvironmentReviewCard(
-        state =
-            CacEnvironmentReviewUiState(
-                name = review.name,
-                repoSlug = review.repoSlug,
-                computeLabel =
-                    review.computeOption?.let { resources.workbenchComputeLabel(it) }.orEmpty(),
-                computeDetail =
-                    if (review.vcpu != null && review.ramGb != null) {
-                        resources.getString(
-                            R.string.workbench_review_compute_detail,
-                            review.vcpu,
-                            review.ramGb,
-                        )
-                    } else {
-                        ""
-                    },
-                setupScript = review.setupScript,
-                scriptHash = review.scriptHash,
-                status = review.status,
-                isApproving = review.isApproving,
-                errorMessage = step.message?.let { resources.workbenchMessageText(it) },
-                scriptRevision = review.scriptRevision,
-                version = review.version,
-                checkpointRef = review.checkpointRef,
-                publishError = review.publishError,
-                isPublishing = review.isPublishing,
-                isSubmittingDraft = review.isSubmittingDraft,
-            ),
-        copy = WorkbenchReviewCopy(),
-        actions =
-            CacEnvironmentReviewActions(
-                onApprove = onApprove,
-                onPublish = onPublish,
-                onSubmitLocalDraft = onSubmitLocalDraft,
-            ),
-    )
-}
 
 @Composable
 internal fun WorkbenchEnvironmentListSection(
@@ -212,17 +160,3 @@ internal fun Resources.environmentVersionCheckpointSegments(
             add(if (checkpointRef.length > 12) "${checkpointRef.take(12)}…" else checkpointRef)
         }
     }
-
-@Composable
-internal fun WorkbenchRepoPickerCopy(): GitHubRepoPickerCopy =
-    GitHubRepoPickerCopy(
-        loading = stringResource(R.string.workbench_repo_loading),
-        failed = stringResource(R.string.workbench_repo_failed),
-        connectPrompt = stringResource(R.string.workbench_repo_connect),
-        connectAction = stringResource(R.string.workbench_repo_connect_action),
-        empty = stringResource(R.string.workbench_repo_empty),
-        manageApp = stringResource(R.string.workbench_repo_manage),
-        retry = stringResource(R.string.workbench_repo_retry),
-        choosePrompt = stringResource(R.string.workbench_repo_choose),
-        showLoadingSpinner = true,
-    )

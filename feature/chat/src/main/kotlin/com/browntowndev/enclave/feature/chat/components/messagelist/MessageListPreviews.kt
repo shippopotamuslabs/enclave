@@ -210,42 +210,31 @@ fun PreviewMessageListGenerating() {
     }
 }
 
-// DRAFT_ONE - Generating with ThinkingData
-@Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Pipeline: DRAFT_ONE Generating with Thinking")
+@Preview(showBackground = true, backgroundColor = 0xFF000000, name = "Message list — processing")
 @Composable
-fun PreviewPipelineDraftOneGeneratingWithThinking() {
+fun PreviewMessageListWithToolCall() {
     MessageListPreviewHost { isPreview ->
+        val messageId = "active_msg"
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
             hasActiveIndicator = true,
-            chatMode = ChatModeUi.COUNCIL,
             messages =
                 listOf(
                     ChatMessage(
                         id = "1",
                         chatId = "1",
                         role = MessageRole.User,
-                        content = ContentUi(text = "Write me a function to sort a list"),
+                        content = ContentUi(text = "What is quantum computing?"),
                         formattedTimestamp = "10:30 AM",
                     ),
                     ChatMessage(
-                        id = "2",
+                        id = messageId,
                         chatId = "1",
                         role = MessageRole.Assistant,
-                        content = ContentUi(text = "", pipelineStep = PipelineStepUi.DRAFT_ONE),
-                        formattedTimestamp = "10:29 AM",
-                        indicatorState =
-                            IndicatorState.Generating(
-                                thinkingData =
-                                    ThinkingDataUi(
-                                        thinkingDurationSeconds = 4,
-                                        thinkingRaw =
-                                            "Analyzing sorting algorithms...\n\n" +
-                                                "- Quick sort seems optimal here\n" +
-                                                "- Need to handle edge cases...",
-                                    ),
-                            ),
+                        content = ContentUi(text = ""),
+                        formattedTimestamp = "10:31 AM",
+                        indicatorState = IndicatorState.Processing,
                         modelDisplayName = "Qwen 3 8B",
                     ),
                 ),

@@ -1,9 +1,47 @@
 package com.browntowndev.enclave.feature.chat.components.messagelist
 
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
+import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.PipelineStepUi
 import com.browntowndev.enclave.feature.chat.ThinkingDataUi
+
+internal fun previewUserMessage(
+    id: String,
+    text: String,
+    timestamp: String,
+): ChatMessage =
+    ChatMessage(
+        id = id,
+        chatId = "1",
+        role = MessageRole.User,
+        content = ContentUi(text = text),
+        formattedTimestamp = timestamp,
+    )
+
+internal data class PreviewAssistantMessageArgs(
+    val id: String,
+    val text: String,
+    val timestamp: String,
+    val indicatorState: IndicatorState? = null,
+    val pipelineStep: PipelineStepUi? = null,
+    val modelDisplayName: String = "Qwen 3 8B",
+)
+
+internal fun previewAssistantMessage(
+    previewAssistantMessageArgs: PreviewAssistantMessageArgs,
+): ChatMessage {
+    return ChatMessage(
+        id = previewAssistantMessageArgs.id,
+        chatId = "1",
+        role = MessageRole.Assistant,
+        content = ContentUi(text = previewAssistantMessageArgs.text, pipelineStep = previewAssistantMessageArgs.pipelineStep),
+        formattedTimestamp = previewAssistantMessageArgs.timestamp,
+        indicatorState = previewAssistantMessageArgs.indicatorState,
+        modelDisplayName = previewAssistantMessageArgs.modelDisplayName,
+    )
+}
 
 // ENC-943 (LongMethod, 61 lines): Preview fixture builder: declarative sample data.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongMethod")
@@ -266,6 +304,58 @@ internal fun fullChainNoFinalThinkingMessages(): List<ChatMessage> =
                     "```",
                 timestamp = "10:26 AM",
                 indicatorState = IndicatorState.Complete(thinkingData = null),
+                pipelineStep = PipelineStepUi.FINAL,
+            ),
+        ),
+    )
+
+internal fun variousStepsInProgressMessages(): List<ChatMessage> =
+    listOf(
+        previewUserMessage("1", "Explain photosynthesis", "10:30 AM"),
+        previewAssistantMessage(
+            previewAssistantMessageArgs = PreviewAssistantMessageArgs(
+                id = "2",
+                text = "",
+                timestamp = "10:29 AM",
+                indicatorState = IndicatorState.Thinking(
+                    thinkingRaw =
+                        "# Draft 1\n\n" +
+                            "Photosynthesis is the process...",
+                    thinkingDurationSeconds = 8,
+                ),
+                pipelineStep = PipelineStepUi.DRAFT_ONE,
+            ),
+        ),
+        previewAssistantMessage(
+            previewAssistantMessageArgs = PreviewAssistantMessageArgs(
+                id = "3",
+                text = "",
+                timestamp = "10:28 AM",
+                indicatorState = IndicatorState.Generating(
+                    thinkingData =
+                        ThinkingDataUi(
+                            thinkingDurationSeconds = 5,
+                            thinkingRaw = "Analyzing chemical processes...",
+                        ),
+                ),
+                pipelineStep = PipelineStepUi.DRAFT_TWO,
+            ),
+        ),
+        previewAssistantMessage(
+            previewAssistantMessageArgs = PreviewAssistantMessageArgs(
+                id = "4",
+                text = "Synthesis complete.",
+                timestamp = "10:27 AM",
+                indicatorState = IndicatorState.Complete(thinkingData = null),
+                pipelineStep = PipelineStepUi.SYNTHESIS,
+            ),
+        ),
+        previewAssistantMessage(
+            previewAssistantMessageArgs = PreviewAssistantMessageArgs(
+                id = "5",
+                text = "",
+                timestamp = "10:26 AM",
+                indicatorState = IndicatorState.Processing,
                 pipelineStep = PipelineStepUi.FINAL,
             ),
         ),
