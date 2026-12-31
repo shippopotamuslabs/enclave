@@ -219,7 +219,8 @@ class SettingsGeneralDelegateTest {
             signInAndStartSync(realDelegate)
 
             assertEquals(0, cleanupRepository.clearAllDataCallCount)
-            assertEquals(listOf(false), syncOrchestrator.startCalls)
+            // Real use case invoke() delegates to the port await path (ENC-1347).
+            assertEquals(listOf(false), syncOrchestrator.awaitCalls)
 
         }
 

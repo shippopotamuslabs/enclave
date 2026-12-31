@@ -20,12 +20,15 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -157,15 +160,97 @@ class SyncOrchestratorImplTest {
             assertTrue(telemetry.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
         }
 
+    @Test
+    fun `enqueue then await with same uid and upload flag executes worker exactly once`() =
+        runTest {
+            workerFactory.gatedWorker = true
+
+            orchestrator.enqueueInitialSync(uploadLocalFirst = true)
+            assertEquals(1, workerFactory.executionCount)
+            val enqueuedId =
+                workManager.getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_INITIAL_SYNC).get().single().id
+
+            val awaited = async { orchestrator.awaitInitialSync(uploadLocalFirst = true) }
+            advanceUntilIdle()
+
+            assertEquals(1, workerFactory.executionCount)
+            val infos = workManager.getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_INITIAL_SYNC).get()
+            assertEquals(1, infos.size)
+            assertEquals(enqueuedId, infos.single().id)
+
+            workerFactory.gatedFutures.single().set(ListenableWorker.Result.success())
+            assertTrue(awaited.await().isSuccess)
+            assertEquals(1, workerFactory.executionCount)
+        }
+
+    @Test
+    fun `two concurrent awaits reuse one work execution`() =
+        runTest {
+            workerFactory.gatedWorker = true
+
+            val first = async { orchestrator.awaitInitialSync(uploadLocalFirst = false) }
+            val second = async { orchestrator.awaitInitialSync(uploadLocalFirst = false) }
+            advanceUntilIdle()
+
+            assertEquals(1, workerFactory.executionCount)
+            assertEquals(1, workManager.getWorkInfosForUniqueWork(CloudSyncTrigger.WORK_INITIAL_SYNC).get().size)
+
+            workerFactory.gatedFutures.single().set(ListenableWorker.Result.success())
+            assertTrue(first.await().isSuccess)
+            assertTrue(second.await().isSuccess)
+            assertEquals(1, workerFactory.executionCount)
+        }
+
+    @Test
+    fun `await after finished work enqueues fresh work`() =
+        runTest {
+            workerFactory.gatedWorker = true
+
+            val first = async { orchestrator.awaitInitialSync(uploadLocalFirst = true) }
+            advanceUntilIdle()
+            assertEquals(1, workerFactory.executionCount)
+            workerFactory.gatedFutures[0].set(ListenableWorker.Result.success())
+            assertTrue(first.await().isSuccess)
+
+            val second = async { orchestrator.awaitInitialSync(uploadLocalFirst = true) }
+            advanceUntilIdle()
+
+            assertEquals(2, workerFactory.executionCount)
+            assertEquals(2, workerFactory.gatedFutures.size)
+            workerFactory.gatedFutures[1].set(ListenableWorker.Result.success())
+            assertTrue(second.await().isSuccess)
+            assertEquals(2, workerFactory.executionCount)
+        }
+
     private class SyncTestWorkerFactory : WorkerFactory() {
         var failWorker = false
+        var gatedWorker = false
+        var executionCount = 0
+        val gatedFutures = mutableListOf<SettableFuture<ListenableWorker.Result>>()
 
         override fun createWorker(
             appContext: Context,
             workerClassName: String,
             workerParameters: WorkerParameters,
         ): ListenableWorker =
-            if (failWorker) FailingWorker(appContext, workerParameters) else HoldingWorker(appContext, workerParameters)
+            when {
+                failWorker -> FailingWorker(appContext, workerParameters)
+                gatedWorker -> GatedWorker(appContext, workerParameters, this)
+                else -> HoldingWorker(appContext, workerParameters)
+            }
+    }
+
+    private class GatedWorker(
+        context: Context,
+        params: WorkerParameters,
+        private val factory: SyncTestWorkerFactory,
+    ) : ListenableWorker(context, params) {
+        override fun startWork(): ListenableFuture<Result> {
+            factory.executionCount++
+            val future = SettableFuture.create<Result>()
+            factory.gatedFutures += future
+            return future
+        }
     }
 
     private class FailingWorker(

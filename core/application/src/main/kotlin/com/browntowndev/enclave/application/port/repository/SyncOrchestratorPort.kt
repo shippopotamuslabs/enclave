@@ -14,10 +14,17 @@ interface SyncOrchestratorPort {
     suspend fun enqueueInitialSync(uploadLocalFirst: Boolean)
 
     /**
+     * Finds or enqueues the initial cloud sync, then suspends until that work finishes.
+     * Returns success when the sync completes successfully.
+     */
+    suspend fun awaitInitialSync(uploadLocalFirst: Boolean): Result<Unit>
+
+    /**
+     * Delegating alias for [awaitInitialSync]; kept so existing callers keep working.
      * Triggers the initial cloud sync. Suspends until complete.
      * Returns success when the sync completes successfully.
      */
-    suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit>
+    suspend fun startInitialSync(uploadLocalFirst: Boolean): Result<Unit> = awaitInitialSync(uploadLocalFirst)
 
     /** Cancels all enqueued and running sync work (ENC-1372). */
     fun cancelSyncWork()
