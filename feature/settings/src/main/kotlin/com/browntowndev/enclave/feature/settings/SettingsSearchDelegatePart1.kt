@@ -87,6 +87,36 @@ internal fun SettingsSearchDelegate.onExaApiKeyChange(
     }
 }
 
+internal fun SettingsSearchDelegate.onExaApiKeyChange(
+    scope: CoroutineScope,
+    currentExaApiKey: MutableStateFlow<String>,
+    searchSkillState: MutableStateFlow<SearchSkillTransientState>,
+    persistedSettings: Flow<SettingsData>,
+    key: String,
+) {
+    currentExaApiKey.value = key
+    if (key.isBlank()) {
+        scope.launch(
+            errorHandler.settingsCoroutineExceptionHandler(
+                "settings.search.exaKey.change",
+                "Failed to update Exa API key",
+                "",
+            ),
+        ) {
+            val persisted = persistedSettings.first()
+            val latestKey = currentExaApiKey.value
+            if (latestKey.isBlank()) {
+                onExaApiKeyChange(
+                    currentExaApiKey,
+                    searchSkillState,
+                    persisted.exaKeyPresent,
+                    latestKey,
+                )
+            }
+        }
+    }
+}
+
 internal fun SettingsSearchDelegate.onClearExaApiKey(
     scope: CoroutineScope,
     currentExaApiKey: MutableStateFlow<String>,

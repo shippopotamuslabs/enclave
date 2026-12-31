@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.EnrollVaultCredentialByServerIdUseCase
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
@@ -7,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.sync.CloudSyncControlUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ByokSearchVaultProvider
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -192,6 +194,46 @@ internal class SettingsSearchDelegate
                 onSuccess()
             }
         }
+
+        // ENC-1060 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        @Suppress("LongParameterList")
+        fun onSaveXSearchSettings(
+            scope: CoroutineScope,
+            persistedSettings: Flow<SettingsData>,
+            transientXSearchState: MutableStateFlow<XSearchTransientState>,
+            currentXApiKey: MutableStateFlow<String>,
+            isSignedIn: Boolean,
+            onSuccess: () -> Unit,
+        ) {
+            scope.launch(
+                errorHandler.settingsCoroutineExceptionHandler(
+                    "settings.search.x.save",
+                    "Failed to save X search settings",
+                    "Failed to save X settings",
+                ),
+            ) {
+                val persisted = persistedSettings.first()
+                onSaveXSearchSettings(
+                    scope,
+                    buildXSearchEditorState(persisted, transientXSearchState, currentXApiKey),
+                    transientXSearchState,
+                    currentXApiKey,
+                    isSignedIn,
+                    onSuccess,
+                )
+            }
+        }
+
+        private fun buildXSearchEditorState(
+            persisted: SettingsData,
+            xSearchState: MutableStateFlow<XSearchTransientState>,
+            currentXApiKey: MutableStateFlow<String>,
+        ): XSearchEditorUiState =
+            XSearchEditorUiState(
+                enabled = xSearchState.value.enabled ?: persisted.xSearchEnabled,
+                apiKeyPresent = persisted.xApiKeyPresent,
+                currentApiKey = currentXApiKey.value,
+            )
 
         /** True while any search slot still stores this vault credential id. */
         private suspend fun searchVaultCredentialStillReferenced(vaultCredentialId: String): Boolean {

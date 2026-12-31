@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.SetByokModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
@@ -21,9 +22,9 @@ import javax.inject.Inject
 internal class SettingsAssignmentsDelegate
     @Inject
     constructor(
-        private val assignmentUseCases: SettingsAssignmentUseCases,
-        private val errorHandler: ViewModelErrorHandler,
-        private val assignmentHolder: AssignmentStateHolder,
+        internal val assignmentUseCases: SettingsAssignmentUseCases,
+        internal val errorHandler: ViewModelErrorHandler,
+        internal val assignmentHolder: AssignmentStateHolder,
     ) {
         fun onShowAssignmentDialog(
             assignmentState: MutableStateFlow<AssignmentDialogTransientState>,
@@ -382,3 +383,21 @@ internal class SettingsAssignmentsDelegate
             }
         }
     }
+
+internal fun SettingsAssignmentsDelegate.onSelectModelType(
+    scope: CoroutineScope,
+    modelType: ModelType,
+    onApiAssetSelected: (ApiModelAsset) -> Unit,
+) {
+    onShowAssignmentDialog(assignmentHolder.assignmentsState, true, modelType)
+    scope.launch(
+        errorHandler.settingsCoroutineExceptionHandler(
+            "settings.model.selection.resolve",
+            "Failed to resolve model selection",
+            "",
+        ),
+    ) {
+        val selection = assignmentUseCases.resolveAssignedModelSelection(modelType) ?: return@launch
+        selection.apiAsset?.let(onApiAssetSelected)
+    }
+}

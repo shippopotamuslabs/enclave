@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import kotlinx.coroutines.CoroutineScope
@@ -279,5 +280,99 @@ class SettingsSearchDelegateTest {
             assertEquals(FailureClassification.EXPECTED, request.classification)
             assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertEquals("Failed to update Tavily API key", request.devMessage)
+        }
+
+    @Test
+    fun `blank exa key change disables search when no key is stored`() =
+        runTest {
+            val key = MutableStateFlow("stale")
+            val search = MutableStateFlow(SearchSkillTransientState(enabled = true))
+
+            delegate.onExaApiKeyChange(
+                scope = this,
+                currentExaApiKey = key,
+                searchSkillState = search,
+                persistedSettings = MutableStateFlow(SettingsData(exaKeyPresent = false)),
+                key = "",
+            )
+            advanceUntilIdle()
+
+            assertEquals("", key.value)
+            assertEquals(false, search.value.enabled)
+        }
+
+    @Test
+    fun `blank exa key change keeps search when a key is already stored`() =
+        runTest {
+            val search = MutableStateFlow(SearchSkillTransientState(enabled = true))
+
+            delegate.onExaApiKeyChange(
+                scope = this,
+                currentExaApiKey = MutableStateFlow(""),
+                searchSkillState = search,
+                persistedSettings = MutableStateFlow(SettingsData(exaKeyPresent = true)),
+                key = "",
+            )
+            advanceUntilIdle()
+
+            assertEquals(true, search.value.enabled)
+        }
+
+    @Test
+    fun `blank exa key change throw records bounded error context`() =
+        runTest {
+            delegate.onExaApiKeyChange(
+                scope = CoroutineScope(coroutineContext + SupervisorJob()),
+                currentExaApiKey = MutableStateFlow(""),
+                searchSkillState = MutableStateFlow(SearchSkillTransientState()),
+                persistedSettings = flow { throw IllegalStateException("prefs boom") },
+                key = "",
+            )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.search.exaKey.change", request.operationName)
+            assertEquals(FailureClassification.EXPECTED, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertEquals("Failed to update Exa API key", request.devMessage)
+        }
+
+    @Test
+    fun `onSaveXSearchSettings uses persisted enabled when the sheet has no draft`() =
+        runTest {
+            val transient = MutableStateFlow(XSearchTransientState())
+            var saved = false
+
+            delegate.onSaveXSearchSettings(
+                scope = this,
+                persistedSettings = MutableStateFlow(SettingsData(xSearchEnabled = true)),
+                transientXSearchState = transient,
+                currentXApiKey = MutableStateFlow(""),
+                isSignedIn = true,
+                onSuccess = { saved = true },
+            )
+            advanceUntilIdle()
+
+            assertEquals(listOf(true), preferencesUseCases.updateXSearchEnabled.calls)
+            assertEquals(true, saved)
+            assertEquals(XSearchTransientState(), transient.value)
+        }
+
+    @Test
+    fun `onSaveXSearchSettings persisted read throw records the save tag`() =
+        runTest {
+            delegate.onSaveXSearchSettings(
+                scope = CoroutineScope(coroutineContext + SupervisorJob()),
+                persistedSettings = flow { throw IllegalStateException("prefs boom") },
+                transientXSearchState = MutableStateFlow(XSearchTransientState(enabled = true)),
+                currentXApiKey = MutableStateFlow(""),
+                isSignedIn = true,
+                onSuccess = {},
+            )
+            advanceUntilIdle()
+
+            val request = errorHandler.handledRequests.single()
+            assertEquals("settings.search.x.save", request.operationName)
+            assertEquals("Failed to save X search settings", request.devMessage)
         }
 }

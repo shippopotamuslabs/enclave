@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.LiveVoiceProviderAssetUi
@@ -11,7 +10,6 @@ import com.browntowndev.enclave.core.ui.component.assignment.LocalModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -21,8 +19,6 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 // ENC-943 (TooManyFunctions, 97 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
@@ -42,7 +38,6 @@ internal class SettingsViewModel
         private val assignmentsDelegate: SettingsAssignmentsDelegate,
         private val usageSpendDelegate: SettingsUsageSpendDelegate,
         private val deletionHelper: SettingsDeletionHelper,
-        private val errorHandler: ViewModelErrorHandler,
         private val byokState: ByokConfigureStateHolder,
         private val ttsHolder: TtsConfigureStateHolder,
         private val liveVoiceHolder: LiveVoiceConfigureStateHolder,
@@ -301,29 +296,14 @@ internal class SettingsViewModel
 
         fun onClearTavilyApiKey() = searchDelegate.onClearTavilyApiKey(viewModelScope, byokState.currentTavilyApiKey)
 
-        fun onExaApiKeyChange(key: String) {
-            byokState.currentExaApiKey.value = key
-            if (key.isBlank()) {
-                viewModelScope.launch(
-                    errorHandler.settingsCoroutineExceptionHandler(
-                        "settings.search.exaKey.change",
-                        "Failed to update Exa API key",
-                        "",
-                    ),
-                ) {
-                    val persisted = uiStateProvider.persistedSettings.first()
-                    val latestKey = byokState.currentExaApiKey.value
-                    if (latestKey.isBlank()) {
-                        searchDelegate.onExaApiKeyChange(
-                            byokState.currentExaApiKey,
-                            byokState.searchSkillState,
-                            persisted.exaKeyPresent,
-                            latestKey,
-                        )
-                    }
-                }
-            }
-        }
+        fun onExaApiKeyChange(key: String) =
+            searchDelegate.onExaApiKeyChange(
+                viewModelScope,
+                byokState.currentExaApiKey,
+                byokState.searchSkillState,
+                uiStateProvider.persistedSettings,
+                key,
+            )
 
         fun onClearExaApiKey() = searchDelegate.onClearExaApiKey(viewModelScope, byokState.currentExaApiKey)
 
@@ -349,49 +329,21 @@ internal class SettingsViewModel
 
         fun onClearXApiKey() = searchDelegate.onClearXApiKey(viewModelScope, transientState.currentXApiKey)
 
-        fun onSaveXSearchSettings(onSuccess: () -> Unit) {
-            viewModelScope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.search.x.save",
-                    "Failed to save X search settings",
-                    "Failed to save X settings",
-                ),
-            ) {
-                val persisted = uiStateProvider.persistedSettings.first()
-                searchDelegate.onSaveXSearchSettings(
-                    viewModelScope,
-                    buildXSearchEditorState(persisted),
-                    transientState.xSearchState,
-                    transientState.currentXApiKey,
-                    uiStateProvider.isAuthenticated(),
-                    onSuccess,
-                )
-            }
-        }
-
-        private fun buildXSearchEditorState(persisted: SettingsData): XSearchEditorUiState =
-            XSearchEditorUiState(
-                enabled = transientState.xSearchState.value.enabled ?: persisted.xSearchEnabled,
-                apiKeyPresent = persisted.xApiKeyPresent,
-                currentApiKey = transientState.currentXApiKey.value,
+        fun onSaveXSearchSettings(onSuccess: () -> Unit) =
+            searchDelegate.onSaveXSearchSettings(
+                viewModelScope,
+                uiStateProvider.persistedSettings,
+                transientState.xSearchState,
+                transientState.currentXApiKey,
+                uiStateProvider.isAuthenticated(),
+                onSuccess,
             )
 
         // --- Assignments ---
-        fun onSelectModelType(modelType: ModelType) {
-            assignmentsDelegate.onShowAssignmentDialog(assignmentHolder.assignmentsState, true, modelType)
-            viewModelScope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    "settings.model.selection.resolve",
-                    "Failed to resolve model selection",
-                    "",
-                ),
-            ) {
-                val selection = uiStateProvider.assignments.resolveAssignedModelSelection(modelType) ?: return@launch
-                selection.apiAsset?.let {
-                    apiProvidersDelegate.onSelectApiAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, it)
-                }
+        fun onSelectModelType(modelType: ModelType) =
+            assignmentsDelegate.onSelectModelType(viewModelScope, modelType) {
+                apiProvidersDelegate.onSelectApiAsset(viewModelScope, byokState.apiState, byokState.currentApiKey, it)
             }
-        }
 
         fun onSetDefaultModel(
             modelType: ModelType,

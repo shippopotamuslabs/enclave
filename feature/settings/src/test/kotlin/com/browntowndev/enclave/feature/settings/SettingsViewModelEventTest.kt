@@ -183,7 +183,6 @@ class SettingsViewModelEventTest {
                 assignmentsDelegate = assignmentsDelegate,
                 usageSpendDelegate = usageSpendDelegate,
                 deletionHelper = deletionHelper,
-                errorHandler = errorHandler,
                 byokState = byokState,
                 ttsHolder = ttsHolder,
                 liveVoiceHolder = liveVoiceHolder,

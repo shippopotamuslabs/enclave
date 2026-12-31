@@ -850,10 +850,12 @@ class FakeResolveAssignedModelSelectionUseCase :
         ),
     ) {
     var result: ResolvedAssignedModelSelection? = null
+    var failure: Throwable? = null
     val calls = mutableListOf<ModelType>()
 
     override suspend fun invoke(modelType: ModelType): ResolvedAssignedModelSelection? {
         calls += modelType
+        failure?.let { throw it }
         return result
     }
 }

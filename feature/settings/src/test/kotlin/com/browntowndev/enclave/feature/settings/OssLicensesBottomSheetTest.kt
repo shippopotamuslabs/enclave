@@ -506,12 +506,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         com.browntowndev.enclave.core.testing
             .FakeEmbeddingProgressPort()
 
-    val observeDownloadWorkUseCase =
-        com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase(
-            com.browntowndev.enclave.core.testing.download
-                .FakeDownloadWorkObserverPort(),
-        )
-
     val detectVaultReconciliationStateUseCase = FakeDetectVaultReconciliationStateUseCase()
     val adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase()
     val bootstrapCloudVaultFromLocalUseCase = FakeBootstrapCloudVaultFromLocalUseCase()
@@ -612,7 +606,6 @@ private fun buildMinimalViewModel(): SettingsViewModel {
         assignmentsDelegate = SettingsAssignmentsDelegate(settingsUseCases.assignments, errorHandler, assignmentHolder),
         usageSpendDelegate = usageSpendDelegate,
         deletionHelper = deletionHelper,
-        errorHandler = errorHandler,
         byokState = byokState,
         ttsHolder = ttsHolder,
         liveVoiceHolder = liveVoiceHolder,
