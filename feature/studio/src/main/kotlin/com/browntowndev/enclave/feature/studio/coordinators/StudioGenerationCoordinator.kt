@@ -166,6 +166,18 @@ class StudioGenerationCoordinator
                     generationFailureRecorder.reset()
                 }
                 StudioGenerationSession.StartOutcome.AlreadyActive -> {
+                    // One expected outcome per rejected tap; the start path is
+                    // not suspend, so the handler owns the emission.
+                    errorHandler.handleError(
+                        ViewModelErrorRequest(
+                            operationName = "studio.generation.start",
+                            classification = FailureClassification.EXPECTED,
+                            userMessage = GENERATION_ALREADY_ACTIVE_MESSAGE,
+                            cause = null,
+                            errorType = OperationErrorType.VALIDATION_FAILED,
+                            devMessage = "studio_generation_already_active",
+                        ),
+                    )
                     _error.value = GENERATION_ALREADY_ACTIVE_MESSAGE
                 }
                 is StudioGenerationSession.StartOutcome.DispatchFailed -> {

@@ -126,6 +126,65 @@ class StudioGenerationCoordinatorTest {
     }
 
     @Test
+    fun beginGenerationAttempt_alreadyActive_recordsOneExpectedOutcome() {
+        activeGenerationFlow.value =
+            ActiveStudioGeneration(
+                id = "existing-gen",
+                prompt = "first",
+                mediaType = MediaCapability.IMAGE,
+                settings = ImageGenerationSettings(),
+            )
+
+        coordinator.beginGenerationAttempt(
+            submittedPrompt = "second",
+            mediaType = MediaCapability.IMAGE,
+            continualMode = false,
+            settings = ImageGenerationSettings(),
+        )
+
+        assertEquals("Another media generation is already in progress.", coordinator.error.value)
+        assertTrue(dispatcher.startedCalls.isEmpty())
+        assertEquals(listOf("studio.generation.start"), errorHandler.handledOperationNames)
+        assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
+        assertEquals(listOf("studio_generation_already_active"), errorHandler.handledMessages)
+        assertEquals(listOf(OperationErrorType.VALIDATION_FAILED), errorHandler.handledRequests.map { it.errorType })
+        assertEquals(
+            listOf("Another media generation is already in progress."),
+            errorHandler.handledUserMessages,
+        )
+        assertTrue(errorHandler.handledThrowables.isEmpty())
+    }
+
+    @Test
+    fun startDetailVideoGeneration_alreadyActive_recordsOneOutcomeOnly() =
+        runTest {
+            activeGenerationFlow.value =
+                ActiveStudioGeneration(
+                    id = "existing-gen",
+                    prompt = "first",
+                    mediaType = MediaCapability.IMAGE,
+                    settings = ImageGenerationSettings(),
+                )
+            val sourceAsset =
+                StudioMediaAsset(
+                    id = "source-1",
+                    localUri = "file://reference.jpg",
+                    prompt = "Animate this",
+                    mediaType = MediaCapability.IMAGE.name,
+                    createdAt = 1L,
+                )
+
+            coordinator.startDetailVideoGeneration(sourceAsset)
+
+            assertEquals("Another media generation is already in progress.", coordinator.error.value)
+            assertEquals(VideoGenerationState.Loading("source-1"), coordinator.videoGenerationState.value)
+            assertTrue(dispatcher.startedCalls.isEmpty())
+            assertEquals(listOf("studio.generation.start"), errorHandler.handledOperationNames)
+            assertEquals(listOf("studio_generation_already_active"), errorHandler.handledMessages)
+            assertTrue(telemetryPort.emittedEvents.filterIsInstance<OperationOutcome>().isEmpty())
+        }
+
+    @Test
     fun stopGeneration_resetsContinualGenerationActive() {
         coordinator.beginGenerationAttempt("prompt", MediaCapability.IMAGE, continualMode = true, settings = ImageGenerationSettings())
         coordinator.stopGeneration()
