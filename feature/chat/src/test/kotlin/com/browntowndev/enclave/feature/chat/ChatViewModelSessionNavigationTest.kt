@@ -112,7 +112,7 @@ class ChatViewModelSessionNavigationTest {
     @DisplayName("simulated ChatRoute LaunchedEffect with null must not wipe navigation chatId")
     fun routeLaunchedEffectWithNullDoesNotWipeNavigationChatId() =
         runTest {
-            viewModel.onNavigationChatIdChanged(null)
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(null)
 
             assertEquals(navigationChatId.value, savedStateHandle.get<String>("chatId"))
 
@@ -128,7 +128,7 @@ class ChatViewModelSessionNavigationTest {
     @DisplayName("sync from navigation aligns orchestrator without clearing SavedStateHandle")
     fun syncFromNavigationAlignsOrchestrator() =
         runTest {
-            viewModel.onNavigationChatIdChanged(navigationChatId)
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(navigationChatId)
 
             assertEquals(navigationChatId, harness.inferenceOrchestrator.currentChatId.value)
             assertEquals(navigationChatId.value, savedStateHandle.get<String>("chatId"))

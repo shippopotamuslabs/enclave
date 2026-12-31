@@ -163,13 +163,13 @@ class ChatViewModelTest {
         runTest {
             // Given
             val input = "Hello"
-            chatViewModel.onInputChange(input)
+            chatViewModel.chatInputActions.onInputChange(input)
 
             val exception = IOException("Network error")
             chatUseCases.submitPromptUseCase.failure = exception
 
             // When
-            chatViewModel.onSendMessage()
+            chatViewModel.chatGenerationActions.onSendMessage()
 
             // Then
             // Verify errorHandler was called with correct parameters
@@ -196,7 +196,7 @@ class ChatViewModelTest {
             exportArtifactDocumentsUseCase.result =
                 Result.success(ArtifactExportOutcome.Downloaded(listOf("Doc.pdf")))
 
-            chatViewModel.onArtifactCardClick(
+            chatViewModel.artifactExportActions.onArtifactCardClick(
                 messageId = MessageId("message-1"),
                 card =
                     ArtifactCardUiModel(
@@ -207,12 +207,12 @@ class ChatViewModelTest {
                         metaLine = "DOC",
                     ),
             )
-            chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.PDF)
-            chatViewModel.onArtifactExportWizardNext()
-            chatViewModel.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
+            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.PDF)
+            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
+            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
 
             chatViewModel.artifactExportMessages.test {
-                chatViewModel.onConfirmArtifactExport()
+                chatViewModel.artifactExportActions.onConfirmArtifactExport()
                 runCurrent()
 
                 assertEquals("Saved to Downloads: Doc.pdf", awaitItem())
@@ -238,7 +238,7 @@ class ChatViewModelTest {
             savedStateHandle["chatId"] = chatId.value
             exportArtifactDocumentsUseCase.result =
                 Result.success(ArtifactExportOutcome.Downloaded(emptyList()))
-            chatViewModel.onArtifactCardClick(
+            chatViewModel.artifactExportActions.onArtifactCardClick(
                 messageId = MessageId("message-1"),
                 card =
                     ArtifactCardUiModel(
@@ -249,12 +249,12 @@ class ChatViewModelTest {
                         metaLine = "DOC",
                     ),
             )
-            chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.WORD)
-            chatViewModel.onArtifactExportWizardNext()
-            chatViewModel.onArtifactExportSelectDestination(WizardExportDestination.SHARE)
+            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.WORD)
+            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
+            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.SHARE)
 
             chatViewModel.artifactExportMessages.test {
-                chatViewModel.onConfirmArtifactExport()
+                chatViewModel.artifactExportActions.onConfirmArtifactExport()
                 runCurrent()
 
                 assertEquals(
@@ -305,7 +305,7 @@ class ChatViewModelTest {
             // ENC-525: artifact hydration now reads via ChatUseCases; serve the seeded repository flow.
             chatUseCases.getChatUseCase.flowsByChatId[chatId] = chatRepository.getMessagesForChat(chatId)
 
-            chatViewModel.onArtifactCardClick(
+            chatViewModel.artifactExportActions.onArtifactCardClick(
                 messageId = MessageId("message-1"),
                 card =
                     ArtifactCardUiModel(
@@ -316,12 +316,12 @@ class ChatViewModelTest {
                         metaLine = "DOC",
                     ),
             )
-            chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.PDF)
-            chatViewModel.onArtifactExportWizardNext()
-            chatViewModel.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
+            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.PDF)
+            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
+            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
 
             chatViewModel.artifactExportMessages.test {
-                chatViewModel.onConfirmArtifactExport()
+                chatViewModel.artifactExportActions.onConfirmArtifactExport()
                 runCurrent()
 
                 assertEquals("Saved to Downloads: Doc.pdf", awaitItem())
@@ -346,7 +346,7 @@ class ChatViewModelTest {
             exportArtifactDocumentsUseCase.result =
                 Result.success(ArtifactExportOutcome.Downloaded(emptyList()))
 
-            chatViewModel.onArtifactCardClick(
+            chatViewModel.artifactExportActions.onArtifactCardClick(
                 messageId = MessageId("message-1"),
                 card =
                     ArtifactCardUiModel(
@@ -357,12 +357,12 @@ class ChatViewModelTest {
                         metaLine = "DOC",
                     ),
             )
-            chatViewModel.onArtifactExportSelectFormat(WizardExportFormat.PDF)
-            chatViewModel.onArtifactExportWizardNext()
-            chatViewModel.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
+            chatViewModel.artifactExportActions.onArtifactExportSelectFormat(WizardExportFormat.PDF)
+            chatViewModel.artifactExportActions.onArtifactExportWizardNext()
+            chatViewModel.artifactExportActions.onArtifactExportSelectDestination(WizardExportDestination.DOWNLOAD)
 
             chatViewModel.artifactExportMessages.test {
-                chatViewModel.onConfirmArtifactExport()
+                chatViewModel.artifactExportActions.onConfirmArtifactExport()
                 runCurrent()
 
                 assertEquals("Chat is not ready. Try again in a moment.", awaitItem())
@@ -378,7 +378,7 @@ class ChatViewModelTest {
     fun `onMicClick starts listening when Idle`() =
         runTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
-            chatViewModel.onMicClick()
+            chatViewModel.chatVoiceActions.onMicClick()
             assertEquals(1, (chatUseCases.listenToSpeechUseCase as FakeListenToSpeechUseCase).stopSignals.size)
             collectJob.cancel()
         }
@@ -387,10 +387,10 @@ class ChatViewModelTest {
     fun `onMicClick sets stop signal when Listening`() =
         runTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect { } }
-            chatViewModel.onMicClick()
+            chatViewModel.chatVoiceActions.onMicClick()
             (chatUseCases.listenToSpeechUseCase as FakeListenToSpeechUseCase).events.emit(SpeechState.Listening(0f, tick = 0L))
             runCurrent()
-            chatViewModel.onMicClick()
+            chatViewModel.chatVoiceActions.onMicClick()
             runCurrent()
             // Verify that the stop signal was sent. The actual state change to Idle will happen
             // when the use case processes the signal and completes.
@@ -417,7 +417,7 @@ class ChatViewModelTest {
                     TtsPlaybackStatus.Completed,
                 )
 
-            chatViewModel.onPlayTts(text)
+            chatViewModel.chatVoiceActions.onPlayTts(text)
             runCurrent()
 
             assertTrue(playbackController.playCalls.contains(text))
@@ -430,7 +430,7 @@ class ChatViewModelTest {
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
             runCurrent()
 
-            chatViewModel.onPlayTts("Hello")
+            chatViewModel.chatVoiceActions.onPlayTts("Hello")
             runCurrent()
 
             assertTrue(playbackController.playCalls.isEmpty())
@@ -456,7 +456,7 @@ class ChatViewModelTest {
                     delay(10_000) // Keep flow alive so isPlayingTts stays true
                 }
 
-            chatViewModel.onPlayTts(text)
+            chatViewModel.chatVoiceActions.onPlayTts(text)
             runCurrent()
 
             assertTrue(chatViewModel.uiState.value.isPlayingTts)
@@ -482,7 +482,7 @@ class ChatViewModelTest {
                     TtsPlaybackStatus.Completed,
                 )
 
-            chatViewModel.onPlayTts(text)
+            chatViewModel.chatVoiceActions.onPlayTts(text)
             runCurrent()
 
             // After Completed, isPlayingTts should be false
@@ -509,7 +509,7 @@ class ChatViewModelTest {
                     TtsPlaybackStatus.Error("Connection failed"),
                 )
 
-            chatViewModel.onPlayTts(text)
+            chatViewModel.chatVoiceActions.onPlayTts(text)
             runCurrent()
 
             // After Error, isPlayingTts should be false
@@ -530,7 +530,7 @@ class ChatViewModelTest {
                 )
             runCurrent()
 
-            chatViewModel.onStopTts()
+            chatViewModel.chatVoiceActions.onStopTts()
 
             assertTrue(playbackController.stopCount >= 1)
             collectJob.cancel()
@@ -549,7 +549,7 @@ class ChatViewModelTest {
                 )
             runCurrent()
 
-            chatViewModel.onPauseTts()
+            chatViewModel.chatVoiceActions.onPauseTts()
 
             assertTrue(playbackController.pauseCount >= 1)
             collectJob.cancel()
@@ -575,9 +575,9 @@ class ChatViewModelTest {
                     TtsPlaybackStatus.Completed,
                 )
 
-            chatViewModel.onPlayTts(text1)
+            chatViewModel.chatVoiceActions.onPlayTts(text1)
             runCurrent()
-            chatViewModel.onPlayTts(text2)
+            chatViewModel.chatVoiceActions.onPlayTts(text2)
             runCurrent()
 
             // stop() should be called at least once (from the cancel-before-start)
@@ -604,7 +604,7 @@ class ChatViewModelTest {
                     TtsPlaybackStatus.Completed,
                 )
 
-            chatViewModel.onPlayTts(text)
+            chatViewModel.chatVoiceActions.onPlayTts(text)
             runCurrent()
 
             // Verify the playback controller was called
@@ -631,11 +631,11 @@ class ChatViewModelTest {
                     delay(10_000) // Keep alive
                 }
 
-            chatViewModel.onPlayTts(text)
+            chatViewModel.chatVoiceActions.onPlayTts(text)
             runCurrent()
             assertTrue(chatViewModel.uiState.value.isPlayingTts)
 
-            chatViewModel.onStopTts()
+            chatViewModel.chatVoiceActions.onStopTts()
             runCurrent()
 
             assertTrue(playbackController.stopCount >= 1)
@@ -649,7 +649,7 @@ class ChatViewModelTest {
             // No TTS provider assigned - defaultModelsFlow is empty
             runCurrent()
 
-            chatViewModel.onPlayTts("Hello")
+            chatViewModel.chatVoiceActions.onPlayTts("Hello")
             runCurrent()
 
             // playbackController.play should NOT be called
@@ -676,7 +676,7 @@ class ChatViewModelTest {
                     TtsPlaybackStatus.Initializing,
                 )
 
-            chatViewModel.onPlayTts(text)
+            chatViewModel.chatVoiceActions.onPlayTts(text)
             runCurrent()
 
             // Initializing should NOT set isPlayingTts to true
@@ -693,7 +693,7 @@ class ChatViewModelTest {
 
             val collectJob = backgroundScope.launch { chatViewModel.uiState.collect() }
 
-            chatViewModel.onFileSelected(uri)
+            chatViewModel.chatInputActions.onFileSelected(uri)
             advanceUntilIdle()
 
             assertEquals("test.txt", chatViewModel.uiState.value.selectedFileName)
@@ -715,11 +715,11 @@ class ChatViewModelTest {
                 userMessageId = MessageId("user"),
             )
 
-            chatViewModel.onFileSelected(uri)
+            chatViewModel.chatInputActions.onFileSelected(uri)
             advanceUntilIdle()
 
-            chatViewModel.onInputChange("Hello")
-            chatViewModel.onSendMessage()
+            chatViewModel.chatInputActions.onInputChange("Hello")
+            chatViewModel.chatGenerationActions.onSendMessage()
             advanceUntilIdle()
 
             val submitPromptRequests = chatUseCases.submitPromptUseCase.calls
@@ -872,8 +872,8 @@ class ChatViewModelTest {
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect() }
-            harness.viewModel.onInputChange("Pending")
-            harness.viewModel.onSendMessage()
+            harness.viewModel.chatInputActions.onInputChange("Pending")
+            harness.viewModel.chatGenerationActions.onSendMessage()
             runCurrent()
 
             val messages = harness.viewModel.uiState.value.messages
@@ -929,8 +929,8 @@ class ChatViewModelTest {
                 )
 
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect() }
-            harness.viewModel.onInputChange("Pending")
-            harness.viewModel.onSendMessage()
+            harness.viewModel.chatInputActions.onInputChange("Pending")
+            harness.viewModel.chatGenerationActions.onSendMessage()
             advanceUntilIdle()
 
             assertEquals(1, harness.viewModel.uiState.value.messages.size)
@@ -967,9 +967,9 @@ class ChatViewModelTest {
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
 
-            harness.viewModel.onInputChange("Hello")
+            harness.viewModel.chatInputActions.onInputChange("Hello")
             chatUseCases.submitPromptUseCase.failure = IOException("Network error")
-            harness.viewModel.onSendMessage()
+            harness.viewModel.chatGenerationActions.onSendMessage()
             advanceUntilIdle()
 
             assertEquals(1, errorHandler.handledOperationNames.size)
@@ -1017,8 +1017,8 @@ class ChatViewModelTest {
                     stageImageAttachmentUseCase = stageImageAttachmentUseCase,
                 )
             val collectJob = backgroundScope.launch { harness.viewModel.uiState.collect() }
-            harness.viewModel.onInputChange("Pending")
-            harness.viewModel.onSendMessage()
+            harness.viewModel.chatInputActions.onInputChange("Pending")
+            harness.viewModel.chatGenerationActions.onSendMessage()
             runCurrent()
 
             assertEquals(OSDA_V01_REQUIRED_MESSAGE_COUNT, harness.viewModel.uiState.value.messages.size)
@@ -1051,7 +1051,7 @@ class ChatViewModelTest {
         runTest {
             val uiSelectionRepository = FakeUiSelectionRepository()
             val vm = createChatViewModel(uiSelectionRepository = uiSelectionRepository)
-            vm.onModeChange(ChatModeUi.DEFAULT)
+            vm.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             advanceUntilIdle()
 
             // ENC-1270: DEFAULT persists the DEFAULT domain mode.

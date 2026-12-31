@@ -73,8 +73,8 @@ class ChatUnconfiguredEmptyStateTest {
 
             assertFalse(viewModel.uiState.value.isChatModelConfigured)
 
-            viewModel.onInputChange("Hello")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("Hello")
+            viewModel.chatGenerationActions.onSendMessage()
             advanceUntilIdle()
 
             assertTrue(chatUseCases.submitPromptUseCase.calls.isEmpty())
@@ -144,7 +144,7 @@ class ChatUnconfiguredEmptyStateTest {
 
             assertFalse(viewModel.uiState.value.isChatModelConfigured)
 
-            viewModel.onModelOverrideSelected(
+            viewModel.chatModelAssignment.onModelOverrideSelected(
                 com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api("api-1"),
             )
             advanceUntilIdle()

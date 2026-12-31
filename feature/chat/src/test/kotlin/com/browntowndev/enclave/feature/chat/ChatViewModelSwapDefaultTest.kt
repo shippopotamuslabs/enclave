@@ -150,7 +150,7 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
             val prompt = viewModel.uiState.value.pendingSwapDefaultPrompt
@@ -170,10 +170,10 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
-            viewModel.onConfirmSwapDefault()
+            viewModel.chatModelAssignment.onConfirmSwapDefault()
             runCurrent()
             advanceUntilIdle()
 
@@ -195,13 +195,13 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Local("local-config-1"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Local("local-config-1"))
             runCurrent()
 
             val prompt = viewModel.uiState.value.pendingSwapDefaultPrompt
             assertEquals("Local Pick", prompt?.modelDisplayName)
 
-            viewModel.onConfirmSwapDefault()
+            viewModel.chatModelAssignment.onConfirmSwapDefault()
             runCurrent()
             advanceUntilIdle()
 
@@ -222,13 +222,13 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Api("api-config-1"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Api("api-config-1"))
             runCurrent()
 
             val prompt = viewModel.uiState.value.pendingSwapDefaultPrompt
             assertEquals("API Pick", prompt?.modelDisplayName)
 
-            viewModel.onConfirmSwapDefault()
+            viewModel.chatModelAssignment.onConfirmSwapDefault()
             runCurrent()
             advanceUntilIdle()
 
@@ -249,10 +249,10 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
-            viewModel.onDismissSwapDefault()
+            viewModel.chatModelAssignment.onDismissSwapDefault()
             runCurrent()
 
             assertTrue(setDefaultModel.calls.isEmpty())
@@ -269,11 +269,11 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
             assertTrue(viewModel.uiState.value.pendingSwapDefaultPrompt != null)
 
-            viewModel.createNewChat()
+            viewModel.chatGenerationActions.createNewChat()
             runCurrent()
 
             assertNull(viewModel.uiState.value.pendingSwapDefaultPrompt)
@@ -286,13 +286,13 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onNavigationChatIdChanged(ChatId("chat-a"))
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(ChatId("chat-a"))
             runCurrent()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
             assertTrue(viewModel.uiState.value.pendingSwapDefaultPrompt != null)
 
-            viewModel.onNavigationChatIdChanged(ChatId("chat-b"))
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(ChatId("chat-b"))
             runCurrent()
 
             assertNull(viewModel.uiState.value.pendingSwapDefaultPrompt)
@@ -305,7 +305,7 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Tts("tts-1"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Tts("tts-1"))
             runCurrent()
 
             assertNull(viewModel.uiState.value.pendingSwapDefaultPrompt)
@@ -319,11 +319,11 @@ class ChatViewModelSwapDefaultTest {
         runTest {
             collectChatUiState(viewModel)
             advanceUntilIdle()
-            viewModel.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onModelOverrideSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
             assertTrue(viewModel.uiState.value.pendingSwapDefaultPrompt != null)
 
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertNull(viewModel.uiState.value.pendingSwapDefaultPrompt)

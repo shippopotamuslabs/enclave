@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.testing.FakeTtsPlaybackController
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.feature.chat.delegates.ChatSteerEditor
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.SteerId
@@ -39,9 +40,10 @@ import org.junit.jupiter.api.extension.ExtendWith
 
 /**
  * ENC-1355: state-based ViewModel tests for the queued-steer bubbles and the
- * composer edit state in `ChatViewModelSteer.kt` ([queuedSteersFlow],
- * [beginSteerEdit], [onSteerEditTextChange], [saveSteerEdit],
- * [cancelSteerEdit], [removeSteerFromQueue]). The harness resolves steers
+ * composer edit state in `ChatSteerEditor` ([ChatSteerEditor.queuedSteersFlow],
+ * [ChatSteerEditor.beginSteerEdit], [ChatSteerEditor.onSteerEditTextChange],
+ * [ChatSteerEditor.saveSteerEdit], [ChatSteerEditor.cancelSteerEdit],
+ * [ChatSteerEditor.removeSteerFromQueue]). The harness resolves steers
  * through a real [TurnSessionRegistry], so assertions read resulting UI and
  * session-queue state (FIFO texts, held flags, edit draft) only.
  */
@@ -143,11 +145,11 @@ class ChatViewModelSteerTest {
         runTest {
             val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
             collectChatUiState(setup.viewModel)
-            setup.viewModel.onInputChange("draft")
+            setup.viewModel.chatInputActions.onInputChange("draft")
             advanceUntilIdle()
             val secondId = setup.viewModel.uiState.value.queuedSteers[1].id
 
-            setup.viewModel.beginSteerEdit(secondId)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(secondId)
             advanceUntilIdle()
 
             assertEquals(SteerEditUi(steerId = secondId, draft = TWO), setup.viewModel.uiState.value.steerEdit)
@@ -160,13 +162,13 @@ class ChatViewModelSteerTest {
         runTest {
             val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
             collectChatUiState(setup.viewModel)
-            setup.viewModel.onInputChange("draft")
+            setup.viewModel.chatInputActions.onInputChange("draft")
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
             advanceUntilIdle()
 
-            setup.viewModel.onSteerEditTextChange("edited one")
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited one")
             advanceUntilIdle()
 
             assertEquals("edited one", setup.viewModel.uiState.value.steerEdit?.draft)
@@ -179,14 +181,14 @@ class ChatViewModelSteerTest {
         runTest {
             val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
             collectChatUiState(setup.viewModel)
-            setup.viewModel.onInputChange("draft")
+            setup.viewModel.chatInputActions.onInputChange("draft")
             advanceUntilIdle()
             val secondId = setup.viewModel.uiState.value.queuedSteers[1].id
-            setup.viewModel.beginSteerEdit(secondId)
-            setup.viewModel.onSteerEditTextChange("edited two")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(secondId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited two")
             advanceUntilIdle()
 
-            setup.viewModel.saveSteerEdit()
+            setup.viewModel.chatSteerEditor.saveSteerEdit()
             advanceUntilIdle()
 
             assertEquals(listOf(ONE, "edited two"), setup.queuedTexts())
@@ -203,11 +205,11 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
-            setup.viewModel.onSteerEditTextChange("   ")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("   ")
             advanceUntilIdle()
 
-            setup.viewModel.saveSteerEdit()
+            setup.viewModel.chatSteerEditor.saveSteerEdit()
             advanceUntilIdle()
 
             assertEquals(SteerEditUi(steerId = firstId, draft = "   "), setup.viewModel.uiState.value.steerEdit)
@@ -220,14 +222,14 @@ class ChatViewModelSteerTest {
         runTest {
             val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
             collectChatUiState(setup.viewModel)
-            setup.viewModel.onInputChange("draft")
+            setup.viewModel.chatInputActions.onInputChange("draft")
             advanceUntilIdle()
             val secondId = setup.viewModel.uiState.value.queuedSteers[1].id
-            setup.viewModel.beginSteerEdit(secondId)
-            setup.viewModel.onSteerEditTextChange("edited two")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(secondId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited two")
             advanceUntilIdle()
 
-            setup.viewModel.cancelSteerEdit()
+            setup.viewModel.chatSteerEditor.cancelSteerEdit()
             advanceUntilIdle()
 
             assertNull(setup.viewModel.uiState.value.steerEdit)
@@ -241,13 +243,13 @@ class ChatViewModelSteerTest {
         runTest {
             val setup = steerSetup(verbatims = listOf(ONE, TWO, THREE), adoptChat = true)
             collectChatUiState(setup.viewModel)
-            setup.viewModel.onInputChange("draft")
+            setup.viewModel.chatInputActions.onInputChange("draft")
             advanceUntilIdle()
             val queuedBefore = setup.viewModel.uiState.value.queuedSteers
-            setup.viewModel.beginSteerEdit(queuedBefore[1].id)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(queuedBefore[1].id)
             advanceUntilIdle()
 
-            setup.viewModel.removeSteerFromQueue()
+            setup.viewModel.chatSteerEditor.removeSteerFromQueue()
             advanceUntilIdle()
 
             assertNull(setup.viewModel.uiState.value.steerEdit)
@@ -266,7 +268,7 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val secondId = setup.viewModel.uiState.value.queuedSteers[1].id
-            setup.viewModel.beginSteerEdit(secondId)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(secondId)
             advanceUntilIdle()
             assertEquals(secondId, setup.viewModel.uiState.value.steerEdit?.steerId)
 
@@ -285,7 +287,7 @@ class ChatViewModelSteerTest {
             advanceUntilIdle()
             val queuedBefore = setup.viewModel.uiState.value.queuedSteers
             val thirdId = queuedBefore[2].id
-            setup.viewModel.beginSteerEdit(thirdId)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(thirdId)
             advanceUntilIdle()
 
             fun derivedPosition(): Int {
@@ -312,7 +314,7 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
 
-            setup.viewModel.beginSteerEdit("missing")
+            setup.viewModel.chatSteerEditor.beginSteerEdit("missing")
             advanceUntilIdle()
 
             assertNull(setup.viewModel.uiState.value.steerEdit)
@@ -327,15 +329,15 @@ class ChatViewModelSteerTest {
         runTest {
             val setup = steerSetup(verbatims = listOf(ONE, TWO), adoptChat = true)
             collectChatUiState(setup.viewModel)
-            setup.viewModel.onInputChange("draft")
+            setup.viewModel.chatInputActions.onInputChange("draft")
             advanceUntilIdle()
             val queued = setup.viewModel.uiState.value.queuedSteers
-            setup.viewModel.beginSteerEdit(queued[0].id)
-            setup.viewModel.onSteerEditTextChange("edited one")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(queued[0].id)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited one")
             advanceUntilIdle()
             assertEquals(listOf(true, false), setup.queuedHeld())
 
-            setup.viewModel.beginSteerEdit(queued[1].id)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(queued[1].id)
             advanceUntilIdle()
 
             assertEquals(SteerEditUi(steerId = queued[1].id, draft = TWO), setup.viewModel.uiState.value.steerEdit)
@@ -351,11 +353,11 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
-            setup.viewModel.onSteerEditTextChange("edited one")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited one")
             advanceUntilIdle()
 
-            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
             advanceUntilIdle()
 
             assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
@@ -376,23 +378,23 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
-            setup.viewModel.onSteerEditTextChange("edited one")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited one")
             advanceUntilIdle()
             fakeComposer?.saveGate = kotlinx.coroutines.CompletableDeferred()
 
-            setup.viewModel.saveSteerEdit()
-            assertTrue(setup.viewModel.steerEditSaveInFlightFlow().value)
-            setup.viewModel.onSteerEditTextChange("late typing")
-            assertEquals("edited one", setup.viewModel.steerEditFlow().value?.draft)
-            setup.viewModel.saveSteerEdit()
+            setup.viewModel.chatSteerEditor.saveSteerEdit()
+            assertTrue(setup.viewModel.chatSteerEditor.steerEditSaveInFlightState.value)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("late typing")
+            assertEquals("edited one", setup.viewModel.chatSteerEditor.steerEditState.value?.draft)
+            setup.viewModel.chatSteerEditor.saveSteerEdit()
             fakeComposer?.saveGate?.complete(Unit)
             advanceUntilIdle()
 
             assertEquals(listOf("edited one"), setup.queuedTexts())
             assertEquals(listOf(false), setup.queuedHeld())
             assertNull(setup.viewModel.uiState.value.steerEdit)
-            assertTrue(!setup.viewModel.steerEditSaveInFlightFlow().value)
+            assertTrue(!setup.viewModel.chatSteerEditor.steerEditSaveInFlightState.value)
             assertEquals(listOf(firstId to "edited one"), fakeComposer?.saveCalls)
         }
 
@@ -407,21 +409,21 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
-            setup.viewModel.onSteerEditTextChange("edited one")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited one")
             advanceUntilIdle()
             fakeComposer?.saveResult = false
 
-            setup.viewModel.saveSteerEdit()
+            setup.viewModel.chatSteerEditor.saveSteerEdit()
             advanceUntilIdle()
 
             assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
             assertEquals(listOf(ONE, TWO), setup.queuedTexts())
             assertEquals(listOf(true, false), setup.queuedHeld())
-            assertTrue(!setup.viewModel.steerEditSaveInFlightFlow().value)
+            assertTrue(!setup.viewModel.chatSteerEditor.steerEditSaveInFlightState.value)
 
             fakeComposer?.saveResult = null
-            setup.viewModel.saveSteerEdit()
+            setup.viewModel.chatSteerEditor.saveSteerEdit()
             advanceUntilIdle()
 
             assertEquals(listOf("edited one", TWO), setup.queuedTexts())
@@ -440,18 +442,18 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
-            setup.viewModel.onSteerEditTextChange("edited one")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited one")
             advanceUntilIdle()
             fakeComposer?.saveFailure = RuntimeException("db gone")
 
-            setup.viewModel.saveSteerEdit()
+            setup.viewModel.chatSteerEditor.saveSteerEdit()
             advanceUntilIdle()
 
             assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
             assertEquals(listOf(ONE), setup.queuedTexts())
             assertEquals(listOf(true), setup.queuedHeld())
-            assertTrue(!setup.viewModel.steerEditSaveInFlightFlow().value)
+            assertTrue(!setup.viewModel.chatSteerEditor.steerEditSaveInFlightState.value)
         }
 
     // ENC-1355 completion: cancel captures the chat synchronously, so the
@@ -464,11 +466,11 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val secondId = setup.viewModel.uiState.value.queuedSteers[1].id
-            setup.viewModel.beginSteerEdit(secondId)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(secondId)
             advanceUntilIdle()
             assertEquals(listOf(false, true), setup.queuedHeld())
 
-            setup.viewModel.cancelSteerEdit()
+            setup.viewModel.chatSteerEditor.cancelSteerEdit()
             setup.harness.inferenceOrchestrator.adoptChatId(ChatId("other"))
             advanceUntilIdle()
 
@@ -488,12 +490,12 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
-            setup.viewModel.onSteerEditTextChange("edited one")
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.onSteerEditTextChange("edited one")
             advanceUntilIdle()
             fakeComposer?.refuseRetract = true
 
-            setup.viewModel.removeSteerFromQueue()
+            setup.viewModel.chatSteerEditor.removeSteerFromQueue()
             advanceUntilIdle()
 
             assertEquals(SteerEditUi(steerId = firstId, draft = "edited one"), setup.viewModel.uiState.value.steerEdit)
@@ -501,7 +503,7 @@ class ChatViewModelSteerTest {
             assertEquals(listOf(true, false), setup.queuedHeld())
 
             fakeComposer?.refuseRetract = false
-            setup.viewModel.removeSteerFromQueue()
+            setup.viewModel.chatSteerEditor.removeSteerFromQueue()
             advanceUntilIdle()
 
             assertNull(setup.viewModel.uiState.value.steerEdit)
@@ -517,7 +519,7 @@ class ChatViewModelSteerTest {
             collectChatUiState(setup.viewModel)
             advanceUntilIdle()
             val firstId = setup.viewModel.uiState.value.queuedSteers[0].id
-            setup.viewModel.beginSteerEdit(firstId)
+            setup.viewModel.chatSteerEditor.beginSteerEdit(firstId)
             advanceUntilIdle()
             assertEquals(listOf(true, false), setup.queuedHeld())
 
@@ -533,7 +535,7 @@ class ChatViewModelSteerTest {
         runTest {
             val setup = steerSetup(verbatims = listOf(ONE), adoptChat = false)
 
-            setup.viewModel.queuedSteersFlow().test {
+            setup.viewModel.chatSteerEditor.queuedSteersFlow().test {
                 assertEquals(emptyList<QueuedSteerUi>(), awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }

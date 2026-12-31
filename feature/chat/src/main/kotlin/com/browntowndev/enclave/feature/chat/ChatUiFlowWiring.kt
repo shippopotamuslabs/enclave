@@ -1,13 +1,14 @@
 package com.browntowndev.enclave.feature.chat
 
-import com.browntowndev.enclave.domain.model.download.FeaturePackScope
 import com.browntowndev.enclave.application.port.media.SpeechState
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.port.repository.StudioMediaAsset
 import com.browntowndev.enclave.application.usecase.chat.ActiveTurnSnapshotState
 import com.browntowndev.enclave.application.usecase.chat.ModelDisplayNameResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
+import com.browntowndev.enclave.domain.model.download.FeaturePackScope
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.delegates.ChatUiStateReducer
 import com.browntowndev.enclave.feature.chat.delegates.PendingChatSwapDefault
@@ -24,8 +25,10 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 /**
- * Flow wiring and observer startup split out of [ChatViewModel] so the class stays under the TooManyFunctions
- * threshold (ENC-1031).
+ * UI-state flow wiring and coordinator startup for [ChatViewModel]
+ * (ENC-1395). These builders assemble the ViewModel-owned flows from
+ * session flows and delegate state; the state they read (model sheet,
+ * steer edit, notice queue) lives in the collaborators that own it.
  */
 
 internal fun ChatViewModel.buildUiInputsFlow(): Flow<UiInputs> {
@@ -130,15 +133,12 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
             reduceResultFlow,
             chatTelemetryCoordinator.responseStatsSheet,
             chatTelemetryCoordinator.chatStatsSheet,
-            mutableModelOverrideSheetVisibleFlow(),
-            modelOverrideSheetAssetsStateFlow(),
+            chatModelAssignment.sheetVisibleState,
+            chatModelAssignment.sheetAssets,
         ) { reduceResult, responseStatsSheet, chatStatsSheet, isSheetVisible, sheetAssets ->
             PendingConfirmationBaseInputs(
-                reduceResult = reduceResult,
-                responseStatsSheet = responseStatsSheet,
-                chatStatsSheet = chatStatsSheet,
-                isSheetVisible = isSheetVisible,
-                sheetAssets = sheetAssets,
+                reduceResult = reduceResult, responseStatsSheet = responseStatsSheet,
+                chatStatsSheet = chatStatsSheet, isSheetVisible = isSheetVisible, sheetAssets = sheetAssets,
             )
         }
     val seatInputs =
@@ -146,16 +146,18 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
             chatInputCoordinator.councilSeatPickerSeat,
             chatInputCoordinator.pendingSeatDefault,
             chatInputCoordinator.pendingSwapDefault,
-        ) { seatPickerSeat, pendingSeat, pendingSwap ->
+            chatSteerEditor.queuedSteersFlow(),
+            chatSteerEditor.steerEditState,
+        ) { seatPickerSeat, pendingSeat, pendingSwap, queuedSteers, steerEdit ->
             PendingDefaultInputs(
                 seatPickerSeat = seatPickerSeat,
                 pendingSeat = pendingSeat,
                 pendingSwap = pendingSwap,
+                queuedSteers = queuedSteers,
+                steerEdit = steerEdit,
             )
         }
-    return combine(baseInputs, seatInputs, queuedSteersFlow(), steerEditFlow()) { base, pending, queuedSteers, steerEdit ->
-        val selectedModelOverrideSelection =
-            chatInputCoordinator.selectedModelOverride.value.toAssignmentSelection(base.sheetAssets)
+    return combine(baseInputs, seatInputs) { base, pending ->
         base.reduceResult.uiState.copy(
             responseStatsSheet = base.responseStatsSheet,
             chatStatsSheet = base.chatStatsSheet,
@@ -163,7 +165,8 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
             modelOverrideSheetLocalAssets = base.sheetAssets.localAssets,
             modelOverrideSheetApiAssets = base.sheetAssets.apiAssets,
             modelOverrideSheetProvidedAssets = base.sheetAssets.providedAssets,
-            modelOverrideSheetSelectedSelection = selectedModelOverrideSelection,
+            modelOverrideSheetSelectedSelection =
+                chatInputCoordinator.selectedModelOverride.value.toAssignmentSelection(base.sheetAssets),
             councilSeatPicker =
                 pending.seatPickerSeat?.let { seatStep ->
                     CouncilSeatPickerUi(seat = seatStep, slotLabel = seatStep.slotLabel())
@@ -177,8 +180,8 @@ internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUi
                     )
                 },
             pendingSwapDefaultPrompt = pending.pendingSwap?.toPromptUi(),
-            queuedSteers = queuedSteers,
-            steerEdit = steerEdit,
+            queuedSteers = pending.queuedSteers,
+            steerEdit = pending.steerEdit,
         )
     }
 }
@@ -195,18 +198,9 @@ private data class PendingDefaultInputs(
     val seatPickerSeat: PipelineStepUi?,
     val pendingSeat: PendingCouncilSeatDefault?,
     val pendingSwap: PendingChatSwapDefault?,
+    val queuedSteers: List<QueuedSteerUi>,
+    val steerEdit: SteerEditUi?,
 )
-
-private fun PendingChatSwapDefault.toPromptUi(): ChatSwapDefaultPromptUi =
-    ChatSwapDefaultPromptUi(modelDisplayName = override.displayName)
-
-internal fun PipelineStepUi.slotLabel(): String =
-    when (this) {
-        PipelineStepUi.DRAFT_ONE -> "Draft One"
-        PipelineStepUi.DRAFT_TWO -> "Draft Two"
-        PipelineStepUi.SYNTHESIS -> "Synthesis"
-        PipelineStepUi.FINAL -> "Final Review"
-    }
 
 internal fun ChatViewModel.startChatCoordinators() {
     optionalPackCoordinator.start(
@@ -243,7 +237,7 @@ internal fun ChatViewModel.observeChatFailures() {
 
     inferenceOrchestrator.messageNotSavedFailures
         .onEach {
-            chatErrorMessagesChannel().send(R.string.chat_response_not_saved)
+            chatErrorMessagesChannel.send(R.string.chat_response_not_saved)
         }.launchIn(vmScope)
 }
 
