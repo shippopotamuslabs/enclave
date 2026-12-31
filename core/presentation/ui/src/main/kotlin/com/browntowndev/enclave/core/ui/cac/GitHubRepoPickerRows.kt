@@ -34,15 +34,6 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserGroup
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserIconSlot
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-@Composable
-internal fun RepoPickerChoosePrompt(text: String) {
-    Text(
-        text = text,
-        style = EnclaveThemeAccessor.spec.typography.bodySmall,
-        color = EnclaveThemeAccessor.colors.textMuted,
-    )
-}
-
 /** Grouped rows in a plain (non-lazy) [EnclaveChooserGroup], divided between rows. */
 @Composable
 internal fun GroupedRepositoryRows(
@@ -230,13 +221,4 @@ private fun RepoPickerRadioIndicator(selected: Boolean) {
             )
         }
     }
-}
-
-@Composable
-internal fun RepoPickerMutedText(text: String) {
-    Text(
-        text = text,
-        style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-        color = EnclaveThemeAccessor.colors.textMuted,
-    )
 }
