@@ -107,22 +107,104 @@ class MainViewModel
             internal const val MODEL_INITIALIZATION_ERROR = "Failed to initialize models"
         }
 
-        internal var pendingWipePreviousUid: String? = null
-        internal var pendingUpdateRelease: LatestRelease? = null
-        internal var pendingHasProvidedDefault: Boolean? = null
-        internal var pendingOnboardingCompleted: Boolean? = null
-        internal var lastAuthenticatedUid: String? = null
-        internal var ownerClaimAttemptedUid: String? = null
-        private val _startupState = MutableStateFlow<AppStartupState>(AppStartupState.Loading)
-        val startupState: StateFlow<AppStartupState> = _startupState.asStateFlow()
+        internal val stateHolder = MainStartupStateHolder()
+
+        internal var pendingWipePreviousUid: String?
+            get() = stateHolder.pendingWipePreviousUid
+            set(value) {
+                stateHolder.pendingWipePreviousUid = value
+            }
+        internal var pendingUpdateRelease: LatestRelease?
+            get() = stateHolder.pendingUpdateRelease
+            set(value) {
+                stateHolder.pendingUpdateRelease = value
+            }
+        internal var pendingHasProvidedDefault: Boolean?
+            get() = stateHolder.pendingHasProvidedDefault
+            set(value) {
+                stateHolder.pendingHasProvidedDefault = value
+            }
+        internal var pendingOnboardingCompleted: Boolean?
+            get() = stateHolder.pendingOnboardingCompleted
+            set(value) {
+                stateHolder.pendingOnboardingCompleted = value
+            }
+        internal var lastAuthenticatedUid: String?
+            get() = stateHolder.lastAuthenticatedUid
+            set(value) {
+                stateHolder.lastAuthenticatedUid = value
+            }
+        internal var ownerClaimAttemptedUid: String?
+            get() = stateHolder.ownerClaimAttemptedUid
+            set(value) {
+                stateHolder.ownerClaimAttemptedUid = value
+            }
+
+        private val vaultGateActions =
+            MainVaultGateActions(
+                resolveColdStartOwnerGate = { resolveColdStartOwnerGate() },
+                ownerGateFor = { authenticatedUid -> ownerGateFor(authenticatedUid) },
+                startCloudListenerIfEligible = { startCloudListenerIfEligible() },
+                commitVaultUnlocked = { transform -> commitVaultUnlocked(transform) },
+            )
+
+        private val startupCoordinator =
+            MainStartupCoordinator(
+                startupDeps = startupDeps,
+                vaultSession = vaultSession,
+                stateHolder = stateHolder,
+                errorHandler = errorHandler,
+                scope = viewModelScope,
+                vaultGate = vaultGateActions,
+            )
+
+        private val authCoordinator =
+            MainAuthCoordinator(
+                startupDeps = startupDeps,
+                vaultDeps = vaultDeps,
+                stateHolder = stateHolder,
+                errorHandler = errorHandler,
+                scope = viewModelScope,
+                vaultGate = vaultGateActions,
+            )
+
+        private val cloudSyncCoordinator =
+            MainCloudSyncCoordinator(
+                vaultDeps = vaultDeps,
+                stateHolder = stateHolder,
+                errorHandler = errorHandler,
+                scope = viewModelScope,
+                initializeModelsIfNeeded = { startupCoordinator.initializeModelsIfNeeded() },
+            )
+
+        val startupState: StateFlow<AppStartupState> = stateHolder.startupState.asStateFlow()
 
         internal fun mutableStartupStateFlow(): MutableStateFlow<AppStartupState> =
-            _startupState
+            stateHolder.startupState
 
         init {
-            initializeApp()
-            checkForAppUpdate()
+            startupCoordinator.initializeApp()
+            authCoordinator.checkForAppUpdate()
         }
+
+        fun loginWithGoogle() {
+            authCoordinator.loginWithGoogle()
+        }
+
+        fun confirmAccountSwitchWipe() {
+            cloudSyncCoordinator.confirmAccountSwitchWipe()
+        }
+
+        internal suspend fun initializeModelsIfNeeded() {
+            startupCoordinator.initializeModelsIfNeeded()
+        }
+
+        internal fun resumePendingIndexingOnLaunch() {
+            startupCoordinator.resumePendingIndexingOnLaunch()
+        }
+
+        internal suspend fun startCloudSyncAndListen(initialUpload: Boolean): Boolean =
+            cloudSyncCoordinator.startCloudSyncAndListen(initialUpload)
 
         /**
          * Clears the update prompt and records the dismissal so this release is
@@ -131,7 +213,7 @@ class MainViewModel
         fun dismissAppUpdate() {
             val release = pendingUpdateRelease ?: return
             pendingUpdateRelease = null
-            _startupState.update { state ->
+            stateHolder.startupState.update { state ->
                 if (state is AppStartupState.Ready) {
                     state.copy(availableVersionName = null, updateDownloadUrl = null)
                 } else {

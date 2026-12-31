@@ -65,7 +65,7 @@ class WorkbenchViewModelTest {
         environmentPort = FakeCacEnvironmentManagementPort()
         errorHandler = FakeViewModelErrorHandler()
         viewModel = buildViewModel()
-        viewModel.loadRepositories()
+        viewModel.connectionCoordinator.loadRepositories()
     }
 
     private fun buildViewModel(
@@ -111,9 +111,9 @@ class WorkbenchViewModelTest {
     fun setupWithAgent_emitsNavigateToChatForSelectedRepository() =
         runTest {
             advanceUntilIdle()
-            viewModel.onRepositorySelected("octocat/enclave")
+            viewModel.setupCoordinator.onRepositorySelected("octocat/enclave")
             viewModel.events.test {
-                viewModel.onSetupWithAgent()
+                viewModel.setupCoordinator.onSetupWithAgent()
                 assertEquals(WorkbenchEvent.NavigateToChat("octocat/enclave"), awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
@@ -121,16 +121,16 @@ class WorkbenchViewModelTest {
 
     /** Selects the repo and opens the manual form. */
     private fun arrangeManualForm() {
-        viewModel.onRepositorySelected("octocat/enclave")
-        viewModel.onManualConfigure()
+        viewModel.setupCoordinator.onRepositorySelected("octocat/enclave")
+        viewModel.setupCoordinator.onManualConfigure()
     }
 
     /** Selects the repo, opens the manual form, fills a valid draft, and saves it. */
     private fun arrangeSavedDraft() {
         arrangeManualForm()
-        viewModel.onNameChange("enclave-dev")
-        viewModel.onSetupScriptChange("./scripts/setup.sh")
-        viewModel.onSave()
+        viewModel.formCoordinator.onNameChange("enclave-dev")
+        viewModel.formCoordinator.onSetupScriptChange("./scripts/setup.sh")
+        viewModel.formCoordinator.onSave()
     }
 
     @Test
@@ -139,10 +139,10 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
             arrangeManualForm()
-            viewModel.onNameChange("enclave-dev")
-            viewModel.onSetupScriptChange("./scripts/setup.sh")
-            viewModel.onComputeOptionSelected(CacComputeOptionUi.Medium)
-            viewModel.onSave()
+            viewModel.formCoordinator.onNameChange("enclave-dev")
+            viewModel.formCoordinator.onSetupScriptChange("./scripts/setup.sh")
+            viewModel.formCoordinator.onComputeOptionSelected(CacComputeOptionUi.Medium)
+            viewModel.formCoordinator.onSave()
             advanceUntilIdle()
             val state = viewModel.uiState.value
             val reviewStep = state.step as? WorkbenchStepUi.Review
@@ -179,9 +179,9 @@ class WorkbenchViewModelTest {
         runTest {
             subscribeUiState()
             advanceUntilIdle()
-            viewModel.onRepositorySelected("octocat/enclave")
-            viewModel.onManualConfigure()
-            viewModel.onSave()
+            viewModel.setupCoordinator.onRepositorySelected("octocat/enclave")
+            viewModel.setupCoordinator.onManualConfigure()
+            viewModel.formCoordinator.onSave()
             advanceUntilIdle()
             val errors =
                 (viewModel.uiState.value.step as? WorkbenchStepUi.ManualForm)?.form?.errors.orEmpty()
@@ -196,10 +196,10 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
             arrangeManualForm()
-            viewModel.onNameChange("enclave-dev")
-            viewModel.onSetupScriptChange("./scripts/setup.sh")
-            viewModel.onComputeOptionSelected(CacComputeOptionUi.Custom)
-            viewModel.onSave()
+            viewModel.formCoordinator.onNameChange("enclave-dev")
+            viewModel.formCoordinator.onSetupScriptChange("./scripts/setup.sh")
+            viewModel.formCoordinator.onComputeOptionSelected(CacComputeOptionUi.Custom)
+            viewModel.formCoordinator.onSave()
             advanceUntilIdle()
             assertTrue(
                 CacEnvironmentFormErrorUi.InvalidCustomCompute in
@@ -215,7 +215,7 @@ class WorkbenchViewModelTest {
             advanceUntilIdle()
             arrangeSavedDraft()
             advanceUntilIdle()
-            viewModel.onApprove()
+            viewModel.reviewCoordinator.onApprove()
             advanceUntilIdle()
             assertEquals(
                 CacEnvironmentReviewStatusUi.Approved,
@@ -228,7 +228,7 @@ class WorkbenchViewModelTest {
         runTest {
             subscribeUiState()
             advanceUntilIdle()
-            viewModel.openReview("missing-env")
+            viewModel.reviewCoordinator.openReview("missing-env")
             advanceUntilIdle()
             val failedStep = viewModel.uiState.value.step as? WorkbenchStepUi.ReviewFailed
             assertTrue(failedStep != null)
@@ -242,13 +242,13 @@ class WorkbenchViewModelTest {
             advanceUntilIdle()
             arrangeSavedDraft()
             advanceUntilIdle()
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             advanceUntilIdle()
             assertEquals(
                 "enclave-dev",
                 (viewModel.uiState.value.step as? WorkbenchStepUi.Review)?.review?.name,
             )
-            viewModel.onApprove()
+            viewModel.reviewCoordinator.onApprove()
             advanceUntilIdle()
             assertEquals(
                 CacEnvironmentReviewStatusUi.Approved,
@@ -261,7 +261,7 @@ class WorkbenchViewModelTest {
         runTest {
             viewModel = workbenchViewModel(EntitlementState.SignedOut)
             subscribeUiState()
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             advanceUntilIdle()
             val state = viewModel.uiState.value
             assertEquals(CacAccessUi.Hidden, state.access)
@@ -276,7 +276,7 @@ class WorkbenchViewModelTest {
         runTest {
             viewModel = workbenchViewModel(EntitlementState.NotEntitled)
             subscribeUiState()
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             advanceUntilIdle()
             val state = viewModel.uiState.value
             assertEquals(CacAccessUi.Paywall, state.access)
@@ -329,7 +329,7 @@ class WorkbenchViewModelTest {
                     computeSpec = CacComputeSpec.Small,
                 ),
             )
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             advanceUntilIdle()
             val setup = viewModel.uiState.value.step as? WorkbenchStepUi.Setup
             assertEquals(
@@ -362,7 +362,7 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
             environmentPort.remoteError = CacRemoteException.Unreachable()
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             advanceUntilIdle()
             environmentPort.remoteError = null
             val setup = viewModel.uiState.value.step as? WorkbenchStepUi.Setup
@@ -381,13 +381,13 @@ class WorkbenchViewModelTest {
             advanceUntilIdle()
             arrangeSavedDraft()
             advanceUntilIdle()
-            viewModel.onPublish()
+            viewModel.reviewCoordinator.onPublish()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
-            viewModel.onApprove()
+            viewModel.reviewCoordinator.onApprove()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
-            viewModel.onPublish()
+            viewModel.reviewCoordinator.onPublish()
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             assertFalse(review()?.isPublishing ?: true)
@@ -410,12 +410,12 @@ class WorkbenchViewModelTest {
             environmentPort.seedEnvironment(
                 daemonSummary(status = CacEnvironmentStatus.APPROVED, publishError = "daemon blew up"),
             )
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
             assertEquals("daemon blew up", review()?.publishError)
             assertEquals(2, review()?.version)
-            viewModel.onPublish()
+            viewModel.reviewCoordinator.onPublish()
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             assertEquals(null, review()?.publishError)
@@ -439,17 +439,17 @@ class WorkbenchViewModelTest {
                     computeSpec = CacComputeSpec.Medium,
                 ),
             )
-            viewModel.openReview("local-env")
+            viewModel.reviewCoordinator.openReview("local-env")
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Draft, review()?.status)
             assertEquals(CacComputeOptionUi.Medium, review()?.computeOption)
-            viewModel.onSubmitLocalDraft()
+            viewModel.reviewCoordinator.onSubmitLocalDraft()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
             assertEquals(null, review()?.computeOption)
             assertEquals(64, review()?.scriptHash?.length)
             assertEquals(CacComputeSpec.Medium, environmentPort.computeSpecFor("local-env"))
-            viewModel.onApprove()
+            viewModel.reviewCoordinator.onApprove()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
         }
@@ -462,12 +462,12 @@ class WorkbenchViewModelTest {
             environmentPort.seedEnvironment(
                 daemonSummary(status = CacEnvironmentStatus.PENDING_APPROVAL, publishError = "daemon blew up"),
             )
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
             assertEquals("daemon blew up", review()?.publishError)
             val before = review()
-            viewModel.onPublish()
+            viewModel.reviewCoordinator.onPublish()
             advanceUntilIdle()
             assertEquals(before, review())
             assertEquals(CacEnvironmentReviewStatusUi.PendingApproval, review()?.status)
@@ -480,7 +480,7 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
             environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
@@ -497,7 +497,7 @@ class WorkbenchViewModelTest {
             assertEquals(CacEnvironmentReviewStatusUi.Published, review()?.status)
             assertEquals("checkpoint-1", review()?.checkpointRef)
             assertEquals(2, review()?.version)
-            viewModel.onBackToSetup()
+            viewModel.setupCoordinator.onBackToSetup()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Published, setupRows()?.firstOrNull()?.status)
             assertEquals("checkpoint-1", setupRows()?.firstOrNull()?.checkpointRef)
@@ -509,13 +509,13 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
             environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
-            viewModel.onBackToSetup()
+            viewModel.setupCoordinator.onBackToSetup()
             runCurrent()
             assertTrue(viewModel.uiState.value.step is WorkbenchStepUi.Setup)
             advanceTimeBy(WORKBENCH_POLL_INTERVAL_MS + 1)
@@ -541,7 +541,7 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
             environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             disappearingPort.disappear = true
@@ -562,7 +562,7 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
             environmentPort.seedEnvironment(daemonSummary(status = CacEnvironmentStatus.PUBLISHING))
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             environmentPort.remoteError = CacRemoteException.Unreachable()
@@ -591,10 +591,10 @@ class WorkbenchViewModelTest {
             environmentPort.seedEnvironment(
                 daemonSummary(status = CacEnvironmentStatus.DRAFT, revisionToken = "   "),
             )
-            viewModel.openReview("enclave-dev")
+            viewModel.reviewCoordinator.openReview("enclave-dev")
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Draft, review()?.status)
-            viewModel.onSubmitLocalDraft()
+            viewModel.reviewCoordinator.onSubmitLocalDraft()
             advanceUntilIdle()
             val step = viewModel.uiState.value.step as? WorkbenchStepUi.Review
             assertEquals(CacEnvironmentReviewStatusUi.Draft, step?.review?.status)
@@ -609,11 +609,11 @@ class WorkbenchViewModelTest {
             advanceUntilIdle()
             arrangeSavedDraft()
             advanceUntilIdle()
-            viewModel.onApprove()
+            viewModel.reviewCoordinator.onApprove()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
             environmentPort.remoteError = CacRemoteException.Unreachable()
-            viewModel.onPublish()
+            viewModel.reviewCoordinator.onPublish()
             advanceUntilIdle()
             environmentPort.remoteError = null
             val step = viewModel.uiState.value.step as? WorkbenchStepUi.Review
@@ -629,17 +629,17 @@ class WorkbenchViewModelTest {
             viewModel = buildViewModel(port = BlankTransitionPort(environmentPort))
             subscribeUiState()
             advanceUntilIdle()
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             advanceUntilIdle()
             arrangeSavedDraft()
             advanceUntilIdle()
             assertEquals("octocat/enclave", review()?.repoSlug)
-            viewModel.onApprove()
+            viewModel.reviewCoordinator.onApprove()
             advanceUntilIdle()
             assertEquals(CacEnvironmentReviewStatusUi.Approved, review()?.status)
             assertEquals("octocat/enclave", review()?.repoSlug)
             assertEquals("./scripts/setup.sh", review()?.setupScript)
-            viewModel.onPublish()
+            viewModel.reviewCoordinator.onPublish()
             runCurrent()
             assertEquals(CacEnvironmentReviewStatusUi.Publishing, review()?.status)
             assertEquals("octocat/enclave", review()?.repoSlug)
@@ -656,11 +656,11 @@ class WorkbenchViewModelTest {
     fun `onBrowserOpenFailed surfaces error when picker is disconnected and reports expected failure`() =
         runTest {
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Disconnected)
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onBrowserOpenFailed(IllegalStateException("no browser"))
+            viewModel.connectionCoordinator.onBrowserOpenFailed(IllegalStateException("no browser"))
             runCurrent()
 
             val setup = viewModel.uiState.value.step as WorkbenchStepUi.Setup
@@ -680,7 +680,7 @@ class WorkbenchViewModelTest {
     fun `onBrowserOpenFailed from empty picker surfaces Failed`() =
         runTest {
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             subscribeUiState()
             advanceUntilIdle()
             assertEquals(
@@ -688,7 +688,7 @@ class WorkbenchViewModelTest {
                 (viewModel.uiState.value.step as WorkbenchStepUi.Setup).repoPicker,
             )
 
-            viewModel.onBrowserOpenFailed(IllegalStateException("no browser"))
+            viewModel.connectionCoordinator.onBrowserOpenFailed(IllegalStateException("no browser"))
             runCurrent()
 
             assertEquals(
@@ -704,12 +704,12 @@ class WorkbenchViewModelTest {
         runTest {
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
             gitHubPort.seededConnectUrl = GitHubConnectionResult.Success("")
-            viewModel.loadRepositories()
+            viewModel.connectionCoordinator.loadRepositories()
             subscribeUiState()
             advanceUntilIdle()
 
             val opened = mutableListOf<String>()
-            viewModel.onConnectGitHub { opened.add(it) }
+            viewModel.connectionCoordinator.onConnectGitHub { opened.add(it) }
             advanceUntilIdle()
 
             assertTrue(opened.isEmpty())
@@ -725,7 +725,7 @@ class WorkbenchViewModelTest {
             subscribeUiState()
             advanceUntilIdle()
 
-            viewModel.onBrowserOpenFailed(IllegalStateException("stale"))
+            viewModel.connectionCoordinator.onBrowserOpenFailed(IllegalStateException("stale"))
             runCurrent()
 
             val setup = viewModel.uiState.value.step as WorkbenchStepUi.Setup

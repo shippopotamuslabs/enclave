@@ -6,14 +6,11 @@ import com.browntowndev.enclave.core.ui.cac.CacComputeOptionUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentFormErrorUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentSetupFormUiState
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
-import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.toReviewStatusUi
 import com.browntowndev.enclave.feature.chat.toUi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -166,27 +163,3 @@ internal fun WorkbenchReviewUi.toComputeSpecOrNull(): CacComputeSpec? =
             }
         null -> null
     }
-
-internal fun WorkbenchViewModel.setupStep(): WorkbenchStepUi.Setup =
-    mutableUiStateFlow().value.step as? WorkbenchStepUi.Setup ?: WorkbenchStepUi.Setup()
-
-internal fun WorkbenchViewModel.showRepoPickerLoading() {
-    mutableUiStateFlow().update { state ->
-        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
-        state.copy(step = setup.copy(repoPicker = GitHubRepoPickerUiState.Loading))
-    }
-}
-
-internal fun WorkbenchViewModel.applyConnectionResult(result: GitHubConnectionResult<GitHubConnectionState>) {
-    when (result) {
-        is GitHubConnectionResult.Success -> applyConnectionState(result.value)
-        is GitHubConnectionResult.Failure -> applyConnectionFailure()
-    }
-}
-
-internal fun WorkbenchViewModel.applyConnectionState(connection: GitHubConnectionState) {
-    mutableUiStateFlow().update { state ->
-        val setup = state.step as? WorkbenchStepUi.Setup ?: return@update state
-        state.copy(step = setupStepForConnection(setup, connection))
-    }
-}

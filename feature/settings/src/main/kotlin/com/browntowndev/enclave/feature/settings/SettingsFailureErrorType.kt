@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
  * mapping; typed local signals map directly; everything else falls back to the concrete
  * HTTP_5XX bucket (same no-generic-bucket rule as discovery) so no in-scope site emits UNKNOWN.
  * Typed network/storage signals delegate to the shared domain table so classifiers cannot drift.
+ * Causes are matched across the whole cause chain.
  */
 internal fun settingsFailureErrorType(cause: Throwable): OperationErrorType =
     discoveryOrLocalFailureErrorType(cause)

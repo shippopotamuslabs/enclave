@@ -29,6 +29,7 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
+import com.browntowndev.enclave.feature.chat.handleGitHubBrowserOpenFailed
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
@@ -288,7 +289,14 @@ class CacSessionCoordinator
                 }
         }
         fun onBrowserOpenFailed(error: Exception) {
-            DebugLog.d(TAG, "CAC repo picker browser open failed (" + error.javaClass.simpleName + ")")
+            if (_uiState.value.chooser == null) return
+            val devMessage =
+                errorHandler.handleGitHubBrowserOpenFailed(
+                    operationName = "chat.cac.github.connect",
+                    label = "CAC repo picker browser open failed",
+                    error = error,
+                )
+            DebugLog.d(TAG, devMessage)
             // ENC-1338: a failed connect tap from the Empty (connected,
             // zero repositories) state must not misreport the user as
             // Disconnected; surface the failure copy as Failed instead.

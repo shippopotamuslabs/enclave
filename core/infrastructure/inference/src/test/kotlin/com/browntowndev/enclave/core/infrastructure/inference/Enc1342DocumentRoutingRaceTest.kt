@@ -50,8 +50,10 @@ class Enc1342DocumentRoutingRaceTest {
             val result =
                 prepare(
                     chatInferencePreparer(
-                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
-                        monotonicToolActivation = monotonic,
+                        ChatInferencePreparerCoreParams(
+                            entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                            monotonicToolActivation = monotonic,
+                        ),
                     ),
                     "export this conversation as a markdown artifact",
                 )
@@ -68,8 +70,10 @@ class Enc1342DocumentRoutingRaceTest {
             val result =
                 prepare(
                     chatInferencePreparer(
-                        entitlementPort = FakeEntitlementPort(EntitlementState.Error),
-                        monotonicToolActivation = monotonic,
+                        ChatInferencePreparerCoreParams(
+                            entitlementPort = FakeEntitlementPort(EntitlementState.Error),
+                            monotonicToolActivation = monotonic,
+                        ),
                     ),
                     "export this conversation as a markdown artifact",
                 )
@@ -88,9 +92,11 @@ class Enc1342DocumentRoutingRaceTest {
             val result =
                 prepare(
                     chatInferencePreparer(
-                        entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
-                        monotonicToolActivation = FakeMonotonicToolActivationPort(),
-                        config = localModelConfig(),
+                        ChatInferencePreparerCoreParams(
+                            entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                            monotonicToolActivation = FakeMonotonicToolActivationPort(),
+                            config = localModelConfig(),
+                        ),
                     ),
                     "export this conversation as a markdown artifact",
                 )
@@ -109,8 +115,10 @@ class Enc1342DocumentRoutingRaceTest {
                 async {
                     prepare(
                         chatInferencePreparer(
-                            entitlementPort = entitlementPort,
-                            monotonicToolActivation = monotonic,
+                            ChatInferencePreparerCoreParams(
+                                entitlementPort = entitlementPort,
+                                monotonicToolActivation = monotonic,
+                            ),
                         ),
                         "export this conversation as a markdown artifact",
                     )
@@ -137,8 +145,10 @@ class Enc1342DocumentRoutingRaceTest {
                 async {
                     prepare(
                         chatInferencePreparer(
-                            entitlementPort = entitlementPort,
-                            monotonicToolActivation = monotonic,
+                            ChatInferencePreparerCoreParams(
+                                entitlementPort = entitlementPort,
+                                monotonicToolActivation = monotonic,
+                            ),
                         ),
                         "export this conversation as a markdown artifact",
                     )
@@ -168,8 +178,10 @@ class Enc1342DocumentRoutingRaceTest {
                 async {
                     prepare(
                         chatInferencePreparer(
-                            entitlementPort = entitlementPort,
-                            monotonicToolActivation = monotonic,
+                            ChatInferencePreparerCoreParams(
+                                entitlementPort = entitlementPort,
+                                monotonicToolActivation = monotonic,
+                            ),
                         ),
                         "export this conversation as a markdown artifact",
                     )

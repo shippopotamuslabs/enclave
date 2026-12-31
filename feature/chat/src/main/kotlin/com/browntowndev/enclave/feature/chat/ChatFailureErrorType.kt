@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
 import com.browntowndev.enclave.application.usecase.share.ShareFailureException
 import com.browntowndev.enclave.application.usecase.share.ShareFailureKind
+import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.error.discoveryFailureErrorType
 import com.browntowndev.enclave.core.ui.error.localSignalFailureErrorType
@@ -93,6 +94,21 @@ internal fun ViewModelErrorHandler.handleChatFailure(
         errorType = errorType ?: chatFailureErrorType(cause),
         devMessage = devMessage,
     )
+}
+
+internal fun ViewModelErrorHandler.handleGitHubBrowserOpenFailed(
+    operationName: String,
+    label: String,
+    error: Exception,
+): String {
+    val devMessage = "$label (${error.javaClass.simpleName})"
+    handleChatFailure(
+        operationName = operationName,
+        userMessage = GITHUB_CONNECT_FAILED_COPY,
+        cause = error,
+        devMessage = devMessage,
+    )
+    return devMessage
 }
 
 /**
