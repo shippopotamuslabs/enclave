@@ -43,8 +43,7 @@ enum class DecisionTraceLevel {
  * [point], [surface], and only the fields they observed; the factory fills
  * the event id and timestamp from [clock] (system clock by default).
  */
-// ENC-1354 (LongParameterList): one bounded field per trace observation;
-// grouping would hide which inputs a site actually observed.
+// ENC-1432 (LongParameterList): public trace factory: one bounded field per observed input, defaults cover the rest
 @Suppress("LongParameterList")
 fun decisionTrace(
     clock: Clock = SystemClock(),

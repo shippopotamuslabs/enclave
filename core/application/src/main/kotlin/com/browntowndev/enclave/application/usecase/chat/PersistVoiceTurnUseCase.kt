@@ -44,11 +44,14 @@ open class PersistVoiceTurnUseCase
                 return persistUserVoiceTurn(
                     chatId = chatId,
                     userText = userText,
-                    assistantText = assistantText,
-                    hasAssistantText = hasAssistantText,
                     wasNewChat = wasNewChat,
-                    webSearchSources = webSearchSources,
-                    assistantMessageId = assistantMessageId,
+                    assistant =
+                        AssistantVoiceInputs(
+                            assistantText = assistantText,
+                            hasAssistantText = hasAssistantText,
+                            webSearchSources = webSearchSources,
+                            assistantMessageId = assistantMessageId,
+                        ),
                 )
             }
 
@@ -70,16 +73,19 @@ open class PersistVoiceTurnUseCase
             return chatId
         }
 
-        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
+        /** Assistant-reply inputs for a voice turn that has user text (ENC-1432 grouping). */
+        private data class AssistantVoiceInputs(
+            val assistantText: String,
+            val hasAssistantText: Boolean,
+            val webSearchSources: List<WebSearchSource>,
+            val assistantMessageId: MessageId?,
+        )
+
         private suspend fun persistUserVoiceTurn(
             chatId: ChatId?,
             userText: String,
-            assistantText: String,
-            hasAssistantText: Boolean,
             wasNewChat: Boolean,
-            webSearchSources: List<WebSearchSource>,
-            assistantMessageId: MessageId?,
+            assistant: AssistantVoiceInputs,
         ): ChatId {
             val userPromptResult =
                 createUserMessageUseCase(
@@ -98,13 +104,13 @@ open class PersistVoiceTurnUseCase
                     generateChatTitleUseCase(resolvedChatId, prompt)
                 }
             }
-            if (hasAssistantText) {
+            if (assistant.hasAssistantText) {
                 saveAssistantMessage(
                     chatId = resolvedChatId,
-                    assistantText = assistantText,
+                    assistantText = assistant.assistantText,
                     createdAtMillis = userPromptResult.userMessageCreatedAtMillis + ASSISTANT_CREATED_AT_OFFSET_MS,
-                    webSearchSources = webSearchSources,
-                    assistantMessageId = assistantMessageId,
+                    webSearchSources = assistant.webSearchSources,
+                    assistantMessageId = assistant.assistantMessageId,
                 )
             }
             return resolvedChatId

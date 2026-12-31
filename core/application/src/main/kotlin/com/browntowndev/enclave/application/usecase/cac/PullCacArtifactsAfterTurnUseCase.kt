@@ -113,6 +113,7 @@ private fun usedCodingTool(segments: List<MessageTranscriptSegment>): Boolean =
         .any { it.toolName in ToolDefinition.CODING_TOOL_NAME_SET }
 
 /** No-op message reads for the inert pull; the noop lifecycle never pulls anyway. */
+// ENC-1432 (TooManyFunctions): noop double: the method set mirrors MessagePort, which it stands in for
 @Suppress("TooManyFunctions")
 private object NoopPullMessagePort : MessagePort {
     override suspend fun saveMessage(message: Message): MessageId = message.id

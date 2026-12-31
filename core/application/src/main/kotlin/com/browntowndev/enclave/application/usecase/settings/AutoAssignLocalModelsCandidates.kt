@@ -13,41 +13,35 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegi
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import kotlinx.coroutines.flow.first
 
-// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal fun pickCandidate(
     modelType: ModelType,
-    localAssets: List<LocalModelAsset>,
-    apiAssets: List<ApiModelAsset>,
-    ttsProviders: List<TtsProviderAsset>,
-    mediaProviders: List<MediaProviderAsset>,
-    capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
- ): DefaultModelTarget? =
+    roster: AutoAssignRoster,
+): DefaultModelTarget? =
     when (modelType) {
-        ModelType.VISION -> pickVisionCandidate(apiAssets)
-        ModelType.TTS -> pickTtsCandidate(ttsProviders)
+        ModelType.VISION -> pickVisionCandidate(roster.apiAssets)
+        ModelType.TTS -> pickTtsCandidate(roster.ttsProviders)
         ModelType.IMAGE_GENERATION ->
             pickImageSlotCandidate(
-                localConfigId = firstLocalImageGenerationConfig(localAssets, capabilities),
-                mediaProviders = mediaProviders,
+                localConfigId = firstLocalImageGenerationConfig(roster.localAssets, roster.capabilities),
+                mediaProviders = roster.mediaProviders,
             )
         ModelType.IMAGE_EDIT ->
             pickImageSlotCandidate(
-                localConfigId = firstLocalImageEditConfig(localAssets, capabilities),
-                mediaProviders = mediaProviders,
+                localConfigId = firstLocalImageEditConfig(roster.localAssets, roster.capabilities),
+                mediaProviders = roster.mediaProviders,
             )
         ModelType.VIDEO_GENERATION, ModelType.IMAGE_TO_VIDEO ->
             pickMediaCandidate(
-                mediaProviders = mediaProviders,
+                mediaProviders = roster.mediaProviders,
                 capability = MediaCapability.VIDEO,
             )
         ModelType.MUSIC_GENERATION ->
             pickMediaCandidate(
-                mediaProviders = mediaProviders,
+                mediaProviders = roster.mediaProviders,
                 capability = MediaCapability.MUSIC,
             )
         ModelType.UNASSIGNED -> null
-        else -> firstTextCandidate(localAssets, apiAssets)
+        else -> firstTextCandidate(roster.localAssets, roster.apiAssets)
     }
 
 /** VISION picks the first multimodal API configuration. */

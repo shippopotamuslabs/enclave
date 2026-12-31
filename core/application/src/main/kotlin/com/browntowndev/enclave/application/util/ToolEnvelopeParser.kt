@@ -23,6 +23,7 @@ import kotlinx.serialization.json.jsonPrimitive
 /**
  * Thin domain facade for the canonical Rust-backed tool envelope parser.
  */
+// ENC-1432 (TooManyFunctions): thin facade object: parse entry points are the parser surface callers reach
 @Suppress("TooManyFunctions")
 object ToolEnvelopeParser {
     @Suppress("MemberVisibilityCanBePrivate")

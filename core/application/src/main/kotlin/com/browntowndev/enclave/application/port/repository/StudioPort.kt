@@ -38,6 +38,7 @@ data class ActiveStudioGeneration(
     val override: StudioModelOverride? = null,
 )
 
+// ENC-1432 (TooManyFunctions): port contract: the method set is the interface surface external implementers mirror
 @Suppress("TooManyFunctions")
 interface StudioPort {
     fun observeAllMedia(): Flow<List<StudioMediaAsset>>

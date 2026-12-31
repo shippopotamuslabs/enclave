@@ -19,7 +19,7 @@ import javax.inject.Inject
  * text slots. Slots with no viable candidate are left as-is.
  */
 open class AutoAssignLocalModelsUseCase
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -39,6 +39,14 @@ open class AutoAssignLocalModelsUseCase
             val ttsProviders = getTtsProvidersUseCase().first()
             val mediaProviders = getMediaProvidersUseCase().first()
             val capabilities = capabilityPort.getCapabilities()
+            val roster =
+                AutoAssignRoster(
+                    localAssets = localAssets,
+                    apiAssets = apiAssets,
+                    ttsProviders = ttsProviders,
+                    mediaProviders = mediaProviders,
+                    capabilities = capabilities,
+                )
 
             ModelType.entries
                 .filter { it != ModelType.UNASSIGNED }
@@ -48,11 +56,7 @@ open class AutoAssignLocalModelsUseCase
                         existing != null &&
                         isAssignmentValid(
                             existing,
-                            localAssets,
-                            apiAssets,
-                            ttsProviders,
-                            mediaProviders,
-                            capabilities,
+                            roster,
                             providedRosterModelIds =
                                 observeProvidedRoster.current().roster.map { it.modelId }.toSet(),
                         )
@@ -60,14 +64,7 @@ open class AutoAssignLocalModelsUseCase
                         return@forEach
                     }
                     val candidate =
-                        pickCandidate(
-                            modelType,
-                            localAssets,
-                            apiAssets,
-                            ttsProviders,
-                            mediaProviders,
-                            capabilities,
-                        ) ?: return@forEach
+                        pickCandidate(modelType, roster) ?: return@forEach
                     // A rejected candidate leaves the slot as-is; later slots still run.
                     setDefaultModelUseCase(
                         modelType = modelType,

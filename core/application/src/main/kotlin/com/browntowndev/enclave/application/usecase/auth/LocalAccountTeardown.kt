@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.util.suspendRunCatching
  * Executes the full local account teardown independently per store so a failure in one
  * never skips clearing the biometric key, BYOK keys, or Room data.
  */
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
 @Suppress("LongParameterList")
 internal suspend fun clearLocalAccountState(
     cleanupRepository: CleanupPort,

@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// ENC-943 (TooManyFunctions, 14 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1432 (TooManyFunctions): singleton bus surface: emit methods are the API publishers across modules call
 @Suppress("TooManyFunctions")
 @Singleton
 class InferenceEventBus

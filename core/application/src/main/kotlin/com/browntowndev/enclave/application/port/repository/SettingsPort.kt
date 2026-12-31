@@ -67,6 +67,7 @@ data class SettingsData(
  * Port (interface) for settings persistence.
  * Implemented by the data layer.
  */
+// ENC-1432 (TooManyFunctions): port contract: the method set is the interface surface external implementers mirror
 @Suppress("TooManyFunctions")
 interface SettingsPort {
     /**

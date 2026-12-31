@@ -13,15 +13,9 @@ import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegi
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import kotlinx.coroutines.flow.first
 
-// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal fun isAssignmentValid(
     assignment: DefaultModelAssignment,
-    localAssets: List<LocalModelAsset>,
-    apiAssets: List<ApiModelAsset>,
-    ttsProviders: List<TtsProviderAsset>,
-    mediaProviders: List<MediaProviderAsset>,
-    capabilities: com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities,
+    roster: AutoAssignRoster,
     providedRosterModelIds: Set<String>,
 ): Boolean {
     if (isLocalImageGenerationDisabled(assignment)) {
@@ -32,20 +26,20 @@ internal fun isAssignmentValid(
     val liveVoiceExists = assignment.liveVoiceProviderId != null
     return hasLocalAssignment(
         assignment = assignment,
-        localAssets = localAssets,
-        capabilities = capabilities,
+        localAssets = roster.localAssets,
+        capabilities = roster.capabilities,
     ) ||
         hasApiAssignment(
             assignment = assignment,
-            apiAssets = apiAssets,
+            apiAssets = roster.apiAssets,
         ) ||
         hasTtsAssignment(
             assignment = assignment,
-            ttsProviders = ttsProviders,
+            ttsProviders = roster.ttsProviders,
         ) ||
         hasMediaAssignment(
             assignment = assignment,
-            mediaProviders = mediaProviders,
+            mediaProviders = roster.mediaProviders,
         ) ||
         liveVoiceExists ||
         isProvidedAssignmentValid(assignment, providedRosterModelIds)
