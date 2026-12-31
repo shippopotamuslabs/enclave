@@ -28,8 +28,12 @@ import com.browntowndev.enclave.core.infrastructure.data.inference.MiniLMEmbeddi
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabaseMigrations
 import com.browntowndev.enclave.core.infrastructure.data.local.SQLiteVecInstaller
+import com.browntowndev.enclave.core.infrastructure.data.remote.ServerContentHashCache
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.RoomServerContentHashCache
 import com.browntowndev.enclave.core.infrastructure.data.security.SensitiveFieldCatalog
 import com.browntowndev.enclave.core.infrastructure.data.security.StaticSensitiveFieldCatalog
+import com.browntowndev.enclave.core.infrastructure.data.security.SensitivePersistenceSelfHealer
+import com.browntowndev.enclave.core.infrastructure.data.sync.SyncExpectedFailureEmitter
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.firebase.auth.FirebaseAuth
@@ -243,6 +247,14 @@ object DataModule {
     @Provides
     @Singleton
     fun provideSensitiveFieldCatalog(): SensitiveFieldCatalog = StaticSensitiveFieldCatalog()
+
+    @Provides
+    @Singleton
+    fun provideServerContentHashCache(
+        database: EnclaveDatabase,
+        healer: SensitivePersistenceSelfHealer,
+        emitter: SyncExpectedFailureEmitter,
+    ): ServerContentHashCache = RoomServerContentHashCache(database, healer, emitter)
 
     @Provides
     @Singleton

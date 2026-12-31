@@ -3231,6 +3231,54 @@ class FakeMessageCommittedInferencePromptDao : MessageCommittedInferencePromptDa
     }
 }
 
+class FakeServerContentHashDao : com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashDao {
+    /** When true, record/delete writes throw (ENC-1393 sidecar failure tests). */
+    var failOnWrite: Boolean = false
+
+    private fun failIfEnabled() {
+        if (failOnWrite) throw IllegalStateException("fake server content hash dao write failure")
+    }
+
+    private val store =
+        linkedMapOf<Triple<String, String, String>, com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashEntity>()
+
+    override suspend fun getHash(
+        collectionPath: String,
+        entityId: String,
+        field: String,
+    ): String? = store[Triple(collectionPath, entityId, field)]?.contentHashSha3Hex
+
+    override suspend fun getHashes(
+        collectionPath: String,
+        entityId: String,
+    ): List<com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashEntity> =
+        store.values.filter { it.collectionPath == collectionPath && it.entityId == entityId }
+
+    override suspend fun upsert(entity: com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashEntity) {
+        failIfEnabled()
+        store[Triple(entity.collectionPath, entity.entityId, entity.field)] = entity
+    }
+
+    override suspend fun deleteByTarget(
+        collectionPath: String,
+        entityId: String,
+        field: String,
+    ): Int {
+        failIfEnabled()
+        return if (store.remove(Triple(collectionPath, entityId, field)) != null) 1 else 0
+    }
+
+    override suspend fun deleteByEntity(
+        collectionPath: String,
+        entityId: String,
+    ): Int {
+        failIfEnabled()
+        val keys = store.keys.filter { it.first == collectionPath && it.second == entityId }
+        keys.forEach { store.remove(it) }
+        return keys.size
+    }
+}
+
 class FakeCacChatBindingDao : CacChatBindingDao() {
     private val store = linkedMapOf<String, CacChatBindingEntity>()
     private val flows = linkedMapOf<String, MutableStateFlow<CacChatBindingEntity?>>()
@@ -3394,6 +3442,11 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
     override fun profileAnalysisRunDao(): ProfileAnalysisRunDao = fakeProfileAnalysisRunDao
 
     override fun cacChatBindingDao(): CacChatBindingDao = fakeCacChatBindingDao
+
+    val fakeServerContentHashDao = FakeServerContentHashDao()
+
+    override fun serverContentHashDao(): com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashDao =
+        fakeServerContentHashDao
 
     private val fakeOpenHelper = FakeSupportSQLiteOpenHelper()
     private val fakeInvalidationTracker = InvalidationTracker(this)

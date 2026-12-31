@@ -306,6 +306,15 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1393 (schema v17): server_content_hashes sidecar for hydrated
+    // server content hashes; lets unchanged v2 fields skip server decrypt.
+    val MIGRATION_16_17 =
+        object : Migration(16, 17) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                Migration16To17.migrate(db)
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -324,6 +333,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_13_14,
             MIGRATION_14_15,
             MIGRATION_15_16,
+            MIGRATION_16_17,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

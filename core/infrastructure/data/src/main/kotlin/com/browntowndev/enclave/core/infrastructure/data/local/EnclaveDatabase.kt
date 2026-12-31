@@ -35,8 +35,9 @@ import androidx.room.TypeConverters
         ProfileFindingsEntity::class,
         ProfileAnalysisRunEntity::class,
         CacChatBindingEntity::class,
+        ServerContentHashEntity::class,
     ],
-    version = 16,
+    version = 17,
 )
 @TypeConverters(ModelTypeConverters::class)
 @Suppress("TooManyFunctions")
@@ -112,4 +113,6 @@ abstract class EnclaveDatabase : RoomDatabase() {
     abstract fun profileAnalysisRunDao(): ProfileAnalysisRunDao
 
     abstract fun cacChatBindingDao(): CacChatBindingDao
+
+    abstract fun serverContentHashDao(): ServerContentHashDao
 }
