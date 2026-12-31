@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -12,28 +11,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
+import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserChevron
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserDividedItems
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserGroup
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserIconSlot
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserRow
+import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
-import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.feature.chat.R
+import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
+import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
 
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1397 (LongParameterList): Compose hoisting; parameters are this composable's state/callback surface.
 @Suppress("LongParameterList")
 @Composable
 internal fun CacSessionChooserContent(
@@ -94,9 +93,9 @@ internal fun CacSessionChooserContent(
 
 @Composable
 internal fun rememberFilteredChooserEnvironments(
-    environments: List<com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi>,
+    environments: List<WorkbenchEnvironmentRowUi>,
     browseQuery: String,
-): List<com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi> =
+): List<WorkbenchEnvironmentRowUi> =
     remember(environments, browseQuery) {
         environments.filteredByChooserQuery(browseQuery)
     }
@@ -113,7 +112,7 @@ internal class ChooserBrowseCallbacks(
 @Composable
 internal fun ChooserBrowseContent(
     chooser: CacSessionChooserUiState,
-    filteredEnvironments: List<com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi>,
+    filteredEnvironments: List<WorkbenchEnvironmentRowUi>,
     browseQuery: String,
     resources: android.content.res.Resources,
     callbacks: ChooserBrowseCallbacks,
@@ -208,41 +207,26 @@ internal fun ChooserNewEnvironmentSection(
 }
 
 @Composable
-internal fun ChooserExistingLoadFailureRow(
-    envLoadFailed: Boolean,
-    hasEnvironments: Boolean,
-    onRetryEnvironmentsLoad: () -> Unit,
+internal fun ChooserStartSection(
+    chooser: CacSessionChooserUiState,
+    onManualEnvironmentClick: () -> Unit,
+    onStartClick: () -> Unit,
 ) {
-    // On load failure the coordinator has already seeded any saved-default
-    // row into environments; render filteredEnvironments directly and put
-    // the failure by the section label.
-    if (!envLoadFailed) return
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    if (chooser.isStartBlocked) {
         Text(
-            text =
-                stringResource(
-                    if (hasEnvironments) {
-                        R.string.cac_chooser_env_load_failed
-                    } else {
-                        R.string.cac_chooser_env_load_failed_short
-                    },
-                ),
+            text = stringResource(R.string.cac_chooser_unpublished_hint),
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.weight(1f),
         )
         EnclaveTextButton(
-            text = stringResource(R.string.cac_chooser_retry),
-            onClick = onRetryEnvironmentsLoad,
+            text = stringResource(R.string.cac_chooser_finish_setup),
+            onClick = onManualEnvironmentClick,
         )
     }
+    EnclavePrimaryButton(
+        text = stringResource(R.string.cac_chooser_start),
+        onClick = onStartClick,
+        enabled = chooser.canStart,
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
-
-internal fun suppressesEmptyFailureGroup(
-    chooser: CacSessionChooserUiState,
-    browseQuery: String,
-): Boolean =
-    chooser.envLoadFailed &&
-        chooser.environments.isEmpty() &&
-        browseQuery.isBlank() &&
-        !chooser.isLoadingEnvironments

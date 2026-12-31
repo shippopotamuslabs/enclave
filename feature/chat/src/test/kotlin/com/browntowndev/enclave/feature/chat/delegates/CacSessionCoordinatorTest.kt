@@ -1078,10 +1078,10 @@ class CacSessionCoordinatorTest {
             val openedUrls = mutableListOf<String>()
             localCoordinator.onRepoConnectClick(backgroundScope) { openedUrls += it }
             runCurrent()
-            val inFlightJob = checkNotNull(localCoordinator.repoConnectJob)
+            val inFlightJob = checkNotNull(localCoordinator.chooserJobs.repoConnectJob)
             localCoordinator.dismissChooser()
             assertTrue(inFlightJob.isCancelled)
-            assertEquals(null, localCoordinator.repoConnectJob)
+            assertEquals(null, localCoordinator.chooserJobs.repoConnectJob)
             connectGate.complete(GitHubConnectionResult.Success("https://github.com/apps/enclave/installations/new"))
             runCurrent()
 
