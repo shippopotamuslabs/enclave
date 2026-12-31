@@ -92,7 +92,7 @@ internal class ByokConfigureViewModel
         }
 
         fun onTavilyApiKeyChange(key: String) =
-            searchDelegate.onTavilyApiKeyChange(
+            searchDelegate.searchSkillKeyHandler.onTavilyApiKeyChange(
                 viewModelScope,
                 byokState.currentTavilyApiKey,
                 byokState.searchSkillState,
@@ -166,7 +166,7 @@ internal class ByokConfigureViewModel
             apiProvidersDelegate.onSaveApiModelConfig(viewModelScope, byokState.apiState, onSuccess)
 
         fun onSaveSearchSkillSettings(onSuccess: () -> Unit) =
-            searchDelegate.onSaveSearchSkillSettings(
+            searchDelegate.searchSkillStateHandler.onSaveSearchSkillSettings(
                 viewModelScope,
                 persistedSettingsFlow,
                 byokState.searchSkillState,
@@ -188,10 +188,10 @@ internal class ByokConfigureViewModel
         )
 
         val onSearchEnabledChange: (Boolean) -> Unit =
-            { enabled -> searchDelegate.onSearchEnabledChange(byokState.searchSkillState, enabled) }
+            { enabled -> searchDelegate.searchSkillStateHandler.onSearchEnabledChange(byokState.searchSkillState, enabled) }
 
         val onClearTavilyApiKey: () -> Unit =
-            { searchDelegate.onClearTavilyApiKey(viewModelScope, byokState.currentTavilyApiKey) }
+            { searchDelegate.searchSkillKeyHandler.onClearTavilyApiKey(viewModelScope, byokState.currentTavilyApiKey) }
 
         val onFetchApiModels: () -> Unit =
             { apiProvidersDelegate.onFetchApiModels(viewModelScope, byokState.apiState, byokState.currentApiKey) }

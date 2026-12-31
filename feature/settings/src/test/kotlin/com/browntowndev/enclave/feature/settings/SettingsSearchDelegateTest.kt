@@ -266,7 +266,7 @@ class SettingsSearchDelegateTest {
     @Test
     fun `blank tavily key change throw records bounded error context (ENC-1184)`() =
         runTest {
-            delegate.onTavilyApiKeyChange(
+            delegate.searchSkillKeyHandler.onTavilyApiKeyChange(
                 scope = CoroutineScope(coroutineContext + SupervisorJob()),
                 currentTavilyApiKey = MutableStateFlow(""),
                 searchSkillState = MutableStateFlow(SearchSkillTransientState()),
@@ -288,7 +288,7 @@ class SettingsSearchDelegateTest {
             val key = MutableStateFlow("stale")
             val search = MutableStateFlow(SearchSkillTransientState(enabled = true))
 
-            delegate.onExaApiKeyChange(
+            delegate.searchSkillKeyHandler.onExaApiKeyChange(
                 scope = this,
                 currentExaApiKey = key,
                 searchSkillState = search,
@@ -306,7 +306,7 @@ class SettingsSearchDelegateTest {
         runTest {
             val search = MutableStateFlow(SearchSkillTransientState(enabled = true))
 
-            delegate.onExaApiKeyChange(
+            delegate.searchSkillKeyHandler.onExaApiKeyChange(
                 scope = this,
                 currentExaApiKey = MutableStateFlow(""),
                 searchSkillState = search,
@@ -321,7 +321,7 @@ class SettingsSearchDelegateTest {
     @Test
     fun `blank exa key change throw records bounded error context`() =
         runTest {
-            delegate.onExaApiKeyChange(
+            delegate.searchSkillKeyHandler.onExaApiKeyChange(
                 scope = CoroutineScope(coroutineContext + SupervisorJob()),
                 currentExaApiKey = MutableStateFlow(""),
                 searchSkillState = MutableStateFlow(SearchSkillTransientState()),

@@ -1,10 +1,39 @@
 package com.browntowndev.enclave.feature.settings
 
-import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
-import com.browntowndev.enclave.domain.model.config.LocalModelAsset
-import com.browntowndev.enclave.domain.model.download.ModelPackRole
+import com.browntowndev.enclave.application.port.auth.AuthState
+import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingPhase
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
+
+internal fun AuthState.toUi(): AuthStateUi =
+    when (this) {
+        is AuthState.Authenticated -> AuthStateUi.Authenticated(user.toUi())
+        AuthState.Loading -> AuthStateUi.Loading
+        AuthState.Unauthenticated -> AuthStateUi.Unauthenticated
+        is AuthState.Error -> AuthStateUi.Error(message)
+    }
+
+internal fun EntitlementState.toSubscriptionUiState(): SubscriptionUiState =
+    when (this) {
+        is EntitlementState.Entitled ->
+            SubscriptionUiState.Subscribed(
+                expiryLabel = expiryTimeMillis?.let { formatSubscriptionExpiry(it) },
+            )
+        EntitlementState.NotEntitled -> SubscriptionUiState.NotSubscribed
+        EntitlementState.Error -> SubscriptionUiState.Error
+        EntitlementState.Checking,
+        EntitlementState.SignedOut,
+        -> SubscriptionUiState.Hidden
+    }
+
+internal fun UserProfile.toUi(): UserProfileUi =
+    UserProfileUi(
+        uid = uid,
+        displayName = displayName,
+        email = email,
+        photoUrl = photoUrl,
+    )
 
 /** Formats domain sync/indexing status into display copy; the domain model carries no presentation strings. */
 internal fun SyncIndexingStatus.toUi(): SyncIndexingStatusUi =
@@ -41,24 +70,3 @@ internal fun SyncIndexingStatus.toUi(): SyncIndexingStatusUi =
                 },
             )
     }
-
-internal fun localModelsExcludingPackUtilities(
-    localAssets: List<LocalModelAsset>,
-    modelPackRows: List<ModelPackSettingsRow>,
-): List<LocalModelAsset> {
-    val packMemberUtilityIdentities =
-        modelPackRows
-            .flatMap { row ->
-                row.pack.members
-                    .filter { it.role != ModelPackRole.DIFFUSION }
-                    .mapNotNull { member ->
-                        member.asset.metadata.utilityType?.let { utilityType ->
-                            utilityType to member.asset.metadata.sha256
-                        }
-                    }
-            }.toSet()
-    return localAssets.filter { asset ->
-        val utilityType = asset.metadata.utilityType ?: return@filter true
-        (utilityType to asset.metadata.sha256) !in packMemberUtilityIdentities
-    }
-}
