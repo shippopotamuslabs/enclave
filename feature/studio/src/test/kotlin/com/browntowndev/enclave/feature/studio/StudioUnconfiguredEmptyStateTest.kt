@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.studio
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -39,7 +40,7 @@ class StudioUnconfiguredEmptyStateTest {
     @Test
     fun unconfiguredImageState_rendersEmptyStateDisabledDockAndPreservesGallery(): TestResult =
         runComposeUiTest {
-            var scene by mutableStateOf(StudioEmptyStateScene.UNCONFIGURED_EMPTY_GALLERY)
+            var scene by remember { mutableStateOf(StudioEmptyStateScene.UNCONFIGURED_EMPTY_GALLERY) }
             var emptySettingsOpened = false
             var dockSettingsOpened = false
             val populatedGallery =
