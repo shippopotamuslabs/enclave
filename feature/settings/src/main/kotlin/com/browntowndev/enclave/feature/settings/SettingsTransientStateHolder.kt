@@ -19,10 +19,18 @@ internal class SettingsTransientStateHolder
         val feedbackText = MutableStateFlow("")
         val dataControlsState = MutableStateFlow(DataControlsTransientState())
         val xSearchState = MutableStateFlow(XSearchTransientState())
-        val vaultReauthSheet = MutableStateFlow<VaultReauthSheetState>(VaultReauthSheetState.Hidden)
         val usageSpendPeriod = MutableStateFlow(UsagePeriodUi.LIFETIME)
         val providedUsageOpenRequests = MutableStateFlow(0)
         val currentXApiKey = MutableStateFlow("")
+
+        // ENC-1371: retained when sheetless sign-in's sync start stops at the
+        // entitlement gate (SyncSubscriptionRequired enqueues no work, so the
+        // indexing status stays Idle); drives the account retry action.
+        val syncRetryRequired = MutableStateFlow(false)
+
+        // ENC-1371: true while a Google sign-in sequence is in flight;
+        // disables the sign-in buttons (single-flight guard lives in the delegate).
+        val isGoogleSignInInFlight = MutableStateFlow(false)
 
         fun onUsageSpendPeriodChange(period: UsagePeriodUi) {
             usageSpendPeriod.value = period
@@ -34,9 +42,10 @@ internal class SettingsTransientStateHolder
             feedbackText.value = ""
             dataControlsState.value = DataControlsTransientState()
             xSearchState.value = XSearchTransientState()
-            vaultReauthSheet.value = VaultReauthSheetState.Hidden
             usageSpendPeriod.value = UsagePeriodUi.LIFETIME
             providedUsageOpenRequests.value = 0
             currentXApiKey.value = ""
+            syncRetryRequired.value = false
+            isGoogleSignInInFlight.value = false
         }
     }

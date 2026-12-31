@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
-import com.browntowndev.enclave.application.usecase.security.VaultReconciliationOutcome
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -16,18 +15,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 /**
- * Settings-screen counterpart to `MainViewModel`'s vault flow. Owns the two-phase login:
- *  1. `onLoginWithGoogle` performs sign-in then opens the [VaultReauthSheetState] bottom
- *     sheet. Cloud sync is NOT started yet — the listener would race the reconciliation.
- *  2. `onSubmitVaultReauthPassword` runs [VaultReconciler] and maps its result to sheet
- *     state: dismiss, inline error, or a confirmation gated behind explicit user consent
- *     in [onConfirmAdoptCloud].
+ * Settings-screen counterpart to `MainViewModel`'s vault flow. `onLoginWithGoogle`
+ * signs in, drops the cached DEK and stops listening ([VaultReconciler.prepareForReauth]),
+ * then starts sync directly. Typed failures record one outcome and surface through the
+ * error handler's snackbar channel; there is no re-auth sheet (ENC-1371).
  *
- * All vault sequencing (clear key, stop listening, detect, unlock, sync start) lives in
- * [VaultReconciler]; this delegate only maps results to sheet state.
+ * All vault sequencing (clear key, stop listening, sync start) lives in
+ * [VaultReconciler]; this delegate only maps results to failure reports.
  */
 // ENC-943 (LargeClass, 382 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 // ENC-943 (TooManyFunctions, 28 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
@@ -39,8 +37,10 @@ internal class SettingsGeneralDelegate
         private val authUseCases: SettingsAuthUseCases,
         private val errorHandler: ViewModelErrorHandler,
         private val vaultReconciler: VaultReconciler,
+        private val transientState: SettingsTransientStateHolder,
     ) {
-        internal var pendingCloudClobberPayload: VaultReconciliationOutcome.MismatchRequiresClobber? = null
+        // ENC-1371: single-flight guard for the Google sign-in sequence.
+        private val googleSignInInFlight = AtomicBoolean(false)
 
         fun onThemeChange(
             scope: CoroutineScope,
@@ -121,29 +121,65 @@ internal class SettingsGeneralDelegate
         }
 
         /**
-         * Phase 1 — sign in with Google then open the re-auth bottom sheet. Sync is intentionally
-         * NOT started here; the listener has to wait until the user re-supplies their vault
-         * password and the resulting reconciliation completes (or is cancelled).
+         * Sign in with Google, drop the cached DEK and stop listening, then start sync.
+         * Single-flight: a second call while one sequence is in flight returns immediately.
+         * [com.browntowndev.enclave.application.usecase.security.VaultReconcileResult.SyncStarted]
+         * clears any retained sync-retry flag; `SyncSubscriptionRequired` enqueues no work
+         * (the entitlement gate stops `StartInitialSyncUseCase` before the orchestrator),
+         * so it retains the retry flag for the account retry action while indexing stays Idle.
+         * Worker-failure `SyncFailed` already surfaces through the Failed indexing status
+         * and sets no retained flag. `RequiresClobber` records nothing (it was silent behind the
+         * deleted sheet too — see ENC-1371 report); every failure variant records one
+         * outcome via [reportVaultSyncFailure] and surfaces as a snackbar message.
          */
-        fun onLoginWithGoogle(
-            scope: CoroutineScope,
-            vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-        ) {
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    ViewModelOperationNames.AUTH_GOOGLE_SIGNIN,
-                    "Failed to sign in with Google",
-                    "Failed to sign in",
-                    errorTypeForCause = { OperationErrorType.AUTH_UNAUTHENTICATED },
-                ),
-            ) {
-                authUseCases.loginWithGoogle().getOrThrow()
-                pendingCloudClobberPayload = null
-                // Drop any in-memory DEK and stop listening before the re-auth sheet opens,
-                // so Application-level auth listeners cannot sync with a stale local key
-                // while the user re-enters their vault password.
-                vaultReconciler.prepareForReauth()
-                vaultReauthSheet.value = VaultReauthSheetState.EnterPassword()
+        fun onLoginWithGoogle(scope: CoroutineScope) {
+            if (!googleSignInInFlight.compareAndSet(false, true)) return
+            transientState.isGoogleSignInInFlight.value = true
+            scope.launch {
+                try {
+                    var signedIn = false
+                    scope
+                        .launch(
+                            errorHandler.settingsCoroutineExceptionHandler(
+                                ViewModelOperationNames.AUTH_GOOGLE_SIGNIN,
+                                "Failed to sign in with Google",
+                                "Failed to sign in",
+                                errorTypeForCause = { OperationErrorType.AUTH_UNAUTHENTICATED },
+                            ),
+                        ) {
+                            authUseCases.loginWithGoogle().getOrThrow()
+                            signedIn = true
+                        }.join()
+                    if (!signedIn) return@launch
+                    scope
+                        .launch(
+                            errorHandler.settingsCoroutineExceptionHandler(
+                                VAULT_RECONCILE_OPERATION,
+                                "Failed to reconcile vault from settings",
+                                "Failed to reconcile vault",
+                            ),
+                        ) {
+                            // Drop any in-memory DEK and stop listening before sync starts, so
+                            // Application-level auth listeners cannot sync with a stale local key.
+                            vaultReconciler.prepareForReauth()
+                            val result = vaultReconciler.startSync(uploadLocalFirst = false)
+                            when (result) {
+                                is VaultReconcileResult.SyncStarted ->
+                                    transientState.syncRetryRequired.value = false
+                                is VaultReconcileResult.SyncSubscriptionRequired ->
+                                    transientState.syncRetryRequired.value = true
+                                else -> Unit
+                            }
+                            if (result !is VaultReconcileResult.SyncStarted) {
+                                vaultSyncFailureSignal(result)?.let { signal ->
+                                    reportVaultSyncFailure(signal, VAULT_RECONCILE_OPERATION, signal.userMessage)
+                                }
+                            }
+                        }.join()
+                } finally {
+                    googleSignInInFlight.set(false)
+                    transientState.isGoogleSignInInFlight.value = false
+                }
             }
         }
 
@@ -161,101 +197,6 @@ internal class SettingsGeneralDelegate
         }
 
         /**
-         * Phase 2 — user supplied their vault password in the re-auth sheet. The reconciler
-         * detects, unlocks, and starts sync + listener as needed; this maps its result:
-         *   - sync started — dismiss sheet.
-         *   - `RequiresClobber` — flip the sheet to [VaultReauthSheetState.ConfirmClobber]
-         *     so the dialog overlay can request user confirmation. Adoption only happens after
-         *     [onConfirmAdoptCloud].
-         *   - password, unlock, bootstrap, creation, and sync failures — inline error,
-         *     sheet stays open.
-         */
-        fun onSubmitVaultReauthPassword(
-            scope: CoroutineScope,
-            vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-            password: String,
-        ) {
-            if (password.isBlank()) return
-            vaultReauthSheet.update { current ->
-                (current as? VaultReauthSheetState.EnterPassword)?.copy(isUnlocking = true, errorMessage = null)
-                    ?: VaultReauthSheetState.EnterPassword(isUnlocking = true)
-            }
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    VAULT_RECONCILE_OPERATION,
-                    "Failed to reconcile vault from settings",
-                    "Failed to reconcile vault",
-                ),
-            ) {
-                val result = vaultReconciler.startSync(uploadLocalFirst = false)
-                if (result is VaultReconcileResult.SyncStarted) {
-                    vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                } else {
-                    vaultReauthFailureSignal(result)?.let { signal ->
-                        reportVaultReauthFailure(signal, VAULT_RECONCILE_OPERATION, signal.userMessage)
-                        showReauthError(vaultReauthSheet, signal.userMessage)
-                    }
-                }
-            }
-        }
-
-        /** User accepted the destructive clobber from the sheet's confirmation overlay. */
-        fun onConfirmAdoptCloud(
-            scope: CoroutineScope,
-            vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-        ) {
-            val current = vaultReauthSheet.value as? VaultReauthSheetState.ConfirmClobber ?: return
-            if (current.isReconciling) return
-            vaultReauthSheet.value = current.copy(isReconciling = true)
-            val payload =
-                pendingCloudClobberPayload ?: run {
-                    vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                    return
-                }
-
-            scope.launch(
-                errorHandler.settingsCoroutineExceptionHandler(
-                    ViewModelOperationNames.VAULT_CLOUD_ADOPT,
-                    "Failed to adopt cloud vault",
-                    "Failed to replace local data",
-                ),
-            ) {
-                handleAdoptionResult(vaultReconciler.confirmAdoption(payload), vaultReauthSheet)
-            }
-        }
-
-        private fun handleAdoptionResult(
-            result: VaultReconcileResult,
-            vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-        ) {
-            when (result) {
-                is VaultReconcileResult.SyncStarted -> {
-                    pendingCloudClobberPayload = null
-                    vaultReauthSheet.value = VaultReauthSheetState.Hidden
-                }
-                else -> {
-                    // Signal is non-null for every failure variant; only the
-                    // payload clearing (and with it, the signal's own copy)
-                    // differs: sync failures clear it, adoption failures keep it.
-                    val signal =
-                        vaultReauthFailureSignal(result) ?: error("Missing vault failure signal for adoption result")
-                    val isSyncFailure =
-                        result is VaultReconcileResult.SyncSubscriptionRequired || result is VaultReconcileResult.SyncFailed
-                    val userMessage = if (isSyncFailure) signal.userMessage else "Failed to replace local data with cloud"
-                    reportVaultReauthFailure(signal, ViewModelOperationNames.VAULT_CLOUD_ADOPT, userMessage)
-                    if (isSyncFailure) pendingCloudClobberPayload = null
-                    showReauthError(vaultReauthSheet, userMessage)
-                }
-            }
-        }
-
-        /** User declined the destructive clobber, or dismissed the sheet entirely. */
-        fun onCancelVaultReauth(vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>) {
-            pendingCloudClobberPayload = null
-            vaultReauthSheet.value = VaultReauthSheetState.Hidden
-        }
-
-        /**
          * ENC-1185: one bounded signal with its error type resolved at
          * mapping time: the variant's forced type where set, else the
          * settings mapping of the carried cause (of the synthetic cause
@@ -267,8 +208,8 @@ internal class SettingsGeneralDelegate
             cause: Throwable?,
             userMessage: String,
             forcedErrorType: OperationErrorType? = null,
-        ): VaultReauthFailureSignal =
-            VaultReauthFailureSignal(
+        ): VaultSyncFailureSignal =
+            VaultSyncFailureSignal(
                 reason = reason,
                 cause = cause,
                 userMessage = userMessage,
@@ -276,12 +217,12 @@ internal class SettingsGeneralDelegate
             )
 
         /**
-         * ENC-1185: maps one typed re-auth failure variant to its bounded
-         * signal, or null for non-failure variants (SyncStarted and
-         * RequiresClobber record nothing). The dev message is the bounded
-         * reason.
+         * ENC-1185/ENC-1371: maps one typed sheetless sign-in sync-failure
+         * variant to its bounded signal, or null for non-failure variants
+         * (SyncStarted and RequiresClobber record nothing). The dev message
+         * is the bounded reason; the user message surfaces as a snackbar.
          */
-        private fun vaultReauthFailureSignal(result: VaultReconcileResult): VaultReauthFailureSignal? =
+        private fun vaultSyncFailureSignal(result: VaultReconcileResult): VaultSyncFailureSignal? =
             when (result) {
                 is VaultReconcileResult.SyncStarted, is VaultReconcileResult.RequiresClobber -> null
                 is VaultReconcileResult.SyncSubscriptionRequired ->
@@ -320,11 +261,11 @@ internal class SettingsGeneralDelegate
          * ENC-1185: records exactly one EXPECTED outcome for [signal] under
          * the phase's launch-handler operation name, so a thrown failure
          * (handler) and a returned variant (here) each record once and
-         * never both. [userMessage] is the final sheet copy, resolved by
+         * never both. [userMessage] is the final snackbar copy, resolved by
          * the caller.
          */
-        private fun reportVaultReauthFailure(
-            signal: VaultReauthFailureSignal,
+        private fun reportVaultSyncFailure(
+            signal: VaultSyncFailureSignal,
             operationName: String,
             userMessage: String,
         ) {
@@ -337,6 +278,9 @@ internal class SettingsGeneralDelegate
             )
         }
         fun onRetrySyncAndIndexing(scope: CoroutineScope) {
+            // ENC-1371: launching retry clears the retained gated-start flag;
+            // retrySyncAndIndexing re-checks the entitlement gate itself.
+            transientState.syncRetryRequired.value = false
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
                     "settings.sync.retry",
@@ -465,21 +409,11 @@ internal class SettingsGeneralDelegate
 /** ENC-1185: bounded operation name shared by the vault.reconcile launch handler and its Result-failure reports. */
 private const val VAULT_RECONCILE_OPERATION = "vault.reconcile"
 
-/** ENC-1185: bounded failure detail for one typed vault re-auth variant. */
-private data class VaultReauthFailureSignal(
+/** ENC-1185/ENC-1371: bounded failure detail for one typed sheetless sign-in sync-failure variant. */
+private data class VaultSyncFailureSignal(
     val reason: String,
     val cause: Throwable?,
     val userMessage: String,
     val errorType: OperationErrorType,
 )
 
-private fun SettingsGeneralDelegate.showReauthError(
-    vaultReauthSheet: MutableStateFlow<VaultReauthSheetState>,
-    message: String,
-) {
-    vaultReauthSheet.value =
-        VaultReauthSheetState.EnterPassword(
-            isUnlocking = false,
-            errorMessage = message,
-        )
-}

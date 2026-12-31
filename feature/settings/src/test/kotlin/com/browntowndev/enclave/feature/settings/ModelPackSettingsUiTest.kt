@@ -70,7 +70,6 @@ class ModelPackSettingsUiTest {
                     currentExaApiKey = "",
                     currentXApiKey = "",
                     xSearchState = XSearchTransientState(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     usageSpendSummary =
                         UsageSpendSummary(
                             period = UsagePeriod.LIFETIME,
@@ -154,7 +153,6 @@ class ModelPackSettingsUiTest {
                     currentExaApiKey = "",
                     currentXApiKey = "",
                     xSearchState = XSearchTransientState(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     usageSpendSummary =
                         UsageSpendSummary(
                             period = UsagePeriod.LIFETIME,
@@ -228,7 +226,6 @@ class ModelPackSettingsUiTest {
                     currentExaApiKey = "",
                     currentXApiKey = "",
                     xSearchState = XSearchTransientState(),
-                    vaultReauthSheet = VaultReauthSheetState.Hidden,
                     usageSpendSummary =
                         UsageSpendSummary(
                             period = UsagePeriod.LIFETIME,

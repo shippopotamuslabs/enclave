@@ -39,6 +39,8 @@ fun AccountSection(
     accountPresence: AccountPresenceUi = AccountPresenceUi.NO_ACCOUNT,
     subscription: SubscriptionUiState = SubscriptionUiState.Hidden,
     syncIndexingStatus: SyncIndexingStatusUi = SyncIndexingStatusUi.Idle,
+    showSyncRetry: Boolean = false,
+    isGoogleSignInInFlight: Boolean = false,
     onLoginClick: () -> Unit,
     onLogoutClick: () -> Unit,
     onRetrySyncClick: () -> Unit = {},
@@ -47,7 +49,7 @@ fun AccountSection(
     EnclaveSectionHeader(text = "Account")
     EnclaveSettingsSection {
         if (accountPresence == AccountPresenceUi.NO_ACCOUNT) {
-            GoogleSignInButton(onClick = onLoginClick)
+            GoogleSignInButton(onClick = onLoginClick, enabled = !isGoogleSignInInFlight)
             return@EnclaveSettingsSection
         }
         SubscriptionRow(
@@ -59,11 +61,12 @@ fun AccountSection(
                 AuthenticatedAccountPanel(
                     authState = authState,
                     syncIndexingStatus = syncIndexingStatus,
+                    showSyncRetry = showSyncRetry,
                     onLogoutClick = onLogoutClick,
                     onRetrySyncClick = onRetrySyncClick,
                 )
             AuthStateUi.Unauthenticated -> {
-                GoogleSignInButton(onClick = onLoginClick)
+                GoogleSignInButton(onClick = onLoginClick, enabled = !isGoogleSignInInFlight)
             }
             AuthStateUi.Loading -> {
                 SettingsAccountPanel {
@@ -94,6 +97,7 @@ fun AccountSection(
 private fun AuthenticatedAccountPanel(
     authState: AuthStateUi.Authenticated,
     syncIndexingStatus: SyncIndexingStatusUi,
+    showSyncRetry: Boolean,
     onLogoutClick: () -> Unit,
     onRetrySyncClick: () -> Unit,
 ) {
@@ -103,6 +107,7 @@ private fun AuthenticatedAccountPanel(
         belowRow = {
             AccountSyncStatus(
                 syncIndexingStatus = syncIndexingStatus,
+                showSyncRetry = showSyncRetry,
                 onRetrySyncClick = onRetrySyncClick,
             )
         },
@@ -149,10 +154,11 @@ private fun AuthenticatedAccountPanel(
 @Composable
 private fun AccountSyncStatus(
     syncIndexingStatus: SyncIndexingStatusUi,
+    showSyncRetry: Boolean,
     onRetrySyncClick: () -> Unit,
 ) {
     when (syncIndexingStatus) {
-        SyncIndexingStatusUi.Idle -> Unit
+        SyncIndexingStatusUi.Idle -> if (showSyncRetry) IdleSyncRetry(onRetrySyncClick)
         is SyncIndexingStatusUi.Running -> {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Text(
@@ -197,6 +203,21 @@ private fun AccountSyncStatus(
                 )
             }
         }
+    }
+}
+
+// ENC-1371: gated sign-in start enqueued no work (status Idle); reuse the Retry action.
+@Composable
+private fun IdleSyncRetry(onRetrySyncClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+    ) {
+        EnclaveTextButton(
+            text = "Retry",
+            onClick = onRetrySyncClick,
+        )
     }
 }
 

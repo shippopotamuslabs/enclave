@@ -76,10 +76,11 @@ internal data class SettingsUiStateCreateArgs(
     val currentExaApiKey: String,
     val currentXApiKey: String,
     val xSearchState: XSearchTransientState,
-    val vaultReauthSheet: VaultReauthSheetState,
     val usageSpendSummary: UsageSpendSummary,
     val modelPackRows: List<ModelPackSettingsRow> = emptyList(),
     val syncIndexingStatus: SyncIndexingStatus = SyncIndexingStatus.Idle,
+    val syncRetryRequired: Boolean = false,
+    val isGoogleSignInInFlight: Boolean = false,
     val localModelPresence: Map<com.browntowndev.enclave.domain.model.config.LocalModelId, LocalModelPresenceRow> = emptyMap(),
     val providedMonthlyUsageResult: com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResult? = null,
     val enabledModelsState: EnabledModelsState =
@@ -167,10 +168,11 @@ class SettingsUiStateAssembler
             val currentExaApiKey = args.currentExaApiKey
             val currentXApiKey = args.currentXApiKey
             val xSearchState = args.xSearchState
-            val vaultReauthSheet = args.vaultReauthSheet
             val usageSpendSummary = args.usageSpendSummary
             val modelPackRows = args.modelPackRows
             val syncIndexingStatus = args.syncIndexingStatus
+            val syncRetryRequired = args.syncRetryRequired
+            val isGoogleSignInInFlight = args.isGoogleSignInInFlight
             val localModelPresence = args.localModelPresence
             val providedMonthlyUsageResult = args.providedMonthlyUsageResult
             val accountPresence = authState.toAccountPresence(persistedSettings.accountPresenceChoice)
@@ -376,6 +378,10 @@ class SettingsUiStateAssembler
                         isTosSheetOpen = sheetVisibility.tos,
                         searchSkillTabIndex = sheetVisibility.searchSkillTabIndex,
                         syncIndexingStatus = syncIndexingStatus.toUi(),
+                        // ENC-1371: retry shows only while Idle, so a worker-failure
+                        // Failed status never renders a second retry affordance.
+                        showSyncRetry = syncRetryRequired && syncIndexingStatus == SyncIndexingStatus.Idle,
+                        isGoogleSignInInFlight = isGoogleSignInInFlight,
                     ),
                 customization =
                     CustomizationUiState(
@@ -576,7 +582,6 @@ class SettingsUiStateAssembler
                         modelTypesNeedingReassignment = deletionState.modelTypesNeedingReassignment.map { modelType -> modelType.toUi() },
                         reassignmentOptions = deletionState.reassignmentOptions,
                     ),
-                vaultReauthSheet = vaultReauthSheet,
             )
         }
 

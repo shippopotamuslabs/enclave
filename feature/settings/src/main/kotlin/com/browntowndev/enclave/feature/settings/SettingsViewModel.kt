@@ -67,20 +67,9 @@ internal class SettingsViewModel
 
         fun onDictationStyleChange(style: DictationStyleUi) = generalDelegate.onDictationStyleChange(viewModelScope, style.toDomain())
 
-        fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope, transientState.vaultReauthSheet)
+        fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope)
 
         fun onLogout() = generalDelegate.onLogout(viewModelScope)
-
-        /**
-         * Settings re-auth sheet handlers — the post-Settings-sign-in flow that mirrors the
-         * cold-start vault unlock + reconciliation in `MainViewModel`.
-         */
-        fun onSubmitVaultReauthPassword(password: String) =
-            generalDelegate.onSubmitVaultReauthPassword(viewModelScope, transientState.vaultReauthSheet, password)
-
-        fun onConfirmAdoptCloudFromSettings() = generalDelegate.onConfirmAdoptCloud(viewModelScope, transientState.vaultReauthSheet)
-
-        fun onCancelVaultReauth() = generalDelegate.onCancelVaultReauth(transientState.vaultReauthSheet)
 
         fun onRetrySyncAndIndexing() = generalDelegate.onRetrySyncAndIndexing(viewModelScope)
 

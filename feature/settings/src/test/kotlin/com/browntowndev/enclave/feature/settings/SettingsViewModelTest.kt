@@ -341,6 +341,7 @@ class SettingsViewModelTest {
                     adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                     startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                 ),
+                transientState = SettingsTransientStateHolder(),
             )
         val memoriesDelegate = SettingsMemoriesDelegate(settingsUseCases.preferences, settingsUseCases.memories, errorHandler)
         val dataControlsDelegate = SettingsDataControlsDelegate(settingsUseCases.dataControls, settingsUseCases.preferences, errorHandler)
@@ -594,7 +595,6 @@ class SettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, loginWithGoogleCallCount)
-            assertTrue(viewModel.uiState.value.vaultReauthSheet is VaultReauthSheetState.EnterPassword)
         }
 
     @Test

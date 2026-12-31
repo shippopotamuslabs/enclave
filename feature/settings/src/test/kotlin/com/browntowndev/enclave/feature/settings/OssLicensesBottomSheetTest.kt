@@ -58,6 +58,7 @@ class OssLicensesBottomSheetTest {
                             adoptCloudVaultUseCase = FakeAdoptCloudVaultUseCase(),
                             startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
                         ),
+                    transientState = SettingsTransientStateHolder(),
                 )
             sheetVisibility = MutableStateFlow(SheetVisibilityState())
         }
@@ -354,7 +355,6 @@ private fun SettingsUiStateFactory.createMinimal(sheetVisibility: SheetVisibilit
             currentExaApiKey = "",
             currentXApiKey = "",
             xSearchState = XSearchTransientState(),
-            vaultReauthSheet = VaultReauthSheetState.Hidden,
             usageSpendSummary =
                 com.browntowndev.enclave.domain.model.telemetry.UsageSpendSummary(
                     period = com.browntowndev.enclave.domain.model.telemetry.UsagePeriod.LIFETIME,
@@ -536,6 +536,7 @@ private fun buildMinimalViewModel(): SettingsViewModel {
                 adoptCloudVaultUseCase = adoptCloudVaultUseCase,
                 startInitialSyncUseCase = FakeStartInitialSyncUseCase(),
             ),
+            transientState = SettingsTransientStateHolder(),
         )
 
     val localModelAssetUiMapper = LocalModelAssetUiMapper()

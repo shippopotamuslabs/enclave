@@ -4,71 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSettingsSection
-import com.browntowndev.enclave.core.ui.component.vault.VaultAuthUiState
-import com.browntowndev.enclave.core.ui.component.vault.VaultReauthBottomSheet
-import com.browntowndev.enclave.core.ui.component.vault.VaultUserUiState
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun VaultReauthSheetSection(
-    uiState: SettingsUiState,
-    onSubmitVaultReauthPassword: (String) -> Unit,
-    onConfirmAdoptCloudFromSettings: () -> Unit,
-    onCancelVaultReauth: () -> Unit,
-) {
-    when (val sheet = uiState.vaultReauthSheet) {
-        VaultReauthSheetState.Hidden -> Unit
-        is VaultReauthSheetState.EnterPassword -> {
-            VaultReauthBottomSheet(
-                authState = uiState.home.auth.toVaultAuthUiState(),
-                errorMessage = sheet.errorMessage,
-                isUnlocking = sheet.isUnlocking,
-                showConfirmDialog = false,
-                isReconciling = false,
-                onSubmitVaultPassword = onSubmitVaultReauthPassword,
-                onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
-                onCancelReconciliation = onCancelVaultReauth,
-                onDismiss = onCancelVaultReauth,
-            )
-        }
-        is VaultReauthSheetState.ConfirmClobber -> {
-            VaultReauthBottomSheet(
-                authState = uiState.home.auth.toVaultAuthUiState(),
-                errorMessage = null,
-                isUnlocking = false,
-                showConfirmDialog = true,
-                isReconciling = sheet.isReconciling,
-                onSubmitVaultPassword = onSubmitVaultReauthPassword,
-                onConfirmAdoptCloud = onConfirmAdoptCloudFromSettings,
-                onCancelReconciliation = onCancelVaultReauth,
-                onDismiss = onCancelVaultReauth,
-            )
-        }
-    }
-}
-
-private fun AuthStateUi.toVaultAuthUiState(): VaultAuthUiState =
-    when (this) {
-        is AuthStateUi.Authenticated ->
-            VaultAuthUiState.Authenticated(
-                VaultUserUiState(
-                    uid = user.uid,
-                    displayName = user.displayName,
-                    email = user.email,
-                    photoUrl = user.photoUrl,
-                ),
-            )
-        AuthStateUi.Unauthenticated -> VaultAuthUiState.Unauthenticated
-        AuthStateUi.Loading -> VaultAuthUiState.Loading
-        is AuthStateUi.Error -> VaultAuthUiState.Error(message)
-    }
 
 @Composable
 internal fun SettingsToolsSection(
