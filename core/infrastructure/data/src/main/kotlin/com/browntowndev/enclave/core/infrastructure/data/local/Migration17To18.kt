@@ -17,8 +17,6 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  * via rename-aside under legacy_alter_table.
  */
 internal object Migration17To18 {
-    private const val MIN_SQLITE_MINOR_WITH_DROP_COLUMN: Int = 35
-
     fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("DELETE FROM `library_items` WHERE `source_kind` = 'DOCGEN'")
         db.execSQL("DROP TABLE IF EXISTS `artifact_block_embeddings`")
@@ -120,7 +118,11 @@ internal object Migration17To18 {
         )
     }
 
-    private fun supportsDropColumn(db: SupportSQLiteDatabase): Boolean {
+}
+
+private const val MIN_SQLITE_MINOR_WITH_DROP_COLUMN: Int = 35
+
+internal fun supportsDropColumn(db: SupportSQLiteDatabase): Boolean {
         val cursor = db.query("SELECT sqlite_version()")
         cursor.use {
             if (!it.moveToFirst()) return false
@@ -130,4 +132,3 @@ internal object Migration17To18 {
             return major > 3 || (major == 3 && minor >= MIN_SQLITE_MINOR_WITH_DROP_COLUMN)
         }
     }
-}

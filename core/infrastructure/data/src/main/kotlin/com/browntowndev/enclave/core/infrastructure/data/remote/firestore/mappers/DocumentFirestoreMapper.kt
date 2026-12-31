@@ -18,10 +18,10 @@ internal object DocumentFirestoreMapper {
         doc: DocumentSnapshot,
     ): LibraryItemEntity? {
         val decrypted = decryptFields(ctx, doc) ?: return null
-        val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: LibrarySourceKind.CAC.name
         // Legacy cloud documents from the removed on-device engine
-        // (ENC-1429) carry a source kind that no longer exists; skip
-        // them instead of hydrating unreadable rows.
+        // (ENC-1429) carry a missing or no-longer-existing source
+        // kind; skip them instead of hydrating unreadable rows.
+        val sourceKind = doc.getString("source_kind")?.takeIf { it.isNotBlank() } ?: return null
         if (runCatching { LibrarySourceKind.valueOf(sourceKind) }.isFailure) return null
         val messageIdStr = doc.getString("message_id")
         val plain = buildPlainEntity(doc, decrypted, sourceKind, messageIdStr)

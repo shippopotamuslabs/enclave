@@ -151,14 +151,14 @@ class FirestoreCloudPurgeClientTest {
     @Test
     fun `deleteAllChatsFromCloud preserves standalone CAC documents without chat_id`() =
         runTest {
-            val legacyKind = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
+            val cacPreserved = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
             val legacyDoc = docWith(updatedAt = 100L, strings = emptyMap())
             val cacStandalone = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC"))
             val cacWithChat = docWith(updatedAt = 100L, strings = mapOf("source_kind" to "CAC", "chat_id" to "chat-1"))
             val (firestore, deletedRefs) =
                 firestoreWithCollections(
                     mapOf(
-                        "users/alice/documents" to listOf(legacyKind.first, legacyDoc.first, cacStandalone.first, cacWithChat.first),
+                        "users/alice/documents" to listOf(cacPreserved.first, legacyDoc.first, cacStandalone.first, cacWithChat.first),
                     ),
                 )
             val dataSource =
@@ -171,7 +171,7 @@ class FirestoreCloudPurgeClientTest {
             val result = dataSource.deleteAllChatsFromCloud(cutoffMillis = 1_000L)
 
             assertTrue(result.isSuccess)
-            assertEquals(listOf(cacWithChat.second), deletedRefs)
+            assertEquals(listOf(legacyDoc.second, cacWithChat.second), deletedRefs)
         }
 
     private fun docWith(

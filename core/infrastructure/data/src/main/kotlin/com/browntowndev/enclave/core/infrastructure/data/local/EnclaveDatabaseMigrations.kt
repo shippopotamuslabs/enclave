@@ -242,16 +242,6 @@ object EnclaveDatabaseMigrations {
                 db.execSQL("UPDATE `api_credentials` SET `pending_sync` = 1")
             }
 
-            private fun supportsDropColumn(db: SupportSQLiteDatabase): Boolean {
-                val cursor = db.query("SELECT sqlite_version()")
-                cursor.use {
-                    if (!it.moveToFirst()) return false
-                    val parts = it.getString(0).split(".").mapNotNull { part -> part.toIntOrNull() }
-                    val major = parts.getOrNull(0) ?: return false
-                    val minor = parts.getOrNull(1) ?: 0
-                    return major > 3 || (major == 3 && minor >= 35)
-                }
-            }
         }
 
     // ENC-1194 slice G (developer-authorized schema v13): durable terminal

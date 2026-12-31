@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Query
@@ -45,7 +46,7 @@ internal class FirestoreCloudPurgeClient(
                         parentPath = "users/$userId",
                         segment = collection,
                         cutoffMillis = cutoffMillis,
-                        predicate = { doc -> doc.isChatBoundDocument() },
+                        predicate = { doc -> doc.isChatBoundDocument() || doc.isLegacyDocument() },
                     )
                 } else {
                     deleteDocumentsUpToCutoff(parentPath = "users/$userId", segment = collection, cutoffMillis = cutoffMillis)
@@ -128,3 +129,14 @@ private fun DocumentSnapshot.isMediaFolder(): Boolean {
 }
 
 private fun DocumentSnapshot.isChatBoundDocument(): Boolean = !getString("chat_id").isNullOrBlank()
+
+/**
+ * Documents from the removed on-device engine (ENC-1429) carry a
+ * missing or no-longer-existing source kind. Nothing local can read
+ * them anymore, so the chats purge is their only deletion path;
+ * standalone CAC documents stay preserved.
+ */
+private fun DocumentSnapshot.isLegacyDocument(): Boolean {
+    val kind = getString("source_kind")
+    return kind.isNullOrBlank() || runCatching { LibrarySourceKind.valueOf(kind) }.isFailure
+}
