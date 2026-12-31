@@ -96,13 +96,24 @@ internal suspend fun LiveVoiceCoordinator.handleSpeechStarted() {
     interruptAssistantOutput(persistPartialTurn = false)
 }
 
-internal fun LiveVoiceCoordinator.handleError(event: LiveVoiceEvent.Error) {
+internal suspend fun LiveVoiceCoordinator.handleError(event: LiveVoiceEvent.Error) {
     if (isBenignLiveVoiceError(event.message)) {
         DebugLog.d(LiveVoiceCoordinator.TAG, "Ignoring benign live voice error: ${event.message}")
         return
     }
-    dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Failed(event.message))
-    teardown(resetToIdle = false)
+    val generation = sessionGeneration
+    emitLiveVoiceFailureOutcome(
+        LiveVoiceCoordinator.SESSION_OPERATION_NAME,
+        LiveVoiceCoordinator.SESSION_FAILURE_MESSAGE,
+        IllegalStateException(LiveVoiceCoordinator.SESSION_FAILURE_MESSAGE),
+    )
+    // The emit above suspends; a new session may have started meanwhile.
+    // Skip Failed and teardown then, so the stale error cannot tear
+    // down the new session (same guard as the capture catch).
+    if (generation == sessionGeneration) {
+        dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Failed(event.message))
+        teardown(resetToIdle = false)
+    }
 }
 
 internal fun LiveVoiceCoordinator.handleClosed() {
