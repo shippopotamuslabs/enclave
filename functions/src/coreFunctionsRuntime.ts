@@ -25,3 +25,13 @@ export const CLEANUP_FUNCTIONS_SERVICE_ACCOUNT =
  */
 export const ACCOUNT_DELETION_SERVICE_ACCOUNT =
     'enclave-account-deletion@enclave-497101.iam.gserviceaccount.com';
+
+/**
+ * Dedicated least-privilege identity for the user-content functions
+ * (ENC-1382): Firestore + Auth token checks plus the KMS
+ * encrypterDecrypter grant on the user-content key only. The grant
+ * moves off the shared core SA so compromise of one function class
+ * does not expose the user-data key to every core function.
+ */
+export const USER_CONTENT_SERVICE_ACCOUNT =
+    'enclave-user-content@enclave-497101.iam.gserviceaccount.com';

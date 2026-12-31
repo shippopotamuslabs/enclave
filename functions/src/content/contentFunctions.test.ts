@@ -4,7 +4,8 @@ import { EventEmitter } from 'node:events';
 import 'mocha';
 import { createFakeKmsEnvelopeClient } from '../inference/byokTestFakes';
 import { ContentDocStore, StoredField } from './contentDocStore';
-import { ContentFunctionsDeps, handleUserContentDecrypt, handleUserContentEncrypt, handleUserContentEnroll } from './contentFunctions';
+import { USER_CONTENT_SERVICE_ACCOUNT } from '../coreFunctionsRuntime';
+import { contentFunctionOptions, ContentFunctionsDeps, handleUserContentDecrypt, handleUserContentEncrypt, handleUserContentEnroll } from './contentFunctions';
 import { UserDekStore } from './userDekStore';
 
 /** ENC-1362: handler tests for user-content enroll/encrypt/decrypt. */
@@ -93,6 +94,14 @@ const expectError = (res: FakeResponse, status: number, code: string) => {
 };
 
 describe('userContent functions (ENC-1362)', () => {
+    it('pins the dedicated user-content service account (ENC-1382)', () => {
+        expect(USER_CONTENT_SERVICE_ACCOUNT).to.equal(
+            'enclave-user-content@enclave-497101.iam.gserviceaccount.com',
+        );
+        expect(contentFunctionOptions.serviceAccount).to.equal(USER_CONTENT_SERVICE_ACCOUNT);
+        expect(contentFunctionOptions.region).to.equal('us-central1');
+        expect(contentFunctionOptions.invoker).to.equal('public');
+    });
     it('enroll: 200 created:true, second enroll created:false', async () => {
         const { deps } = makeDeps();
         const first = await call(handleUserContentEnroll, deps, {});
