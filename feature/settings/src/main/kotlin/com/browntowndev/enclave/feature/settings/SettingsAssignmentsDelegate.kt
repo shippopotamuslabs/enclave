@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.settings.SettingsAssignmentUseCases
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.SetByokModelEnabledOutcome
 import com.browntowndev.enclave.domain.model.config.SetEnabledModelOutcome
@@ -17,7 +18,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 // ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-@Suppress("TooManyFunctions")
+// ENC-1060 (LargeClass): Large cohesive component surface over delegated logic.; grouping rejected: splitting would scatter this cohesive surface across delegates callers must reach through.
+@Suppress("LargeClass", "TooManyFunctions")
 internal class SettingsAssignmentsDelegate
     @Inject
     constructor(
@@ -379,6 +381,24 @@ internal class SettingsAssignmentsDelegate
                     blockedByAssignmentsMessage(outcome.assignedSlots)
                 SetLocalModelEnabledOutcome.InvalidModelId -> invalidModelBlockedMessage
                 SetLocalModelEnabledOutcome.Updated -> null
+            }
+        }
+
+        fun onSelectModelType(
+            scope: CoroutineScope,
+            modelType: ModelType,
+            onApiAssetSelected: (ApiModelAsset) -> Unit,
+        ) {
+            onShowAssignmentDialog(assignmentHolder.assignmentsState, true, modelType)
+            scope.launch(
+                errorHandler.settingsCoroutineExceptionHandler(
+                    "settings.model.selection.resolve",
+                    "Failed to resolve model selection",
+                    "",
+                ),
+            ) {
+                val selection = assignmentUseCases.resolveAssignedModelSelection(modelType) ?: return@launch
+                selection.apiAsset?.let(onApiAssetSelected)
             }
         }
     }
