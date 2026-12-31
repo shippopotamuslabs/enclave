@@ -417,8 +417,11 @@ class ChatInferenceRequestPreparerToolSearchTest {
             assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
         }
 
+    // ENC-1356: an unconfirmed probe failure no longer reroutes a Live
+    // turn to docgen; the coding family stays and a real tool call
+    // surfaces any real error. (Was: ENC-1092 docgen fallback.)
     @Test
-    fun `ENC-1092 entitled with unreachable endpoint falls back to artifact tools`() =
+    fun `ENC-1356 entitled with unconfirmed unreachable endpoint fails open to coding tools`() =
         runTest {
             val preparer =
                 preparer(
@@ -439,8 +442,8 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 )
 
             val catalogNames = request.options.toolCatalog.map { it.name }
-            assertTrue("start_artifact" in catalogNames, "fallback catalog carries start_artifact: $catalogNames")
-            assertTrue(codingToolNames.none { it in catalogNames }, "unreachable CAC excludes coding family: $catalogNames")
+            assertTrue(codingToolNames.all { it in catalogNames }, "fail-open catalog carries coding family: $catalogNames")
+            assertTrue("start_artifact" !in catalogNames, "fail-open catalog excludes artifact family: $catalogNames")
         }
 
     @Test

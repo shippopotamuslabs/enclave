@@ -42,9 +42,16 @@ interface CacEffectiveEndpointPort {
      * Reachability probe with live/cached distinction (ENC-1354). The
      * default derives from [isEndpointReachable] as a live answer; the
      * production implementation overrides with real cache tracking.
+     * ENC-1356 production contract: successes cache briefly, failures
+     * never cache; a live probe retries consecutive attempts, a recent
+     * success overrides fresh failures (grace window), and only
+     * exhausted retries with no recent success report
+     * [EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE].
      */
-    suspend fun probeEndpoint(): EndpointProbeResult =
-        if (isEndpointReachable()) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
+    suspend fun probeEndpoint(): EndpointProbeResult {
+        if (effectiveEndpointUrlOrNull() == null) return EndpointProbeResult.NO_ENDPOINT
+        return if (isEndpointReachable()) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
+    }
 }
 
 /** Endpoint port that never resolves; the document-routing fallback default (ENC-1092). */

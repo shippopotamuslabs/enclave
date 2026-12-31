@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,20 +34,34 @@ import javax.inject.Singleton
  * release builds bind a provider that always returns null.
  */
 @Singleton
-class CacEndpointResolver
+class CacEndpointResolver(
+    private val idTokenProvider: FirebaseIdTokenProvider,
+    private val gatewayUrlProvider: CacGatewayUrlProvider,
+    private val daemonOverrideProvider: CacDaemonOverrideProvider,
+    private val okHttpClient: OkHttpClient = OkHttpClient(),
+    private val successCacheNanos: Long = REACHABLE_CACHE_NANOS,
+    private val graceWindowNanos: Long = REACHABLE_GRACE_NANOS,
+) : CacEffectiveEndpointPort {
+
+    // Production DI (ENC-1356): Dagger cannot bind the duration defaults
+    // above, so the injected constructor delegates with the constants.
     @Inject
     constructor(
-        private val idTokenProvider: FirebaseIdTokenProvider,
-        private val gatewayUrlProvider: CacGatewayUrlProvider,
-        private val daemonOverrideProvider: CacDaemonOverrideProvider,
-        private val okHttpClient: OkHttpClient = OkHttpClient(),
-    ) : CacEffectiveEndpointPort {
+        idTokenProvider: FirebaseIdTokenProvider,
+        gatewayUrlProvider: CacGatewayUrlProvider,
+        daemonOverrideProvider: CacDaemonOverrideProvider,
+        okHttpClient: OkHttpClient,
+    ) : this(
+        idTokenProvider = idTokenProvider,
+        gatewayUrlProvider = gatewayUrlProvider,
+        daemonOverrideProvider = daemonOverrideProvider,
+        okHttpClient = okHttpClient,
+        successCacheNanos = REACHABLE_CACHE_NANOS,
+        graceWindowNanos = REACHABLE_GRACE_NANOS,
+    )
 
-        @Volatile
-        private var cachedReachable: Boolean? = null
-
-        @Volatile
-        private var cachedAtNanos: Long = 0L
+    @Volatile
+    private var lastReachableAtNanos: Long? = null
         /**
          * Resolves the session port's endpoint, or throws
          * [CacRemoteException.NotConfigured]. A debug override wins when
@@ -128,34 +144,45 @@ class CacEndpointResolver
          * Reachability probe for the ENC-1092 document-routing switch:
          * any HTTP response from the gateway counts as reachable (auth
          * failures included — the gateway is up); transport failure
-         * counts as unreachable. Cached briefly so turn preparation
-         * does not probe per message.
+         * counts as unreachable.
          */
         override suspend fun isEndpointReachable(): Boolean = probeEndpoint().isReachable
 
         /**
-         * Live/cached probe (ENC-1354): a cache hit inside
-         * [REACHABLE_CACHE_NANOS] reports the CACHED variants; a fresh
-         * gateway probe reports the LIVE variants. No resolvable
+         * Live/cached probe (ENC-1354, hardened by ENC-1356): a single
+         * failed probe never decides a turn. Successes cache briefly
+         * ([REACHABLE_CACHED] inside [successCacheNanos]); failures never
+         * cache. A live probe retries up to [MAX_PROBE_ATTEMPTS]
+         * consecutive attempts and stops at the first success. If every
+         * attempt fails but a live success landed inside the grace
+         * window ([graceWindowNanos]), the verdict stays reachable from
+         * that cached success ([EndpointProbeResult.REACHABLE_CACHED]).
+         * Only exhausted retries with no recent success report
+         * [EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE]. No resolvable
          * endpoint reports [EndpointProbeResult.NO_ENDPOINT].
          */
         override suspend fun probeEndpoint(): EndpointProbeResult {
             val endpoint = effectiveEndpointUrlOrNull() ?: return EndpointProbeResult.NO_ENDPOINT
             val now = System.nanoTime()
-            cachedReachable?.let { cached ->
-                if (now - cachedAtNanos < REACHABLE_CACHE_NANOS) {
-                    return if (cached) EndpointProbeResult.REACHABLE_CACHED else EndpointProbeResult.UNREACHABLE_CACHED
+            lastReachableAtNanos?.let { last ->
+                if (now - last < successCacheNanos) return EndpointProbeResult.REACHABLE_CACHED
+            }
+            repeat(MAX_PROBE_ATTEMPTS) {
+                currentCoroutineContext().ensureActive()
+                if (probeReachable(endpoint)) {
+                    lastReachableAtNanos = System.nanoTime()
+                    return EndpointProbeResult.REACHABLE_LIVE
                 }
             }
-            val reachable = probeReachable(endpoint)
-            cachedReachable = reachable
-            cachedAtNanos = now
-            return if (reachable) EndpointProbeResult.REACHABLE_LIVE else EndpointProbeResult.UNREACHABLE_LIVE
+            lastReachableAtNanos?.let { last ->
+                if (System.nanoTime() - last < graceWindowNanos) return EndpointProbeResult.REACHABLE_CACHED
+            }
+            return EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE
         }
 
         private suspend fun probeReachable(endpoint: String): Boolean {
             val base = endpoint.trimEnd('/').removeSuffix("/mcp")
-            val client = okHttpClient.newBuilder().callTimeout(2, TimeUnit.SECONDS).build()
+            val client = okHttpClient.newBuilder().callTimeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
             val request = Request.Builder().url("$base/api/environments").get().build()
             return withContext(Dispatchers.IO) {
                 try {
@@ -170,6 +197,20 @@ class CacEndpointResolver
 
         private companion object {
             const val REACHABLE_CACHE_NANOS: Long = 30_000_000_000L
+
+            // ENC-1356: a recent live success overrides fresh probe
+            // failures for this long (5 minutes).
+            const val REACHABLE_GRACE_NANOS: Long = 300_000_000_000L
+
+            // ENC-1356: consecutive live attempts per probe call before
+            // CAC counts as down (1 try + 2 retries).
+            const val MAX_PROBE_ATTEMPTS: Int = 3
+
+            // ENC-1356: per-attempt call timeout. The CAC client allows
+            // 30s connect/read (NetworkModule); 10s tolerates cold TLS
+            // plus a Cloud Run cold start, and 3 attempts worst-case
+            // 30s — one existing CAC timeout budget.
+            const val PROBE_TIMEOUT_SECONDS: Long = 10L
         }
     }
 

@@ -86,7 +86,7 @@ internal class ChatInferenceSearchResolver(
             settings.isXSearchSkillConfigured || (settings.xSearchEnabled && providedAssignment)
         // ENC-1342: never decide a document route from a transient Checking
         // read. Suspend until the entitlement machine settles (bounded), then
-        // compute cacAccess/cacReachable once. A timeout treats the state as
+        // compute cacAccess/cacProbeResult once. A timeout treats the state as
         // Checking: Hidden access, docgen this turn, and nothing pins.
         val settledEntitlementState = awaitSettledEntitlementState(correlationId)
         val settledState = settledEntitlementState ?: EntitlementState.Checking
@@ -98,9 +98,12 @@ internal class ChatInferenceSearchResolver(
         // ENC-1354: probeEndpoint keeps the live/cached distinction for
         // tracing. Probe only for Live access (correction): restoring the
         // pre-change short-circuit means non-Live turns pay no network probe.
+        // ENC-1356: the tool plan builder derives reachability,
+        // confirmed-down, and NO_ENDPOINT from this one verdict. Only a
+        // confirmed-down verdict (retries exhausted, no recent success)
+        // may fail the turn; an unconfirmed failure fails open there.
         val probeResult =
             if (cacAccess == CacAccess.Live) cacEffectiveEndpointPort.probeEndpoint() else null
-        val cacReachable = probeResult?.isReachable == true
         emitTurnInputsTrace(
             correlationId = correlationId,
             settledState = settledState,
@@ -138,7 +141,7 @@ internal class ChatInferenceSearchResolver(
             webSearchConfigured = webSearchConfigured,
             xSearchConfigured = xSearchConfigured,
             cacAccess = cacAccess,
-            cacReachable = cacReachable,
+            cacProbeResult = probeResult,
             userMessage = userMessage,
             reasoningBudget = reasoningBudget,
             entitlementSettled = settledEntitlementState != null,

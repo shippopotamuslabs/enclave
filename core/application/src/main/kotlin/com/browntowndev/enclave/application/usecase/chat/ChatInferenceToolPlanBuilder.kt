@@ -8,6 +8,9 @@ import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.domain.model.cac.CacAccess
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentUnconfirmedException
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -49,15 +52,19 @@ internal class ChatInferenceToolPlanBuilder(
         // resolver awaits a settled state, so this guard holds by
         // construction and fails closed for any other caller.
         val priorActivatedNames = monotonicToolActivation.activatedNames(chatId)
+
+        // ENC-1354: compute the document-path verdict once and trace it;
+        // the same value feeds eligible-tool assembly below.
+        // ENC-1356: the verdict runs before this turn's intent names are
+        // recorded, so a confirmed-down turn that fails here leaves the
+        // monotonic activation store unchanged and never pins the chat.
+        val cacDocumentPathActive =
+            traceTurnVerdict(searchConfig = searchConfig, priorActivatedNames = priorActivatedNames)
+
         if (searchConfig.entitlementSettled) {
             monotonicToolActivation.recordActivation(chatId, rawIntentActivatedNames)
         }
         val sessionActivatedNames = monotonicToolActivation.activatedNames(chatId)
-
-        // ENC-1354: compute the document-path verdict once and trace it;
-        // the same value feeds eligible-tool assembly below.
-        val cacDocumentPathActive =
-            traceTurnVerdict(searchConfig = searchConfig, priorActivatedNames = priorActivatedNames)
 
         val eligibleTools =
             resolveEligibleTools(
@@ -107,12 +114,17 @@ internal class ChatInferenceToolPlanBuilder(
         searchConfig: SearchConfiguration,
         priorActivatedNames: Set<String>,
     ): Boolean {
-        val cacDocumentPathActive =
-            resolveCacDocumentPathActive(
-                cacReachable = searchConfig.cacReachable,
+        val verdict =
+            resolveCacDocumentPathVerdict(
+                cacProbeResult = searchConfig.cacProbeResult,
                 isLocalModel = searchConfig.config?.isLocal == true,
                 sessionActivatedNames = priorActivatedNames,
+                cacAccess = searchConfig.cacAccess,
             )
+        if (verdict == CacDocumentPathVerdict.CONFIRMED_DOWN) {
+            throw CacEnvironmentUnconfirmedException()
+        }
+        val cacDocumentPathActive = verdict == CacDocumentPathVerdict.CAC
         val pinning =
             when {
                 priorActivatedNames.any { it in ToolDefinition.CODING_TOOL_NAME_SET } -> DecisionPinning.PINNED_CAC
@@ -303,15 +315,45 @@ internal class ChatInferenceToolPlanBuilder(
  * for the rest of the chat so a document never silently swaps backends
  * mid-creation. A fresh chat evaluates CAC reachability and model locality
  * anew.
+ *
+ * ENC-1356: the reachability probe is no longer decisive by itself.
+ * For a [CacAccess.Live], non-local turn that would take the CAC path, an
+ * unconfirmed probe failure fails open: offer the coding tools and let
+ * a real tool call surface its own typed failure. Only a
+ * confirmed-down verdict (consecutive failures, no recent success)
+ * fails the turn, with [CacEnvironmentUnconfirmedException] — never a
+ * silent reroute to docgen. Local models and artifact-only pins win
+ * first, so a confirmed-down verdict never touches those turns; when
+ * both families are pinned the coding pin wins, as before; non-Live access
+ * never fails; and NO_ENDPOINT (no resolved endpoint) stays on docgen
+ * because there is nothing to fail open to.
  */
-internal fun resolveCacDocumentPathActive(
-    cacReachable: Boolean,
+internal enum class CacDocumentPathVerdict {
+    CAC,
+    DOCGEN,
+    CONFIRMED_DOWN,
+    ;
+}
+
+internal fun resolveCacDocumentPathVerdict(
+    cacProbeResult: EndpointProbeResult?,
     isLocalModel: Boolean,
     sessionActivatedNames: Set<String>,
-): Boolean {
-    if (sessionActivatedNames.any { it in ToolDefinition.CODING_TOOL_NAME_SET }) return true
-    if (sessionActivatedNames.any { it in ARTIFACT_TOOL_NAMES }) return false
-    return cacReachable && !isLocalModel
+    cacAccess: CacAccess = CacAccess.Hidden,
+): CacDocumentPathVerdict {
+    val cacReachable = cacProbeResult?.isReachable == true
+    val cacConfirmedDown = cacAccess == CacAccess.Live && cacProbeResult?.isConfirmedDown == true
+    val hasArtifactPin = sessionActivatedNames.any { it in ARTIFACT_TOOL_NAMES }
+    val hasCodingPin = sessionActivatedNames.any { it in ToolDefinition.CODING_TOOL_NAME_SET }
+    return when {
+        isLocalModel -> CacDocumentPathVerdict.DOCGEN
+        hasArtifactPin && !hasCodingPin -> CacDocumentPathVerdict.DOCGEN
+        cacConfirmedDown -> CacDocumentPathVerdict.CONFIRMED_DOWN
+        hasCodingPin -> CacDocumentPathVerdict.CAC
+        cacAccess != CacAccess.Live -> if (cacReachable) CacDocumentPathVerdict.CAC else CacDocumentPathVerdict.DOCGEN
+        cacProbeResult == EndpointProbeResult.NO_ENDPOINT -> CacDocumentPathVerdict.DOCGEN
+        else -> CacDocumentPathVerdict.CAC
+    }
 }
 
 private val ARTIFACT_TOOL_NAMES: Set<String> =

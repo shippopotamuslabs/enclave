@@ -2,13 +2,21 @@ package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.EndpointProbeResult
 import kotlinx.coroutines.test.runTest
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import java.io.IOException
 
 @DisplayName("CacEndpointResolver effective endpoint")
 class CacEndpointResolverTest {
@@ -130,20 +138,20 @@ private const val TEST_GATEWAY_URL_REACHABILITY: String =
 @DisplayName("CacEndpointResolver reachability probe")
 class CacEndpointResolverReachabilityTest {
     private var gatewayUrl: String? = null
-    private var interceptor: okhttp3.Interceptor = okhttp3.Interceptor { chain ->
-        okhttp3.Response.Builder()
+    private var interceptor: Interceptor = Interceptor { chain ->
+        Response.Builder()
             .request(chain.request())
-            .protocol(okhttp3.Protocol.HTTP_1_1)
+            .protocol(Protocol.HTTP_1_1)
             .code(200)
             .message("OK")
             .build()
     }
     private lateinit var resolver: CacEndpointResolver
 
-    @org.junit.jupiter.api.BeforeEach
+    @BeforeEach
     fun setup() {
         gatewayUrl = null
-        val client = okhttp3.OkHttpClient.Builder().addInterceptor(interceptor).build()
+        val client = OkHttpClient.Builder().addInterceptor(interceptor).build()
         resolver =
             CacEndpointResolver(
                 FirebaseIdTokenProvider { null },
@@ -153,20 +161,20 @@ class CacEndpointResolverReachabilityTest {
             )
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `any http response counts as reachable`() =
-        kotlinx.coroutines.test.runTest {
+        runTest {
             gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
 
-            org.junit.jupiter.api.Assertions.assertTrue(resolver.isEndpointReachable())
+            assertTrue(resolver.isEndpointReachable())
         }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `transport failure counts as unreachable`() =
-        kotlinx.coroutines.test.runTest {
+        runTest {
             gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
-            interceptor = okhttp3.Interceptor { throw java.io.IOException("down") }
-            val client = okhttp3.OkHttpClient.Builder().addInterceptor(interceptor).build()
+            interceptor = Interceptor { throw IOException("down") }
+            val client = OkHttpClient.Builder().addInterceptor(interceptor).build()
             resolver =
                 CacEndpointResolver(
                     FirebaseIdTokenProvider { null },
@@ -175,30 +183,145 @@ class CacEndpointResolverReachabilityTest {
                     client,
                 )
 
-            org.junit.jupiter.api.Assertions.assertFalse(resolver.isEndpointReachable())
+            assertFalse(resolver.isEndpointReachable())
         }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `no endpoint is unreachable without probing`() =
-        kotlinx.coroutines.test.runTest {
-            org.junit.jupiter.api.Assertions.assertFalse(resolver.isEndpointReachable())
+        runTest {
+            assertFalse(resolver.isEndpointReachable())
         }
 
-    @org.junit.jupiter.api.Test
+    @Test
     fun `probeEndpoint distinguishes unresolved live and cached`() =
-        kotlinx.coroutines.test.runTest {
-            org.junit.jupiter.api.Assertions.assertEquals(
-                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.NO_ENDPOINT,
+        runTest {
+            assertEquals(
+                EndpointProbeResult.NO_ENDPOINT,
                 resolver.probeEndpoint(),
             )
             gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
-            org.junit.jupiter.api.Assertions.assertEquals(
-                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.REACHABLE_LIVE,
+            assertEquals(
+                EndpointProbeResult.REACHABLE_LIVE,
                 resolver.probeEndpoint(),
             )
-            org.junit.jupiter.api.Assertions.assertEquals(
-                com.browntowndev.enclave.domain.model.cac.EndpointProbeResult.REACHABLE_CACHED,
+            assertEquals(
+                EndpointProbeResult.REACHABLE_CACHED,
                 resolver.probeEndpoint(),
             )
         }
+
+    // ENC-1356: one failed attempt inside a probe call retries and recovers.
+    @Test
+    fun `single failure then success recovers on retry`() =
+        runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var attempts = 0
+            resolver = scriptedResolver { chain ->
+                attempts++
+                if (attempts == 1) throw IOException("cold start")
+                okResponse(chain)
+            }
+
+            assertEquals(
+                EndpointProbeResult.REACHABLE_LIVE,
+                resolver.probeEndpoint(),
+            )
+            assertEquals(2, attempts)
+        }
+
+    // ENC-1356: consecutive failures with no recent success confirm CAC down.
+    @Test
+    fun `consecutive failures return the confirmed-down verdict`() =
+        runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var attempts = 0
+            resolver = scriptedResolver {
+                attempts++
+                throw IOException("down")
+            }
+
+            val verdict = resolver.probeEndpoint()
+
+            assertEquals(
+                EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
+                verdict,
+            )
+            assertTrue(verdict.isConfirmedDown)
+            assertEquals(3, attempts)
+        }
+
+    // ENC-1356: failures are never cached; the next probe probes again.
+    @Test
+    fun `failures are not cached between probe calls`() =
+        runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var attempts = 0
+            resolver = scriptedResolver {
+                attempts++
+                throw IOException("down")
+            }
+
+            resolver.probeEndpoint()
+            val verdict = resolver.probeEndpoint()
+
+            assertEquals(
+                EndpointProbeResult.UNREACHABLE_CONFIRMED_LIVE,
+                verdict,
+            )
+            assertEquals(6, attempts)
+        }
+
+    // ENC-1356: a recent live success overrides one fresh failed probe series.
+    @Test
+    fun `recent reachable success overrides a fresh failure inside the grace window`() =
+        runTest {
+            gatewayUrl = TEST_GATEWAY_URL_REACHABILITY
+            var down = false
+            resolver =
+                scriptedResolver(
+                    handler = { chain ->
+                        if (down) throw IOException("down")
+                        okResponse(chain)
+                    },
+                    successCacheNanos = 0L,
+                )
+
+            assertEquals(
+                EndpointProbeResult.REACHABLE_LIVE,
+                resolver.probeEndpoint(),
+            )
+            down = true
+
+            assertEquals(
+                EndpointProbeResult.REACHABLE_CACHED,
+                resolver.probeEndpoint(),
+            )
+        }
+
+    private fun okResponse(chain: Interceptor.Chain): Response =
+        Response.Builder()
+            .request(chain.request())
+            .protocol(Protocol.HTTP_1_1)
+            .code(200)
+            .message("OK")
+            .build()
+
+    private fun scriptedResolver(
+        successCacheNanos: Long = 30_000_000_000L,
+        graceWindowNanos: Long = 300_000_000_000L,
+        handler: (Interceptor.Chain) -> Response,
+    ): CacEndpointResolver {
+        val client =
+            OkHttpClient.Builder()
+                .addInterceptor(Interceptor { chain -> handler(chain) })
+                .build()
+        return CacEndpointResolver(
+            FirebaseIdTokenProvider { null },
+            CacGatewayUrlProvider { gatewayUrl },
+            CacDaemonOverrideProvider { null },
+            client,
+            successCacheNanos = successCacheNanos,
+            graceWindowNanos = graceWindowNanos,
+        )
+    }
 }
