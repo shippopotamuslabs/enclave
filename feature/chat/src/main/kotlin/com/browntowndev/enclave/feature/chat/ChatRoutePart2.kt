@@ -28,16 +28,16 @@ internal fun ChatPendingDialogsHost(
     uiState.pendingOutboundToolConfirmation?.let { pending ->
         OutboundToolConfirmationDialog(
             pending = pending,
-            onApprove = { viewModel.onApproveOutboundToolConfirmation(it) },
-            onDeny = { viewModel.onDenyOutboundToolConfirmation(it) },
+            onApprove = { viewModel.chatGenerationActions.onApproveOutboundToolConfirmation(it) },
+            onDeny = { viewModel.chatGenerationActions.onDenyOutboundToolConfirmation(it) },
         )
     }
     (uiState.shareState as? ShareState.PendingImportConfirmation)?.let { pendingImport ->
         SharedChatImportDialog(
             pendingImport = pendingImport,
-            onConfirm = { viewModel.onConfirmSharedChatImport() },
+            onConfirm = { viewModel.chatShareActions.onConfirmSharedChatImport() },
             onCancel = {
-                viewModel.onCancelSharedChatImport()
+                viewModel.chatShareActions.onCancelSharedChatImport()
                 onSharedChatImportCancelled()
             },
         )
@@ -68,13 +68,13 @@ internal fun chatProviderAuthActions(
 ): ProviderAuthCardActions =
     ProviderAuthCardActions(
         onConnect = {
-            viewModel.onProviderAuthConnectClick { url ->
-                openGitHubUrl(context, url, viewModel::onProviderAuthBrowserOpenFailed)
+            viewModel.providerAuthActions.onProviderAuthConnectClick { url ->
+                openGitHubUrl(context, url, viewModel.providerAuthActions::onProviderAuthBrowserOpenFailed)
             }
         },
-        onRetry = viewModel::onProviderAuthRetry,
-        onCancel = viewModel::onProviderAuthCancel,
-        onContinue = viewModel::onProviderAuthContinue,
+        onRetry = viewModel.providerAuthActions::onProviderAuthRetry,
+        onCancel = viewModel.providerAuthActions::onProviderAuthCancel,
+        onContinue = viewModel.providerAuthActions::onProviderAuthContinue,
     )
 
 internal fun showShieldMessageIfBlocked(

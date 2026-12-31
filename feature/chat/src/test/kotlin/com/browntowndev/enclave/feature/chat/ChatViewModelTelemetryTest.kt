@@ -133,7 +133,7 @@ class ChatViewModelTelemetryTest {
             )
             advanceUntilIdle()
 
-            viewModel.onResponseStatsClick(clickedMessageId)
+            viewModel.chatStatsActions.onResponseStatsClick(clickedMessageId)
             advanceUntilIdle()
 
             val sheet = viewModel.uiState.value.responseStatsSheet

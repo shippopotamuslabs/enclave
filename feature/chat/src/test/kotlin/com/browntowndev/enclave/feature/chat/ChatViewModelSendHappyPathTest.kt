@@ -138,8 +138,8 @@ class ChatViewModelSendHappyPathTest {
     @DisplayName("DOPG-V-01 — onSendMessage routes through submit prompt")
     fun dopgV01_sendUsesSubmitPromptOnly() =
         runTest {
-            viewModel.onInputChange("Hello crew")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("Hello crew")
+            viewModel.chatGenerationActions.onSendMessage()
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
@@ -158,10 +158,10 @@ class ChatViewModelSendHappyPathTest {
             val collectJob = backgroundScope.launch { viewModel.uiState.collect { } }
             runCurrent()
 
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
-            viewModel.onInputChange("Hello crew")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("Hello crew")
+            viewModel.chatGenerationActions.onSendMessage()
             runCurrent()
 
             assertEquals("", viewModel.uiState.value.inputText)
@@ -210,12 +210,12 @@ class ChatViewModelSendHappyPathTest {
 
             stageImageAttachmentUseCase.resultsByUri["content://img-1"] = "staged://img-1"
             stageImageAttachmentUseCase.resultsByUri["content://img-2"] = "staged://img-2"
-            viewModel.onImagesSelected(listOf("content://img-1"))
-            viewModel.onImagesSelected(listOf("content://img-2"))
+            viewModel.chatInputActions.onImagesSelected(listOf("content://img-1"))
+            viewModel.chatInputActions.onImagesSelected(listOf("content://img-2"))
             advanceUntilIdle()
 
-            viewModel.onInputChange("Describe these")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("Describe these")
+            viewModel.chatGenerationActions.onSendMessage()
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
@@ -250,13 +250,13 @@ class ChatViewModelSendHappyPathTest {
                             ),
                     ),
                 )
-            viewModel.onInputChange("oversized prompt")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("oversized prompt")
+            viewModel.chatGenerationActions.onSendMessage()
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
             advanceUntilIdle()
 
             assertEquals("oversized prompt", viewModel.uiState.value.inputText)
-            assertTrue(viewModel.chatErrorMessagesChannel().tryReceive().isFailure)
+            assertTrue(viewModel.chatErrorMessagesChannel.tryReceive().isFailure)
             collectJob.cancel()
         }
 
@@ -283,8 +283,8 @@ class ChatViewModelSendHappyPathTest {
                 )
             val snackbar = async { viewModel.chatErrorMessages.first() }
 
-            viewModel.onInputChange("hello")
-            viewModel.onSendMessage()
+            viewModel.chatInputActions.onInputChange("hello")
+            viewModel.chatGenerationActions.onSendMessage()
             advanceTimeBy(ChatTurnTiming.ASSISTANT_PLACEHOLDER_DELAY_MS)
 
             assertEquals(R.string.chat_response_not_saved, snackbar.await())

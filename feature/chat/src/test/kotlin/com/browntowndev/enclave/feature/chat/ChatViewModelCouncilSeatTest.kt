@@ -127,7 +127,7 @@ class ChatViewModelCouncilSeatTest {
     fun `tap seat opens picker scoped to that seat slot`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
             runCurrent()
 
             val picker = viewModel.uiState.value.councilSeatPicker
@@ -143,7 +143,7 @@ class ChatViewModelCouncilSeatTest {
             // enables only cloud-keep, so the picker must drop cloud-drop.
             val realViewModel = createRealPresetsViewModel()
             collectChatUiState(realViewModel)
-            realViewModel.onCouncilSeatClick(PipelineStepUi.SYNTHESIS)
+            realViewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.SYNTHESIS)
             runCurrent()
             advanceUntilIdle()
 
@@ -158,9 +158,9 @@ class ChatViewModelCouncilSeatTest {
     fun `pick updates seat map and shows make-default prompt`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_TWO)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.DRAFT_TWO)
             runCurrent()
-            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
             assertEquals(
@@ -181,7 +181,7 @@ class ChatViewModelCouncilSeatTest {
             )
             assertEquals(
                 mapOf(ModelType.DRAFT_TWO to "Cloud Keep"),
-                viewModel.councilSeatOverridesBySlot()
+                viewModel.chatInputCoordinator.councilSeatOverridesBySlot()
                     .mapValues { (_, override) -> override.displayName },
             )
         }
@@ -190,12 +190,12 @@ class ChatViewModelCouncilSeatTest {
     fun `make-default Yes calls SetDefault with seat slot and picked target`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onCouncilSeatClick(PipelineStepUi.FINAL)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.FINAL)
             runCurrent()
-            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
-            viewModel.onConfirmSeatDefault()
+            viewModel.chatModelAssignment.onConfirmSeatDefault()
             runCurrent()
             advanceUntilIdle()
 
@@ -215,12 +215,12 @@ class ChatViewModelCouncilSeatTest {
     fun `make-default No keeps seat map only`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
             runCurrent()
-            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
-            viewModel.onDismissSeatDefault()
+            viewModel.chatModelAssignment.onDismissSeatDefault()
             runCurrent()
 
             assertTrue(setDefaultModel.calls.isEmpty())
@@ -236,13 +236,13 @@ class ChatViewModelCouncilSeatTest {
     fun `new chat clears seat overrides`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
             runCurrent()
-            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
-            viewModel.onDismissSeatDefault()
+            viewModel.chatModelAssignment.onDismissSeatDefault()
 
-            viewModel.createNewChat()
+            viewModel.chatGenerationActions.createNewChat()
             runCurrent()
 
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isEmpty())
@@ -252,15 +252,15 @@ class ChatViewModelCouncilSeatTest {
     fun `navigate to different chat clears seat overrides and pending prompt`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onNavigationChatIdChanged(ChatId("chat-a"))
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(ChatId("chat-a"))
             runCurrent()
-            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
             runCurrent()
-            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isNotEmpty())
 
-            viewModel.onNavigationChatIdChanged(ChatId("chat-b"))
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(ChatId("chat-b"))
             runCurrent()
 
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isEmpty())
@@ -272,14 +272,14 @@ class ChatViewModelCouncilSeatTest {
     fun `navigate to same chat keeps seat overrides`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onNavigationChatIdChanged(ChatId("chat-a"))
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(ChatId("chat-a"))
             runCurrent()
-            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
             runCurrent()
-            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
 
-            viewModel.onNavigationChatIdChanged(ChatId("chat-a"))
+            viewModel.chatGenerationActions.onNavigationChatIdChanged(ChatId("chat-a"))
             runCurrent()
 
             assertEquals(
@@ -293,15 +293,15 @@ class ChatViewModelCouncilSeatTest {
     fun `leaving council mode clears seat overrides`() =
         runTest {
             collectChatUiState(viewModel)
-            viewModel.onModeChange(ChatModeUi.COUNCIL)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.COUNCIL)
             runCurrent()
-            viewModel.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
+            viewModel.chatModelAssignment.onCouncilSeatClick(PipelineStepUi.DRAFT_ONE)
             runCurrent()
-            viewModel.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
+            viewModel.chatModelAssignment.onCouncilSeatSelected(AssignmentSelection.Provided("cloud-keep"))
             runCurrent()
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isNotEmpty())
 
-            viewModel.onModeChange(ChatModeUi.DEFAULT)
+            viewModel.chatInputActions.onModeChange(ChatModeUi.DEFAULT)
             runCurrent()
 
             assertTrue(harness.chatInputCoordinator.councilSeatOverrides.value.isEmpty())

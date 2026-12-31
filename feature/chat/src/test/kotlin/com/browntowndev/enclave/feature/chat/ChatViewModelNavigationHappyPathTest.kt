@@ -103,7 +103,7 @@ class ChatViewModelNavigationHappyPathTest {
                 )
 
                 savedStateHandle["chatId"] = chatB.value
-                viewModel.onNavigationChatIdChanged(chatB)
+                viewModel.chatGenerationActions.onNavigationChatIdChanged(chatB)
 
                 var switched: ChatUiState? = null
                 while (switched == null) {

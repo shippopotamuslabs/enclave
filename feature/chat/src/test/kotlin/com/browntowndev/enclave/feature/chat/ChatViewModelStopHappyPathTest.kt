@@ -155,7 +155,7 @@ class ChatViewModelStopHappyPathTest {
             )
             advanceUntilIdle()
 
-            viewModel.stopGeneration()
+            viewModel.chatGenerationActions.stopGeneration()
             advanceUntilIdle()
 
             assertTrue(cancelInferenceUseCase.callCount >= 1)

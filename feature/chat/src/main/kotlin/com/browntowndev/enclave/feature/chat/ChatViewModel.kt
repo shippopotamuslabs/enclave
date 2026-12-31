@@ -24,18 +24,31 @@ import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToo
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ProvidedModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
-import com.browntowndev.enclave.core.ui.component.assignment.toUi
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportActions
 import com.browntowndev.enclave.feature.chat.delegates.ArtifactExportCoordinator
+import com.browntowndev.enclave.feature.chat.delegates.CacChooserActions
+import com.browntowndev.enclave.feature.chat.delegates.CacRepoPickerActions
+import com.browntowndev.enclave.feature.chat.delegates.CacSessionActions
+import com.browntowndev.enclave.feature.chat.delegates.ChatGenerationActions
+import com.browntowndev.enclave.feature.chat.delegates.ChatGenerationCallbacks
+import com.browntowndev.enclave.feature.chat.delegates.ChatInputActions
+import com.browntowndev.enclave.feature.chat.delegates.ChatNoticeActions
+import com.browntowndev.enclave.feature.chat.delegates.ChatNoticeCallbacks
+import com.browntowndev.enclave.feature.chat.delegates.ChatStatsActions
+import com.browntowndev.enclave.feature.chat.delegates.ChatModelAssignment
+import com.browntowndev.enclave.feature.chat.delegates.ChatOptionalPackActions
+import com.browntowndev.enclave.feature.chat.delegates.ChatShareActions
+import com.browntowndev.enclave.feature.chat.delegates.ChatSteerEditor
+import com.browntowndev.enclave.feature.chat.delegates.ChatVoiceActions
+import com.browntowndev.enclave.feature.chat.delegates.ProviderAuthActions
 import com.browntowndev.enclave.feature.chat.delegates.CacSessionCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.ChatShareCoordinator
@@ -56,7 +69,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -143,12 +155,6 @@ class ChatViewModel
         internal val liveVoiceCoordinator: LiveVoiceCoordinator
             get() = uiDeps.liveVoiceCoordinator
 
-        private val localModelAssetUiMapper: LocalModelAssetUiMapper
-            get() = uiDeps.localModelAssetUiMapper
-
-        private val apiModelAssetUiMapper: ApiModelAssetUiMapper
-            get() = uiDeps.apiModelAssetUiMapper
-
         internal val errorHandler: ViewModelErrorHandler
             get() = toolDeps.errorHandler
 
@@ -179,8 +185,8 @@ class ChatViewModel
 
         val artifactExportMessages = artifactExportCoordinator.artifactExportMessages
         val shareUiEvents = chatShareCoordinator.shareUiEvents
-        private val _chatErrorMessages = Channel<Int>(Channel.BUFFERED)
-        val chatErrorMessages: Flow<Int> = _chatErrorMessages.receiveAsFlow()
+        internal val chatErrorMessagesChannel = Channel<Int>(Channel.BUFFERED)
+        val chatErrorMessages: Flow<Int> = chatErrorMessagesChannel.receiveAsFlow()
 
         private val pendingOutboundToolConfirmationFlow: StateFlow<OutboundToolConfirmationUi?> =
             observeOutboundToolConfirmation()
@@ -195,37 +201,6 @@ class ChatViewModel
                     scope = viewModelScope,
                     started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
                     initialValue = null,
-                )
-
-        private val _isModelOverrideSheetVisible = MutableStateFlow(false)
-
-        // ENC-1355: the queued steer held for editing, with its draft. The
-        // normal composer input stays untouched underneath while this is set.
-        private val _steerEdit = MutableStateFlow<SteerEditUi?>(null)
-
-        // ENC-1355 correction: true while a steer edit save is in flight.
-        // Typing and repeat edit actions wait for the save to land, so a
-        // late keystroke cannot lose to the save clearing the edit.
-        private val _steerEditSaveInFlight = MutableStateFlow(false)
-
-        // ENC-1073: FIFO queue of chat-level failure notices drained by the
-        // snackbar host one at a time, in arrival order.
-        private val _noticeQueue = MutableStateFlow<List<ChatNotice>>(emptyList())
-        internal val noticeQueue: List<ChatNotice> get() = _noticeQueue.value
-
-        private val modelOverrideSheetAssetsFlow =
-            chatUseCases
-                .getChatCapablePresetsUseCase()
-                .map { presets ->
-                    ModelOverrideSheetAssets(
-                        localAssets = presets.localAssets.map(localModelAssetUiMapper::map),
-                        apiAssets = presets.apiAssets.map(apiModelAssetUiMapper::map),
-                        providedAssets = presets.providedAssets.map { it.toUi() },
-                    )
-                }.stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = ModelOverrideSheetAssets(),
                 )
 
         private val navigationChatIdFlow =
@@ -273,6 +248,41 @@ class ChatViewModel
         internal val hasTtsProviderAssignedFlow = chatSessionFlows.hasTtsProviderAssigned
         internal val hasLiveVoiceProviderAssignedFlow = chatSessionFlows.hasLiveVoiceProviderAssigned
 
+        // ENC-1395: action collaborators owned by this ViewModel. Each holds
+        // its cohesive event group with the state and dependencies it needs;
+        // call sites go through the collaborator instead of extension parts.
+        internal val chatModelAssignment = ChatModelAssignment(coreDeps, inputDeps, uiDeps, toolDeps, vmScope, chatErrorMessagesChannel)
+        internal val chatInputActions = ChatInputActions(coreDeps, inputDeps, uiDeps, toolDeps, vmScope)
+        internal val chatVoiceActions = ChatVoiceActions(inputDeps, uiDeps, vmScope) { uiState.value }
+        internal val chatGenerationActions: ChatGenerationActions = ChatGenerationActions(
+            coreDeps, inputDeps, uiDeps, toolDeps, vmScope,
+            ChatGenerationCallbacks(
+                initialChatIdProvider = { initialChatId },
+                uiState = { uiState.value },
+                onStopTts = { chatVoiceActions.onStopTts() },
+                dismissModelOverrideSheet = { chatModelAssignment.mutableSheetVisibleState.value = false },
+                sessionFlows = chatSessionFlows,
+                clearNotices = { chatNoticeActions.clearNotices() },
+            ),
+        )
+        internal val chatNoticeActions: ChatNoticeActions = ChatNoticeActions(
+            inputDeps,
+            ChatNoticeCallbacks(
+                uiState = { uiState.value },
+                onSendMessage = { chatGenerationActions.onSendMessage() },
+            ),
+        )
+        internal val noticeQueue: List<ChatNotice> get() = chatNoticeActions.noticeQueue
+        internal val chatStatsActions = ChatStatsActions(sessionDeps, inputDeps, vmScope, chatSessionFlows) { initialChatId }
+        internal val chatShareActions = ChatShareActions(sessionDeps, inputDeps, vmScope) { initialChatId }
+        internal val chatOptionalPackActions = ChatOptionalPackActions(toolDeps, vmScope)
+        internal val cacChooserActions = CacChooserActions(sessionDeps, vmScope)
+        internal val cacRepoPickerActions = CacRepoPickerActions(sessionDeps, vmScope)
+        internal val cacSessionActions = CacSessionActions(sessionDeps, vmScope)
+        internal val providerAuthActions = ProviderAuthActions(sessionDeps, vmScope)
+        internal val artifactExportActions = ArtifactExportActions(sessionDeps, inputDeps, vmScope) { initialChatId }
+        internal val chatSteerEditor = ChatSteerEditor(inputDeps, toolDeps, vmScope) { uiState.value.queuedSteers }
+
         private val photoAttachmentPolicyFlow =
             combine(
                 chatSessionFlows.settings,
@@ -314,7 +324,7 @@ class ChatViewModel
                         )
                     // Enrol freshly detected failure notices for the inline error surface.
                     if (reduceResult.newNotices.isNotEmpty()) {
-                        _noticeQueue.value = ChatNoticeQueue.enqueue(_noticeQueue.value, reduceResult.newNotices)
+                        chatNoticeActions.enqueueNotices(reduceResult.newNotices)
                     }
                     ReduceAccumulator(
                         hapticState = reduceResult.hapticState,
@@ -346,7 +356,7 @@ class ChatViewModel
                     cacSession = cacSession.copy(providerAuthCard = providerAuthCard),
                     optionalPackPrompt = packPrompt,
                 )
-            }.combine(_noticeQueue) { state, notices ->
+            }.combine(chatNoticeActions.noticeQueueFlow) { state, notices ->
                 state.copy(pendingNotices = notices)
             }.stateIn(
                 scope = viewModelScope,
@@ -354,19 +364,8 @@ class ChatViewModel
                 initialValue = ChatUiState(),
             )
 
-        internal fun chatErrorMessagesChannel(): Channel<Int> = _chatErrorMessages
-
-        internal fun mutableModelOverrideSheetVisibleFlow(): MutableStateFlow<Boolean> =
-            _isModelOverrideSheetVisible
-
-        internal fun steerEditFlow(): MutableStateFlow<SteerEditUi?> = _steerEdit
-
-        internal fun steerEditSaveInFlightFlow(): MutableStateFlow<Boolean> = _steerEditSaveInFlight
-
-        internal fun mutableNoticeQueueFlow(): MutableStateFlow<List<ChatNotice>> = _noticeQueue
-
-        internal fun modelOverrideSheetAssetsStateFlow(): StateFlow<ModelOverrideSheetAssets> =
-            modelOverrideSheetAssetsFlow
+        internal fun mapToChatMessageForTesting(message: Message): ChatMessage =
+            chatMessageUiMapper.map(message, modelDisplayNamesFlow.value)
 
         internal fun activeChatIdStringFlow(): StateFlow<String?> = activeChatIdStringStateFlow
 
@@ -382,12 +381,16 @@ class ChatViewModel
             observeTurnAndToolEvents()
         }
 
+        // Public seam for the :app shared-chat nav destination (ENC-1395);
+        // collaborators stay internal to this module.
+        fun onLoadSharedChat(shareId: String) = chatShareActions.onLoadSharedChat(shareId)
+
         override fun onCleared() {
             super.onCleared()
             inferenceOrchestrator.detachOnViewModelCleared()
             liveVoiceCoordinator.cancel()
             speechInputCoordinator.stopListening()
-            onStopTts()
+            chatVoiceActions.onStopTts()
         }
 
         companion object {

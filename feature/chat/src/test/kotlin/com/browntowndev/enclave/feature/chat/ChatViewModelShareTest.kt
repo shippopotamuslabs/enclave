@@ -82,11 +82,11 @@ class ChatViewModelShareTest {
                 assertEquals(ShareState.Idle, awaitItem().shareState)
 
                 // When
-                viewModel.onShareClick(messageId)
+                viewModel.chatShareActions.onShareClick(messageId)
                 runCurrent()
                 assertEquals(ShareState.ShowingSheet, awaitItem().shareState)
 
-                viewModel.onShareTurn()
+                viewModel.chatShareActions.onShareTurn()
                 runCurrent()
 
                 // Wait for Success state
@@ -110,7 +110,7 @@ class ChatViewModelShareTest {
                 assertEquals(ShareState.Idle, awaitItem().shareState)
 
                 // When
-                viewModel.onShareFullChat()
+                viewModel.chatShareActions.onShareFullChat()
                 runCurrent()
 
                 // Wait for Success state
@@ -131,7 +131,7 @@ class ChatViewModelShareTest {
             viewModel.uiState.test {
                 awaitItem()
 
-                viewModel.onLoadSharedChat("bad-id")
+                viewModel.chatShareActions.onLoadSharedChat("bad-id")
                 runCurrent()
 
                 var lastState = awaitItem().shareState
@@ -168,7 +168,7 @@ class ChatViewModelShareTest {
             importSharedChatUseCase.result = expectedChatId
 
             viewModel.shareUiEvents.test {
-                viewModel.onLoadSharedChat("123")
+                viewModel.chatShareActions.onLoadSharedChat("123")
                 runCurrent()
 
                 viewModel.uiState.test {
@@ -184,7 +184,7 @@ class ChatViewModelShareTest {
                 }
                 assertEquals(emptyList<SharedChat>(), importSharedChatUseCase.calls)
 
-                viewModel.onConfirmSharedChatImport()
+                viewModel.chatShareActions.onConfirmSharedChatImport()
                 runCurrent()
 
                 val event = awaitItem()
@@ -210,10 +210,10 @@ class ChatViewModelShareTest {
                 )
             shareChatUseCase.getSharedChatResult = Result.success(sharedChat)
 
-            viewModel.onLoadSharedChat("123")
+            viewModel.chatShareActions.onLoadSharedChat("123")
             runCurrent()
-            viewModel.onCancelSharedChatImport()
-            viewModel.onConfirmSharedChatImport()
+            viewModel.chatShareActions.onCancelSharedChatImport()
+            viewModel.chatShareActions.onConfirmSharedChatImport()
             runCurrent()
 
             assertEquals(ShareState.Idle, viewModel.uiState.value.shareState)
