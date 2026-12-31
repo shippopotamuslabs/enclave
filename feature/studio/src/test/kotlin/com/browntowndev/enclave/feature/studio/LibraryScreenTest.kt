@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.studio
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -139,7 +140,7 @@ class LibraryScreenTest {
     @Test
     fun switchingToDocumentsClearsSelectionAndHidesAddAlbumIcon() {
         composeExtension.setContent {
-            var segment by mutableStateOf(LibrarySegmentUi.MEDIA)
+            var segment by remember { mutableStateOf(LibrarySegmentUi.MEDIA) }
             EnclaveTheme {
                 LibraryScreen(
                     uiState =
