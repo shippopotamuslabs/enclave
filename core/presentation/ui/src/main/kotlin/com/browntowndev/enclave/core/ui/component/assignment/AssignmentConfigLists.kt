@@ -5,14 +5,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
 
 // ENC-1311: preset lists for the preset-bearing provider tabs, mirroring
-// the Local/BYOK config lists in AssignmentSelectionBottomSheetPart2.
+// the Local/BYOK config lists below.
 
 @Composable
 internal fun AssignmentConfigListContent(
@@ -143,19 +142,85 @@ internal fun AssignmentMediaConfigList(
     }
 }
 
-/** Sheet-action failure shown inside the sheet (ENC-1311). */
 @Composable
-internal fun AssignmentSelectionErrorMessage(errorMessage: String?) {
-    errorMessage?.let { message ->
-        Text(
-            text = message,
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = EnclaveThemeAccessor.colors.error,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 12.dp),
-        )
+internal fun AssignmentLocalConfigList(
+    asset: LocalModelAssetUi,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+    showCapabilityChips: Boolean = false,
+) {
+    LazyColumn(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(asset.configurations, key = { it.id }, contentType = { "assignment_local_config" }) { config ->
+            ConfigSelectionCard(
+                label = config.displayName,
+                subtitle =
+                    if (showCapabilityChips) {
+                        config.localConfigPickerBadges().joinToString(" • ").takeIf { it.isNotBlank() }
+                    } else {
+                        null
+                    },
+                isSelected = (selection as? AssignmentSelection.Local)?.id == config.id,
+                onClick = { onSelectionChange(AssignmentSelection.Local(config.id)) },
+            )
+        }
     }
+}
+
+@Composable
+internal fun AssignmentApiConfigList(
+    asset: ApiModelAssetUi,
+    selection: AssignmentSelection?,
+    onSelectionChange: (AssignmentSelection?) -> Unit,
+    showCapabilityChips: Boolean = false,
+) {
+    LazyColumn(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(top = 16.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        items(asset.configurations, key = { it.id }, contentType = { "assignment_api_config" }) { config ->
+            val badgeText =
+                if (showCapabilityChips) {
+                    config.apiConfigPickerBadges().joinToString(" • ")
+                } else {
+                    ""
+                }
+            val subtitleParts =
+                listOfNotNull(
+                    config.modelId.takeIf { it.isNotBlank() },
+                    badgeText.takeIf { it.isNotBlank() },
+                )
+            ConfigSelectionCard(
+                label = config.displayName,
+                subtitle = subtitleParts.joinToString(" • ").takeIf { it.isNotBlank() },
+                isSelected = (selection as? AssignmentSelection.Api)?.id == config.id,
+                onClick = { onSelectionChange(AssignmentSelection.Api(config.id)) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun ConfigSelectionCard(
+    label: String,
+    subtitle: String? = null,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    EnclaveSelectionCard(
+        title = label,
+        subtitle = subtitle,
+        isSelected = isSelected,
+        onClick = onClick,
+    )
 }
