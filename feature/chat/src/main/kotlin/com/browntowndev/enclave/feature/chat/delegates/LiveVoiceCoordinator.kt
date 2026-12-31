@@ -235,11 +235,12 @@ class LiveVoiceCoordinator
                 captureRealtimeAudioUseCase
                     .captureEvents(captureSampleRateHz)
                     .catch { error ->
-                        emitLiveVoiceFailureOutcome(CAPTURE_OPERATION_NAME, CAPTURE_FAILURE_MESSAGE, error)
-                        // The emit above suspends; a new session may have
-                        // started meanwhile. Skip Failed and teardown then,
-                        // so the stale catch cannot tear down the new session.
-                        if (generation == sessionGeneration) {
+                        emitLiveVoiceFailureOutcomeIfCurrentGeneration(
+                            generation,
+                            CAPTURE_OPERATION_NAME,
+                            CAPTURE_FAILURE_MESSAGE,
+                            error,
+                        ) {
                             dispatchLiveVoiceUiEvent(
                                 LiveVoiceUiEvent.Failed(error.message ?: CAPTURE_FAILURE_MESSAGE),
                             )
@@ -474,8 +475,9 @@ class LiveVoiceCoordinator
             taintTracker.reset()
             currentAsset = null
             stopJobsAndPlayback()
-            liveVoiceSessionController.closeIn(sessionTeardownScope) { error ->
-                sessionTeardownScope.launch {
+            val teardownScope = sessionTeardownScope
+            liveVoiceSessionController.closeIn(teardownScope) { error ->
+                teardownScope.launch {
                     emitLiveVoiceFailureOutcome(
                         TEARDOWN_OPERATION_NAME,
                         TEARDOWN_FAILURE_MESSAGE,
@@ -593,14 +595,16 @@ class LiveVoiceCoordinator
                     error,
                 )
                 if (generation != sessionGeneration) return
-                emitLiveVoiceFailureOutcome(
+                emitLiveVoiceFailureOutcomeIfCurrentGeneration(
+                    generation,
                     TOOL_OPERATION_NAME,
                     TOOL_FAILURE_MESSAGE,
                     error,
-                )
-                val errorJson = NativeToolResultFormatter.toolErrorResultJson(error.message)
-                suspendRunCatching {
-                    liveVoiceSessionController.sendToolResult(event.callId, event.name, errorJson)
+                ) {
+                    val errorJson = NativeToolResultFormatter.toolErrorResultJson(error.message)
+                    suspendRunCatching {
+                        liveVoiceSessionController.sendToolResult(event.callId, event.name, errorJson)
+                    }
                 }
             }
 

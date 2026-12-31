@@ -102,15 +102,12 @@ internal suspend fun LiveVoiceCoordinator.handleError(event: LiveVoiceEvent.Erro
         return
     }
     val generation = sessionGeneration
-    emitLiveVoiceFailureOutcome(
+    emitLiveVoiceFailureOutcomeIfCurrentGeneration(
+        generation,
         LiveVoiceCoordinator.SESSION_OPERATION_NAME,
         LiveVoiceCoordinator.SESSION_FAILURE_MESSAGE,
         IllegalStateException(LiveVoiceCoordinator.SESSION_FAILURE_MESSAGE),
-    )
-    // The emit above suspends; a new session may have started meanwhile.
-    // Skip Failed and teardown then, so the stale error cannot tear
-    // down the new session (same guard as the capture catch).
-    if (generation == sessionGeneration) {
+    ) {
         dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.Failed(event.message))
         teardown(resetToIdle = false)
     }

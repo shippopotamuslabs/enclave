@@ -98,18 +98,18 @@ internal suspend fun LiveVoiceCoordinator.onSessionOpenFailed(
     error: Throwable,
 ) {
     if (generation != sessionGeneration) return
-    emitLiveVoiceFailureOutcome(
+    // The emit suspends; the helper records the outcome first, then
+    // gates the Failed dispatch on the generation still being current.
+    emitLiveVoiceFailureOutcomeIfCurrentGeneration(
+        generation,
         LiveVoiceCoordinator.START_OPERATION_NAME,
         LiveVoiceCoordinator.START_FAILURE_MESSAGE,
         error,
-    )
-    // The emit above suspends; a new session may have started meanwhile.
-    // Its outcome is already recorded for this old attempt above, so only
-    // the Failed dispatch is skipped here.
-    if (generation != sessionGeneration) return
-    dispatchLiveVoiceUiEvent(
-        LiveVoiceUiEvent.Failed(error.message ?: LiveVoiceCoordinator.START_FAILURE_MESSAGE),
-    )
+    ) {
+        dispatchLiveVoiceUiEvent(
+            LiveVoiceUiEvent.Failed(error.message ?: LiveVoiceCoordinator.START_FAILURE_MESSAGE),
+        )
+    }
 }
 
 /**
@@ -132,6 +132,23 @@ internal suspend fun LiveVoiceCoordinator.emitLiveVoiceFailureOutcome(
         operationName = operationName,
         errorType = chatFailureErrorType(error),
     )
+}
+
+/**
+ * Emit a failure outcome, then run [action] only when [generation] is
+ * still current. The emit suspends, so a new session may have started
+ * meanwhile; the stale attempt's outcome is already recorded by the
+ * emit, so only the action is gated on the generation.
+ */
+internal suspend fun LiveVoiceCoordinator.emitLiveVoiceFailureOutcomeIfCurrentGeneration(
+    generation: Int,
+    operationName: String,
+    devMessage: String,
+    error: Throwable,
+    action: suspend () -> Unit,
+) {
+    emitLiveVoiceFailureOutcome(operationName, devMessage, error)
+    if (generation == sessionGeneration) action()
 }
 
 internal suspend fun LiveVoiceCoordinator.maybeInterruptForBargeIn(micLevel: Float) {
