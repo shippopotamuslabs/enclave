@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.firestore
 
+import android.annotation.SuppressLint
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
@@ -27,7 +28,10 @@ import java.util.Date
  * uses the public model builders plus the package-private
  * `DocumentSnapshot.fromDocument` via reflection. A factory test pins this
  * against the SDK version in `gradle/libs.versions.toml`; an SDK bump that
- * breaks it fails that test instead of silently mis-decoding.
+ * breaks it fails that test instead of silently mis-decoding. The
+ * `RestrictedApi` suppression is deliberate; the library-group restricted
+ * builders have no public factory alternative and `MapDocumentSnapshotFactoryTest`
+ * pins this path against the resolved SDK (ENC-1387).
  */
 internal object MapDocumentSnapshotFactory {
     private val fromDocumentMethod by lazy {
@@ -40,6 +44,7 @@ internal object MapDocumentSnapshotFactory {
         ).apply { isAccessible = true }
     }
 
+    @SuppressLint("RestrictedApi")
     fun create(
         firestore: FirebaseFirestore,
         path: String,
