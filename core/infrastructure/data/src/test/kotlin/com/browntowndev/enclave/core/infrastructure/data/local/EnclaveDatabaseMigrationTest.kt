@@ -405,7 +405,7 @@ class EnclaveDatabaseMigrationTest {
 
     @Test
     @org.junit.jupiter.api.DisplayName("LV-DB-VERSION-001")
-    fun lvDbVersion001_databaseVersionIsSixteen() {
+    fun lvDbVersion001_databaseVersionIsSeventeen() {
         val db =
             Room
                 .inMemoryDatabaseBuilder(
@@ -415,7 +415,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(16, db.openHelper.writableDatabase.version)
+            assertEquals(17, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1443,6 +1443,56 @@ class EnclaveDatabaseMigrationTest {
             assertEquals("encrypted-json", c.getString(0))
             assertEquals(100L, c.getLong(1))
         }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-16-17-001")
+    fun migration16To17_addsServerContentHashesTableAndPreservesRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-16-17",
+                16,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_16_17),
+                targetVersion = 17,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO chat (id, name, created, last_modified, pinned, pending_sync, updated_at, deleted) " +
+                            "VALUES ('chat-1', 'preserved', 1, 1, 0, 0, 1, 0)",
+                    )
+                },
+            )
+
+        assertEquals(17, migratedDb.version)
+
+        var chatName: String? = null
+        val rowCursor = migratedDb.query("SELECT name FROM chat WHERE id='chat-1'")
+        rowCursor.use {
+            if (it.moveToFirst()) {
+                chatName = it.getString(0)
+            }
+        }
+        assertEquals("preserved", chatName)
+
+        val tableCursor =
+            migratedDb.query(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?",
+                arrayOf("server_content_hashes"),
+            )
+        assertTrue(tableCursor.use { it.count == 1 })
+
+        assertEquals(
+            listOf("collection_path", "entity_id", "field", "content_hash_sha3_hex"),
+            columnNames(migratedDb, "server_content_hashes"),
+        )
+
+        var hashCount = -1
+        val countCursor = migratedDb.query("SELECT COUNT(*) FROM server_content_hashes")
+        countCursor.use {
+            if (it.moveToFirst()) {
+                hashCount = it.getInt(0)
+            }
+        }
+        assertEquals(0, hashCount)
     }
 
     companion object {

@@ -439,6 +439,169 @@ class FirestoreSensitiveFieldRepairerTest {
             assertEquals("x", fakePort.plaintextByTarget[UserContentTarget("documents", "doc-b", "json")])
         }
 
+    // ENC-1393: in-memory ServerContentHashCache fake honoring the contract:
+    // local plaintext only when the recorded hash equals the doc hash.
+    private class FakeServerContentHashCache : com.browntowndev.enclave.core.infrastructure.data.remote.ServerContentHashCache {
+        val hashByTarget = mutableMapOf<Triple<String, String, String>, String>()
+        val plaintextByTarget = mutableMapOf<Triple<String, String, String>, String>()
+        var recordCalls = 0
+        var recordedHashes: Map<String, String> = emptyMap()
+        var recordedCleared: Collection<String> = emptyList()
+        var deletedEntities = mutableListOf<Pair<String, String>>()
+
+        override suspend fun localPlaintext(
+            collectionPath: String,
+            entityId: String,
+            snakeField: String,
+            serverField: String,
+            docHash: String,
+        ): String? {
+            val key = Triple(collectionPath, entityId, serverField)
+            return if (hashByTarget[key] == docHash) plaintextByTarget[key] else null
+        }
+
+        override suspend fun recordHashes(
+            collectionPath: String,
+            entityId: String,
+            hashes: Map<String, String>,
+            clearedServerFields: Collection<String>,
+        ) {
+            recordCalls += 1
+            recordedHashes = hashes
+            recordedCleared = clearedServerFields
+            hashes.forEach { (field, hash) -> hashByTarget[Triple(collectionPath, entityId, field)] = hash }
+            clearedServerFields.forEach { hashByTarget.remove(Triple(collectionPath, entityId, it)) }
+        }
+
+        override suspend fun deleteEntityHashes(
+            collectionPath: String,
+            entityId: String,
+        ) {
+            deletedEntities += collectionPath to entityId
+        }
+    }
+
+    private fun repairerWithCache(
+        port: FakeUserContentPort,
+        cache: FakeServerContentHashCache,
+    ) = FirestoreSensitiveFieldRepairer(
+        catalog = StaticSensitiveFieldCatalog(),
+        healer = SensitivePersistenceSelfHealer(FakeLocalDataEncryptionService()),
+        userContentPort = port,
+        contentHashCache = cache,
+    )
+
+    @Test
+    fun hydrateInbound_matchingSidecarHashes_skipsServerDecryptForAllFields() =
+        runTest {
+            val port = FakeUserContentPort()
+            val cache = FakeServerContentHashCache()
+            cache.hashByTarget[Triple("documents", "doc-1", "json")] = "hash-json"
+            cache.plaintextByTarget[Triple("documents", "doc-1", "json")] = "{\"blocks\":[]}"
+            cache.hashByTarget[Triple("documents", "doc-1", "title")] = "hash-title"
+            cache.plaintextByTarget[Triple("documents", "doc-1", "title")] = "Plain Title"
+            val repairing = repairerWithCache(port, cache)
+            val doc =
+                mapOf<String, Any?>(
+                    FIRESTORE_ENVELOPE_FORMAT_FIELD to FIRESTORE_ENVELOPE_FORMAT_V2,
+                    serverFieldHashKey("json") to "hash-json",
+                    serverFieldHashKey("title") to "hash-title",
+                    "message_id" to "msg-1",
+                )
+
+            val hydrated = repairing.hydrateInbound("documents", "doc-1", doc)
+
+            assertEquals(0, port.decryptCallCount)
+            assertEquals("PCENC:v1:aes-gcm:{\"blocks\":[]}", hydrated["json"])
+            assertEquals("PCENC:v1:aes-gcm:Plain Title", hydrated["title"])
+        }
+
+    @Test
+    fun hydrateInbound_oneHashChanged_decryptsOnlyChangedFieldViaServer() =
+        runTest {
+            val port = FakeUserContentPort()
+            port.plaintextByTarget[UserContentTarget("documents", "doc-1", "json")] = "{\"blocks\":[1]}"
+            val cache = FakeServerContentHashCache()
+            cache.hashByTarget[Triple("documents", "doc-1", "json")] = "hash-json-old"
+            cache.plaintextByTarget[Triple("documents", "doc-1", "json")] = "stale-local"
+            cache.hashByTarget[Triple("documents", "doc-1", "title")] = "hash-title"
+            cache.plaintextByTarget[Triple("documents", "doc-1", "title")] = "Plain Title"
+            val repairing = repairerWithCache(port, cache)
+            val doc =
+                mapOf<String, Any?>(
+                    FIRESTORE_ENVELOPE_FORMAT_FIELD to FIRESTORE_ENVELOPE_FORMAT_V2,
+                    serverFieldHashKey("json") to "hash-json-new",
+                    serverFieldHashKey("title") to "hash-title",
+                    "message_id" to "msg-1",
+                )
+
+            val hydrated = repairing.hydrateInbound("documents", "doc-1", doc)
+
+            assertEquals(1, port.decryptCallCount)
+            assertEquals(listOf(UserContentTarget("documents", "doc-1", "json")), port.decryptBatchCallTargets.single())
+            assertEquals("PCENC:v1:aes-gcm:{\"blocks\":[1]}", hydrated["json"])
+            assertEquals("PCENC:v1:aes-gcm:Plain Title", hydrated["title"])
+        }
+
+    @Test
+    fun hydrateInbound_noSidecarRow_hydratesViaServer() =
+        runTest {
+            val port = FakeUserContentPort()
+            port.plaintextByTarget[UserContentTarget("messages", "msg-1", "content")] = "hello"
+            val repairing = repairerWithCache(port, FakeServerContentHashCache())
+            val doc =
+                mapOf<String, Any?>(
+                    FIRESTORE_ENVELOPE_FORMAT_FIELD to FIRESTORE_ENVELOPE_FORMAT_V2,
+                    serverFieldHashKey("content") to "hash-content",
+                )
+
+            val hydrated = repairing.hydrateInbound("messages", "msg-1", doc)
+
+            assertEquals(1, port.decryptCallCount)
+            assertEquals("PCENC:v1:aes-gcm:hello", hydrated["content"])
+        }
+
+    @Test
+    fun recordHydratedContentHashes_v2Doc_recordsPresentAndClearedFields() =
+        runTest {
+            val cache = FakeServerContentHashCache()
+            val repairing = repairerWithCache(FakeUserContentPort(), cache)
+            val doc =
+                mapOf<String, Any?>(
+                    FIRESTORE_ENVELOPE_FORMAT_FIELD to FIRESTORE_ENVELOPE_FORMAT_V2,
+                    serverFieldHashKey("json") to "hash-json",
+                )
+
+            repairing.recordHydratedContentHashes("documents", "doc-1", doc)
+
+            assertEquals(1, cache.recordCalls)
+            assertEquals(mapOf("json" to "hash-json"), cache.recordedHashes)
+            assertTrue(cache.recordedCleared.containsAll(listOf("title", "author", "remoteUrl")))
+            assertFalse(cache.recordedCleared.contains("json"))
+        }
+
+    @Test
+    fun recordHydratedContentHashes_legacyDoc_recordsNothing() =
+        runTest {
+            val cache = FakeServerContentHashCache()
+            val repairing = repairerWithCache(FakeUserContentPort(), cache)
+
+            repairing.recordHydratedContentHashes("documents", "doc-1", mapOf("json" to "PCENC:v1:aes-gcm:x"))
+
+            assertEquals(0, cache.recordCalls)
+        }
+
+    @Test
+    fun deleteContentHashes_delegatesToCache() =
+        runTest {
+            val cache = FakeServerContentHashCache()
+            val repairing = repairerWithCache(FakeUserContentPort(), cache)
+
+            repairing.deleteContentHashes("documents", "doc-1")
+
+            assertEquals(listOf("documents" to "doc-1"), cache.deletedEntities)
+        }
+
     private class StubUserContentPort(
         private val encryptResults: List<UserContentBatchEncryptResult>? = null,
         private val decryptThrows: Boolean = false,

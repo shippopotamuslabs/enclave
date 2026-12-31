@@ -269,13 +269,23 @@ internal class RoomFirestoreSyncLocalStore(
                 "source document missing at apply for $collectionPath/$entityId",
             )
         }
-        return applyAdapterUpsert(
-            adapter = adapter,
-            snapshot = decodeSnapshot,
-            collectionPath = collectionPath,
-            entityId = entityId,
-            eventDeviceId = eventDeviceId ?: decodeSnapshot.getString("_sync_device_id"),
-        )
+        val outcome =
+            applyAdapterUpsert(
+                adapter = adapter,
+                snapshot = decodeSnapshot,
+                collectionPath = collectionPath,
+                entityId = entityId,
+                eventDeviceId = eventDeviceId ?: decodeSnapshot.getString("_sync_device_id"),
+            )
+        // ENC-1393: record the hydrated doc hashes only after the upsert
+        // actually landed. Both production callers wrap upsert in a Room
+        // transaction, so the sidecar writes join that transaction; a caller
+        // without one still records immediately after the successful upsert,
+        // before this call returns. Recording never fails the apply.
+        if (serverEnvelopeDoc && outcome is UpsertLocalOutcome.Applied) {
+            repairer.recordHydratedContentHashes(collectionPath, entityId, original)
+        }
+        return outcome
     }
 
     override suspend fun delete(
@@ -286,6 +296,7 @@ internal class RoomFirestoreSyncLocalStore(
             adapterLookup[collectionPath]
                 ?: throw IllegalStateException("missing adapter for $collectionPath")
         adapter.deleteLocal(entityId)
+        repairer.deleteContentHashes(collectionPath, entityId)
     }
 
     override suspend fun <T> withTransaction(block: suspend () -> T): T = database.withTransaction { block() }

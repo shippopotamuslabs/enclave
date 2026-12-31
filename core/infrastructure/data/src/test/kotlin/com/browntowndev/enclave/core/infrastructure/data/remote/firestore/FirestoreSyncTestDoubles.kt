@@ -598,6 +598,9 @@ internal class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun cacChatBindingDao(): CacChatBindingDao = recordingDao<CacChatBindingDao>().dao
 
+    override fun serverContentHashDao(): com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashDao =
+        recordingDao<com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashDao>().dao
+
     protected override fun createOpenHelper(config: androidx.room.DatabaseConfiguration): SupportSQLiteOpenHelper =
         throw UnsupportedOperationException("FakeEnclaveDatabase is never opened")
 

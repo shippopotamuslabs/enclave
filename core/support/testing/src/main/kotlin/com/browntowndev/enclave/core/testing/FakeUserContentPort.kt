@@ -11,7 +11,9 @@ import com.browntowndev.enclave.application.port.content.UserContentPort
 import com.browntowndev.enclave.application.port.content.UserContentTarget
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.sha256Hex
+import com.browntowndev.enclave.domain.util.toLowercaseHex
 import kotlinx.coroutines.delay
+import java.security.MessageDigest
 
 /** In-memory [UserContentPort] fake (ENC-1386); stores fields and chunks by target/envelope. */
 class FakeUserContentPort : UserContentPort {
@@ -41,6 +43,16 @@ class FakeUserContentPort : UserContentPort {
     var encryptCallCount = 0
     var decryptCallCount = 0
 
+    /** Targets of every decryptBatch call, in call order (ENC-1393 skip assertions). */
+    val decryptBatchCallTargets = mutableListOf<List<UserContentTarget>>()
+
+    /** Clears recorded batch call counts and targets. */
+    fun clearCallRecords() {
+        encryptCallCount = 0
+        decryptCallCount = 0
+        decryptBatchCallTargets.clear()
+    }
+
     override suspend fun enroll(): UserContentEnrollResult {
         enrollCallCount += 1
         if (enrollSuspendsUntilCancelled) delay(Long.MAX_VALUE)
@@ -63,7 +75,7 @@ class FakeUserContentPort : UserContentPort {
             )
         }
         plaintextByTarget[target] = plaintext
-        return UserContentEncryptResult(target, contentHashSha3Hex = plaintext.sha256Hex())
+        return UserContentEncryptResult(target, contentHashSha3Hex = plaintext.sha3Hex())
     }
 
     override suspend fun decryptField(target: UserContentTarget): String =
@@ -102,7 +114,7 @@ class FakeUserContentPort : UserContentPort {
                     entityId = item.target.entityId,
                     field = item.target.field,
                     ok = true,
-                    contentHashSha3Hex = item.plaintext.sha256Hex(),
+                    contentHashSha3Hex = item.plaintext.sha3Hex(),
                 )
             }
         }
@@ -110,6 +122,7 @@ class FakeUserContentPort : UserContentPort {
 
     override suspend fun decryptBatch(targets: List<UserContentTarget>): List<UserContentBatchDecryptResult> {
         decryptCallCount += 1
+        decryptBatchCallTargets += targets.toList()
         decryptBatchFailure?.let { throw it }
         return targets.map { target ->
             val plaintext = plaintextByTarget[target]
@@ -154,6 +167,10 @@ class FakeUserContentPort : UserContentPort {
                 message = "User content chunk decryption failed.",
                 httpStatus = HTTP_BAD_REQUEST,
             )
+
+    /** SHA3-256 hex of this string's UTF-8 bytes, matching the server content hash. */
+    private fun String.sha3Hex(): String =
+        MessageDigest.getInstance("SHA3-256").digest(toByteArray(Charsets.UTF_8)).toLowercaseHex()
 
     private companion object {
         const val HTTP_NOT_FOUND: Int = 404

@@ -26,6 +26,7 @@ import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.Firest
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncFeedMetaClient
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncHydrationRecovery
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.FirestoreSyncStateStore
+import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.RoomServerContentHashCache
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.StudioSyncDaos
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.SyncFeedSequenceGapException
 import com.browntowndev.enclave.core.infrastructure.data.remote.firestore.handlers.SearchToolSettingsSyncHandler
@@ -528,6 +529,9 @@ class FirestoreSyncDependenciesFacade
                 daos = FirestoreSyncDaos.from(chatSyncDaos, configSyncDaos, studioSyncDaos),
                 localEncryption = localEncryption,
                 sensitiveSelfHealer = sensitiveSelfHealer,
+                // Cache-less (ENC-1393): this instance serves outbound/context
+                // paths; inbound hydration runs through the local-store
+                // repairer built in buildProductionSyncParts with a real cache.
                 firestoreSensitiveFieldRepairer =
                     FirestoreSensitiveFieldRepairer(
                         StaticSensitiveFieldCatalog(),
@@ -634,6 +638,7 @@ class FirestoreSyncDependenciesFacade
                         StaticSensitiveFieldCatalog(),
                         healer,
                         params.userContentPort,
+                        RoomServerContentHashCache(params.database, healer, params.emitter),
                     )
                 val syncContext =
                     FirestoreSyncDependencies(

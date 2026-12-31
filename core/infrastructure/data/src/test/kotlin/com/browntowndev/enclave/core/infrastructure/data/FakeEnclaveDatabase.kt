@@ -32,6 +32,8 @@ import com.browntowndev.enclave.core.infrastructure.data.local.MessageVisionAnal
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileAnalysisRunDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileCorpusDao
 import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashDao
+import com.browntowndev.enclave.core.infrastructure.data.local.ServerContentHashEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.SteerSegmentDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderDao
@@ -162,6 +164,10 @@ class FakeEnclaveDatabase : EnclaveDatabase() {
 
     override fun cacChatBindingDao(): CacChatBindingDao = fakeCacChatBindingDao
 
+    val fakeServerContentHashDao = FakeServerContentHashDao()
+
+    override fun serverContentHashDao(): ServerContentHashDao = fakeServerContentHashDao
+
     private val fakeOpenHelper = FakeSupportSQLiteOpenHelper()
     private val fakeInvalidationTracker = InvalidationTracker(this)
 
@@ -249,4 +255,51 @@ private fun fakeSupportSQLiteDatabase(): androidx.sqlite.db.SupportSQLiteDatabas
         arrayOf(androidx.sqlite.db.SupportSQLiteDatabase::class.java),
         handler,
     ) as androidx.sqlite.db.SupportSQLiteDatabase
+}
+
+class FakeServerContentHashDao : ServerContentHashDao {
+    /** When true, record/delete writes throw (ENC-1393 sidecar failure tests). */
+    var failOnWrite: Boolean = false
+
+    private fun failIfEnabled() {
+        if (failOnWrite) throw IllegalStateException("fake server content hash dao write failure")
+    }
+
+    private val store = linkedMapOf<Triple<String, String, String>, ServerContentHashEntity>()
+
+    override suspend fun getHash(
+        collectionPath: String,
+        entityId: String,
+        field: String,
+    ): String? = store[Triple(collectionPath, entityId, field)]?.contentHashSha3Hex
+
+    override suspend fun getHashes(
+        collectionPath: String,
+        entityId: String,
+    ): List<ServerContentHashEntity> =
+        store.values.filter { it.collectionPath == collectionPath && it.entityId == entityId }
+
+    override suspend fun upsert(entity: ServerContentHashEntity) {
+        failIfEnabled()
+        store[Triple(entity.collectionPath, entity.entityId, entity.field)] = entity
+    }
+
+    override suspend fun deleteByTarget(
+        collectionPath: String,
+        entityId: String,
+        field: String,
+    ): Int {
+        failIfEnabled()
+        return if (store.remove(Triple(collectionPath, entityId, field)) != null) 1 else 0
+    }
+
+    override suspend fun deleteByEntity(
+        collectionPath: String,
+        entityId: String,
+    ): Int {
+        failIfEnabled()
+        val keys = store.keys.filter { it.first == collectionPath && it.second == entityId }
+        keys.forEach { store.remove(it) }
+        return keys.size
+    }
 }
