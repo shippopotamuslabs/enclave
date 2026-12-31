@@ -48,13 +48,14 @@ class ByokVaultPortImpl
             provider: ApiProvider,
             label: String,
             apiKey: String,
+            supersedesCredentialId: String?,
         ): ByokVaultCredential {
             val providerId =
                 provider.byokVaultProviderId
                     ?: throw InferenceModelNotConfiguredException(
                         "${provider.displayName} credentials cannot be stored in the BYOK vault.",
                     )
-            val text = delegate.executeEnroll(providerId, label, apiKey)
+            val text = delegate.executeEnroll(providerId, label, apiKey, supersedesCredentialId)
             val root = delegate.parseObject(text)
             return delegate.parseMetadata(root)
                 ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
@@ -64,8 +65,9 @@ class ByokVaultPortImpl
             serverProviderId: String,
             label: String,
             apiKey: String,
+            supersedesCredentialId: String?,
         ): String {
-            val text = delegate.executeEnroll(serverProviderId, label, apiKey)
+            val text = delegate.executeEnroll(serverProviderId, label, apiKey, supersedesCredentialId)
             val id =
                 (delegate.parseObject(text)["id"] as? JsonPrimitive)
                     ?.contentOrNull

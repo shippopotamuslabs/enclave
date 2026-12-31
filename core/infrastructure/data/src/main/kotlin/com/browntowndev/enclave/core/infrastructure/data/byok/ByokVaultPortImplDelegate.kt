@@ -35,12 +35,16 @@ internal class ByokVaultPortImplDelegate(
         providerId: String,
         label: String,
         apiKey: String,
+        supersedesCredentialId: String? = null,
     ): String {
         val body =
             buildJsonObject {
                 put("provider", providerId)
                 put("label", label)
                 put("apiKey", apiKey)
+                supersedesCredentialId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { put("supersedesCredentialId", it) }
             }
         return executeAuthorized(BYOK_CREDENTIAL_ENROLL_FUNCTION, body.toString())
     }

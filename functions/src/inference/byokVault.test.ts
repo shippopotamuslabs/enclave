@@ -316,6 +316,142 @@ describe('byokCredentialEnroll', () => {
         expect(res.statusCode).to.equal(429);
         expect(res.errorBody().error.code).to.equal('rate_limited');
     });
+
+    async function enrollOpenai(
+        deps: ByokVaultDeps,
+        body: Record<string, unknown>,
+    ): Promise<FakeResponse> {
+        const res = new FakeResponse();
+        await handleByokCredentialEnroll(enrollRequest(body), res, deps);
+        return res;
+    }
+
+    it('same key enrolled twice returns the same id and stores one record', async () => {
+        const { deps, store } = makeDeps();
+        const first = await enrollOpenai(deps, { provider: 'openai', apiKey: API_KEY });
+        const second = await enrollOpenai(deps, { provider: 'openai', apiKey: API_KEY });
+        expect(first.statusCode).to.equal(200);
+        expect(second.statusCode).to.equal(200);
+        const firstId = (first.jsonBody as { id: string }).id;
+        const secondId = (second.jsonBody as { id: string }).id;
+        expect(secondId).to.equal(firstId);
+        expect((await store.listByProvider('user-a', 'openai')).length).to.equal(1);
+    });
+
+    it('same key with a different label returns the existing credential', async () => {
+        const { deps, store } = makeDeps();
+        const first = await enrollOpenai(deps, {
+            provider: 'openai',
+            label: 'First',
+            apiKey: API_KEY,
+        });
+        const second = await enrollOpenai(deps, {
+            provider: 'openai',
+            label: 'Second',
+            apiKey: API_KEY,
+        });
+        const firstId = (first.jsonBody as { id: string }).id;
+        expect((second.jsonBody as { id: string }).id).to.equal(firstId);
+        expect((second.jsonBody as { id: string; label: string }).label).to.equal('Second');
+        expect((await store.listByProvider('user-a', 'openai')).length).to.equal(1);
+        expect((await store.get('user-a', firstId))?.label).to.equal('Second');
+    });
+
+    it('different key for the same provider without supersedes coexists', async () => {
+        const { deps, store } = makeDeps();
+        const first = await enrollOpenai(deps, { provider: 'openai', apiKey: API_KEY });
+        const second = await enrollOpenai(deps, {
+            provider: 'openai',
+            apiKey: 'sk-other-key-do-not-log',
+        });
+        expect(first.statusCode).to.equal(200);
+        expect(second.statusCode).to.equal(200);
+        expect((second.jsonBody as { id: string }).id).to.not.equal(
+            (first.jsonBody as { id: string }).id,
+        );
+        expect((await store.listByProvider('user-a', 'openai')).length).to.equal(2);
+    });
+
+    it('rotation with supersedes deletes the old credential', async () => {
+        const { deps, store } = makeDeps();
+        const first = await enrollOpenai(deps, { provider: 'openai', apiKey: API_KEY });
+        const firstId = (first.jsonBody as { id: string }).id;
+        const second = await enrollOpenai(deps, {
+            provider: 'openai',
+            apiKey: 'sk-rotated-key-do-not-log',
+            supersedesCredentialId: firstId,
+        });
+        expect(second.statusCode).to.equal(200);
+        expect(await store.get('user-a', firstId)).to.equal(undefined);
+        const records = await store.listByProvider('user-a', 'openai');
+        expect(records.length).to.equal(1);
+        expect(records[0].id).to.equal((second.jsonBody as { id: string }).id);
+    });
+
+    it('supersedes naming a different provider leaves that record untouched', async () => {
+        const { deps, store } = makeDeps();
+        const falRes = await enrollOpenai(deps, { provider: 'fal', apiKey: API_KEY });
+        const falId = (falRes.jsonBody as { id: string }).id;
+        const res = await enrollOpenai(deps, {
+            provider: 'openai',
+            apiKey: 'sk-other-key-do-not-log',
+            supersedesCredentialId: falId,
+        });
+        expect(res.statusCode).to.equal(200);
+        expect(await store.get('user-a', falId)).to.not.equal(undefined);
+    });
+
+    it('supersedes equal to the dedupe hit does not delete the survivor', async () => {
+        const { deps, store } = makeDeps();
+        const first = await enrollOpenai(deps, { provider: 'openai', apiKey: API_KEY });
+        const firstId = (first.jsonBody as { id: string }).id;
+        const second = await enrollOpenai(deps, {
+            provider: 'openai',
+            apiKey: API_KEY,
+            supersedesCredentialId: firstId,
+        });
+        expect(second.statusCode).to.equal(200);
+        expect((second.jsonBody as { id: string }).id).to.equal(firstId);
+        expect(await store.get('user-a', firstId)).to.not.equal(undefined);
+        expect((await store.listByProvider('user-a', 'openai')).length).to.equal(1);
+    });
+
+    it('malformed supersedesCredentialId returns 400 with zero store writes', async () => {
+        const { deps, store } = makeDeps();
+        const counting = countingStore(store);
+        const res = await enrollOpenai(
+            { ...deps, store: counting.store },
+            {
+                provider: 'openai',
+                apiKey: API_KEY,
+                supersedesCredentialId: 'bad/id',
+            },
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(counting.calls.put).to.equal(0);
+        expect(counting.calls.delete).to.equal(0);
+    });
+
+    it('cac same password enrolled twice returns the existing record', async () => {
+        const { deps, store } = makeDeps();
+        const first = await enrollOpenai(deps, {
+            provider: BYOK_CAC_BACKUP_PROVIDER_ID,
+            apiKey: CAC_PASSWORD,
+        });
+        const second = await enrollOpenai(deps, {
+            provider: BYOK_CAC_BACKUP_PROVIDER_ID,
+            apiKey: CAC_PASSWORD,
+        });
+        expect(first.statusCode).to.equal(200);
+        expect(second.statusCode).to.equal(200);
+        expect((second.jsonBody as { id: string }).id).to.equal(
+            (first.jsonBody as { id: string }).id,
+        );
+        expect(
+            (await store.listByProvider('user-a', BYOK_CAC_BACKUP_PROVIDER_ID)).length,
+        ).to.equal(1);
+    });
 });
 
 describe('byokCacCredentialRestore / cac backup kind (ENC-1100)', () => {

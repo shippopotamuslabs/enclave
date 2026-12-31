@@ -131,6 +131,8 @@ class CacCredentialPortImpl
         }
 
         private suspend fun backupToVaultLocked(password: String) {
+            val previouslyStoredVaultId =
+                dataStore.data.first()[CAC_MCP_PASSWORD_VAULT_ID_KEY]
             val newCredentialId =
                 guardedVaultCall(
                     "CAC password vault backup failed",
@@ -153,7 +155,11 @@ class CacCredentialPortImpl
                     true
                 }
             if (!idStored) {
-                deleteVaultCopyLocked(newCredentialId)
+                // Server dedupe can return the credential already stored
+                // on this device; deleting it would remove the live backup.
+                if (newCredentialId != previouslyStoredVaultId) {
+                    deleteVaultCopyLocked(newCredentialId)
+                }
                 return
             }
             // Exactly one server copy: drop every other `cac` row.

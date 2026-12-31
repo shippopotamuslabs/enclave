@@ -51,6 +51,10 @@ export function toByokVaultMetadata(
 export interface ByokVaultStore {
     put(uid: string, record: ByokVaultCredentialRecord): Promise<void>;
     get(uid: string, id: string): Promise<ByokVaultCredentialRecord | undefined>;
+    listByProvider(
+        uid: string,
+        provider: ByokVaultProviderId,
+    ): Promise<ByokVaultCredentialRecord[]>;
     /**
      * Newest `cac` record by `createdAtMs`; ties at the maximum may
      * return any such record. Deleted records are absent, never
@@ -112,6 +116,20 @@ export function createFirestoreByokVaultStore(
             }
             const snap = await credentialDoc(uid, id).get();
             return snap.exists ? toRecord(id, snap.data() ?? {}) : undefined;
+        },
+        async listByProvider(uid, provider) {
+            // Equality-only query: a composite index cannot be assumed.
+            const snap = await credentialCollection(uid)
+                .where('provider', '==', provider)
+                .get();
+            const records: ByokVaultCredentialRecord[] = [];
+            for (const doc of snap.docs) {
+                const record = toRecord(doc.id, doc.data() ?? {});
+                if (record.provider === provider) {
+                    records.push(record);
+                }
+            }
+            return records;
         },
         async getNewestCacBackup(uid) {
             // Equality-only query: a composite index cannot be assumed.
