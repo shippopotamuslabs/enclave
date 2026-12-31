@@ -1,49 +1,39 @@
 # Enclave
 
-Enclave is an Android app that runs AI models on the phone itself. Chat, dictation, image generation, and an agent runtime, with the model files stored on the device and the inference done locally. Cloud providers plug in through your own API keys when you want them: chat, image generation, and video generation at eight providers. Sean Brown builds it under Shippopotamus Labs. The source is public because the app is the portfolio piece and because anyone who wants it can build it.
+Enclave is an AI assistant and agent platform for Android. It chats, writes, generates media, remembers, and does tool-using agent work. Most of that runs on cloud models reached through Enclave's own backend: the app signs you in, the backend serves inference with provided keys, and your own API keys can override them per provider. Models also run on the phone itself when you want local inference. The feature that ties it together is cloud coding environments: the agent can open a real Linux environment, write and run code, build documents, and work with your GitHub repositories, then hand the results back to the phone. Sean Brown builds it under Shippopotamus Labs. The source is public because the app is the portfolio piece and because anyone who wants it can build it.
 
 ## What it does
 
-- Chat with models that run on the device. The download feature pulls GGUF model files from Hugging Face, checks each file against a recorded SHA-256 hash, and stores it on the phone. The catalog lives in `model_config.json` at the repo root.
+- Chat with models that run on the device. The app ships curated on-device model packs; each pack is checked against a recorded SHA-256 hash and stored on the phone. The catalog lives in `model_config.json` at the repo root.
 - Two inference engines. LiteRT-LM serves the models it supports. A llama.cpp build with Arm KleidiAI kernels serves GGUF models via a single NEON build (armv8.2-a+dotprod+fp16+i8mm) on every CPU.
-- Dictation through Whisper. The app records audio and transcribes it on the device through whisper.cpp, wired in through the whisper-android library.
+- Voice input. The app records audio and transcribes it through a cloud speech-to-text service reached through the backend, so transcription quality does not depend on the phone's hardware.
 - Image generation in the Studio screens. Two on-device backends do the work: a diffusion engine written for Qualcomm QNN hardware, and an MNN CPU pipeline (CLIP, UNet, and VAE) that runs on any supported phone. Generation runs in a foreground service, so a long job keeps running with the screen off.
 - Multi-model pipelines. A Mixture-of-Agents worker runs several models against one prompt in stages, with a foreground inference service reporting progress.
 - An agent loop with tool calls, written in Rust. It repairs malformed tool calls, compacts context when a session fills up, and keeps session accounting in one implementation.
 - Text-to-speech playback through a media foreground service.
 - Document generation, extraction, and validation through a second Rust core.
-- Accounts and sync for anyone who wants them. Firebase Auth handles sign-in, Firestore holds synced data in encrypted form (see the vault below), and TypeScript functions in `functions/` run the server side. Crash reports go to Crashlytics. The inference contract in `contracts/INFERENCE_RULES.md` sets on-device inference as the default and treats cloud model providers as opt-in, with the user supplying their own API keys.
-- Zero-knowledge encryption, built around a vault password you set. The password derives the key that unwraps the app's data encryption key. The derived key lives in memory only and is never stored anywhere: the phone stores the wrapped key (optionally bound to biometrics through Android Keystore), and the cloud stores a derivation salt and ciphertext. Data encrypts with AES-GCM on the device before it syncs, and local data encrypts at rest the same way, so Firestore holds ciphertext it cannot read. Sync runs only while the vault is unlocked. Lose the vault password and the synced data stays unreadable, by design.
-- Bring your own key (BYOK) for cloud models. Eight providers wire in. You paste a provider key in Settings; the app fetches that provider's model list, and you assign default models per job.
+- A cloud backend the client actually goes through. Firebase Auth handles sign-in, Firestore holds synced data, and TypeScript functions in `functions/` run the server side. The client never calls a model provider directly and never knows whether a provided key or one of yours served a request: every provider call, search, transcription, and voice job is proxied through the functions, which pick the key. Cloud features require sign-in. Local models work without ever signing in. Crash reports go to Crashlytics.
+- Cloud coding environments. Through the CAC daemon, the agent gets a real Linux environment per session (Python for documents and data work, Node/TypeScript alongside), with GitHub connected through a GitHub App installation. The agent writes and runs code there, produces files such as Word documents, and the results sync back into the app's Library. Document work the user asks for happens in the environment, not in a toy in-app generator.
+- Encryption at rest, in transition. Synced data and local data are stored encrypted (AES-GCM). The current release encrypts on the device under a vault key. That design is being replaced: a migration to envelope encryption backed by Google Cloud KMS is in progress, where per-user keys are wrapped by KMS and decryption happens only inside the backend functions. The reason is the agent platform itself: a cloud agent loop cannot do its work on data the backend is cryptographically barred from reading. Local data stays encrypted under a device key held in Android Keystore.
+- Bring your own key (BYOK) as an override. Cloud models work out of the box on provided keys. If you paste your own provider key in Settings, it takes precedence over the provided key for that provider, and you assign default models per job.
 
 - Studio media generation through the same keys. Image and video jobs dispatch to cloud providers (fal.ai carries image and video models; Google carries Veo video) or to the on-device image backends, per assignment. Generated assets land in the app's media library.
 
-The eight BYOK providers, by what each one carries:
-
-| Provider | Chat | Media generation | Realtime voice |
-| --- | :---: | :---: | :---: |
-| Anthropic | Yes |  |  |
-| OpenAI | Yes |  | Yes |
-| OpenRouter | Yes |  |  |
-| xAI | Yes |  | Yes |
-| Google | Yes | Yes (Veo video) | Yes |
-| Z.ai | Yes |  |  |
-| DeepSeek | Yes |  |  |
-| fal.ai |  | Yes (image and video) |  |
+The providers the backend serves today: OpenRouter for chat (including OpenAI models, reached only through OpenRouter), Meta for chat and streaming speech-to-text, xAI for chat, and fal.ai for image and video generation. The model catalog is data-driven and refreshed server-side; Settings shows three tabs, Enclave Cloud, BYOK, and Local, and the enabled-models screens are built from the served catalog rather than a list baked into the app.
 
 ## Status and distribution
 
-There is no Play Store listing for Enclave, and there will not be one. This repo is the distribution channel. You build the APK from source and install it on your own phone.
+There is no public Play Store listing for Enclave, and there will not be one. Releases ship as APKs on GitHub Releases, and the author also runs Play internal testing. You can always build the APK from source and install it on your own phone.
 
-A desktop companion is in progress in `desktop/`. It is a Rust workspace: an Iced app in four crates (presentation, domain, data, inference) that runs the same `agent_core` loop as the phone. It is unfinished. Local inference is the first problem being worked on and does not run yet. The design shares chats and data with the phone across devices, through the same vault-encrypted sync described above.
+A desktop companion is in progress in `desktop/`. It is a Rust workspace: an Iced app in four crates (presentation, domain, data, inference) that runs the same `agent_core` loop as the phone. It is unfinished. Local inference is the first problem being worked on and does not run yet. The design shares chats and data with the phone across devices, through the same encrypted sync described above, and the longer-term direction is one agent loop with two hosts: on the device for local models, and in the cloud for cloud models.
 
-The build files say version 1.0, versionCode 1. One developer builds and maintains the app, and work is active.
+Release builds take their version from the release pipeline; the current release is v1.2.8. One developer builds and maintains the app, and work is active.
 
 The APK targets arm64 hardware running Android 14 (API 34) or newer. The build ships the arm64-v8a ABI only, so x86_64 emulators cannot run it.
 
 ## Architecture
 
-The build has 22 Gradle modules plus one composite build. Dependencies point inward to `:core:domain`, which holds the domain models and rules. The ports other modules implement live in `:core:application`, alongside the use cases. Feature, data, and native modules adapt storage, network, hardware, and UI around those ports, and `:core:domain` imports no Android framework types. The pinned `contracts/gospel/` submodule's task router (`contracts/gospel/AGENTS.md`) routes to the shared rule set; `contracts/ARCHITECTURE_RULES.md` records Enclave's module graph and local rules.
+The build has 26 Gradle modules plus one composite build. Dependencies point inward to `:core:domain`, which holds the domain models and rules. The ports other modules implement live in `:core:application`, alongside the use cases. Feature, data, and native modules adapt storage, network, hardware, and UI around those ports, and `:core:domain` imports no Android framework types. The pinned `contracts/gospel/` submodule's task router (`contracts/gospel/AGENTS.md`) routes to the shared rule set; `contracts/ARCHITECTURE_RULES.md` records Enclave's module graph and local rules.
 
 Module map, by layer:
 
@@ -104,7 +94,7 @@ The primary diffusion engine in `:local-image-gen-android` runs on Qualcomm QNN 
 
 2. The repo commits `app/google-services.json` (the author's Firebase project, `enclave-497101`), so a clone builds against that backend with no setup. The file is not a secret: it names a project and holds an Android API key that is app-restricted in Google Cloud Console, and the Firestore and Storage rules are the real gate. The build reads the file at configuration time and applies the Google Services and Crashlytics plugins when it is present, so sign-in, Firestore sync, Crashlytics, and Analytics reach the backend the file names.
 
-   Deleting `app/google-services.json` picks the other build shape: the build skips both plugins and still produces an APK, and the app runs with Firebase dark. On-device chat, dictation, image generation, and BYOK providers work. Sign-in stays signed out, Firestore sync stays off, Crashlytics sends nothing, and Analytics sends nothing. A file from your own Firebase project, with the package name `com.browntowndev.enclave`, also works in its place.
+   Deleting `app/google-services.json` picks the other build shape: the build skips both plugins and still produces an APK, and the app runs with Firebase dark. On-device chat, image generation, and local models work. Sign-in stays signed out, Firestore sync stays off, Crashlytics sends nothing, and Analytics sends nothing. A file from your own Firebase project, with the package name `com.browntowndev.enclave`, also works in its place.
 
 3. Fetch the pinned native source trees for the llama build:
 
@@ -112,7 +102,7 @@ The primary diffusion engine in `:local-image-gen-android` runs on Qualcomm QNN 
    scripts/fetch-native-deps.sh
    ```
 
-   The script downloads llama.cpp at tag `b8241` plus the tracked I8MM runtime patch in `llama-android/patches/`, and KleidiAI at `v1.22.0`, into `third_party/`. Neither tree is a submodule or a commit. The llama JNI library is built by CMake from the fetched trees on every build (single NEON variant, ENC-629). The script also fetches `stb_image.h` (pinned, v2.30) into `local-image-gen-android/src/main/cpp/engine/thirdparty/stb/` — the diffusion engine's one hard dependency in that gitignored directory. The optional deps that live there (MNN, tokenizers-cpp, xtensor) stay manual checkouts; without them the engine builds with those runners stubbed.
+   The script downloads llama.cpp at tag `b8241` plus the tracked I8MM runtime patch in `llama-android/patches/`, and KleidiAI at `v1.22.0`, into `third_party/`. Neither tree is a submodule or a commit. The llama JNI library is built by CMake from the fetched trees on every build (single NEON variant, ENC-629). The script also fetches `stb_image.h` (pinned, v2.30) into `local-image-gen-android/src/main/cpp/engine/thirdparty/stb/`, the diffusion engine's one hard dependency in that gitignored directory. The optional deps that live there (MNN, tokenizers-cpp, xtensor) stay manual checkouts; without them the engine builds with those runners stubbed.
 
 4. Build the debug APK:
 
@@ -124,7 +114,7 @@ The primary diffusion engine in `:local-image-gen-android` runs on Qualcomm QNN 
 
 Debug builds sign with the standard debug key, so they install anywhere. Release builds sign with a keystore that stays off this repo (`.keystore/` is gitignored, and the passwords sit in the author's `local.properties`), so the release variant stops at signing for anyone else. The sideload path is the debug build.
 
-On first launch the app offers model downloads. Sizes run large. The first entry in `model_config.json`, MiniCPM-V-4.6 1.3B, is 811,591,648 bytes, and the hash check runs on download and on cold start.
+On first launch the app offers the on-device model packs. Sizes run large, and the hash check runs on download and on cold start.
 
 ## Cold clone status
 
@@ -140,7 +130,7 @@ This repo builds the author's phone builds today. A public cold clone hits gaps 
 
 ## Tests
 
-The repo carries 867 unit test files. Suites concentrate in `:core:domain` (267 files), `:core:infrastructure:data` (199), `:core:infrastructure:inference` (184), and `:feature:chat` (73). Tests run on JUnit 5, with Robolectric for the Android-facing ones and Turbine for flows, per `contracts/UNIT_TESTING.md`.
+Suites concentrate in `:core:domain`, `:core:infrastructure:data`, `:core:infrastructure:inference`, and `:feature:chat`. Tests run on JUnit 5, with Robolectric for the Android-facing ones and Turbine for flows, per `contracts/UNIT_TESTING.md`.
 
 Run the unit tests with:
 
@@ -152,7 +142,7 @@ For example, `./gradlew :app:testDebugUnitTest` runs the app module unit tests.
 
 Instrumented tests exist in `:app`, and the app build file disables the `connected*AndroidTest` tasks, so device test runs take manual re-enabling.
 
-All changes land through a pull request (see `contracts/WORKFLOW.md`): a PR merges when its own CI pipeline is green and its Chomp review has no unaddressed findings. There is no requirement that the branch be up to date with `main`.
+All changes land through a pull request (see `contracts/WORKFLOW.md`): a PR merges when its required checks are green. There is no requirement that the branch be up to date with `main`.
 
 ## Regenerating the Rust bindings
 
