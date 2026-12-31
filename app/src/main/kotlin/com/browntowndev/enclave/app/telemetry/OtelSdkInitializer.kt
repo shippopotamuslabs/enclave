@@ -27,8 +27,10 @@ import javax.inject.Singleton
  *
  * The proxy holds the Grafana key server-side; the only credential on the
  * wire is the signed-in user's Firebase ID token, supplied per export from
- * [FirebaseIdTokenCache] (non-blocking cached read, as the supplier
- * contract requires). Disk buffering is the SDK-side delivery buffer
+ * [FirebaseIdTokenCache]. The fast path is a non-blocking cached read;
+ * only a signed-in user whose token is missing or expired joins the
+ * cache's one in-flight forced refresh, bounded by a timeout inside
+ * the cache (ENC-1334). Disk buffering is the SDK-side delivery buffer
  * behind the app's Room outbox.
  *
  * The cloudfunctions.net alias is used because the canonical Gen 2
@@ -72,27 +74,7 @@ class OtelSdkInitializer
                         configureServiceNameAndSampling()
                         httpExport {
                             baseUrl = otlpProxyBaseUrl(projectId)
-                            headerSupplier {
-                                val gateEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled()
-                                val entitlement = observeEntitlementStateUseCase().value
-                                val authHeader = tokenCache.authorizationHeader()
-                                val decision =
-                                    resolveExportHeaders(
-                                        gateEnabled = gateEnabled,
-                                        entitlement = entitlement,
-                                        authorizationHeader = authHeader,
-                                    )
-                                val formatted = decision.formatForLog()
-                                if (formatted != lastHeaderDecision) {
-                                    lastHeaderDecision = formatted
-                                    if (decision.headers.isEmpty()) {
-                                        DebugLog.w(TAG, "OTLP export header decision=$formatted")
-                                    } else {
-                                        DebugLog.i(TAG, "OTLP export header decision=$formatted")
-                                    }
-                                }
-                                decision.headers
-                            }
+                            headerSupplier { exportHeaders() }
                         }
                         diskBuffering {
                             enabled(true)
@@ -122,6 +104,36 @@ class OtelSdkInitializer
                     "OpenTelemetry SDK init failed: ${TelemetryPiiScrubber.scrub(error.message).orEmpty()}",
                 )
             }
+        }
+
+        private fun exportHeaders(): Map<String, String> {
+            val gateEnabled = errorTrackingGate.isAutomaticErrorTrackingEnabled()
+            val entitlement = observeEntitlementStateUseCase().value
+            // Only an export that will actually carry the header may
+            // wait on a forced refresh (ENC-1334); withheld exports
+            // keep the cached-read diagnostic.
+            val authHeader =
+                if (gateEnabled && entitlement !is EntitlementState.NotEntitled) {
+                    tokenCache.authorizationHeaderForExport()
+                } else {
+                    tokenCache.authorizationHeader()
+                }
+            val decision =
+                resolveExportHeaders(
+                    gateEnabled = gateEnabled,
+                    entitlement = entitlement,
+                    authorizationHeader = authHeader,
+                )
+            val formatted = decision.formatForLog()
+            if (formatted != lastHeaderDecision) {
+                lastHeaderDecision = formatted
+                if (decision.headers.isEmpty()) {
+                    DebugLog.w(TAG, "OTLP export header decision=$formatted")
+                } else {
+                    DebugLog.i(TAG, "OTLP export header decision=$formatted")
+                }
+            }
+            return decision.headers
         }
 
         companion object {
