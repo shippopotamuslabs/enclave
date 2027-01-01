@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.workingdiff
 import com.browntowndev.enclave.application.port.cac.CacWorkingDiffPort
 import com.browntowndev.enclave.application.usecase.cac.FetchCacWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetChatCacEnvironmentUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.testing.CacWorkingDiffFixtures
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
@@ -61,6 +62,43 @@ class CacWorkingDiffViewModelTest {
             advanceUntilIdle()
             val loaded = viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded
             assertTrue(loaded.load is CacWorkingDiffLoadUi.Ready)
+        }
+
+    @Test
+    fun dirtySession_startsCollapsedAndToggleExpandsRows() =
+        runTest {
+            subscribeUiState()
+            seedBinding(CacWorkingDiffFixtures.CHAT_ID, CacWorkingDiffFixtures.SESSION_ID)
+            viewModel.load(CacWorkingDiffFixtures.CHAT_ID)
+            advanceUntilIdle()
+            val ready =
+                (viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded).load
+                    as CacWorkingDiffLoadUi.Ready
+            assertEquals(2, ready.rows.size)
+            assertTrue(ready.rows.none { it.expanded })
+
+            viewModel.onToggleExpanded("README.md")
+            val expanded =
+                (viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded).load
+                    as CacWorkingDiffLoadUi.Ready
+            assertTrue(expanded.rows.single { it.path == "README.md" }.expanded)
+            assertFalse(expanded.rows.single { it.path != "README.md" }.expanded)
+
+            viewModel.onToggleExpanded("README.md")
+            val collapsed =
+                (viewModel.uiState.value.screen as CacWorkingDiffScreenState.Loaded).load
+                    as CacWorkingDiffLoadUi.Ready
+            assertTrue(collapsed.rows.none { it.expanded })
+        }
+
+    @Test
+    fun environment_comesFromTheChatBinding() =
+        runTest {
+            subscribeUiState()
+            seedBinding(CacWorkingDiffFixtures.CHAT_ID, CacWorkingDiffFixtures.SESSION_ID)
+            viewModel.load(CacWorkingDiffFixtures.CHAT_ID)
+            advanceUntilIdle()
+            assertEquals("stratum", viewModel.uiState.value.environment)
         }
 
     @Test
@@ -186,6 +224,7 @@ class CacWorkingDiffViewModelTest {
             FetchChatWorkingDiffUseCase(bindingStore, fetchSession, entitlementPort),
             ObserveEntitlementStateUseCase(entitlementPort),
             errorHandler,
+            GetChatCacEnvironmentUseCase(bindingStore),
         )
 
     private fun TestScope.subscribeUiState() {

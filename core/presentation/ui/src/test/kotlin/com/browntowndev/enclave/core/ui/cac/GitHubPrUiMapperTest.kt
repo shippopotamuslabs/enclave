@@ -16,8 +16,11 @@ class GitHubPrUiMapperTest {
         assertEquals(GitHubPrFixtures.REPO_SLUG, header.repoSlug)
         assertEquals(42, header.number)
         assertEquals(GitHubPrMergeContentUi.Ready, pullRequest.toMergeUi())
-        assertEquals(2, pullRequest.files.map { it.toUi() }.size)
-        assertEquals(GitHubPrFileStatusUi.Added, pullRequest.files.first().toUi().status)
+        val rows = pullRequest.files.map { file ->
+            file.toRowUi(diff = GitHubPrFixtures.mergeReadyDiffs.firstOrNull { it.path == file.path })
+        }
+        assertEquals(2, rows.size)
+        assertEquals(GitHubPrFileStatusUi.Added, rows.first().status)
     }
 
     @Test
@@ -48,10 +51,19 @@ class GitHubPrUiMapperTest {
         val failing = GitHubPrFixtures.failingChecksAndReview
         assertEquals(GitHubPrChecksOverallUi.Failing, failing.checks.toUi().overall)
         assertEquals(GitHubPrReviewDecisionUi.ChangesRequested, failing.review.toUi().decision)
-        val diffs = GitHubPrFixtures.mergeReadyDiffs.map { it.toUi().copy(expanded = true) }
-        assertEquals(2, diffs.size)
-        assertTrue(diffs[1].truncated)
-        assertEquals(GitHubPrDiffLineKindUi.Added, diffs[0].hunks.first().lines.first().kind)
-        assertEquals(GitHubPrDiffLineKindUi.Removed, diffs[1].hunks.first().lines[1].kind)
+        val rows = GitHubPrFixtures.mergeReadyPullRequest.files.map { file ->
+            file.toRowUi(
+                diff = GitHubPrFixtures.mergeReadyDiffs.firstOrNull { it.path == file.path },
+                expanded = true,
+            )
+        }
+        assertEquals(2, rows.size)
+        assertTrue(rows[1].truncated)
+        assertEquals(GitHubPrDiffLineKindUi.Added, rows[0].hunks.first().lines.first().kind)
+        assertEquals(GitHubPrDiffLineKindUi.Removed, rows[1].hunks.first().lines[1].kind)
+        // Line numbers derive from the hunk headers (ENC-1427).
+        val removed = rows[1].hunks.first().lines[1]
+        assertEquals(2, removed.oldLineNumber)
+        assertEquals(null, removed.newLineNumber)
     }
 }

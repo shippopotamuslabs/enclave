@@ -2,15 +2,24 @@ package com.browntowndev.enclave.core.ui.cac
 
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 
-/** Maps a session PR detail snapshot onto the assembled viewer model. */
-fun GitHubSessionPullRequestDetail.toViewerUi(expandedPaths: Set<String> = emptySet()): GitHubPrViewerContentUi =
-    GitHubPrViewerContentUi(
+/** Maps a session PR detail snapshot onto the assembled viewer model (ENC-1427). */
+fun GitHubSessionPullRequestDetail.toViewerUi(expandedPaths: Set<String> = emptySet()): GitHubPrViewerContentUi {
+    val uniqueFiles = pullRequest.files.distinctBy { it.path }
+    val uniqueDiffs = diffs.distinctBy { it.path }
+    val diffsByPath = uniqueDiffs.associateBy { it.path }
+    val filePaths = uniqueFiles.map { it.path }.toSet()
+    val rows =
+        uniqueFiles.map { file ->
+            file.toRowUi(diff = diffsByPath[file.path], expanded = file.path in expandedPaths)
+        } +
+            uniqueDiffs.filter { it.path !in filePaths }.map { it.toRowUi(expanded = it.path in expandedPaths) }
+    return GitHubPrViewerContentUi(
         header = pullRequest.toHeaderUi(),
         checks = checksAndReview.checks.toUi(),
         review = checksAndReview.review.toUi(),
         merge = pullRequest.toMergeUi(),
-        files = pullRequest.files.map { it.toUi() },
-        diffs = diffs.map { it.toUi().copy(expanded = it.path in expandedPaths) },
+        rows = rows,
         truncated = truncated,
         bodyTruncated = bodyTruncated,
     )
+}

@@ -78,13 +78,24 @@ sealed interface GitHubPrMergeContentUi {
 
 enum class GitHubPrFileStatusUi { Added, Removed, Modified, Renamed, Copied, Changed, Unchanged }
 
+/**
+ * One unified file row (ENC-1427): file-list facts (status, counts,
+ * previous path) joined with the file's diff hunks. [fileName] is the
+ * path segment after the last `/`; [directory] is the prefix before it,
+ * or null for root-level files. Both derive in the mappers.
+ */
 @Immutable
-data class GitHubPrFileUi(
+data class GitHubPrFileDiffRowUi(
     val path: String,
+    val fileName: String,
+    val directory: String? = null,
+    val previousPath: String? = null,
     val status: GitHubPrFileStatusUi,
     val additions: Int,
     val deletions: Int,
-    val previousPath: String? = null,
+    val expanded: Boolean = false,
+    val truncated: Boolean = false,
+    val hunks: List<GitHubPrDiffHunkUi> = emptyList(),
 )
 
 enum class GitHubPrDiffLineKindUi { Context, Added, Removed }
@@ -103,10 +114,3 @@ data class GitHubPrDiffHunkUi(
     val lines: List<GitHubPrDiffLineUi>,
 )
 
-@Immutable
-data class GitHubPrFileDiffUi(
-    val path: String,
-    val hunks: List<GitHubPrDiffHunkUi>,
-    val truncated: Boolean,
-    val expanded: Boolean = false,
-)

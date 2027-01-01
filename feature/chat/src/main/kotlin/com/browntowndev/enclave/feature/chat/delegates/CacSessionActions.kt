@@ -44,6 +44,18 @@ class CacSessionActions(
 
     fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
 
+    fun onCacChangesClick() = cacSessionCoordinator.onChangesClick()
+
+    fun onCacChangesSheetDismiss() = cacSessionCoordinator.onChangesSheetDismiss()
+
+    fun onCacChangesSheetFileClick(
+        chatId: String?,
+        onNavigateToWorkingDiff: (String) -> Unit,
+    ) {
+        cacSessionCoordinator.onChangesSheetFileClick()
+        onCacWorkingDiffClick(chatId, onNavigateToWorkingDiff)
+    }
+
     fun onCacStepsClick() = cacSessionCoordinator.onStepsClick()
 
     fun onCacStepsSheetDismiss() = cacSessionCoordinator.onStepsSheetDismiss()

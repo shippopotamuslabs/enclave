@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.workingdiff
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetChatCacEnvironmentUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffLoadUi
 import com.browntowndev.enclave.core.ui.cac.reportCacFailure
@@ -17,11 +18,14 @@ import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.toUi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,6 +34,7 @@ import javax.inject.Inject
 internal const val WORKING_DIFF_LOAD_OPERATION = "chat.workingdiff.load"
 
 /** Loads the chat's CAC working diff and keeps expand state (ENC-1070). */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class CacWorkingDiffViewModel
     @Inject
@@ -37,15 +42,21 @@ class CacWorkingDiffViewModel
         private val fetchChatWorkingDiff: FetchChatWorkingDiffUseCase,
         private val observeEntitlementState: ObserveEntitlementStateUseCase,
         private val errorHandler: ViewModelErrorHandler,
+        private val getChatCacEnvironment: GetChatCacEnvironmentUseCase,
     ) : ViewModel() {
         private val session = MutableStateFlow<WorkingDiffSession>(WorkingDiffSession.Loading())
         private val screenState = MutableStateFlow<CacWorkingDiffScreenState>(CacWorkingDiffScreenState.Loading)
+        private val environmentFlow =
+            session.flatMapLatest { current ->
+                current.chatId?.takeIf { it.isNotBlank() }?.let { getChatCacEnvironment(it) } ?: flowOf(null)
+            }
         val uiState: StateFlow<CacWorkingDiffUiState> =
-            combine(screenState, observeEntitlementState()) { screen, entitlement ->
+            combine(screenState, observeEntitlementState(), environmentFlow) { screen, entitlement, environment ->
                 CacWorkingDiffUiState(
                     access = entitlement.toCacAccess().toUi(),
                     signedOut = entitlement == EntitlementState.SignedOut,
                     screen = screen,
+                    environment = environment,
                 )
             }.stateIn(
                 scope = viewModelScope,
@@ -124,7 +135,7 @@ class CacWorkingDiffViewModel
                 WorkingDiffSession.Loaded(
                     chatId = chatId,
                     diff = diff,
-                    expandedPaths = diff.files.map { it.path }.toSet(),
+                    expandedPaths = emptySet(),
                 ),
             )
         }
@@ -166,6 +177,8 @@ data class CacWorkingDiffUiState(
     val access: CacAccessUi = CacAccessUi.Hidden,
     val signedOut: Boolean = false,
     val screen: CacWorkingDiffScreenState = CacWorkingDiffScreenState.Loading,
+    /** CAC environment bound to the chat, for the header line (ENC-1427); null until bound. */
+    val environment: String? = null,
 )
 
 private sealed interface WorkingDiffSession {

@@ -8,60 +8,37 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
-import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffActions
-import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffViewer
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileList
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListActions
+import com.browntowndev.enclave.core.ui.cac.GitHubPrFileDiffList
+import com.browntowndev.enclave.core.ui.cac.GitHubPrFileDiffListActions
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
-import com.browntowndev.enclave.core.ui.cac.toUi
+import com.browntowndev.enclave.core.ui.cac.toViewerUi
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-
-@Composable
-private fun FileListStates() {
-    val files = GitHubPrFixtures.mergeReadyPullRequest.files.map { it.toUi() }
-    Column(
-        modifier = Modifier.padding(ShippopotamusSpacing.s16),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
-    ) {
-        GitHubPrFileList(GitHubPrLoadUi.Ready(files), gitHubPrFileListCopy, GitHubPrFileListActions())
-        GitHubPrFileList(GitHubPrLoadUi.Loading, gitHubPrFileListCopy, GitHubPrFileListActions())
-        GitHubPrFileList(GitHubPrLoadUi.Empty, gitHubPrFileListCopy, GitHubPrFileListActions())
-        GitHubPrFileList(
-            GitHubPrLoadUi.Failed("Could not load files"),
-            gitHubPrFileListCopy,
-            GitHubPrFileListActions(),
-        )
-    }
-}
+import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 
 @Composable
 private fun DiffStates() {
-    val collapsed = GitHubPrFixtures.mergeReadyDiffs.map { it.toUi() }
-    val expanded = GitHubPrFixtures.mergeReadyDiffs.map { it.toUi().copy(expanded = true) }
+    val detail =
+        GitHubSessionPullRequestDetail(
+            pullRequest = GitHubPrFixtures.mergeReadyPullRequest,
+            diffs = GitHubPrFixtures.mergeReadyDiffs,
+            checksAndReview = GitHubPrFixtures.passingChecksAndReview,
+        )
+    val collapsed = detail.toViewerUi().rows
+    val expanded = detail.toViewerUi(expandedPaths = GitHubPrFixtures.mergeReadyDiffs.map { it.path }.toSet()).rows
     Column(
         modifier = Modifier.padding(ShippopotamusSpacing.s16),
         verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
     ) {
-        GitHubPrDiffViewer(GitHubPrLoadUi.Ready(collapsed), gitHubPrDiffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Ready(expanded), gitHubPrDiffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Loading, gitHubPrDiffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Empty, gitHubPrDiffCopy, GitHubPrDiffActions())
-        GitHubPrDiffViewer(GitHubPrLoadUi.Failed("Could not load the diff"), gitHubPrDiffCopy, GitHubPrDiffActions())
+        GitHubPrFileDiffList(GitHubPrLoadUi.Ready(collapsed), gitHubPrFileDiffListCopy, GitHubPrFileDiffListActions())
+        GitHubPrFileDiffList(GitHubPrLoadUi.Ready(expanded), gitHubPrFileDiffListCopy, GitHubPrFileDiffListActions())
+        GitHubPrFileDiffList(GitHubPrLoadUi.Loading, gitHubPrFileDiffListCopy, GitHubPrFileDiffListActions())
+        GitHubPrFileDiffList(GitHubPrLoadUi.Empty, gitHubPrFileDiffListCopy, GitHubPrFileDiffListActions())
+        GitHubPrFileDiffList(
+            GitHubPrLoadUi.Failed("Could not load the diff"),
+            gitHubPrFileDiffListCopy,
+            GitHubPrFileDiffListActions(),
+        )
     }
-}
-
-@PreviewTest
-@Preview(name = "PR Files Tonal Light", showBackground = true, heightDp = 800)
-@Composable
-fun GitHubPrFilesTonalLightPreview() {
-    ThemedSample(darkTheme = false) { FileListStates() }
-}
-
-@PreviewTest
-@Preview(name = "PR Files Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 800)
-@Composable
-fun GitHubPrFilesTonalDarkPreview() {
-    ThemedSample(darkTheme = true) { FileListStates() }
 }
 
 @PreviewTest
@@ -77,4 +54,3 @@ fun GitHubPrDiffTonalLightPreview() {
 fun GitHubPrDiffTonalDarkPreview() {
     ThemedSample(darkTheme = true) { DiffStates() }
 }
-

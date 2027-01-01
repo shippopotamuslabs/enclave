@@ -76,14 +76,9 @@ private fun GitHubPrViewerReady(
         copy = copy.merge,
         actions = actions.merge,
     )
-    GitHubPrFileList(
-        state = GitHubPrLoadUi.Ready(state.files),
-        copy = copy.files,
-        actions = actions.files,
-    )
-    GitHubPrDiffViewer(
-        state = GitHubPrLoadUi.Ready(state.diffs),
-        copy = copy.diffs,
-        actions = actions.diffs,
+    GitHubPrFileDiffList(
+        state = GitHubPrLoadUi.Ready(state.rows),
+        copy = copy.diffList,
+        actions = actions.diffList,
     )
 }

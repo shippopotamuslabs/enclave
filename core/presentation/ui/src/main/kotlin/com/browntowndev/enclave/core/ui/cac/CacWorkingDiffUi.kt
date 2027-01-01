@@ -9,14 +9,23 @@ sealed interface CacWorkingDiffLoadUi {
 
     data class Clean(
         val baseSha: String,
-    ) : CacWorkingDiffLoadUi
+    ) : CacWorkingDiffLoadUi {
+        /** Short (7-char) SHA for the header base line (ENC-1427). */
+        val baseShaShort: String get() = baseSha.take(7)
+    }
 
     data class Ready(
         val baseSha: String,
         val truncated: Boolean,
-        val files: List<GitHubPrFileUi>,
-        val diffs: List<GitHubPrFileDiffUi>,
-    ) : CacWorkingDiffLoadUi
+        val rows: List<GitHubPrFileDiffRowUi>,
+    ) : CacWorkingDiffLoadUi {
+        /** Short (7-char) SHA for the header base line (ENC-1427). */
+        val baseShaShort: String get() = baseSha.take(7)
+
+        val additions: Int get() = rows.sumOf { it.additions }
+
+        val deletions: Int get() = rows.sumOf { it.deletions }
+    }
 
     data class Failed(
         val message: String,
@@ -29,13 +38,17 @@ data class CacWorkingDiffCopy(
     val loading: String,
     val clean: String,
     val truncated: String,
+    /** Formats the short SHA base label, e.g. "Base %1$s" (ENC-1427). */
     val baseLine: (String) -> String,
-    val files: GitHubPrFileListCopy,
-    val diffs: GitHubPrDiffCopy,
+    /** Muted suffix after the base label, e.g. "· short SHA" (ENC-1427). */
+    val shortShaSuffix: String,
+    val vsWorkingTree: String,
+    val vsWorkingTreeOn: (String) -> String,
+    val filesCount: (Int) -> String,
+    val diffList: GitHubPrFileDiffListCopy,
 )
 
 @Immutable
 data class CacWorkingDiffActions(
-    val onFileSelected: (String) -> Unit = {},
     val onToggleExpanded: (String) -> Unit = {},
 )

@@ -148,6 +148,8 @@ object ShippopotamusPaletteLight {
 
 /** Compose Gospel spacing (UI_DESIGN_SPEC §8.3). The ONLY spacing values for new work. */
 object ShippopotamusSpacing {
+    // Hairline step for dense diff lines; preserves the ENC-1427 render density.
+    val s1: Dp = 1.dp
     val s4: Dp = 4.dp
     val s8: Dp = 8.dp
     val s12: Dp = 12.dp

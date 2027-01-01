@@ -120,7 +120,6 @@
     <string name="cac_github_pr_block_closed">Pull request is closed</string>
     <string name="cac_github_pr_block_merged">Pull request is already merged</string>
     <string name="cac_github_pr_block_unknown">GitHub has not reported mergeability</string>
-    <string name="cac_github_pr_files_empty">No files changed</string>
     <string name="cac_github_pr_diff_empty">No diff to show</string>
     <string name="cac_github_pr_error_missing_chat">Open a chat with a coding session to see the pull request.</string>
     <string name="cac_github_pr_error_unknown_session">This coding session is no longer available.</string>
@@ -132,13 +131,14 @@
     <string name="cac_working_diff_loading">Loading working diff</string>
     <string name="cac_working_diff_clean">No uncommitted changes</string>
     <string name="cac_working_diff_truncated">This working diff is truncated</string>
-    <string name="cac_working_diff_base">Base %1$s</string>
-    <string name="cac_working_diff_files">Files</string>
-    <string name="cac_working_diff_diff">Diff</string>
+    <string name="cac_working_diff_base_short">Base %1$s</string>
+    <string name="cac_working_diff_short_suffix">· short SHA</string>
+    <string name="cac_working_diff_vs_tree">vs. working tree</string>
+    <string name="cac_working_diff_vs_tree_on">vs. working tree on %1$s</string>
+    <string name="cac_working_diff_files_count">%1$d files</string>
+    <string name="cac_working_diff_file_truncated">This diff is truncated</string>
     <string name="cac_working_diff_expand">Show diff</string>
     <string name="cac_working_diff_collapse">Hide diff</string>
-    <string name="cac_working_diff_file_truncated">This diff is truncated</string>
-    <string name="cac_working_diff_counts">+%1$d -%2$d</string>
     <string name="cac_working_diff_renamed">Renamed from %1$s</string>
     <string name="cac_working_diff_status_added">Added</string>
     <string name="cac_working_diff_status_removed">Removed</string>

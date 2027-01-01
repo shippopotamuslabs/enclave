@@ -472,6 +472,24 @@ fun CacStepsSheetEmptyTonalDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "CacBannerCompleteInSitu Tonal Light", showBackground = true)
+@Composable
+fun CacBannerCompleteInSituTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        CacBannerCompleteInSituSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerCompleteInSitu Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerCompleteInSituTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        CacBannerCompleteInSituSample()
+    }
+}
+
 @Composable
 private fun CacDockSample(banner: CacSessionBannerUi) {
     Column(modifier = Modifier.width(400.dp)) {
@@ -969,4 +987,31 @@ private fun CacStepsSheetSingleSample() {
 @Composable
 private fun CacStepsSheetEmptySample() {
     CacStepsSheetSample(rows = emptyList())
+}
+
+@Composable
+private fun CacBannerCompleteInSituSample() {
+    ChatScreenSample(
+        uiState =
+            chatScreenSampleState(
+                isReadOnly = false,
+                secondMessageText = "Show me the session dock",
+            ).copy(
+                cacSession =
+                    CacSessionUiState(
+                        banner =
+                            CacSessionBannerUi(
+                                phase = CacSessionPhaseUi.COMPLETE,
+                                environment = "cac-live-test",
+                                project = "shippopotamuslabs/enclave",
+                                branch = "enc-1032-gateway",
+                                changes = CacDockChangesUi(additions = 91, deletions = 103),
+                                steps = CacDockStepsUi(done = 13, total = 13),
+                                pullRequests = CacDockPullRequestsUi(total = 6, open = 0),
+                            ),
+                        access = CacAccessUi.Live,
+                    ),
+            ),
+        useHost = true,
+    )
 }

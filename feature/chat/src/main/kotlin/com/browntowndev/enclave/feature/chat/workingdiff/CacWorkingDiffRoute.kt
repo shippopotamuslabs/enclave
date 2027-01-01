@@ -14,8 +14,7 @@ import com.browntowndev.enclave.core.ui.cac.CacWorkingDiffScreen
 import com.browntowndev.enclave.feature.chat.CacAccessGate
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.R
-import com.browntowndev.enclave.feature.chat.githubpr.gitHubPrDiffCopy
-import com.browntowndev.enclave.feature.chat.githubpr.gitHubPrFileListCopy
+import com.browntowndev.enclave.feature.chat.githubpr.gitHubPrFileDiffListCopy
 
 /** Hosts the pre-PR working-diff screen for the active chat's CAC session. */
 @Composable
@@ -51,6 +50,7 @@ fun CacWorkingDiffRoute(
                     onToggleExpanded = viewModel::onToggleExpanded,
                 ),
             onBackClick = onNavigateBack,
+            environment = uiState.environment,
         )
     }
 }
@@ -63,9 +63,14 @@ private fun workingDiffCopy(): CacWorkingDiffCopy {
         loading = stringResource(R.string.cac_working_diff_loading),
         clean = stringResource(R.string.cac_working_diff_clean),
         truncated = stringResource(R.string.cac_working_diff_truncated),
-        baseLine = { sha -> resources.getString(R.string.cac_working_diff_base, sha) },
-        files = gitHubPrFileListCopy(stringResource(R.string.cac_working_diff_clean)),
-        diffs = gitHubPrDiffCopy(stringResource(R.string.cac_working_diff_clean)),
+        baseLine = { shortSha -> resources.getString(R.string.cac_working_diff_base_short, shortSha) },
+        shortShaSuffix = stringResource(R.string.cac_working_diff_short_suffix),
+        vsWorkingTree = stringResource(R.string.cac_working_diff_vs_tree),
+        vsWorkingTreeOn = { environment ->
+            resources.getString(R.string.cac_working_diff_vs_tree_on, environment)
+        },
+        filesCount = { count -> resources.getString(R.string.cac_working_diff_files_count, count) },
+        diffList = gitHubPrFileDiffListCopy(stringResource(R.string.cac_working_diff_clean)),
     )
 }
 

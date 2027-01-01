@@ -272,8 +272,10 @@ private fun chatCacSessionActions(
         onRemoteSessionClick = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacRemoteSessionClick,
         onSessionStopClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacSessionStopClick,
         onSessionBannerDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacSessionBannerDismiss,
-        onWorkingDiffClick = {
-            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacWorkingDiffClick(
+        onChangesClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacChangesClick,
+        onChangesSheetDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacChangesSheetDismiss,
+        onChangesSheetFileClick = {
+            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacChangesSheetFileClick(
                 chatCacSessionActionsArgs.getChatId(),
                 chatCacSessionActionsArgs.onNavigateToWorkingDiff,
             )

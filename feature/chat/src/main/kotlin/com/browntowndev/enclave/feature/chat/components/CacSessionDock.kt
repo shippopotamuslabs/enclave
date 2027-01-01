@@ -42,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.cac.diffCountsText
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -90,7 +91,7 @@ fun CacSessionBanner(
                     )
                     CacDockFlowRow(
                         banner = banner,
-                        onDiffClick = callbacks.onDiffClick,
+                        onChangesClick = callbacks.onChangesClick,
                         onStepsClick = callbacks.onStepsClick,
                         onPrClick = callbacks.onPrClick,
                     )
@@ -287,8 +288,6 @@ private fun CacDockChangesPill(
     onClick: () -> Unit,
 ) {
     val label = stringResource(R.string.cac_dock_changes)
-    val additionsColor = EnclaveThemeAccessor.colors.success
-    val deletionsColor = EnclaveThemeAccessor.colors.error
     val text =
         buildAnnotatedString {
             append(label)
@@ -296,9 +295,14 @@ private fun CacDockChangesPill(
                 append(" 0")
             } else {
                 append(" ")
-                withStyle(SpanStyle(color = additionsColor)) { append("+${changes.additions}") }
-                append(" ")
-                withStyle(SpanStyle(color = deletionsColor)) { append("−${changes.deletions}") }
+                append(
+                    diffCountsText(
+                        additions = changes.additions,
+                        deletions = changes.deletions,
+                        additionsColor = EnclaveThemeAccessor.colors.success,
+                        deletionsColor = EnclaveThemeAccessor.colors.error,
+                    ),
+                )
             }
         }
     CacDockPill(onClick = onClick) {
@@ -358,7 +362,7 @@ private fun CacDockPrsPill(
 @Composable
 private fun CacDockFlowRow(
     banner: CacSessionBannerUi,
-    onDiffClick: () -> Unit,
+    onChangesClick: () -> Unit,
     onStepsClick: () -> Unit,
     onPrClick: () -> Unit,
 ) {
@@ -393,7 +397,7 @@ private fun CacDockFlowRow(
             )
         }
         if (changes != null) {
-            CacDockChangesPill(changes = changes, onClick = onDiffClick)
+            CacDockChangesPill(changes = changes, onClick = onChangesClick)
         }
         if (steps != null) {
             CacDockStepsPill(steps = steps, onClick = onStepsClick)
