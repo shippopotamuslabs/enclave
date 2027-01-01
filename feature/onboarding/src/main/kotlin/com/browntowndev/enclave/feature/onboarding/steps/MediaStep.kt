@@ -3,7 +3,6 @@
 package com.browntowndev.enclave.feature.onboarding.steps
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -20,24 +18,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
-import com.browntowndev.enclave.core.ui.theme.ShippopotamusComponentMetrics
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
-import com.browntowndev.enclave.core.ui.theme.accentGradientSpanStyle
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
@@ -180,7 +169,11 @@ private fun androidx.compose.foundation.layout.ColumnScope.MediaStepBody(
                         },
                     ),
             )
-            MediaStepBottomBar(onPrevious = args.onPrevious, onNext = args.onNext)
+            // ENC-1456: shared footer bar (quiet Back + filled Continue pill).
+            OnboardingStepBottomBar(
+                onPrevious = args.onPrevious,
+                forwardAction = OnboardingForwardAction(text = "Continue", onClick = args.onNext),
+            )
         }
     }
 }
@@ -191,45 +184,6 @@ private fun overrideChipLabel(
     displayName: String,
     provider: ApiProviderUi,
 ): String = "Your key · ${displayName.takeIf { it.isNotBlank() } ?: provider.displayName}"
-
-@Composable
-private fun MediaStepHeader() {
-    val colors = EnclaveThemeAccessor.colors
-    val typography = EnclaveThemeAccessor.spec.typography
-    Text(
-        text = "OPTIONAL · BYOK OVERRIDES",
-        style =
-            typography.labelMedium.copy(
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = EnclaveTokens.sectionHeaderLetterSpacing,
-            ),
-        color = colors.accent,
-    )
-    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-    Text(
-        text = "Media &",
-        style = typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-        color = colors.textPrimary,
-    )
-    // ENC-1376 (C17 extended): headline line 2 carries the accent gradient.
-    Text(
-        text =
-            buildAnnotatedString {
-                withStyle(accentGradientSpanStyle()) {
-                    append("plugins.")
-                }
-            },
-        style = typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-        color = colors.textPrimary,
-    )
-    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
-    Text(
-        text = "Bring your own API keys to use them instead of Enclave Cloud.",
-        style = typography.bodyLarge,
-        color = colors.textMuted,
-    )
-    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
-}
 
 private data class MediaStepScrollableContentArgs(
     val scrollState: androidx.compose.foundation.ScrollState,
@@ -252,7 +206,15 @@ private fun androidx.compose.foundation.layout.ColumnScope.MediaStepScrollableCo
                 .fillMaxWidth()
                 .verticalScroll(args.scrollState),
     ) {
-        MediaStepHeader()
+        // ENC-1456: shared header; media keeps the C17 gradient opt-in.
+        OnboardingStepHeader(
+            eyebrow = "OPTIONAL · BYOK OVERRIDES",
+            headlineLine1 = "Media &",
+            headlineLine2 = "plugins.",
+            subcopy = "Bring your own API keys to use them instead of Enclave Cloud.",
+            useGradientLine2 = true,
+        )
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
         MediaCapabilitiesPanel(
             ttsOverrideLabel = args.ttsOverrideLabel,
             imageVideoOverrideLabel = args.imageVideoOverrideLabel,
@@ -269,36 +231,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.MediaStepScrollableCo
             color = EnclaveThemeAccessor.colors.textMuted,
         )
         Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
-    }
-}
-
-@Composable
-private fun MediaStepBottomBar(
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = ShippopotamusSpacing.s16),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        EnclaveTextButton(
-            text = "Back",
-            onClick = onPrevious,
-            color = EnclaveThemeAccessor.colors.textMuted,
-        )
-        // ENC-1376: Continue is the only forward action (fixed-width pill);
-        // the width rides a Box because the primary button fills its parent.
-        Box(modifier = Modifier.width(ShippopotamusComponentMetrics.buttonWidthLarge)) {
-            EnclavePrimaryButton(
-                text = "Continue",
-                onClick = onNext,
-                modifier = Modifier.height(ShippopotamusComponentMetrics.buttonHeightLarge),
-            )
-        }
     }
 }
 

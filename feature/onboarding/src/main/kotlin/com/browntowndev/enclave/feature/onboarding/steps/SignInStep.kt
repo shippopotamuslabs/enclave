@@ -10,19 +10,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
-import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.GoogleSignInButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.onboarding.OnboardingSignInUi
 
 /** Sign-in step (ENC-588, ENC-1451): required Google sign-in. Continue shows only once signed in. */
@@ -37,13 +36,26 @@ fun SignInStep(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 24.dp),
+                .padding(
+                    horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
+                    vertical = ShippopotamusSpacing.s24,
+                ),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // ENC-1376: FULL flow segment 1 of 4.
             OnboardingTimelineBar(OnboardingTimelineStep.SIGN_IN)
-            SignInHeader()
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+            // ENC-1456: paywall/media header pattern. The subcopy swaps
+            // "unlock" for "use" per gospel voice (banned verb cosplay);
+            // meaning is unchanged.
+            OnboardingStepHeader(
+                eyebrow = "SIGN IN",
+                headlineLine1 = "One account.",
+                headlineLine2 = "Every device.",
+                subcopy = "Sign in to sync your chats and models across devices and use Enclave Cloud.",
+            )
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
             SignInBody(
                 signInState = signInState,
                 signInError = signInError,
@@ -59,38 +71,21 @@ fun SignInStep(
 }
 
 @Composable
-private fun SignInHeader() {
-    Spacer(modifier = Modifier.height(16.dp))
-    Text(
-        text = "SIGN IN",
-        style =
-            EnclaveThemeAccessor.spec.typography.headlineSmall.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
-            ),
-        color = EnclaveThemeAccessor.colors.accent,
-    )
-    Spacer(modifier = Modifier.height(12.dp))
-    Text(
-        text = "Sign in to sync your chats and models across devices and unlock Enclave Cloud.",
-        style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-        color = EnclaveThemeAccessor.colors.textMuted,
-    )
-    Spacer(modifier = Modifier.height(24.dp))
-}
-
-@Composable
 private fun SignInBody(
     signInState: OnboardingSignInUi,
     signInError: String?,
     onSignInClick: () -> Unit,
 ) {
-    EnclavePanel(modifier = Modifier.fillMaxWidth()) {
+    // ENC-1456: spec panel (filled, borderless, extraLarge corner).
+    EnclavePanel(
+        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraLargeCorner),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(20.dp),
+                    .padding(ShippopotamusSpacing.s16),
         ) {
             when (signInState) {
                 OnboardingSignInUi.SIGNED_IN -> {
@@ -101,7 +96,7 @@ private fun SignInBody(
                                 .copy(fontWeight = FontWeight.Bold),
                         color = EnclaveThemeAccessor.colors.textPrimary,
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
                     Text(
                         text = "Tap Continue to see your Enclave Cloud plan.",
                         style = EnclaveThemeAccessor.spec.typography.bodyLarge,
@@ -112,7 +107,7 @@ private fun SignInBody(
                     Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                         EnclaveCircularProgressIndicator()
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
                     Text(
                         text = "Signing you in…",
                         style = EnclaveThemeAccessor.spec.typography.bodyLarge,
@@ -122,7 +117,7 @@ private fun SignInBody(
                 OnboardingSignInUi.SIGNED_OUT -> {
                     GoogleSignInButton(onClick = onSignInClick)
                     signInError?.let { error ->
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s12))
                         Text(
                             text = error,
                             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
@@ -141,28 +136,18 @@ private fun SignInBottomBar(
     onNext: () -> Unit,
     onPrevious: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        val isSigningIn = signInState == OnboardingSignInUi.SIGNING_IN
-        EnclaveSecondaryButton(
-            text = "BACK",
-            onClick = onPrevious,
-            modifier = Modifier.weight(1f),
-            enabled = !isSigningIn,
-        )
-        if (signInState == OnboardingSignInUi.SIGNED_IN) {
-            EnclavePrimaryButton(
-                text = "CONTINUE",
-                onClick = onNext,
-                modifier = Modifier.weight(1.5f),
-            )
-        }
-    }
+    // ENC-1456: Continue shows only once signed in (ENC-1451); the Google
+    // button in the panel stays the brand-spec sign-in action signed out.
+    OnboardingStepBottomBar(
+        onPrevious = onPrevious,
+        forwardAction =
+            if (signInState == OnboardingSignInUi.SIGNED_IN) {
+                OnboardingForwardAction(text = "Continue", onClick = onNext)
+            } else {
+                null
+            },
+        previousEnabled = signInState != OnboardingSignInUi.SIGNING_IN,
+    )
 }
 
 @Preview(name = "SignInStep — Light", showBackground = true)

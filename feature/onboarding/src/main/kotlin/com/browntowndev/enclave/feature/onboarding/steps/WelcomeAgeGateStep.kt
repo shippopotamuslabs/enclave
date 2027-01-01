@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,16 +25,17 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePanel
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.sheet.TosBottomSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusComponentMetrics
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.onboarding.OnboardingViewModel
 
 data class WelcomeToggleStates(
@@ -51,7 +53,7 @@ data class WelcomeStepFooter(
     val onNext: () -> Unit,
     val isSaving: Boolean = false,
     val saveError: String? = null,
-    val continueButtonText: String = "CONTINUE",
+    val continueButtonText: String = "Continue",
 )
 
 @Composable
@@ -73,47 +75,36 @@ fun WelcomeAgeGateStep(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding, vertical = 24.dp),
+                .padding(
+                    horizontal = EnclaveThemeAccessor.screenHorizontalPadding,
+                    vertical = ShippopotamusSpacing.s24,
+                ),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
             timelineStep?.let { OnboardingTimelineBar(it) }
-            Spacer(modifier = Modifier.height(48.dp))
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+            // ENC-1456: eyebrow + two-line headline + subscription-first
+            // subcopy. It promises the Enclave Cloud path only; it must not
+            // revive the former key-first entry ("Your models. Your keys.
+            // Your vault.").
+            OnboardingStepHeader(
+                eyebrow = "WELCOME TO ENCLAVE",
+                headlineLine1 = "Every model.",
+                headlineLine2 = "Ready to run.",
+                subcopy = "Enclave Cloud runs the models for you. Subscribe to start chatting.",
+            )
+            Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24))
 
-            EnclavePanel(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                ) {
-                    WelcomeAgeGateHeader()
-
-                    WelcomeAgeGateSection(
-                        checked = toggles.ageConfirmed,
-                        onCheckedChange = toggles.onAgeConfirmedChange,
-                    )
-
-                    WelcomeTrackingSection(
-                        checked = toggles.automaticErrorTrackingEnabled,
-                        onCheckedChange = toggles.onAutomaticErrorTrackingChange,
-                    )
-
-                    WelcomeTosSection(
-                        tosReviewed = toggles.tosReviewed,
-                        tosAccepted = toggles.tosAccepted,
-                        onTosAcceptedChange = toggles.onTosAcceptedChange,
-                        onReviewTos = {
-                            showTosBottomSheet = true
-                            toggles.onTosReviewedChange(true)
-                        },
-                    )
-                }
-            }
+            WelcomeLegalPanel(
+                toggles = toggles,
+                onReviewTos = {
+                    showTosBottomSheet = true
+                    toggles.onTosReviewedChange(true)
+                },
+            )
 
             WelcomeSaveError(saveError = footer.saveError)
         }
@@ -128,25 +119,38 @@ fun WelcomeAgeGateStep(
 }
 
 @Composable
-private fun WelcomeAgeGateHeader() {
-    Text(
-        text = "WELCOME TO ENCLAVE",
-        style =
-            EnclaveThemeAccessor.spec.typography.headlineMedium.copy(
-                fontWeight = FontWeight.Black,
-                letterSpacing = EnclaveThemeAccessor.spec.typography.onboardingHeadingLetterSpacing,
-            ),
-        color = EnclaveThemeAccessor.colors.accent,
-    )
-    Spacer(modifier = Modifier.height(12.dp))
-    Text(
-        text = "Your models. Your keys. Your vault.",
-        style =
-            EnclaveThemeAccessor.spec.typography.bodyLarge.copy(
-                fontWeight = FontWeight.Medium,
-            ),
-        color = EnclaveThemeAccessor.colors.textPrimary,
-    )
+private fun WelcomeLegalPanel(
+    toggles: WelcomeToggleStates,
+    onReviewTos: () -> Unit,
+) {
+    // ENC-1456: spec panel (filled, borderless, extraLarge corner) holding
+    // only the legal rows; the header above matches the paywall/media steps.
+    EnclavePanel(
+        shape = RoundedCornerShape(EnclaveThemeAccessor.shapes.extraLargeCorner),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(ShippopotamusSpacing.s16),
+        ) {
+            WelcomeAgeGateSection(
+                checked = toggles.ageConfirmed,
+                onCheckedChange = toggles.onAgeConfirmedChange,
+            )
+            WelcomeTrackingSection(
+                checked = toggles.automaticErrorTrackingEnabled,
+                onCheckedChange = toggles.onAutomaticErrorTrackingChange,
+            )
+            WelcomeTosSection(
+                tosReviewed = toggles.tosReviewed,
+                tosAccepted = toggles.tosAccepted,
+                onTosAcceptedChange = toggles.onTosAcceptedChange,
+                onReviewTos = onReviewTos,
+            )
+        }
+    }
 }
 
 @Composable
@@ -154,9 +158,6 @@ private fun WelcomeAgeGateSection(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Spacer(modifier = Modifier.height(24.dp))
-    EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
-    Spacer(modifier = Modifier.height(24.dp))
     AgeGateCheckboxRow(
         ageGateCheckboxRowArgs =
             AgeGateCheckboxRowArgs(
@@ -173,7 +174,9 @@ private fun WelcomeTrackingSection(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+    EnclaveDivider(color = EnclaveThemeAccessor.colors.borderSubtle.copy(alpha = 0.60f))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
     AgeGateCheckboxRow(
         ageGateCheckboxRowArgs =
             AgeGateCheckboxRowArgs(
@@ -183,7 +186,7 @@ private fun WelcomeTrackingSection(
                 contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
             ),
     )
-    Spacer(modifier = Modifier.height(8.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
     Text(
         text =
             "Optional. When enabled, Enclave may send error diagnostics to help " +
@@ -200,15 +203,15 @@ private fun WelcomeTosSection(
     onTosAcceptedChange: (Boolean) -> Unit,
     onReviewTos: () -> Unit,
 ) {
-    Spacer(modifier = Modifier.height(24.dp))
-    EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
+    EnclaveDivider(color = EnclaveThemeAccessor.colors.borderSubtle.copy(alpha = 0.60f))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
     EnclaveSecondaryButton(
-        text = "REVIEW TERMS OF SERVICE",
+        text = "Review Terms of Service",
         onClick = onReviewTos,
         modifier = Modifier.fillMaxWidth(),
     )
-    Spacer(modifier = Modifier.height(16.dp))
+    Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
     AgeGateCheckboxRow(
         ageGateCheckboxRowArgs =
             AgeGateCheckboxRowArgs(
@@ -220,12 +223,12 @@ private fun WelcomeTosSection(
             ),
     )
     if (!tosReviewed) {
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s4))
         Text(
             text = "Please review the Terms of Service to enable agreement.",
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             color = EnclaveThemeAccessor.colors.textMuted.copy(alpha = 0.7f),
-            modifier = Modifier.padding(start = 48.dp),
+            modifier = Modifier.padding(start = ShippopotamusSpacing.s48),
         )
     }
 }
@@ -233,12 +236,12 @@ private fun WelcomeTosSection(
 @Composable
 private fun WelcomeSaveError(saveError: String?) {
     saveError?.let {
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s16))
         Text(
             text = it,
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             color = EnclaveThemeAccessor.colors.error,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = ShippopotamusSpacing.s4),
         )
     }
 }
@@ -262,7 +265,7 @@ private fun WelcomeBottomAction(
             text = continueButtonText,
             onClick = onNext,
             enabled = enabled,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.height(ShippopotamusComponentMetrics.buttonHeightLarge),
         )
     }
 }
@@ -314,7 +317,7 @@ private fun AgeGateCheckboxRow(
                 } else {
                     EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f)
                 },
-            modifier = Modifier.padding(start = 12.dp),
+            modifier = Modifier.padding(start = ShippopotamusSpacing.s12),
         )
     }
 }

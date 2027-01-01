@@ -205,7 +205,7 @@ private fun OnboardingWelcomePage(
                     isSaving = uiState.isSaving,
                     saveError = uiState.saveError,
                     // ENC-1455: a failed completion wait retries from here.
-                    continueButtonText = if (uiState.saveError == null) "GET STARTED" else "RETRY",
+                    continueButtonText = if (uiState.saveError == null) "Get started" else "Retry",
                 )
             } else {
                 WelcomeStepFooter(

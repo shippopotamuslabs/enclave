@@ -17,9 +17,11 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
- * ENC-1451 (C6): the CONTINUE affordance exists only on the entitled /
- * signed-in paths. Signed-out sign-in and every non-entitled plan state
- * render no CONTINUE node; the entitled paths render it and fire onNext.
+ * ENC-1451 (C6), ENC-1456 labels: the Continue affordance exists only on
+ * the entitled / signed-in paths. Sign-in labels are sentence case
+ * ("Continue" / "Back"); the untouched plan step keeps "CONTINUE".
+ * Signed-out sign-in and every non-entitled plan state render no Continue
+ * node; the entitled paths render it and fire onNext.
  */
 @ExtendWith(RobolectricExtension::class)
 class OnboardingStepContinueVisibilityTest {
@@ -74,8 +76,8 @@ class OnboardingStepContinueVisibilityTest {
     fun signedOutSignIn_hasNoContinueNode() {
         setSignInContent(OnboardingSignInUi.SIGNED_OUT) {}
 
-        composeExtension.onNodeWithText("CONTINUE").assertDoesNotExist()
-        composeExtension.onNodeWithText("BACK").assertIsDisplayed()
+        composeExtension.onNodeWithText("Continue").assertDoesNotExist()
+        composeExtension.onNodeWithText("Back").assertIsDisplayed()
     }
 
     @Test
@@ -83,7 +85,7 @@ class OnboardingStepContinueVisibilityTest {
         val clicks = mutableListOf<Unit>()
         setSignInContent(OnboardingSignInUi.SIGNED_IN) { clicks.add(Unit) }
 
-        composeExtension.onNodeWithText("CONTINUE").assertIsDisplayed().performClick()
+        composeExtension.onNodeWithText("Continue").assertIsDisplayed().performClick()
 
         assertEquals(1, clicks.size)
     }
