@@ -1,9 +1,6 @@
 package com.browntowndev.enclave.feature.chat.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,17 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ForkRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.cac.diffCountsText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
@@ -92,48 +86,11 @@ private fun CacPrTabRow(
     selectedTab: CacPrTabUi,
     onTabSelected: (CacPrTabUi) -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
-    ) {
-        CacPrTabUi.entries.forEach { tab ->
-            CacPrTabChip(
-                tab = tab,
-                selected = tab == selectedTab,
-                onClick = { onTabSelected(tab) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun CacPrTabChip(
-    tab: CacPrTabUi,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val background =
-        if (selected) EnclaveThemeAccessor.colors.accent else EnclaveThemeAccessor.colors.surfaceSunken
-    val labelColor =
-        if (selected) EnclaveThemeAccessor.colors.onAccent else EnclaveThemeAccessor.colors.textMuted
-    Text(
-        text = prTabLabel(tab),
-        style =
-            EnclaveThemeAccessor.spec.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-        color = labelColor,
-        maxLines = 1,
-        softWrap = false,
-        modifier =
-            Modifier
-                .clip(EnclaveThemeAccessor.shapes.pillShape)
-                .background(background)
-                .defaultMinSize(minHeight = 40.dp)
-                .minimumInteractiveComponentSize()
-                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
-                .padding(horizontal = ShippopotamusSpacing.s16, vertical = ShippopotamusSpacing.s8),
+    EnclaveSegmentedControl(
+        options = CacPrTabUi.entries.map { prTabLabel(it) },
+        selectedIndex = selectedTab.ordinal,
+        onOptionSelected = { index -> onTabSelected(CacPrTabUi.entries[index]) },
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 
