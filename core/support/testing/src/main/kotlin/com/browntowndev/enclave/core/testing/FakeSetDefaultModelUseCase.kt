@@ -10,7 +10,10 @@ import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
  *
  * [Args]/[calls] record the sealed target in call order. Outcomes are
  * returned from [outcomeQueue] in order, falling back to [outcomeToReturn]
- * once the queue is exhausted.
+ * once the queue is exhausted. When [onSuccess] is set, a successful
+ * assignment also invokes it (ENC-1455: tests that need the assignment
+ * visible in a defaults port wire the port write explicitly; the
+ * default null leaves the assignment invisible).
  */
 class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
     data class Args(
@@ -25,11 +28,18 @@ class FakeSetDefaultModelUseCase : SetDefaultModelUseCase {
 
     var outcomeToReturn: SetDefaultModelOutcome = SetDefaultModelOutcome.Success
 
+    /** Runs after a successful assignment; null by default (invisible assignment). */
+    var onSuccess: (suspend (ModelType, DefaultModelTarget) -> Unit)? = null
+
     override suspend fun invoke(
         modelType: ModelType,
         target: DefaultModelTarget,
     ): SetDefaultModelOutcome {
         calls += Args(modelType, target)
-        return if (outcomeQueue.isEmpty()) outcomeToReturn else outcomeQueue.removeAt(0)
+        val outcome = if (outcomeQueue.isEmpty()) outcomeToReturn else outcomeQueue.removeAt(0)
+        if (outcome == SetDefaultModelOutcome.Success) {
+            onSuccess?.invoke(modelType, target)
+        }
+        return outcome
     }
 }

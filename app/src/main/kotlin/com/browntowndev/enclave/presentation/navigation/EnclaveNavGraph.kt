@@ -14,10 +14,17 @@ fun EnclaveNavGraph(
     navController: NavHostController,
     onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
     args: EnclaveNavGraphArgs,
+    // Required (no admitted default): every caller states its gate
+    // reading explicitly, so a future caller cannot fail open into chat.
+    isOnboardingCompletionAdmitted: () -> Boolean,
 ) {
     // rememberUpdatedState so the once-built NavHost graph reads the current
     // flag at navigate time instead of the onboarding-time capture (ENC-588).
     val hasProvidedDefaultState = rememberUpdatedState(args.hasProvidedDefault)
+    // ENC-1450: same navigate-time reading for the entitlement gate, so a
+    // completion under the SignIn disposition stays on onboarding instead
+    // of navigating into app content.
+    val completionAdmittedState = rememberUpdatedState(isOnboardingCompletionAdmitted)
     val chatActions = chatNavActions(navController = navController, onShowSnackbar = onShowSnackbar)
     val historyActions = historyNavActions(navController)
     val studioActions = studioNavActions(navController = navController, onShowSnackbar = onShowSnackbar)
@@ -40,6 +47,7 @@ fun EnclaveNavGraph(
                     hasProvidedDefaultProvider = { hasProvidedDefaultState.value },
                     refreshDownloadPlan = args.refreshDownloadPlan,
                     isSharedChatImportAllowed = args.isSharedChatImportAllowed,
+                    isCompletionAdmittedProvider = { completionAdmittedState.value() },
                 ),
         )
     }
@@ -61,6 +69,7 @@ private class EnclaveNavHostArgs(
     val hasProvidedDefaultProvider: () -> Boolean,
     val refreshDownloadPlan: DownloadPlanRefresher?,
     val isSharedChatImportAllowed: Boolean,
+    val isCompletionAdmittedProvider: () -> Boolean,
 )
 
 private fun chatNavActions(
@@ -188,14 +197,21 @@ private fun androidx.navigation.NavGraphBuilder.enclaveNavHostGraph(
 ) {
     onboardingNavGraph(
         onOnboardingComplete = {
-            val targetRoute =
-                postOnboardingTargetRoute(
-                    modelsResult = args.modelsResult,
-                    errorMessage = args.errorMessage,
-                    hasProvidedDefaultProvider = args.hasProvidedDefaultProvider,
-                )
-            navController.navigate(targetRoute) {
-                popUpTo(Routes.ONBOARDING) { inclusive = true }
+            // ENC-1450: under the SignIn disposition completion stays on
+            // onboarding; only Bypass/Admit may navigate into the app.
+            if (args.isCompletionAdmittedProvider()) {
+                val targetRoute =
+                    postOnboardingTargetRoute(
+                        modelsResult = args.modelsResult,
+                        errorMessage = args.errorMessage,
+                        hasProvidedDefaultProvider = args.hasProvidedDefaultProvider,
+                    )
+                navController.navigate(targetRoute) {
+                    // launchSingleTop covers the gate-flip rebuild landing
+                    // on the same target first (ENC-1450 F3 race).
+                    launchSingleTop = true
+                    popUpTo(Routes.ONBOARDING) { inclusive = true }
+                }
             }
         },
     )

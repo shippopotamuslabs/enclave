@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraph
@@ -114,7 +115,7 @@ fun EnclaveApp(
         EntitlementRouteEffect(
             viewModel = viewModel,
             gate = appUiState.entitlementGate,
-            onNavigateToSignIn = { navController.navigate(Routes.ONBOARDING) { launchSingleTop = true } },
+            onNavigateToSignIn = { navigateToOnboardingRoot(navController) },
         )
 
         val paywallViewModel: PaywallViewModel = hiltViewModel()
@@ -122,7 +123,7 @@ fun EnclaveApp(
             { message, actionLabel, onActionClick -> showEnclaveSnackbar(scope, snackbarHostState, message, actionLabel, onActionClick) }
 
         EntitlementGateBox(
-            gate = appUiState.entitlementGate,
+            uiState = appUiState,
             onRetryClick = viewModel::onRetryEntitlementClick,
             onSignOutClick = paywallViewModel::onSignOutClick,
             snackbarHostState = snackbarHostState,
@@ -131,11 +132,13 @@ fun EnclaveApp(
                 EnclaveNavGraph(
                     navController = navController,
                     onShowSnackbar = onShowSnackbar,
-                    args = navArgs,
+                    args = navArgs.withGateStartDestination(appUiState.entitlementGate),
+                    isOnboardingCompletionAdmitted = { appUiState.isCompletionAdmitted() },
                 )
                 SharedChatDeepLinkEffect(
                     navigationIntent = navigationIntent,
                     route = initialRoute,
+                    gate = appUiState.entitlementGate,
                     handlers =
                         DeepLinkHandlers(
                             onNavigate = { navController.navigate(it) },
@@ -160,23 +163,38 @@ private class DeepLinkHandlers(
 private fun SharedChatDeepLinkEffect(
     navigationIntent: Intent?,
     route: String,
+    gate: EntitlementGatePresentation,
     handlers: DeepLinkHandlers,
 ) {
-    LaunchedEffect(navigationIntent, route) {
+    // Keyed on gate so a parked intent reruns when admission settles.
+    LaunchedEffect(navigationIntent, route, gate) {
+        // ENC-1450 correction: handle deep links only under Admit. While
+        // not admitted, return before any handled marking, so the intent
+        // stays parked and can proceed after admission. Handled tracking
+        // itself stays identity-based in EnclaveAppViewModel.
+        if (!gate.allowsDeepLinkHandling()) return@LaunchedEffect
         val intent = navigationIntent ?: return@LaunchedEffect
-        if (intent.action != Intent.ACTION_VIEW) return@LaunchedEffect
-        val intentData = intent.data ?: return@LaunchedEffect
-        if (handlers.isHandled(intent)) return@LaunchedEffect
-        val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
-        if (sharedRoute != null) {
-            if (Routes.isSharedChatDeepLinkAllowed(route)) {
-                handlers.markHandled(intent)
-                handlers.onNavigate(sharedRoute)
-            }
-        } else {
+        handleDeepLinkIntent(intent = intent, route = route, handlers = handlers)
+    }
+}
+
+private fun handleDeepLinkIntent(
+    intent: Intent,
+    route: String,
+    handlers: DeepLinkHandlers,
+) {
+    if (intent.action != Intent.ACTION_VIEW) return
+    val intentData = intent.data ?: return
+    if (handlers.isHandled(intent)) return
+    val sharedRoute = Routes.parseSharedChatDeepLinkRoute(intentData.toString())
+    if (sharedRoute != null) {
+        if (Routes.isSharedChatDeepLinkAllowed(route)) {
             handlers.markHandled(intent)
-            handlers.onHandleDeepLink(intent)
+            handlers.onNavigate(sharedRoute)
         }
+    } else {
+        handlers.markHandled(intent)
+        handlers.onHandleDeepLink(intent)
     }
 }
 
@@ -195,12 +213,22 @@ private fun EntitlementRouteEffect(
             }
         }
     }
-    LaunchedEffect(gate, pendingSignInNavigation) {
-        val navHostAttached =
-            gate == EntitlementGatePresentation.Bypass || gate == EntitlementGatePresentation.Admit
-        if (pendingSignInNavigation && navHostAttached) {
-            pendingSignInNavigation = false
+    // ENC-1450: the SignIn gate disposition routes to sign-in on its own,
+    // without a downstream denial event.
+    LaunchedEffect(gate) {
+        if (gate == EntitlementGatePresentation.SignIn) {
             currentOnNavigateToSignIn()
+        }
+    }
+    // Downstream SignIn events keep the existing hold-until-attached
+    // behavior. A pending event that settles under SignIn is consumed
+    // without a second navigation, since the gate effect above owns it.
+    LaunchedEffect(gate, pendingSignInNavigation) {
+        if (pendingSignInNavigation && gate.mountsNavGraph()) {
+            pendingSignInNavigation = false
+            if (gate != EntitlementGatePresentation.SignIn) {
+                currentOnNavigateToSignIn()
+            }
         }
     }
 }
@@ -217,26 +245,39 @@ private fun ErrorSnackbarEffect(
     }
 }
 
+// ENC-1450: sign-in routing clears the back stack to the onboarding root,
+// so Back cannot return to app content. Onboarding completion may navigate
+// into the app only under these admitted dispositions.
+private fun navigateToOnboardingRoot(navController: NavController) {
+    navController.navigate(Routes.ONBOARDING) {
+        launchSingleTop = true
+        popUpTo(navController.graph.id) { inclusive = true }
+    }
+}
+
 @Composable
 private fun EntitlementGateBox(
-    gate: EntitlementGatePresentation,
+    uiState: EnclaveAppUiState,
     onRetryClick: () -> Unit,
     onSignOutClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
     navGraphContent: @Composable () -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
-        when (gate) {
-            EntitlementGatePresentation.Loading -> EntitlementLoadingScreen(onSignOutClick = onSignOutClick)
-            EntitlementGatePresentation.Error ->
+        // ENC-1450 correction: mounting follows the canonical predicate.
+        // SignIn mounts so the route effect can reach the onboarding
+        // root; it never admits app content.
+        when {
+            uiState.entitlementGate.mountsNavGraph() -> navGraphContent()
+            // ENC-1450: Sign out is offered only to a SignedIn presence.
+            uiState.entitlementGate == EntitlementGatePresentation.Loading ->
+                EntitlementLoadingScreen(onSignOutClick = if (uiState.isSignedIn) onSignOutClick else null)
+            uiState.entitlementGate == EntitlementGatePresentation.Error ->
                 EntitlementErrorScreen(
                     onRetryClick = onRetryClick,
                     onSignOutClick = onSignOutClick,
                 )
-            EntitlementGatePresentation.Paywall -> PaywallRoute()
-            EntitlementGatePresentation.Bypass,
-            EntitlementGatePresentation.Admit,
-            -> navGraphContent()
+            else -> PaywallRoute()
         }
         SnackbarHost(
             hostState = snackbarHostState,

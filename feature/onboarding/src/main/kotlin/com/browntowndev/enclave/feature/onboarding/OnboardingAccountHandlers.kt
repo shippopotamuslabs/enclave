@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,28 +11,21 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/**
- * Enclave Cloud subscribe web hop (ENC-588). The existing web page stays the
- * checkout entry point; the reactive entitlement listener plus the manual
- * refresh on the plan step cover webhook lag after the browser returns.
- */
-internal const val ONBOARDING_SUBSCRIBE_URL = "https://shippopotamuslabs.com/enclave/subscribe"
-
 /** Maps the domain entitlement onto the plan step's presentation state. */
 internal fun EntitlementState.toPlanUi(): OnboardingPlanUi =
     when (this) {
         is EntitlementState.Entitled -> OnboardingPlanUi.ENTITLED
         EntitlementState.NotEntitled -> OnboardingPlanUi.NOT_ENTITLED
         EntitlementState.SignedOut -> OnboardingPlanUi.SIGNED_OUT
-        EntitlementState.Checking,
-        EntitlementState.Error,
-        -> OnboardingPlanUi.UNKNOWN
+        EntitlementState.Checking -> OnboardingPlanUi.UNKNOWN
+        EntitlementState.Error -> OnboardingPlanUi.ERROR
     }
 
 /**
  * Applies an entitlement reading to the plan step. A signed-in reading also
  * marks the sign-in step signed in; a signed-out reading clears it unless a
- * sign-in attempt is currently running.
+ * sign-in attempt is currently running. Step reconciliation for revoked
+ * readings lives in [reconcileStepForEntitlement] (ENC-1451).
  */
 internal fun OnboardingUiState.withEntitlement(plan: OnboardingPlanUi): OnboardingUiState {
     val nextSignInState =
@@ -45,12 +37,18 @@ internal fun OnboardingUiState.withEntitlement(plan: OnboardingPlanUi): Onboardi
                 } else {
                     OnboardingSignInUi.SIGNED_OUT
                 }
-            OnboardingPlanUi.UNKNOWN -> signInState
+            OnboardingPlanUi.UNKNOWN,
+            OnboardingPlanUi.ERROR,
+            -> signInState
         }
     return copy(
+        currentStep = reconcileStepForEntitlement(plan),
         planState = plan,
         signInState = nextSignInState,
         isRefreshingPlan = false,
+        // ENC-1453: a checkout error belongs to the NOT_ENTITLED subscribe
+        // body only; any other plan reading supersedes it.
+        checkoutErrorMessage = if (plan == OnboardingPlanUi.NOT_ENTITLED) checkoutErrorMessage else null,
     )
 }
 
@@ -102,35 +100,6 @@ fun OnboardingViewModel.onSignInWithGoogle() {
     }
 }
 
-fun OnboardingViewModel.onContinueWithoutAccount() {
-    if (uiState.value.signInState == OnboardingSignInUi.SIGNING_IN) return
-    vmScope.launch {
-        try {
-            recordAccountPresenceChoiceUseCase(AccountPresenceChoice.NoAccount)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            errorHandler.handleOnboardingFailure(
-                operationName = "onboarding.continueWithoutAccount",
-                userMessage = "",
-                cause = e,
-                devMessage = "onboarding_continue_without_account_failed",
-            )
-            mutableUiStateFlow().update { state ->
-                state.copy(signInError = "Could not save your choice. Please try again.")
-            }
-            return@launch
-        }
-        mutableUiStateFlow().update { state ->
-            if (state.currentStep == OnboardingViewModel.SIGN_IN_STEP) {
-                state.copy(currentStep = OnboardingViewModel.COMPLETION_STEP)
-            } else {
-                state
-            }
-        }
-    }
-}
-
 /**
  * Owns the reactive Enclave Cloud plan reading for the plan step (ENC-588).
  * Collects the entitlement StateFlow inside the ViewModel scope and writes
@@ -141,11 +110,24 @@ internal class OnboardingAccountCoordinator(
     scope: CoroutineScope,
     uiState: MutableStateFlow<OnboardingUiState>,
     observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
+    private val refreshFlowMode: suspend () -> Unit = {},
 ) {
     init {
         observeEntitlementStateUseCase()
             .onEach { entitlement ->
                 uiState.update { state -> state.withEntitlement(entitlement.toPlanUi()) }
+                // ENC-1452: an entitled verdict landing while the wizard
+                // still sits on the welcome step re-runs flow resolution,
+                // so a placeholder SignedOut reading at start cannot
+                // forfeit RESTORED. Past step 0 the refresh freeze keeps
+                // the mode fixed (and the refresh itself returns early).
+                val state = uiState.value
+                if (entitlement is EntitlementState.Entitled &&
+                    state.flowMode == OnboardingFlowModeUi.FULL &&
+                    state.currentStep == 0
+                ) {
+                    scope.launch { refreshFlowMode() }
+                }
             }.launchIn(scope)
     }
 }

@@ -133,7 +133,7 @@ private fun ProfileBuilderTopBar(
     Column {
         EnclaveBackScreenHeader(title = "Psychological Profile", onBackClick = onBack)
         EnclaveWizardStepBar(
-            currentStep = currentStep,
+            filledCount = currentStep + 1,
             totalSteps = PROFILE_BUILDER_TOTAL_STEPS,
             modifier =
                 Modifier.padding(

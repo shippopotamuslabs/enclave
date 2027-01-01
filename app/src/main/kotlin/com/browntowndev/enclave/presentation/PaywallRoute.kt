@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.presentation
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -13,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 
 @Composable
 fun PaywallRoute(viewModel: PaywallViewModel = hiltViewModel()) {
@@ -33,7 +33,9 @@ fun PaywallRoute(viewModel: PaywallViewModel = hiltViewModel()) {
         viewModel.checkoutUrlEvents.collect { url ->
             try {
                 context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
-            } catch (_: ActivityNotFoundException) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
                 viewModel.onCheckoutOpenFailed()
             }
         }
@@ -42,5 +44,7 @@ fun PaywallRoute(viewModel: PaywallViewModel = hiltViewModel()) {
         uiState = uiState,
         onSubscribeClick = viewModel::onSubscribeClick,
         onSignOutClick = viewModel::onSignOutClick,
+        onBillingPeriodSelected = viewModel::onBillingPeriodSelected,
+        onRefreshStatusClick = viewModel::onRefreshStatusClick,
     )
 }

@@ -9,23 +9,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureStep
-import com.browntowndev.enclave.feature.onboarding.steps.ConfigureStepCallbacks
-import com.browntowndev.enclave.feature.onboarding.steps.ConfigureStepState
 import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureStep
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
-import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
@@ -33,31 +23,8 @@ import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 
 /**
  * Goldens for the onboarding configure surfaces, both families x Light + Dark:
- * the BYOK full-screen configure step (ENC-724, replaces the API sheet) and
  * the media (ENC-725) and TTS (ENC-727) configure steps.
  */
-
-// --- ApiProvider configure step ---------------------------------------------
-// Full-screen step (ENC-724) replaces the old ApiProvider configure sheet:
-// the shared Settings BYOK forms in a scrolling body with pinned CONFIRM.
-
-@PreviewTest
-@Preview(name = "OnboardingApiConfigure Tonal Light", showBackground = true)
-@Composable
-fun OnboardingApiConfigureTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        OnboardingSheetsSample { OnboardingApiConfigureSample() }
-    }
-}
-
-@PreviewTest
-@Preview(name = "OnboardingApiConfigure Tonal Dark", showBackground = true)
-@Composable
-fun OnboardingApiConfigureTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        OnboardingSheetsSample { OnboardingApiConfigureSample() }
-    }
-}
 
 // The configure steps paint no background; production hosts them under
 // OnboardingScreen's EnclaveScaffold (surfaceBase). Mirror that here, as
@@ -79,63 +46,6 @@ private fun OnboardingSheetsSample(content: @Composable () -> Unit) {
             content()
         }
     }
-}
-
-@Composable
-private fun OnboardingApiConfigureSample() {
-    ApiProviderConfigureStep(
-        state =
-            ConfigureStepState(
-                asset =
-                    ApiModelAssetUi(
-                        credentialsId = "",
-                        displayName = "OpenRouter",
-                        provider = ApiProviderUi.OPENROUTER,
-                        baseUrl = "https://openrouter.ai/api/v1",
-                        credentialAlias = "",
-                        configurations = emptyList(),
-                    ),
-                preset =
-                    ApiModelConfigUi(
-                        displayName = "Creative",
-                        modelId = "openrouter/gpt-4o",
-                        contextWindow = "128000",
-                    ),
-                parameterSupport = ApiModelParameterSupportUi.DEFAULT,
-                discovery =
-                    ApiModelDiscoveryUiState(
-                        models =
-                            listOf(
-                                DiscoveredApiModelUi(modelId = "openrouter/gpt-4o", name = "GPT-4o", contextWindowTokens = 128000),
-                                DiscoveredApiModelUi(modelId = "openrouter/claude-sonnet", name = "Claude Sonnet"),
-                            ),
-                    ),
-                connectionTestStatus = ApiConnectionTestStatus.IDLE,
-                apiKey = "sk-test",
-                discoveryError = null,
-                openRouterEndpointsState = OpenRouterEndpointsUiState(),
-                isOpenRouterProvidersSheetOpen = false,
-            ),
-        callbacks =
-            ConfigureStepCallbacks(
-                discoveryCallbacks =
-                    ModelDiscoveryFieldCallbacks(
-                        onFetchModels = {},
-                        onUpdateSearchQuery = {},
-                        onToggleProviderFilter = {},
-                        onClearProviderFilters = {},
-                        onUpdateSortOption = {},
-                    ),
-                onAssetChange = {},
-                onApiKeyChange = {},
-                onConfigChange = {},
-                onTestConnection = {},
-                onShowOpenRouterProvidersSheet = {},
-                onConfirm = {},
-                onBack = {},
-                onNavigateToCustomHeaders = {},
-            )
-    )
 }
 
 // --- TTS configure step -----------------------------------------------------

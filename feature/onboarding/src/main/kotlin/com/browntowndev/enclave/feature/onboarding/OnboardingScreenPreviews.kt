@@ -16,10 +16,7 @@ internal fun OnboardingScreenDarkPreview() {
     OnboardingScreenPreview(
         darkTheme = true,
         uiState =
-            OnboardingUiState(
-                currentStep = 1,
-                selectedModelChoice = ModelChoice.LOCAL,
-            ),
+            OnboardingUiState(currentStep = 1),
     )
 }
 
@@ -43,7 +40,6 @@ private fun OnboardingScreenPreview(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
             onSignInWithGoogle = {},
-            onContinueWithoutAccount = {},
             onSubscribeClick = {},
             onRefreshEntitlement = {},
             onCompleteOnboarding = {},

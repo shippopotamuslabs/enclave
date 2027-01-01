@@ -37,6 +37,7 @@ recorded in the `UI_DESIGN_SPEC.md` §3 register, not restated here.
 | No `NavController` in composables (`android/presentation.md`) | Graph-builder registration in `:app` / feature `navigation` packages | `NavGraphBuilder` registration requires the controller; screens and ViewModels never receive it | `ARCHITECTURE_RULES.md` |
 | Indigo identity and glass chrome (`design/identity.md`, `android/glass.md`) | `desktop/` only | Desktop ships Neo-brutalist product chrome (peach accent, hard shadows, no glass) | Sean (`DESKTOP_RULES.md`) |
 | Never pure black / white (`design/colors.md`) | Fullscreen media surfaces | `mediaStage` true black + `onMedia` white render media correctly in both modes | `UI_DESIGN_SPEC.md` §2 |
+| One accent, no gradients (`UI_DESIGN_SPEC.md` §1) | Paywall headline line 2 (`PaywallScreen.kt`); onboarding Media headline line 2 (`MediaStep.kt`, ENC-1376) | Sean-approved ENC-1375/ENC-1376 mockup gradients; colors are the `accentGradientStart`/`accentGradientEnd` spec roles, values + contrast pinned in `ShippopotamusTokensTest` | Sean |
 
 Changing facts — versions, module lists, model rosters, thresholds, schemas,
 CI composition — live in build files, exported schemas, runtime registrations,

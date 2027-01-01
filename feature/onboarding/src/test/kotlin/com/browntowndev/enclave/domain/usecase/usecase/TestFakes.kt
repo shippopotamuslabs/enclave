@@ -4,40 +4,12 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveApiModelConfigurationUseCase
-import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.domain.model.config.OpenRouterModelEndpoint
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryResult
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryScope
-import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
-
-// ---------------------------------------------------------------------------
-// FakeBulkAssignApiProviderUseCase
-// ---------------------------------------------------------------------------
-
-class FakeBulkAssignApiProviderUseCase : BulkAssignApiProviderUseCase {
-    var callCount: Int = 0
-    var lastCredentials: ApiCredentials? = null
-    var lastPresetDraft: ApiPresetDraft? = null
-    var resultToReturn: Result<ApiCredentialsId> = Result.success(ApiCredentialsId("fake-creds"))
-    val recordedSlots: MutableList<List<ModelType>> = mutableListOf()
-
-    override suspend fun invoke(
-        credentials: ApiCredentials,
-        apiKey: String,
-        presetDraft: ApiPresetDraft,
-        targetSlots: List<ModelType>,
-    ): Result<ApiCredentialsId> {
-        callCount++
-        lastCredentials = credentials
-        lastPresetDraft = presetDraft
-        recordedSlots.add(targetSlots)
-        return resultToReturn
-    }
-}
 
 // ---------------------------------------------------------------------------
 // FakeSaveApiCredentialsUseCase

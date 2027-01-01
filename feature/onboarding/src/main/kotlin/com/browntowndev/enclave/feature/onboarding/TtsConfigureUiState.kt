@@ -18,6 +18,9 @@ data class TtsConfigureUiState(
     val discovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
     val apiKey: String = "",
     val discoveryError: String? = null,
+    // ENC-1376 D6: the confirmed flag rides the holder (mirrors
+    // MediaConfigureUiState.isConfigured) so MediaStep reads one state.
+    val isConfigured: Boolean = false,
     val callbacks: TtsConfigureCallbacks,
 )
 
@@ -26,6 +29,10 @@ data class TtsConfigureCallbacks(
     val onAssetChange: (TtsProviderAssetUi) -> Unit,
     val onApiKeyChange: (String) -> Unit,
     val onConfirm: () -> Unit,
+    // ENC-1376 D1: snapshot on open / restore on Back, so peeking at the
+    // TTS pane cannot destroy a confirmed override.
+    val onConfigureOpened: () -> Unit,
+    val onConfigureBack: () -> Unit,
     val discoveryCallbacks: ModelDiscoveryFieldCallbacks,
 ) {
     companion object {
@@ -39,6 +46,8 @@ data class TtsConfigureCallbacks(
                 onAssetChange = {},
                 onApiKeyChange = {},
                 onConfirm = {},
+                onConfigureOpened = {},
+                onConfigureBack = {},
                 discoveryCallbacks =
                     ModelDiscoveryFieldCallbacks(
                         onFetchModels = {},

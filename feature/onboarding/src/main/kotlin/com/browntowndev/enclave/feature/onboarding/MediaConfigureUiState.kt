@@ -28,6 +28,9 @@ data class MediaConfigureCallbacks(
     val onApiKeyChange: (String) -> Unit,
     val onConfirm: () -> Unit,
     val onCapabilitySelected: (MediaCapabilityUi) -> Unit,
+    // ENC-1376 D1: restore the open-time snapshot on Back (the snapshot
+    // itself is taken inside onCapabilitySelected, before it mutates).
+    val onConfigureBack: () -> Unit,
     val discoveryCallbacks: ModelDiscoveryFieldCallbacks,
 ) {
     companion object {
@@ -42,6 +45,7 @@ data class MediaConfigureCallbacks(
                 onApiKeyChange = {},
                 onConfirm = {},
                 onCapabilitySelected = {},
+                onConfigureBack = {},
                 discoveryCallbacks =
                     ModelDiscoveryFieldCallbacks(
                         onFetchModels = {},

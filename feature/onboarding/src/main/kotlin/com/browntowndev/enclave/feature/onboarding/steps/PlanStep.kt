@@ -26,15 +26,15 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.OnboardingPlanUi
 
 /**
- * Plan step (ENC-588): shows the Enclave Cloud entitlement reading. Not
- * entitled users get a Subscribe action (web hop, owned by the route); the
- * refresh affordance covers webhook lag while the reactive listener updates
- * the state. Continuing without a plan keeps local mode available.
+ * Plan step (ENC-588, ENC-1451): shows the Enclave Cloud entitlement
+ * reading. A subscription is required (ENC-1450), so forward navigation
+ * shows only while entitled. Other states offer Subscribe or Refresh,
+ * plus Back to sign-in. The refresh affordance covers webhook lag while
+ * the reactive listener updates the state.
  */
 @Composable
 fun PlanStep(
-    planState: OnboardingPlanUi,
-    isRefreshingPlan: Boolean,
+    state: PlanStepUiState,
     callbacks: PlanStepCallbacks,
     modifier: Modifier = Modifier,
 ) {
@@ -46,16 +46,17 @@ fun PlanStep(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // ENC-1376: FULL flow segment 2 of 4.
+            OnboardingTimelineBar(OnboardingTimelineStep.PLAN)
             PlanHeader()
             PlanBody(
-                planState = planState,
-                isRefreshingPlan = isRefreshingPlan,
+                state = state,
                 onSubscribeClick = callbacks.onSubscribeClick,
                 onRefreshClick = callbacks.onRefreshClick,
             )
         }
         PlanBottomBar(
-            planState = planState,
+            planState = state.planState,
             onNext = callbacks.onNext,
             onPrevious = callbacks.onPrevious,
         )
@@ -85,8 +86,7 @@ private fun PlanHeader() {
 
 @Composable
 private fun PlanBody(
-    planState: OnboardingPlanUi,
-    isRefreshingPlan: Boolean,
+    state: PlanStepUiState,
     onSubscribeClick: () -> Unit,
     onRefreshClick: () -> Unit,
 ) {
@@ -97,7 +97,7 @@ private fun PlanBody(
                     .fillMaxWidth()
                     .padding(20.dp),
         ) {
-            when (planState) {
+            when (state.planState) {
                 OnboardingPlanUi.ENTITLED -> {
                     PlanTitle(text = "Enclave Cloud is included")
                     PlanBodyText(text = "Your plan covers Enclave Cloud models. Tap Continue and start chatting.")
@@ -105,22 +105,32 @@ private fun PlanBody(
                 OnboardingPlanUi.NOT_ENTITLED -> {
                     PlanTitle(text = "Subscribe to Enclave Cloud")
                     PlanBodyText(
-                        text =
-                            "Subscribe to use Enclave Cloud models, or continue and set up local models later in Settings.",
+                        text = "Subscribe to use Enclave Cloud models.",
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    EnclavePrimaryButton(text = "SUBSCRIBE", onClick = onSubscribeClick)
-                    Spacer(modifier = Modifier.height(8.dp))
-                    PlanRefreshRow(isRefreshingPlan = isRefreshingPlan, onRefreshClick = onRefreshClick)
-                }
-                OnboardingPlanUi.SIGNED_OUT -> {
-                    PlanTitle(text = "Sign-in needed for Enclave Cloud")
-                    PlanBodyText(
-                        text =
-                            "You skipped sign-in, so Enclave Cloud is not available yet. " +
-                                "Continue to set up local models, or go back and sign in.",
+                    EnclavePrimaryButton(
+                        text = if (state.isStartingCheckout) "Starting checkout…" else "SUBSCRIBE",
+                        onClick = onSubscribeClick,
+                        enabled = !state.isStartingCheckout,
                     )
+                    state.checkoutErrorMessage?.let { message ->
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = message,
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.error,
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    PlanRefreshRow(isRefreshingPlan = state.isRefreshingPlan, onRefreshClick = onRefreshClick)
                 }
+                OnboardingPlanUi.ERROR -> {
+                    PlanTitle(text = "Could not check your plan")
+                    PlanBodyText(text = "Tap Refresh and try again.")
+                    Spacer(modifier = Modifier.height(16.dp))
+                    PlanRefreshRow(isRefreshingPlan = state.isRefreshingPlan, onRefreshClick = onRefreshClick)
+                }
+                OnboardingPlanUi.SIGNED_OUT,
                 OnboardingPlanUi.UNKNOWN -> {
                     Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
                         EnclaveCircularProgressIndicator()
@@ -128,7 +138,7 @@ private fun PlanBody(
                     Spacer(modifier = Modifier.height(12.dp))
                     PlanBodyText(text = "Checking your plan…")
                     Spacer(modifier = Modifier.height(8.dp))
-                    PlanRefreshRow(isRefreshingPlan = isRefreshingPlan, onRefreshClick = onRefreshClick)
+                    PlanRefreshRow(isRefreshingPlan = state.isRefreshingPlan, onRefreshClick = onRefreshClick)
                 }
             }
         }
@@ -196,16 +206,13 @@ private fun PlanBottomBar(
             onClick = onPrevious,
             modifier = Modifier.weight(1f),
         )
-        EnclavePrimaryButton(
-            text =
-                if (planState == OnboardingPlanUi.ENTITLED) {
-                    "CONTINUE"
-                } else {
-                    "CONTINUE WITHOUT ENCLAVE CLOUD"
-                },
-            onClick = onNext,
-            modifier = Modifier.weight(1.5f),
-        )
+        if (planState == OnboardingPlanUi.ENTITLED) {
+            EnclavePrimaryButton(
+                text = "CONTINUE",
+                onClick = onNext,
+                modifier = Modifier.weight(1.5f),
+            )
+        }
     }
 }
 
@@ -214,8 +221,13 @@ private fun PlanBottomBar(
 internal fun PlanStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         PlanStep(
-            planState = OnboardingPlanUi.NOT_ENTITLED,
-            isRefreshingPlan = false,
+            state =
+                PlanStepUiState(
+                    planState = OnboardingPlanUi.NOT_ENTITLED,
+                    isRefreshingPlan = false,
+                    isStartingCheckout = false,
+                    checkoutErrorMessage = null,
+                ),
             callbacks =
                 PlanStepCallbacks(
                     onSubscribeClick = {},
@@ -232,8 +244,13 @@ internal fun PlanStepLightPreview() {
 internal fun PlanStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         PlanStep(
-            planState = OnboardingPlanUi.ENTITLED,
-            isRefreshingPlan = false,
+            state =
+                PlanStepUiState(
+                    planState = OnboardingPlanUi.ENTITLED,
+                    isRefreshingPlan = false,
+                    isStartingCheckout = false,
+                    checkoutErrorMessage = null,
+                ),
             callbacks =
                 PlanStepCallbacks(
                     onSubscribeClick = {},

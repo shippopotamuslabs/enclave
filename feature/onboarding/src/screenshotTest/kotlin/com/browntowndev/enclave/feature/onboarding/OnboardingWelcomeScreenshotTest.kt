@@ -9,6 +9,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.feature.onboarding.steps.OnboardingTimelineStep
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeAgeGateStep
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeStepFooter
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeToggleStates
@@ -36,8 +37,40 @@ fun OnboardingWelcomeTonalDarkPreview() {
     }
 }
 
+// ENC-1456: RESTORED welcome variant — same visual system, no segment bar,
+// "Get started" footer (ENC-1455 retry label reuses this footer on error).
+@PreviewTest
+@Preview(name = "OnboardingWelcomeRestored Tonal Light", showBackground = true)
 @Composable
-private fun OnboardingWelcomeSample() {
+fun OnboardingWelcomeRestoredTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingWelcomeSample(
+            saveError = null,
+            continueButtonText = "Get started",
+            timelineStep = null,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingWelcomeRestored Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingWelcomeRestoredTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingWelcomeSample(
+            saveError = null,
+            continueButtonText = "Get started",
+            timelineStep = null,
+        )
+    }
+}
+
+@Composable
+private fun OnboardingWelcomeSample(
+    saveError: String? = "Could not save your preferences. Try again.",
+    continueButtonText: String = "Continue",
+    timelineStep: OnboardingTimelineStep? = OnboardingTimelineStep.WELCOME,
+) {
     Box(
         modifier =
             Modifier
@@ -60,8 +93,11 @@ private fun OnboardingWelcomeSample() {
                 WelcomeStepFooter(
                 onNext = {},
                 isSaving = false,
-                saveError = "Could not save your preferences. Try again.",
+                saveError = saveError,
+                continueButtonText = continueButtonText,
                 ),
+            timelineStep = timelineStep,
         )
     }
 }
+

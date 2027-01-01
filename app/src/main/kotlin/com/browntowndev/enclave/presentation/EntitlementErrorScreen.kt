@@ -43,7 +43,7 @@ fun EntitlementErrorScreen(
                 Text(
                     text =
                         "You're still signed in. Check your connection and try again, " +
-                            "or sign out to use Enclave without an account.",
+                            "or sign out and sign in again.",
                     style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )

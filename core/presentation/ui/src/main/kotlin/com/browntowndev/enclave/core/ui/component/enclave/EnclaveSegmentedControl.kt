@@ -125,21 +125,53 @@ private fun SegmentContent(
     contentColor: Color,
 ) {
     val icon = option.icon
-    if (icon != null) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s8),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
                 tint = contentColor,
             )
-            SegmentLabel(label = option.label, selected = selected, contentColor = contentColor)
         }
-    } else {
         SegmentLabel(label = option.label, selected = selected, contentColor = contentColor)
+        option.trailingChipLabel?.let { chipLabel ->
+            SegmentTrailingChip(label = chipLabel, selected = selected)
+        }
+    }
+}
+
+@Composable
+private fun SegmentTrailingChip(
+    label: String,
+    selected: Boolean,
+) {
+    val chipBackground =
+        if (selected) {
+            MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.20f)
+        } else {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+        }
+    val chipContentColor =
+        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+    Box(
+        modifier =
+            Modifier
+                .clip(EnclaveThemeAccessor.shapes.pillShape)
+                .background(chipBackground, EnclaveThemeAccessor.shapes.pillShape)
+                .padding(horizontal = ShippopotamusSpacing.s8, vertical = ShippopotamusSpacing.s1),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = chipContentColor,
+            maxLines = 1,
+        )
     }
 }
 
