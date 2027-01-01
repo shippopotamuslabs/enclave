@@ -19,7 +19,6 @@ import com.browntowndev.enclave.domain.model.chat.ToolCallRecord
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.feature.chat.components.ToolCallBanner
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponseTranscript
-import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallSummaryRow
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallsSheetContent
 import com.browntowndev.enclave.feature.chat.mapping.ToolCallUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.toolBannerUiFor
@@ -257,19 +256,6 @@ private val runningRecord =
     )
 
 @Composable
-private fun ToolCallRowSample(wave: TranscriptSegmentUi.ToolCallsRow) {
-    Column(
-        modifier =
-            Modifier
-                .background(EnclaveThemeAccessor.colors.surfaceBase)
-                .padding(16.dp)
-                .width(360.dp),
-    ) {
-        ToolCallSummaryRow(row = wave, onOpenSheet = {})
-    }
-}
-
-@Composable
 private fun ToolCallsSheetSample(
     wave: TranscriptSegmentUi.ToolCallsRow,
     expandedCallId: String? = null,
@@ -388,24 +374,6 @@ fun ToolCallsSheetRawOpenTonalDarkPreview() {
 }
 
 @PreviewTest
-@Preview(name = "ToolCalls Row Running Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowRunningTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(runningRecord, webSearchRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Running Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowRunningTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(runningRecord, webSearchRecord))
-    }
-}
-
-@PreviewTest
 @Preview(name = "ToolCalls Sheet Running Tonal Light", showBackground = true)
 @Composable
 fun ToolCallsSheetRunningTonalLightPreview() {
@@ -438,172 +406,6 @@ fun ToolCallsSheetCancelledTonalLightPreview() {
 fun ToolCallsSheetCancelledTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         ToolCallsSheetSample(wave = waveOf(cancelledRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Running Singular Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowRunningSingularTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(runningRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Running Singular Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowRunningSingularTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(runningRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Performed Singular Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowPerformedSingularTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(webSearchRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Performed Singular Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowPerformedSingularTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(webSearchRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row All Failed Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowAllFailedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(failedRecord, failedRecord.copy(callId = "c-failed-2")))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row All Failed Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowAllFailedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(failedRecord, failedRecord.copy(callId = "c-failed-2")))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Mixed Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowMixedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(webSearchRecord, failedRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Mixed Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowMixedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(webSearchRecord, failedRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Cancelled Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowCancelledTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(cancelledRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Cancelled Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowCancelledTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(cancelledRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Running Failed Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowRunningFailedTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(runningRecord, failedRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Running Failed Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowRunningFailedTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(runningRecord, failedRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Mixed Cancelled Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsRowMixedCancelledTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(webSearchRecord, cancelledRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Row Mixed Cancelled Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsRowMixedCancelledTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(webSearchRecord, cancelledRecord))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Reloaded Row Tonal Light", showBackground = true)
-@Composable
-fun ToolCallsReloadedRowTonalLightPreview() {
-    EnclaveTheme(darkTheme = false) {
-        ToolCallRowSample(wave = waveOf(
-        tcRecord(
-            callId = "c-web",
-            toolName = "web_search",
-            durationMs = 1200L,
-            summary = "Searched the web for \"cats\" - 2 results",
-            detailJson =
-                """{"query":"cats","count":2,"results":[{"title":"All about cats","url":"https://example.com/cats"},{"title":"Cat care guide","url":"https://pets.example.org/guide"}]}""",
-            argumentsJson = """{"query":"cats"}""",
-            resultJson = """{"results":[{"title":"All about cats","url":"https://example.com/cats"}]}""",
-        ),
-    ))
-    }
-}
-
-@PreviewTest
-@Preview(name = "ToolCalls Reloaded Row Tonal Dark", showBackground = true)
-@Composable
-fun ToolCallsReloadedRowTonalDarkPreview() {
-    EnclaveTheme(darkTheme = true) {
-        ToolCallRowSample(wave = waveOf(
-        tcRecord(
-            callId = "c-web",
-            toolName = "web_search",
-            durationMs = 1200L,
-            summary = "Searched the web for \"cats\" - 2 results",
-            detailJson =
-                """{"query":"cats","count":2,"results":[{"title":"All about cats","url":"https://example.com/cats"},{"title":"Cat care guide","url":"https://pets.example.org/guide"}]}""",
-            argumentsJson = """{"query":"cats"}""",
-            resultJson = """{"results":[{"title":"All about cats","url":"https://example.com/cats"}]}""",
-        ),
-    ))
     }
 }
 
