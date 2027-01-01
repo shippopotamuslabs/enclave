@@ -31,7 +31,10 @@ import kotlinx.coroutines.flow.update
  * deferred save on completion (including use-as-default assignment).
  */
 // ENC-1438 (LongParameterList): constructor takes scope/state flow plus discover-models, provider-detail, save-media-provider, and set-default-model use cases and the error handler; each is a distinct port wired at the ViewModel provision site
-@Suppress("LongParameterList")
+// ENC-1376 D1 (TooManyFunctions): the snapshot/restore pair keeps the
+// configure open/confirm/back lifecycle in this coordinator; extracting it
+// would scatter one configure lifecycle across a second holder.
+@Suppress("LongParameterList", "TooManyFunctions")
 internal class OnboardingMediaCoordinator(
     private val scope: CoroutineScope,
     private val uiState: MutableStateFlow<OnboardingUiState>,
@@ -46,6 +49,47 @@ internal class OnboardingMediaCoordinator(
 
     private val falEnricher =
         FalMediaEnricher(scope, uiState, fetchApiProviderModelDetailUseCase, errorHandler)
+
+    // ENC-1376 D1: open-time snapshot restored on Back, so peeking at the
+    // other capability row cannot destroy a confirmed override (the
+    // capability switch otherwise clears model/tasks and unconfirms).
+    private var configureSnapshot: MediaConfigureSnapshot? = null
+
+    private data class MediaConfigureSnapshot(
+        val draft: MediaProviderAssetUi,
+        val apiKey: String,
+        val isConfigured: Boolean,
+    )
+
+    private fun snapshotMediaConfigure() {
+        val state = uiState.value
+        configureSnapshot =
+            MediaConfigureSnapshot(
+                draft = state.mediaProviderAssetDraft,
+                apiKey = state.mediaApiKey,
+                isConfigured = state.isMediaConfigured,
+            )
+    }
+
+    fun restoreMediaConfigureSnapshot() {
+        val snapshot = configureSnapshot ?: return
+        configureSnapshot = null
+        val current = uiState.value.mediaProviderAssetDraft
+        val scopeChanged =
+            snapshot.draft.provider != current.provider ||
+                snapshot.draft.baseUrl != current.baseUrl ||
+                snapshot.draft.credentialAlias != current.credentialAlias ||
+                snapshot.draft.capability != current.capability
+        uiState.update { state ->
+            state.copy(
+                mediaProviderAssetDraft = snapshot.draft,
+                mediaApiKey = snapshot.apiKey,
+                isMediaConfigured = snapshot.isConfigured,
+                mediaDiscovery =
+                    if (scopeChanged) ApiModelDiscoveryUiState() else state.mediaDiscovery,
+            )
+        }
+    }
 
     fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) {
         val previous = uiState.value.mediaProviderAssetDraft
@@ -81,6 +125,8 @@ internal class OnboardingMediaCoordinator(
     }
 
     fun onMediaCapabilitySelected(capability: MediaCapabilityUi) {
+        // ENC-1376 D1: snapshot before the capability switch mutates.
+        snapshotMediaConfigure()
         onMediaAssetFieldChange(uiState.value.mediaProviderAssetDraft.copy(capability = capability))
     }
 
@@ -89,6 +135,7 @@ internal class OnboardingMediaCoordinator(
     }
 
     fun onMediaProviderConfirmed() {
+        configureSnapshot = null
         uiState.update { it.copy(isMediaConfigured = true) }
     }
 

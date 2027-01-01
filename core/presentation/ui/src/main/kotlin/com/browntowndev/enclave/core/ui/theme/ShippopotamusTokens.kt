@@ -328,6 +328,9 @@ object ShippopotamusComponentMetrics {
     // Buttons (full pill; label = labelLarge).
     val buttonHeight: Dp = 40.dp
     val buttonHeightLarge: Dp = 56.dp
+
+    /** Fixed-width footer CTA (ENC-1376 Media step Continue pill, mockup width). */
+    val buttonWidthLarge: Dp = 160.dp
     val buttonContentPaddingTextOnly: Dp = 24.dp
     val buttonContentPaddingWithIcon: Dp = 16.dp
     val buttonIconSize: Dp = 18.dp

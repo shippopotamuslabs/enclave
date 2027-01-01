@@ -107,6 +107,7 @@ private fun rememberMediaCallbacks(viewModel: OnboardingViewModel): MediaConfigu
             onApiKeyChange = viewModel.mediaCoordinator::onMediaApiKeyChanged,
             onConfirm = viewModel.mediaCoordinator::onMediaProviderConfirmed,
             onCapabilitySelected = viewModel.mediaCoordinator::onMediaCapabilitySelected,
+            onConfigureBack = viewModel.mediaCoordinator::restoreMediaConfigureSnapshot,
             discoveryCallbacks =
                 ModelDiscoveryFieldCallbacks(
                     onFetchModels = viewModel.mediaCoordinator::onFetchMediaModels,
@@ -140,6 +141,8 @@ private fun rememberTtsCallbacks(
             onAssetChange = viewModel::onTtsAssetFieldChange,
             onApiKeyChange = viewModel::onTtsApiKeyChanged,
             onConfirm = viewModel::onTtsProviderConfirmed,
+            onConfigureOpened = viewModel::onTtsConfigureOpened,
+            onConfigureBack = viewModel::onTtsConfigureBack,
             discoveryCallbacks = ttsDiscoveryCallbacks,
         )
     }
@@ -153,6 +156,7 @@ private fun onboardingTtsState(
         discovery = uiState.ttsDiscovery,
         apiKey = uiState.ttsApiKey,
         discoveryError = uiState.ttsDiscoveryError,
+        isConfigured = uiState.isTtsConfigured,
         callbacks = callbacks,
     )
 

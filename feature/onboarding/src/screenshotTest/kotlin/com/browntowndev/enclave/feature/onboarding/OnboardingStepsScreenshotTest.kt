@@ -7,6 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
+import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
@@ -65,10 +69,90 @@ fun OnboardingMediaConfiguredTonalDarkPreview() {
     }
 }
 
+// --- MediaStep: media (image) overridden, music still Included (ENC-1376) --
+
+@PreviewTest
+@Preview(name = "OnboardingMediaOverride Tonal Light", showBackground = true)
+@Composable
+fun OnboardingMediaOverrideTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingMediaSample(isTtsConfigured = false, isMediaConfigured = true)
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingMediaOverride Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingMediaOverrideTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingMediaSample(isTtsConfigured = false, isMediaConfigured = true)
+    }
+}
+
+// --- MediaStep: music overridden, image still Included (ENC-1376 D9) ------
+
+@PreviewTest
+@Preview(name = "OnboardingMediaMusicOverride Tonal Light", showBackground = true)
+@Composable
+fun OnboardingMediaMusicOverrideTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingMediaSample(
+            isTtsConfigured = false,
+            isMediaConfigured = true,
+            mediaCapability = MediaCapabilityUi.MUSIC,
+            mediaDisplayName = "Beats",
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingMediaMusicOverride Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingMediaMusicOverrideTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingMediaSample(
+            isTtsConfigured = false,
+            isMediaConfigured = true,
+            mediaCapability = MediaCapabilityUi.MUSIC,
+            mediaDisplayName = "Beats",
+        )
+    }
+}
+
+// --- MediaStep: blank asset name falls back to the provider label (D9) -----
+
+@PreviewTest
+@Preview(name = "OnboardingMediaFallbackName Tonal Light", showBackground = true)
+@Composable
+fun OnboardingMediaFallbackNameTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingMediaSample(
+            isTtsConfigured = false,
+            isMediaConfigured = true,
+            mediaDisplayName = "",
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingMediaFallbackName Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingMediaFallbackNameTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingMediaSample(
+            isTtsConfigured = false,
+            isMediaConfigured = true,
+            mediaDisplayName = "",
+        )
+    }
+}
+
 @Composable
 private fun OnboardingMediaSample(
     isTtsConfigured: Boolean,
     isMediaConfigured: Boolean,
+    mediaCapability: MediaCapabilityUi = MediaCapabilityUi.IMAGE,
+    mediaDisplayName: String = "Studio",
 ) {
     Box(
         modifier =
@@ -77,14 +161,25 @@ private fun OnboardingMediaSample(
                 .background(EnclaveThemeAccessor.colors.surfaceBase),
     ) {
         MediaStep(
-            isTtsConfigured = isTtsConfigured,
             ttsState =
                 TtsConfigureUiState(
+                    isConfigured = isTtsConfigured,
+                    draft =
+                        TtsProviderAssetUi(
+                            displayName = "Sarah",
+                            provider = ApiProviderUi.XAI,
+                        ),
                     callbacks =
                         TtsConfigureCallbacks.PREVIEW,
                 ),
             mediaState =
                 MediaConfigureUiState(
+                    draft =
+                        MediaProviderAssetUi(
+                            displayName = mediaDisplayName,
+                            provider = ApiProviderUi.OPENAI,
+                            capability = mediaCapability,
+                        ),
                     isConfigured = isMediaConfigured,
                     callbacks =
                         MediaConfigureCallbacks.PREVIEW,

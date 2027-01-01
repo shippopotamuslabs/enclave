@@ -25,6 +25,45 @@ internal class OnboardingTtsCoordinator(
     private val discoverApiModelsUseCase: DiscoverApiModelsUseCase,
     private val errorHandler: ViewModelErrorHandler,
 ) {
+    // ENC-1376 D1: open-time snapshot restored on Back, so editing in the
+    // TTS pane and leaving without saving cannot destroy a confirmed
+    // override (mirrors the media coordinator).
+    private var configureSnapshot: TtsConfigureSnapshot? = null
+
+    private data class TtsConfigureSnapshot(
+        val draft: TtsProviderAssetUi,
+        val apiKey: String,
+        val isConfigured: Boolean,
+    )
+
+    fun snapshotTtsConfigure() {
+        val state = uiState.value
+        configureSnapshot =
+            TtsConfigureSnapshot(
+                draft = state.ttsProviderAssetDraft,
+                apiKey = state.ttsApiKey,
+                isConfigured = state.isTtsConfigured,
+            )
+    }
+
+    fun restoreTtsConfigureSnapshot() {
+        val snapshot = configureSnapshot ?: return
+        configureSnapshot = null
+        val current = uiState.value.ttsProviderAssetDraft
+        val scopeChanged =
+            snapshot.draft.provider != current.provider ||
+                snapshot.draft.baseUrl != current.baseUrl ||
+                snapshot.draft.credentialAlias != current.credentialAlias
+        uiState.update { state ->
+            state.copy(
+                ttsProviderAssetDraft = snapshot.draft,
+                ttsApiKey = snapshot.apiKey,
+                isTtsConfigured = snapshot.isConfigured,
+                ttsDiscovery =
+                    if (scopeChanged) ApiModelDiscoveryUiState() else state.ttsDiscovery,
+            )
+        }
+    }
     fun onTtsAssetFieldChange(asset: TtsProviderAssetUi) {
         val previous = uiState.value.ttsProviderAssetDraft
         val scopeChanged =
@@ -54,6 +93,7 @@ internal class OnboardingTtsCoordinator(
     }
 
     fun onTtsProviderConfirmed() {
+        configureSnapshot = null
         uiState.update { it.copy(isTtsConfigured = true) }
     }
 
@@ -108,6 +148,14 @@ fun OnboardingViewModel.onTtsApiKeyChanged(key: String) {
 
 fun OnboardingViewModel.onTtsProviderConfirmed() {
     ttsCoordinator.onTtsProviderConfirmed()
+}
+
+fun OnboardingViewModel.onTtsConfigureOpened() {
+    ttsCoordinator.snapshotTtsConfigure()
+}
+
+fun OnboardingViewModel.onTtsConfigureBack() {
+    ttsCoordinator.restoreTtsConfigureSnapshot()
 }
 
 fun OnboardingViewModel.onFetchTtsModels() {

@@ -46,6 +46,8 @@ fun PlanStep(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // ENC-1376: FULL flow segment 2 of 4.
+            OnboardingTimelineBar(OnboardingTimelineStep.PLAN)
             PlanHeader()
             PlanBody(
                 state = state,

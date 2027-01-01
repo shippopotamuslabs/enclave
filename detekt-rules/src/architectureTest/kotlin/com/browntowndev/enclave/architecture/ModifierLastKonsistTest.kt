@@ -861,12 +861,6 @@ class ModifierLastKonsistTest {
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveBackScreenHeader" +
                     "(title:String=,onBackClick:()->Unit=,modifier:Modifier=Modifier,backEnable" +
                     "d:Boolean=true,trailing:RowScope.()->Unit={})",
-                "com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge(label:Stri" +
-                    "ng=,modifier:Modifier=Modifier,containerColor:Color=MaterialTheme.colorSch" +
-                    "eme.surfaceVariant,contentColor:Color=MaterialTheme.colorScheme.onSurfaceV" +
-                    "ariant,textStyle:TextStyle?=null,shape:Shape=EnclaveThemeAccessor.shapes.pa" +
-                    "nel,contentPadding:PaddingValues=PaddingValues(horizontal=8.dp,vertical=4" +
-                    ".dp))",
                 "com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox(checked" +
                     ":Boolean=,onCheckedChange:((Boolean)->Unit)?=,modifier:Modifier=Modifier,e" +
                     "nabled:Boolean=true,uncheckedColor:Color=EnclaveThemeAccessor.colors.textM" +

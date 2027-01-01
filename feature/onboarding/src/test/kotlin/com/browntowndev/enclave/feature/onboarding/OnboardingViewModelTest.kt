@@ -64,6 +64,7 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
+import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
@@ -1046,6 +1047,58 @@ class OnboardingViewModelTest {
             }
         }
 
+
+    @Test
+    fun `media peek at music then back keeps confirmed image override and saves it`() =
+        runTest {
+            applyEntitledPlan()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.mediaCoordinator.onMediaAssetFieldChange(
+                MediaProviderAssetUi(
+                    id = "media-id",
+                    displayName = "My Media",
+                    provider = ApiProviderUi.OPENAI,
+                    capability = MediaCapabilityUi.IMAGE,
+                    tasks = setOf(MediaTaskUi.TEXT_TO_IMAGE),
+                    modelName = "dall-e-3",
+                    credentialAlias = "openai",
+                ),
+            )
+            viewModel.mediaCoordinator.onMediaApiKeyChanged("media-key")
+            viewModel.mediaCoordinator.onMediaProviderConfirmed()
+            advanceUntilIdle()
+
+            // ENC-1376 D1: opening the music row snapshots first; Back
+            // restores, so the peek cannot move or destroy the override.
+            viewModel.mediaCoordinator.onMediaCapabilitySelected(MediaCapabilityUi.MUSIC)
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isMediaConfigured)
+
+            viewModel.mediaCoordinator.restoreMediaConfigureSnapshot()
+            advanceUntilIdle()
+
+            val restored = viewModel.uiState.value
+            assertTrue(restored.isMediaConfigured)
+            assertEquals(MediaCapabilityUi.IMAGE, restored.mediaProviderAssetDraft.capability)
+            assertEquals("My Media", restored.mediaProviderAssetDraft.displayName)
+            assertEquals("dall-e-3", restored.mediaProviderAssetDraft.modelName)
+            assertEquals("media-key", restored.mediaApiKey)
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(1, fakeMediaRepository.savedCalls.size)
+                val (savedAsset, savedKey) = fakeMediaRepository.savedCalls.single()
+                assertEquals(MediaCapability.IMAGE, savedAsset.capability)
+                assertEquals("My Media", savedAsset.displayName)
+                assertEquals("media-key", savedKey)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
     @Test
     fun `fal TTS completion is rejected and persists nothing after fal TTS deletion`() =
         runTest {
@@ -1141,6 +1194,55 @@ class OnboardingViewModelTest {
             assertEquals(null, draft.modelName)
             assertEquals(null, draft.baseUrl)
             assertFalse(viewModel.uiState.value.isTtsConfigured)
+        }
+
+
+    @Test
+    fun `tts reopen edit then back keeps confirmed override and saves original key`() =
+        runTest {
+            applyEntitledPlan()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onTtsAssetFieldChange(
+                TtsProviderAssetUi(
+                    id = "tts-id",
+                    displayName = "My TTS",
+                    provider = ApiProviderUi.OPENAI,
+                    voiceName = "voice",
+                    credentialAlias = "openai",
+                ),
+            )
+            viewModel.onTtsApiKeyChanged("tts-key")
+            viewModel.onTtsProviderConfirmed()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isTtsConfigured)
+
+            // ENC-1376 D1: reopen snapshots; editing the key unconfirms;
+            // Back restores draft, key, and the confirmed flag.
+            viewModel.onTtsConfigureOpened()
+            viewModel.onTtsApiKeyChanged("edited-key")
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.isTtsConfigured)
+
+            viewModel.onTtsConfigureBack()
+            advanceUntilIdle()
+
+            val restored = viewModel.uiState.value
+            assertTrue(restored.isTtsConfigured)
+            assertEquals("tts-key", restored.ttsApiKey)
+            assertEquals("My TTS", restored.ttsProviderAssetDraft.displayName)
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(1, fakeTtsRepository.savedCalls.size)
+                val (savedAsset, savedKey) = fakeTtsRepository.savedCalls.single()
+                assertEquals("My TTS", savedAsset.displayName)
+                assertEquals("tts-key", savedKey)
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
         }
 
     // -------- OB-24 — step walk to completion --------

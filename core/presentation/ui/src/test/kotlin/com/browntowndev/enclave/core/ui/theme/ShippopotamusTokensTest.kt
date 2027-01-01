@@ -191,6 +191,26 @@ class ShippopotamusTokensTest {
         assertTrue(contrastRatio(ShippopotamusPaletteLight.AccentGradientEnd, lightBase) >= 3.0)
     }
 
+    /**
+     * ENC-1376 D4: the media override chip pairs textPrimary text on the
+     * solid accentMuted fill (the accent check icon beside the badge stays
+     * the accent cue). Both palette pairings behind the spec roles must
+     * clear 4.5:1 — dark TextPrimary vs AccentDeep, light TextPrimary vs
+     * AccentBorderSubtle (the TonalSpec accentMuted mapping).
+     */
+    @Test
+    fun mediaOverrideChipPairing_meetsContrastFloorInBothModes() {
+        assertTrue(
+            contrastRatio(ShippopotamusPalette.TextPrimary, ShippopotamusPalette.AccentDeep) >= 4.5,
+        )
+        assertTrue(
+            contrastRatio(
+                ShippopotamusPaletteLight.TextPrimary,
+                ShippopotamusPaletteLight.AccentBorderSubtle,
+            ) >= 4.5,
+        )
+    }
+
     private fun relativeLuminance(color: Color): Double {
         fun linear(channel: Float): Double =
             if (channel <= 0.04045) {
@@ -217,6 +237,7 @@ class ShippopotamusTokensTest {
         assertEquals(48.dp, ShippopotamusComponentMetrics.minTouchTarget)
         assertEquals(40.dp, ShippopotamusComponentMetrics.buttonHeight)
         assertEquals(56.dp, ShippopotamusComponentMetrics.buttonHeightLarge)
+        assertEquals(160.dp, ShippopotamusComponentMetrics.buttonWidthLarge)
         assertEquals(56.dp, ShippopotamusComponentMetrics.textFieldHeight)
         assertEquals(32.dp, ShippopotamusComponentMetrics.chipHeight)
         assertEquals(52.dp, ShippopotamusComponentMetrics.switchTrackWidth)

@@ -16,6 +16,7 @@ import com.browntowndev.enclave.feature.onboarding.steps.PlanStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStepUiState
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.OnboardingTimelineStep
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeAgeGateStep
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeStepFooter
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeToggleStates
@@ -163,7 +164,6 @@ private fun OnboardingPagerPage(onboardingPagerPageArgs: OnboardingPagerPageArgs
                     )
                 OnboardingViewModel.MEDIA_STEP ->
                     OnboardingMediaPage(
-                        uiState = onboardingPagerPageArgs.uiState,
                         welcomeCallbacks = onboardingPagerPageArgs.welcomeCallbacks,
                         ttsState = onboardingPagerPageArgs.ttsState,
                         mediaState = onboardingPagerPageArgs.mediaState,
@@ -184,48 +184,37 @@ private fun OnboardingWelcomePage(
     callbacks: OnboardingWelcomeCallbacks,
     restored: Boolean,
 ) {
-    if (restored) {
-        WelcomeAgeGateStep(
-            toggles =
-                WelcomeToggleStates(
-                    ageConfirmed = uiState.ageConfirmed,
-                    onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
-                    automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
-                    onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
-                    tosReviewed = uiState.tosReviewed,
-                    onTosReviewedChange = callbacks.onTosReviewedChange,
-                    tosAccepted = uiState.tosAccepted,
-                    onTosAcceptedChange = callbacks.onTosAcceptedChange,
-                ),
-            footer =
+    // ENC-1376 D10: one call site; restored chooses the footer and passes
+    // no timeline step, FULL passes the welcome step (0 filled).
+    WelcomeAgeGateStep(
+        toggles =
+            WelcomeToggleStates(
+                ageConfirmed = uiState.ageConfirmed,
+                onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
+                automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
+                onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
+                tosReviewed = uiState.tosReviewed,
+                onTosReviewedChange = callbacks.onTosReviewedChange,
+                tosAccepted = uiState.tosAccepted,
+                onTosAcceptedChange = callbacks.onTosAcceptedChange,
+            ),
+        footer =
+            if (restored) {
                 WelcomeStepFooter(
                     onNext = callbacks.onNextStep,
                     isSaving = uiState.isSaving,
                     saveError = uiState.saveError,
                     continueButtonText = "GET STARTED",
-                ),
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
-        WelcomeAgeGateStep(
-            toggles =
-                WelcomeToggleStates(
-                    ageConfirmed = uiState.ageConfirmed,
-                    onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
-                    automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
-                    onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
-                    tosReviewed = uiState.tosReviewed,
-                    onTosReviewedChange = callbacks.onTosReviewedChange,
-                    tosAccepted = uiState.tosAccepted,
-                    onTosAcceptedChange = callbacks.onTosAcceptedChange,
-                ),
-            footer =
+                )
+            } else {
                 WelcomeStepFooter(
                     onNext = callbacks.onNextStep,
-                ),
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
+                )
+            },
+        timelineStep =
+            if (restored) null else OnboardingTimelineStep.WELCOME,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable
@@ -273,20 +262,17 @@ private fun OnboardingPlanPage(
 
 @Composable
 private fun OnboardingMediaPage(
-    uiState: OnboardingUiState,
     welcomeCallbacks: OnboardingWelcomeCallbacks,
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
 ) {
     MediaStep(
-        isTtsConfigured = uiState.isTtsConfigured,
         ttsState = ttsState,
         mediaState = mediaState,
         callbacks =
             MediaStepCallbacks(
                 onNext = welcomeCallbacks.onNextStep,
                 onPrevious = welcomeCallbacks.onPreviousStep,
-                onSkip = welcomeCallbacks.onNextStep,
             ),
         modifier = Modifier.fillMaxSize(),
     )

@@ -41,6 +41,8 @@ fun SignInStep(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
+            // ENC-1376: FULL flow segment 1 of 4.
+            OnboardingTimelineBar(OnboardingTimelineStep.SIGN_IN)
             SignInHeader()
             SignInBody(
                 signInState = signInState,

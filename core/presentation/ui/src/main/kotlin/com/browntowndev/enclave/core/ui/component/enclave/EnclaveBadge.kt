@@ -33,12 +33,15 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 @Composable
 fun EnclaveBadge(
     label: String,
-    modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     textStyle: TextStyle? = null,
     shape: Shape = EnclaveThemeAccessor.shapes.panel,
     contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    // ENC-1376: tight row badges (media override chips) cap the label at
+    // one line; the default preserves the former unbounded wrap.
+    maxLines: Int = Int.MAX_VALUE,
+    modifier: Modifier = Modifier,
 ) {
     Surface(
         modifier = modifier,
@@ -52,6 +55,7 @@ fun EnclaveBadge(
             style = textStyle ?: MaterialTheme.typography.labelSmall,
             fontWeight = textStyle?.fontWeight ?: FontWeight.SemiBold,
             color = contentColor,
+            maxLines = maxLines,
         )
     }
 }

@@ -58,6 +58,9 @@ data class WelcomeStepFooter(
 fun WelcomeAgeGateStep(
     toggles: WelcomeToggleStates,
     footer: WelcomeStepFooter,
+    // ENC-1376: FULL welcome heads the timeline with none filled; the
+    // RESTORED single-page flow passes no step and shows no bar.
+    timelineStep: OnboardingTimelineStep? = OnboardingTimelineStep.WELCOME,
     modifier: Modifier = Modifier,
 ) {
     var showTosBottomSheet by remember { mutableStateOf(false) }
@@ -76,6 +79,7 @@ fun WelcomeAgeGateStep(
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
+            timelineStep?.let { OnboardingTimelineBar(it) }
             Spacer(modifier = Modifier.height(48.dp))
 
             EnclavePanel(

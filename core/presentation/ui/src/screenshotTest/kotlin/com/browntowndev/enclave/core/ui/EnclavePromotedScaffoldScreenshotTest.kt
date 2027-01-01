@@ -23,7 +23,7 @@ private fun PromotedScaffoldSample(isSaving: Boolean = false) {
         onSave = {},
         isSaving = isSaving,
     ) {
-        EnclaveWizardStepBar(currentStep = 1, totalSteps = 4)
+        EnclaveWizardStepBar(filledCount = 2, totalSteps = 4)
         Box(modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Text("Form field")
         }

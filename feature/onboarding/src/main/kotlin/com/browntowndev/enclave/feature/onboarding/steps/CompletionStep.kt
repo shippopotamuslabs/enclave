@@ -41,6 +41,8 @@ fun CompletionStep(
         Column(
             modifier = Modifier.fillMaxWidth(),
         ) {
+            // ENC-1376: FULL flow segment 4 of 4.
+            OnboardingTimelineBar(OnboardingTimelineStep.COMPLETION)
             CompletionHeaderPanel()
             CompletionSaveError(saveError = saveError)
         }
