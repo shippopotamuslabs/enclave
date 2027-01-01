@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
+import com.browntowndev.enclave.feature.chat.components.DynamicThinkingAnimation
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.mapping.TurnActivityEntry
 import com.browntowndev.enclave.feature.chat.mapping.TurnActivityLabel
@@ -200,12 +201,20 @@ private fun TurnActivityHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(bulbSlotWidth), contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(R.drawable.lightbulb),
-                contentDescription = null,
-                tint = colors.textMuted,
-                modifier = Modifier.size(bulbIconSize),
-            )
+            // Live runs show the dynamic matrix in the bulb slot; finished
+            // runs keep the lightbulb. Same 46dp slot either way, so the
+            // header text never jumps. The matrix is a fixed 22dp canvas
+            // centered in its slot, close to the 24dp bulb.
+            if (live) {
+                DynamicThinkingAnimation(modifier = Modifier.size(bulbSlotWidth))
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.lightbulb),
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(bulbIconSize),
+                )
+            }
         }
         Spacer(modifier = Modifier.width(5.dp))
         if (live) {
