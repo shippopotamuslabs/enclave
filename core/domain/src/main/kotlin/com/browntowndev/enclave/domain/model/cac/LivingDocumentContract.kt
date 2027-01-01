@@ -19,7 +19,9 @@ data class LivingDocumentEditContext(
  * living-HTML annex (bridge, schema, publish gate). The lifecycle service
  * writes [CONTRACT_TEXT] into every new CAC session at
  * [CONTRACT_PATH]; tool descriptions and prompts reference that file instead
- * of restating it. Sanctioned domain exception to wire-format ownership
+ * of restating it. The placement sentence is deliberately repeated on the
+ * start tool description and the coding hint (ENC-1466) so the model learns
+ * it before opening this file. Sanctioned domain exception to wire-format ownership
  * (contracts/ARCHITECTURE_RULES.md): the text is the host contract surface
  * every other surface points at.
  */

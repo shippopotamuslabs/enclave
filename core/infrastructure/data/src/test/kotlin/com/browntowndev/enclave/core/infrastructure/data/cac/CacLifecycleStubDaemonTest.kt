@@ -73,8 +73,12 @@ class CacLifecycleStubDaemonTest {
                         com.browntowndev.enclave.core.testing.fakeIngestCacSessionArtifactsUseCase(),
                     messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
                 ),
-                emptyEditContextUseCase(),
-                com.browntowndev.enclave.core.testing.FakeTelemetry(),
+                com.browntowndev.enclave.application.services.cac.LivingContractWriter(
+                    sessionPort,
+                    emptyEditContextUseCase(),
+                    com.browntowndev.enclave.core.testing.FakeTelemetry(),
+                    SystemClock(),
+                ),
                 clock = SystemClock(),
             )
     }
@@ -103,6 +107,8 @@ class CacLifecycleStubDaemonTest {
                 status = CacSessionStatus.RUNNING,
                 createdAtEpochMs = 100L,
                 updatedAtEpochMs = 100L,
+                outboxDir = "outbox",
+                outboxGuidance = "Leave finished deliverables in outbox/.",
             ),
         )
     }
@@ -130,6 +136,9 @@ class CacLifecycleStubDaemonTest {
             assertEquals("WAITING", stored.status)
             assertEquals("stratum", stored.environment)
             assertEquals("cac-live-test", stored.project)
+            // ENC-1466: persisted placement survives the Room round-trip and reattach refresh.
+            assertEquals("outbox", stored.outboxDir)
+            assertEquals("Leave finished deliverables in outbox/.", stored.outboxGuidance)
         }
 
     @Test

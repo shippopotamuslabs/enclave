@@ -7,9 +7,7 @@ import com.browntowndev.enclave.application.port.cac.CacPendingStopSchedulerPort
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
-import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase
-import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
@@ -72,12 +70,9 @@ class CacSessionLifecycleService
         private val effectiveEndpointPort: CacEffectiveEndpointPort,
         private val pendingStopScheduler: CacPendingStopSchedulerPort,
         private val artifactPull: CacSessionArtifactPull,
-        private val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
-        private val telemetry: Telemetry,
+        private val contractWriter: LivingContractWriter,
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
-        private val contractWriter =
-            LivingContractWriter(cacSessionPort, buildLivingDocumentEditContext, telemetry, clock)
         private val provisioningPoller =
             CacProvisioningPoller(
                 bindingStore,
@@ -101,8 +96,7 @@ class CacSessionLifecycleService
             effectiveEndpointPort: CacEffectiveEndpointPort,
             pendingStopScheduler: CacPendingStopSchedulerPort,
             artifactPull: CacSessionArtifactPull,
-            buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
-            telemetry: Telemetry,
+            contractWriter: LivingContractWriter,
             pollIntervalMs: Long,
             pollTimeoutMs: Long,
             nowMillis: () -> Long,
@@ -112,8 +106,7 @@ class CacSessionLifecycleService
             effectiveEndpointPort,
             pendingStopScheduler,
             artifactPull,
-            buildLivingDocumentEditContext,
-            telemetry,
+            contractWriter,
             SystemClock(),
         ) {
             this.pollIntervalMs = pollIntervalMs

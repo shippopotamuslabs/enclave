@@ -47,4 +47,13 @@ data class CacChatBindingEntity(
      */
     @ColumnInfo(name = "workdir", defaultValue = "''")
     val workdir: String = "",
+    /**
+     * Outbox placement from session.create (ENC-1466, schema v19): folded
+     * daemon state carries neither field, so the binding persists them like
+     * [workdir]. Existing rows migrate with empty defaults.
+     */
+    @ColumnInfo(name = "outbox_dir", defaultValue = "''")
+    val outboxDir: String = "",
+    @ColumnInfo(name = "outbox_guidance", defaultValue = "''")
+    val outboxGuidance: String = "",
 )

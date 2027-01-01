@@ -33,9 +33,9 @@ data class CacChatBinding(
     /**
      * Outbox directory and guidance returned by session.create (ENC-1466),
      * forwarded into the start_coding_session result so the model learns
-     * where finished deliverables go. Transient host-side state: not
-     * persisted on the binding row, so a reloaded binding carries empty
-     * values until its next create.
+     * where finished deliverables go. Persisted with the binding (like
+     * [workdir]) so provisioning-poll re-reads keep them; empty for bindings
+     * created before schema v19 until their next session create.
      */
     val outboxDir: String = "",
     val outboxGuidance: String = "",

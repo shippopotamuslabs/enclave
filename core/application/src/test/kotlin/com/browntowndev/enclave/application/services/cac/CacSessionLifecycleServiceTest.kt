@@ -75,8 +75,14 @@ class CacSessionLifecycleServiceTest {
                 ingestArtifacts = testIngestArtifactsUseCase(messagePort, artifactPort, itemPort),
                 messagePort = messagePort,
             ),
-            BuildLivingDocumentEditContextUseCase(GetAttachedLibraryDocumentUseCase(itemPort), statePort),
-            telemetry,
+            LivingContractWriter(
+                sessionPort,
+                BuildLivingDocumentEditContextUseCase(GetAttachedLibraryDocumentUseCase(itemPort), statePort),
+                telemetry,
+                object : com.browntowndev.enclave.domain.util.Clock {
+                    override fun currentTimeMillis(): Long = TEST_NOW
+                },
+            ),
             pollIntervalMs,
             pollTimeoutMs,
         ) { TEST_NOW }
@@ -651,21 +657,64 @@ class CacSessionLifecycleServiceTest {
     @Test
     fun `createAndBind still binds when the contract write fails`() =
         runTest {
-            sessionPort.writeFileFailure = com.browntowndev.enclave.domain.model.cac.CacRemoteException.TransportIo()
-            val telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry()
+            // ENC-1466: every error-type branch emits one bounded telemetry warning.
+            val cases =
+                listOf(
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.TransportIo() to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.NETWORK_OFFLINE,
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.Unreachable() to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.NETWORK_OFFLINE,
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.Unauthorized to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.AUTH_UNAUTHENTICATED,
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.DaemonError("boom") to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.HTTP_5XX,
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.SessionGone("session-1") to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.RESOURCE_NOT_FOUND,
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.InvalidUrl to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.VALIDATION_FAILED,
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.NotMcpEndpoint to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.VALIDATION_FAILED,
+                    com.browntowndev.enclave.domain.model.cac.CacRemoteException.NotConfigured to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.VALIDATION_FAILED,
+                    IllegalStateException("unexpected") to
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.UNKNOWN,
+                )
+            cases.forEach { (failure, expected) ->
+                sessionPort.writeFileFailure = failure
+                val telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry()
 
-            val binding =
-                newService(telemetry = telemetry).createAndBind("chat-1", environment = null, project = null)
+                val binding =
+                    newService(telemetry = telemetry).createAndBind("chat-1", environment = null, project = null)
 
-            assertEquals(binding.sessionId, store.stored("chat-1")!!.sessionId)
-            // ENC-1466: the failure is no longer silent — one bounded telemetry warning.
-            val outcomes = telemetry.emittedOperationOutcomes
-            assertEquals(1, outcomes.size, outcomes.toString())
-            assertEquals("cac.contract.write", outcomes.single().operationName.value)
-            assertEquals(
-                com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.NETWORK_OFFLINE,
-                outcomes.single().errorType,
-            )
+                assertEquals(binding.sessionId, store.stored("chat-1")!!.sessionId)
+                val outcomes = telemetry.emittedOperationOutcomes
+                assertEquals(1, outcomes.size, "$failure -> $outcomes")
+                assertEquals("cac.contract.write", outcomes.single().operationName.value)
+                assertEquals(expected, outcomes.single().errorType, failure.toString())
+            }
+        }
+
+    @Test
+    fun `createAndBind carries daemon outbox placement on running and provisioning paths`() =
+        runTest {
+            sessionPort.createOutboxDir = "outbox"
+            sessionPort.createOutboxGuidance = "Leave finished deliverables in outbox/."
+
+            val running = newService().createAndBind("chat-1", environment = null, project = null)
+            assertEquals("outbox", running.outboxDir)
+            assertEquals("Leave finished deliverables in outbox/.", running.outboxGuidance)
+            assertEquals("outbox", store.stored("chat-1")!!.outboxDir)
+
+            sessionPort.createStatus = CacSessionStatus.PROVISIONING
+            sessionPort.provisioningGetStateResponses = 1
+            sessionPort.settledStatus = CacSessionStatus.RUNNING
+
+            val provisioned = newService().createAndBind("chat-2", environment = null, project = null)
+
+            assertEquals(CacSessionStatus.RUNNING, provisioned.status)
+            assertEquals("outbox", provisioned.outboxDir)
+            assertEquals("Leave finished deliverables in outbox/.", provisioned.outboxGuidance)
+            assertEquals("outbox", store.stored("chat-2")!!.outboxDir)
         }
 
     @Test

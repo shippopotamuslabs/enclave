@@ -314,6 +314,22 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1466 (schema v19): persist the daemon outbox placement on CAC chat
+    // bindings so it survives provisioning poll re-reads like workdir does.
+    val MIGRATION_18_19 =
+        object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE cac_chat_bindings " +
+                        "ADD COLUMN outbox_dir TEXT NOT NULL DEFAULT ''",
+                )
+                db.execSQL(
+                    "ALTER TABLE cac_chat_bindings " +
+                        "ADD COLUMN outbox_guidance TEXT NOT NULL DEFAULT ''",
+                )
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -334,6 +350,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_15_16,
             MIGRATION_16_17,
             MIGRATION_17_18,
+            MIGRATION_18_19,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

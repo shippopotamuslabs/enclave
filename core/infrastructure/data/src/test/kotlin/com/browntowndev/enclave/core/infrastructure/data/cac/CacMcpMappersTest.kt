@@ -115,7 +115,9 @@ class CacMcpMappersTest {
               "provider": "local",
               "workdir": "/workspace/cac-live-test",
               "status": "provisioning",
-              "vault_bootstrap_file": null
+              "vault_bootstrap_file": null,
+              "outbox_dir": "outbox",
+              "outbox_guidance": "Leave finished deliverables in outbox/."
             }
             """.trimIndent()
 
@@ -124,6 +126,28 @@ class CacMcpMappersTest {
         assertEquals("session-9", created.sessionId)
         assertEquals("/workspace/cac-live-test", created.workdir)
         assertEquals(CacSessionStatus.PROVISIONING, created.status)
+        assertEquals("outbox", created.outboxDir)
+        assertEquals("Leave finished deliverables in outbox/.", created.outboxGuidance)
+    }
+
+    @Test
+    fun `created session payload decodes omitted and explicit-null outbox fields as empty`() {
+        val omitted =
+            """
+            {"session_id":"s-1","environment":"e","project":"p","provider":"local","workdir":"/w","status":"running"}
+            """.trimIndent()
+        val explicitNull =
+            """
+            {"session_id":"s-2","environment":"e","project":"p","provider":"local","workdir":"/w","status":"running","outbox_dir":null,"outbox_guidance":null}
+            """.trimIndent()
+
+        val fromOmitted = cacMcpJson.decodeFromString<CacCreatedSessionDto>(omitted).toDomain()
+        val fromNull = cacMcpJson.decodeFromString<CacCreatedSessionDto>(explicitNull).toDomain()
+
+        assertEquals("", fromOmitted.outboxDir)
+        assertEquals("", fromOmitted.outboxGuidance)
+        assertEquals("", fromNull.outboxDir)
+        assertEquals("", fromNull.outboxGuidance)
     }
 
     @Test

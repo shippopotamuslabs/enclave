@@ -2,15 +2,15 @@ package com.browntowndev.enclave.application.services.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.cacFailureErrorType
 import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
-import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.util.Clock
 import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
 /** Bounded telemetry operation for contract-write failures (ENC-1466). */
@@ -28,12 +28,14 @@ const val CAC_CONTRACT_WRITE_OPERATION: String = "cac.contract.write"
  * point at this file, so a missing write degrades guidance until the
  * next heal point.
  */
-internal class LivingContractWriter(
-    private val cacSessionPort: CacSessionPort,
-    private val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
-    private val telemetry: Telemetry,
-    private val clock: Clock,
-) {
+class LivingContractWriter
+    @Inject
+    constructor(
+        private val cacSessionPort: CacSessionPort,
+        private val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
+        private val telemetry: Telemetry,
+        private val clock: Clock,
+    ) {
     /**
      * Edit contexts captured at bind time (ENC-1469), keyed by chat, so a
      * contract heal after the initial provisioning window expired carries
@@ -102,26 +104,11 @@ internal class LivingContractWriter(
             // Best-effort by design (see class doc), but never silent (ENC-1466).
             telemetry.emitFailureOutcomeSafely(
                 operationName = CAC_CONTRACT_WRITE_OPERATION,
-                errorType = errorTypeFor(error),
+                errorType = cacFailureErrorType(error),
                 isTerminal = false,
                 timestampMs = clock.currentTimeMillis(),
                 onFailure = {},
             )
         }
     }
-
-    private fun errorTypeFor(error: Throwable): OperationErrorType =
-        when (error) {
-            CacRemoteException.Unauthorized -> OperationErrorType.AUTH_UNAUTHENTICATED
-            is CacRemoteException.Unreachable,
-            is CacRemoteException.TransportIo,
-            -> OperationErrorType.NETWORK_OFFLINE
-            is CacRemoteException.DaemonError -> OperationErrorType.HTTP_5XX
-            is CacRemoteException.SessionGone -> OperationErrorType.RESOURCE_NOT_FOUND
-            CacRemoteException.InvalidUrl,
-            CacRemoteException.NotMcpEndpoint,
-            CacRemoteException.NotConfigured,
-            -> OperationErrorType.VALIDATION_FAILED
-            else -> OperationErrorType.UNKNOWN
-        }
 }
