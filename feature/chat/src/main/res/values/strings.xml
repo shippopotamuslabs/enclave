@@ -192,11 +192,6 @@
     <string name="cac_chooser_finish_setup">Finish setup in Workbench</string>
     <string name="cac_chooser_picker_unavailable">GitHub is not available right now. Start from a saved environment or try again.</string>
     <string name="cac_chooser_repo_loading">Loading repositories…</string><string name="cac_chooser_repo_choose">Choose a repository to continue.</string><string name="cac_chooser_repo_connect">Connect GitHub to choose a repository.</string><string name="cac_chooser_repo_connect_action">Connect GitHub</string><string name="cac_chooser_repo_empty">No repositories found. Add one on GitHub, then try again.</string><string name="cac_chooser_repo_manage">Manage app on GitHub</string><string name="cac_chooser_repo_failed">Could not load your repositories. Try again.</string><string name="cac_chooser_repo_retry">Retry</string><string name="cac_chooser_connect_body">Connect GitHub to pick repositories for a new environment.</string>
-    <string name="cac_confirm_title">Start CAC session?</string>
-    <string name="cac_confirm_body">Start a session in environment %1$s, project %2$s.</string>
-    <string name="cac_confirm_body_no_project">Start a session in environment %1$s.</string>
-    <string name="cac_confirm_action">Start session</string>
-    <string name="cac_confirm_cancel">Cancel</string>
     <string name="cac_paywall_title">Subscribe to use remote coding</string>
     <string name="cac_paywall_body">Remote coding is part of an Enclave subscription.</string>
     <string name="cac_paywall_action">Subscribe</string>

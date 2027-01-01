@@ -48,7 +48,6 @@ internal fun stateForAccess(
         banner = visibleBanner,
         isPendingStop = isPendingStop && visibleBanner != null,
         chooser = if (access == CacAccessUi.Live) state.chooser else null,
-        pendingStartConfirm = if (access == CacAccessUi.Live) state.pendingStartConfirm else null,
         pendingEnvironmentApproval =
             if (access == CacAccessUi.Live) state.pendingEnvironmentApproval else null,
         pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
@@ -136,7 +135,6 @@ internal class CacSessionAccessObserver(
             it.copy(
                 banner = null,
                 chooser = null,
-                pendingStartConfirm = null,
                 pendingEnvironmentApproval = null,
                 isStarting = false,
                 isPendingStop = false,

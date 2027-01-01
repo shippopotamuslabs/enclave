@@ -12,7 +12,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * untrusted content: their results are daemon-sourced external data entering
  * model context (ENC-395). The coding family is deliberately not an outbound
  * (confirmation-requiring) set: the daemon is the user's own configured
- * endpoint and session start is already explicitly confirmed by the gate.
+ * endpoint and session start is now user-initiated directly from the
+ * chooser with no extra confirmation (ENC-1476).
  */
 class AgentTurnTaintTracker {
     private val untrustedExternalSeen = AtomicBoolean(false)
