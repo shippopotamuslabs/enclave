@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -43,13 +44,20 @@ class ChatSessionSnapshotThrottleTest {
             snapshot?.messages?.values?.firstOrNull()?.content ?: "<null>"
         }
 
+    private fun TestScope.throttledSource(): Pair<MutableSharedFlow<AccumulatedMessages?>, MutableList<AccumulatedMessages?>> {
+        val source = MutableSharedFlow<AccumulatedMessages?>(extraBufferCapacity = 16)
+        val collected = mutableListOf<AccumulatedMessages?>()
+        backgroundScope.launch {
+            source.throttleNonTerminalSnapshotEmissions(windowMs = 50L).collect { collected.add(it) }
+        }
+        runCurrent()
+        return source to collected
+    }
+
     @Test
     fun `rapid non-terminal snapshots coalesce to the latest per window`() =
         runTest {
-            val source = MutableSharedFlow<AccumulatedMessages?>(extraBufferCapacity = 16)
-            val collected = mutableListOf<AccumulatedMessages?>()
-            val job = launch { source.throttleNonTerminalSnapshotEmissions(windowMs = 50L).collect { collected.add(it) } }
-            runCurrent()
+            val (source, collected) = throttledSource()
 
             source.emit(snapshot("a"))
             runCurrent()
@@ -63,17 +71,12 @@ class ChatSessionSnapshotThrottleTest {
             runCurrent()
 
             assertEquals(listOf("a", "c"), contentsOf(collected))
-
-            job.cancel()
         }
 
     @Test
     fun `terminal snapshot flushes immediately without waiting for the window`() =
         runTest {
-            val source = MutableSharedFlow<AccumulatedMessages?>(extraBufferCapacity = 16)
-            val collected = mutableListOf<AccumulatedMessages?>()
-            val job = launch { source.throttleNonTerminalSnapshotEmissions(windowMs = 50L).collect { collected.add(it) } }
-            runCurrent()
+            val (source, collected) = throttledSource()
 
             source.emit(snapshot("a"))
             runCurrent()
@@ -88,8 +91,6 @@ class ChatSessionSnapshotThrottleTest {
             runCurrent()
 
             assertEquals(listOf("a", "done"), contentsOf(collected))
-
-            job.cancel()
         }
 
     @Test

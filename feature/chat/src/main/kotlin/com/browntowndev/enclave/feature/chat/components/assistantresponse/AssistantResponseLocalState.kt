@@ -4,8 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
+import com.browntowndev.enclave.feature.chat.components.ChatActionCallbacks
+import com.browntowndev.enclave.feature.chat.components.rememberStableChatActionDelegates
 
 /** Local sheet/selection state holders plus their stable actions. */
 internal class AssistantResponseLocalState(
@@ -45,24 +46,29 @@ internal fun rememberStableAssistantResponseCallbacks(
     state: AssistantResponseLocalState,
     callbacks: AssistantResponseCallbacks,
 ): AssistantResponseCallbacks {
-    val onPlayAudioRef = rememberUpdatedState(callbacks.onPlayAudio)
-    val onPauseAudioRef = rememberUpdatedState(callbacks.onPauseAudio)
-    val onArtifactCardClickRef = rememberUpdatedState(callbacks.onArtifactCardClick)
-    val onNavigateToStudioRef = rememberUpdatedState(callbacks.onNavigateToStudio)
-    val onShareClickRef = rememberUpdatedState(callbacks.onShareClick)
-    val onStatsClickRef = rememberUpdatedState(callbacks.onStatsClick)
-    // Keyed on state: the callbacks write to this state's MutableStates, so
-    // a slot reused for another message must not keep the first state's.
-    return remember(state) {
+    val delegates =
+        rememberStableChatActionDelegates(
+            ChatActionCallbacks(
+                onPlayAudio = callbacks.onPlayAudio,
+                onPauseAudio = callbacks.onPauseAudio,
+                onArtifactCardClick = callbacks.onArtifactCardClick,
+                onNavigateToStudio = callbacks.onNavigateToStudio,
+                onShareClick = callbacks.onShareClick,
+                onStatsClick = callbacks.onStatsClick,
+            ),
+        )
+    // Keyed on state: the sheet callbacks write to this state's
+    // MutableStates, so a slot reused for another message must not keep
+    // the first state's. The action delegates read latest-value refs and
+    // stay valid across that swap.
+    return remember(state, delegates) {
         AssistantResponseCallbacks(
-            onPlayAudio = { onPlayAudioRef.value(it) },
-            onPauseAudio = { onPauseAudioRef.value() },
-            onArtifactCardClick = { messageId, card -> onArtifactCardClickRef.value(messageId, card) },
-            onNavigateToStudio = { ids, uris, types, prompts ->
-                onNavigateToStudioRef.value(ids, uris, types, prompts)
-            },
-            onShareClick = { onShareClickRef.value(it) },
-            onStatsClick = { onStatsClickRef.value(it) },
+            onPlayAudio = delegates.onPlayAudio,
+            onPauseAudio = delegates.onPauseAudio,
+            onArtifactCardClick = delegates.onArtifactCardClick,
+            onNavigateToStudio = delegates.onNavigateToStudio,
+            onShareClick = delegates.onShareClick,
+            onStatsClick = delegates.onStatsClick,
             onShowSources = state.onShowSources,
             onOpenToolCallsSheet = state.onOpenToolCallsSheet,
         )
