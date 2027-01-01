@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -40,13 +41,22 @@ internal fun parseStartArgs(argumentsJson: String): Pair<String?, String?>? =
         obj.startArgField("environment") to obj.startArgField("project")
     }.getOrNull()
 
+/** Model-facing failure for malformed start arguments, next to the field knowledge that defines them. */
+internal fun malformedStartArgsFailure(): CacToolSoftFailure =
+    CacToolSoftFailure(
+        CacToolErrorCode.INVALID_ARGUMENT,
+        "Invalid arguments for start_coding_session: expected a JSON object with " +
+            "optional string 'environment' and 'project'. Retry with valid arguments; " +
+            "no session was started.",
+    )
+
 private fun JsonObject.startArgField(name: String): String? {
     val element = this[name] ?: return null
     val primitive = element.jsonPrimitive
-    if (primitive is kotlinx.serialization.json.JsonNull) return null
-    require(primitive.isString) { "$name must be a string" }
-    return primitive.contentOrNull?.takeIf { it.isNotBlank() }
-        ?: throw IllegalArgumentException("$name must not be blank")
+    if (primitive is JsonNull) return null
+    val content = primitive.contentOrNull
+    require(primitive.isString && !content.isNullOrBlank())
+    return content
 }
 
 internal fun startResultJson(binding: CacChatBinding): String {

@@ -128,15 +128,7 @@ internal class CacCodingToolGate(
             // prompt or session creation; they must not silently start a
             // session in the default environment/project.
             val (environment, project) =
-                parseStartArgs(call.argumentsJson)
-                    ?: return@withLock softFail(
-                        CacToolSoftFailure(
-                            CacToolErrorCode.INVALID_ARGUMENT,
-                            "Invalid arguments for start_coding_session: expected a JSON object with " +
-                                "optional string 'environment' and 'project'. Retry with valid arguments; " +
-                                "no session was started.",
-                        ),
-                    )
+                parseStartArgs(call.argumentsJson) ?: return@withLock softFail(malformedStartArgsFailure())
             try {
                 val binding = lifecycle.observeBinding(chatId.value).first()
                 if (binding == null) {
