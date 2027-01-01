@@ -36,6 +36,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  */
 // ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-1062 (UnusedParameter): borderColor retained for call-site compatibility; the Tonal filled treatment is borderless, so the Material wrapper ignores it.
+// ENC-1435 (LongParameterList): Material3 FilledIconButton parity (onClick/icon/size/colors); borderColor kept for source compatibility
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveSecondaryIconButton(
@@ -50,13 +51,15 @@ fun EnclaveSecondaryIconButton(
     borderColor: Color = enclaveBorderColor(),
 ) {
     EnclaveSecondaryIconButtonCore(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        iconTint = iconTint,
-        iconContent = {
+        params =
+            EnclaveIconButtonCoreParams(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                size = size,
+                backgroundColor = backgroundColor,
+                iconTint = iconTint,
+            ),        iconContent = {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
@@ -69,6 +72,7 @@ fun EnclaveSecondaryIconButton(
 /** Painter overload of [EnclaveSecondaryIconButton]; same contract. */
 // ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-1062 (UnusedParameter): borderColor retained for call-site compatibility; the Tonal filled treatment is borderless, so the Material wrapper ignores it.
+// ENC-1435 (LongParameterList): Material3 FilledIconButton parity (onClick/icon/size/colors); borderColor kept for source compatibility
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveSecondaryIconButton(
@@ -83,13 +87,15 @@ fun EnclaveSecondaryIconButton(
     borderColor: Color = enclaveBorderColor(),
 ) {
     EnclaveSecondaryIconButtonCore(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        iconTint = iconTint,
-        iconContent = {
+        params =
+            EnclaveIconButtonCoreParams(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                size = size,
+                backgroundColor = backgroundColor,
+                iconTint = iconTint,
+            ),        iconContent = {
             Icon(
                 painter = icon,
                 contentDescription = contentDescription,
@@ -98,6 +104,15 @@ fun EnclaveSecondaryIconButton(
         },
     )
 }
+
+private data class EnclaveIconButtonCoreParams(
+    val onClick: () -> Unit,
+    val modifier: Modifier,
+    val enabled: Boolean,
+    val size: Dp,
+    val backgroundColor: Color?,
+    val iconTint: Color,
+)
 
 @Composable
 internal fun enclaveFilledIconButtonColors(
@@ -111,24 +126,21 @@ internal fun enclaveFilledIconButtonColors(
         disabledContentColor = contentColor,
     )
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 private fun EnclaveSecondaryIconButtonCore(
-    onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    size: Dp,
-    backgroundColor: Color,
-    iconTint: Color,
+    params: EnclaveIconButtonCoreParams,
     iconContent: @Composable () -> Unit,
 ) {
     FilledIconButton(
-        onClick = onClick,
-        modifier = modifier.size(size),
-        enabled = enabled,
+        onClick = params.onClick,
+        modifier = params.modifier.size(params.size),
+        enabled = params.enabled,
         shape = EnclaveThemeAccessor.shapes.panel,
-        colors = enclaveFilledIconButtonColors(containerColor = backgroundColor, contentColor = iconTint),
+        colors =
+            enclaveFilledIconButtonColors(
+                containerColor = requireNotNull(params.backgroundColor),
+                contentColor = params.iconTint,
+            ),
         content = iconContent,
     )
 }
@@ -169,6 +181,7 @@ private fun EnclaveSecondaryIconButtonCore(
  */
 // ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-1062 (UnusedParameter): borderColor/withShadow retained for call-site compatibility; the Tonal treatment is borderless and shadowless, so the Material wrapper ignores them.
+// ENC-1435 (LongParameterList): Material3 IconButton/FilledIconButton parity (onClick/icon/size/colors); legacy params kept for source compatibility
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveIconButton(
@@ -184,13 +197,15 @@ fun EnclaveIconButton(
     withShadow: Boolean = false,
 ) {
     EnclaveIconButtonCore(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        iconTint = iconTint,
-        iconContent = {
+        params =
+            EnclaveIconButtonCoreParams(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                size = size,
+                backgroundColor = backgroundColor,
+                iconTint = iconTint,
+            ),        iconContent = {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
@@ -203,6 +218,7 @@ fun EnclaveIconButton(
 /** Painter overload of [EnclaveIconButton]; same contract. */
 // ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-1062 (UnusedParameter): borderColor/withShadow retained for call-site compatibility; the Tonal treatment is borderless and shadowless, so the Material wrapper ignores them.
+// ENC-1435 (LongParameterList): Material3 IconButton/FilledIconButton parity (onClick/icon/size/colors); legacy params kept for source compatibility
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclaveIconButton(
@@ -218,13 +234,15 @@ fun EnclaveIconButton(
     withShadow: Boolean = false,
 ) {
     EnclaveIconButtonCore(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        size = size,
-        backgroundColor = backgroundColor,
-        iconTint = iconTint,
-        iconContent = {
+        params =
+            EnclaveIconButtonCoreParams(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                size = size,
+                backgroundColor = backgroundColor,
+                iconTint = iconTint,
+            ),        iconContent = {
             Icon(
                 painter = icon,
                 contentDescription = contentDescription,
@@ -234,37 +252,34 @@ fun EnclaveIconButton(
     )
 }
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 private fun EnclaveIconButtonCore(
-    onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    size: Dp,
-    backgroundColor: Color?,
-    iconTint: Color,
+    params: EnclaveIconButtonCoreParams,
     iconContent: @Composable () -> Unit,
 ) {
-    if (backgroundColor == null) {
+    if (params.backgroundColor == null) {
         IconButton(
-            onClick = onClick,
-            modifier = modifier.size(size),
-            enabled = enabled,
+            onClick = params.onClick,
+            modifier = params.modifier.size(params.size),
+            enabled = params.enabled,
             colors =
                 IconButtonDefaults.iconButtonColors(
-                    contentColor = iconTint,
-                    disabledContentColor = iconTint,
+                    contentColor = params.iconTint,
+                    disabledContentColor = params.iconTint,
                 ),
             content = iconContent,
         )
     } else {
         FilledIconButton(
-            onClick = onClick,
-            modifier = modifier.size(size),
-            enabled = enabled,
+            onClick = params.onClick,
+            modifier = params.modifier.size(params.size),
+            enabled = params.enabled,
             shape = EnclaveThemeAccessor.shapes.panel,
-            colors = enclaveFilledIconButtonColors(containerColor = backgroundColor, contentColor = iconTint),
+            colors =
+                enclaveFilledIconButtonColors(
+                    containerColor = params.backgroundColor,
+                    contentColor = params.iconTint,
+                ),
             content = iconContent,
         )
     }

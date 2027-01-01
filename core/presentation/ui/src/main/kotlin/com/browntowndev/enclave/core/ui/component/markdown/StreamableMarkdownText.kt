@@ -46,7 +46,7 @@ import com.mikepenz.markdown.model.rememberStreamingMarkdownState
  * @param onLinkClick Optional callback for link clicks; when null, links open in the browser
  * @param isPreview When true, renders through the immediate path used for previews
  */
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): markdown rendering surface (text/style/link+image callbacks)
 @Suppress("LongParameterList")
 @Composable
 fun StreamableMarkdownText(

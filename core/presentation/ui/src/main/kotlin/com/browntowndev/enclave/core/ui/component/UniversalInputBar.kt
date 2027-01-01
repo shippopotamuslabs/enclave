@@ -45,7 +45,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
  * the chrome owns the Surface, glass/solid face, and bottom inset; this
  * composable owns only the dock layout inside it.
  */
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): shared composer input surface (state, callbacks and trailing-action slots) used by chat
 @Suppress("LongParameterList")
 @Composable
 fun UniversalInputBar(

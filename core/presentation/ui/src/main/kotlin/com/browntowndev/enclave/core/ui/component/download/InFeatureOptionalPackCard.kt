@@ -126,7 +126,7 @@ private fun optionalPackBody(
             "or skip to configure later in Settings."
     }
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): pack offer card contract (prompt plus download/decline/repair/unassign callbacks)
 @Suppress("LongParameterList")
 @Composable
 fun InFeatureOptionalPackCard(

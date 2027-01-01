@@ -32,7 +32,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * title/subtitle column, and trailing chevron/content pixel-identical.
  * Always clickable, as before.
  */
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): public Compose hoisted state/callback surface; named params are the cross-module call contract
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveNavRow(

@@ -34,7 +34,7 @@ private val DefaultSnackbarHost: @Composable (SnackbarHostState) -> Unit =
  * defaults to [ScaffoldDefaults.contentWindowInsets]; the tab preset below
  * pins its own insets instead of weakening this default.
  */
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): mirrors Material3 Scaffold slot API (topBar/bottomBar/fab/contentPadding)
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveScaffold(
@@ -99,7 +99,7 @@ fun EnclaveScaffold(
  * }
  * ```
  */
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): tab-scaffold slot API (header/tabRow/content slots)
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveTabScaffold(

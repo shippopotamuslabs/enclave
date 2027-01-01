@@ -43,9 +43,12 @@ fun GitHubPrViewerScreen(
                 ->
                     GitHubPrLoadPanel(
                         state = state,
-                        title = copy.title,
-                        loading = copy.loading,
-                        empty = copy.empty,
+                        copy =
+                            GitHubPrLoadCopy(
+                                title = copy.title,
+                                loading = copy.loading,
+                                empty = copy.empty,
+                            ),
                     ) {}
                 is GitHubPrLoadUi.Ready -> GitHubPrViewerReady(state.value, copy, actions)
             }

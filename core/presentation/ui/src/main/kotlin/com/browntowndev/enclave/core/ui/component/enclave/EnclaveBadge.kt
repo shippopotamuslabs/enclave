@@ -28,7 +28,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * [textStyle] renders verbatim (its weight wins); null keeps the default
  * `labelSmall` + semibold pairing.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): mirrors Surface container/content color, shape and padding contract
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveBadge(
