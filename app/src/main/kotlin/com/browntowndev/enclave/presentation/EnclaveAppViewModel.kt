@@ -15,6 +15,7 @@ import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementR
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.auth.AccountPresence
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementGateDisposition
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementRouteTarget
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -26,6 +27,8 @@ import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.domain.theme.ThemePreferences
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraphArgs
+import com.browntowndev.enclave.presentation.navigation.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
@@ -53,6 +56,7 @@ enum class EntitlementGatePresentation {
     Error,
     Paywall,
     Admit,
+    SignIn,
 }
 
 enum class EntitlementRouteEvent {
@@ -65,6 +69,52 @@ internal fun EntitlementRouteTarget.toPresentationEventOrNull(): EntitlementRout
         EntitlementRouteTarget.Subscribe -> null
     }
 
+// ENC-1450 correction: canonical disposition sets live beside the gate
+// presentation. Call sites use these predicates instead of re-listing
+// enum values.
+internal fun EntitlementGatePresentation.mountsNavGraph(): Boolean =
+    this == EntitlementGatePresentation.Bypass ||
+        this == EntitlementGatePresentation.Admit ||
+        this == EntitlementGatePresentation.SignIn
+
+// ENC-1450 correction: deep links run only under Admit. Every other
+// disposition parks the intent unhandled, so it can proceed once admission
+// settles. Bypass parks too: chat stays unreachable mid-onboarding.
+internal fun EntitlementGatePresentation.allowsDeepLinkHandling(): Boolean =
+    this == EntitlementGatePresentation.Admit
+
+// ENC-1450 correction: the NavHost start destination is onboarding unless
+// the gate admits app content. Without this a cold-start SignIn (or a
+// transient Bypass before persisted onboarding reads settle) composes the
+// chat/download start destination until a later effect navigates away.
+internal fun EntitlementGatePresentation.effectiveStartDestination(originalStartDestination: String): String =
+    if (this == EntitlementGatePresentation.Admit) {
+        originalStartDestination
+    } else {
+        Routes.ONBOARDING
+    }
+
+// ENC-1450 correction: copy nav args with the gate-effective start
+// destination. Non-Admit gates start at onboarding, so a cold-start
+// NavHost never composes chat or download content before routing runs.
+internal fun EnclaveNavGraphArgs.withGateStartDestination(
+    gate: EntitlementGatePresentation,
+): EnclaveNavGraphArgs {
+    val effectiveStart = gate.effectiveStartDestination(startDestination)
+    return if (effectiveStart == startDestination) {
+        this
+    } else {
+        EnclaveNavGraphArgs(
+            startDestination = effectiveStart,
+            modelsResult = modelsResult,
+            errorMessage = errorMessage,
+            hasProvidedDefault = hasProvidedDefault,
+            refreshDownloadPlan = refreshDownloadPlan,
+            isSharedChatImportAllowed = isSharedChatImportAllowed,
+        )
+    }
+}
+
 internal fun EntitlementGateDisposition.toPresentation(): EntitlementGatePresentation =
     when (this) {
         EntitlementGateDisposition.Bypass -> EntitlementGatePresentation.Bypass
@@ -72,12 +122,28 @@ internal fun EntitlementGateDisposition.toPresentation(): EntitlementGatePresent
         EntitlementGateDisposition.Error -> EntitlementGatePresentation.Error
         EntitlementGateDisposition.Paywall -> EntitlementGatePresentation.Paywall
         EntitlementGateDisposition.Admit -> EntitlementGatePresentation.Admit
+        EntitlementGateDisposition.SignIn -> EntitlementGatePresentation.SignIn
     }
 
 data class EnclaveAppUiState(
     val theme: ThemeUiState = ThemeUiState(),
     val entitlementGate: EntitlementGatePresentation = EntitlementGatePresentation.Loading,
+    // ENC-1450: gate screens offer Sign out only to a SignedIn presence; a
+    // fresh signed-out user on the loading screen has no session to end.
+    val isSignedIn: Boolean = false,
+    // ENC-1450 correction: raw entitlement verdict for completion
+    // admission. Kept separate from the gate disposition, which lags the
+    // persisted completed flag at onboarding-completion time.
+    val isEntitled: Boolean = false,
 )
+
+// ENC-1450 correction: onboarding completion may navigate into the app
+// only when the raw inputs already admit: SignedIn presence plus an
+// Entitled verdict. The completed flag is deliberately not an input, so
+// a not-entitled completer is denied even before the settled gate (which
+// still reads Bypass) catches up. A denied completer stays on onboarding
+// while the settled gate routes them.
+internal fun EnclaveAppUiState.isCompletionAdmitted(): Boolean = isSignedIn && isEntitled
 
 class EntitlementGateUseCases
     @Inject
@@ -165,6 +231,8 @@ class EnclaveAppViewModel
                 EnclaveAppUiState(
                     theme = theme,
                     entitlementGate = entitlementGateDisposition(presence, entitlement, completed).toPresentation(),
+                    isSignedIn = presence == AccountPresence.SignedIn,
+                    isEntitled = entitlement is EntitlementState.Entitled,
                 )
             }.stateIn(
                 scope = viewModelScope,

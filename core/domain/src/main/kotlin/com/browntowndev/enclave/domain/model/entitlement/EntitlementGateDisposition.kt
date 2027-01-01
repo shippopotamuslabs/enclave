@@ -11,6 +11,7 @@ enum class EntitlementGateDisposition {
     Error,
     Paywall,
     Admit,
+    SignIn,
 }
 
 enum class EntitlementRouteTarget {
@@ -29,14 +30,21 @@ fun entitlementGateDisposition(
     entitlement: EntitlementState,
     onboardingCompleted: Boolean,
 ): EntitlementGateDisposition {
-    // ENC-1342: a transient Checking state holds the startup screen for every
-    // presence/onboarding combination. The bypass shortcuts must not attach
-    // the nav graph while the first check is in flight: cold-start defaults
-    // can report NoAccount / onboarding incomplete before persisted values
-    // load, and a turn sent in that window used to pin the removed document path.
-    if (entitlement == EntitlementState.Checking) return EntitlementGateDisposition.Loading
+    // ENC-1450: incomplete onboarding stays reachable inside the nav graph
+    // for every presence/entitlement combination, including Checking. The
+    // nav graph starts at onboarding in this state, so no app content or
+    // turn path is reachable; the ENC-1342 turn hold still applies as soon
+    // as onboarding completes (below) and at turn preparation itself.
     if (!onboardingCompleted) return EntitlementGateDisposition.Bypass
-    if (presence == AccountPresence.NoAccount) return EntitlementGateDisposition.Bypass
+    // ENC-1450 supersedes the ENC-507/ENC-588 no-account bypass: app entry
+    // requires SignedIn + Entitled, so NoAccount routes to sign-in whatever
+    // the settled verdict says. Signing in settles presence and the gate
+    // re-evaluates from there. Checking is exempt: the ENC-1342 hold below
+    // keeps the startup screen while the first check is in flight, for
+    // every presence.
+    if (presence == AccountPresence.NoAccount && entitlement != EntitlementState.Checking) {
+        return EntitlementGateDisposition.SignIn
+    }
     // Sean's rule (Dec 30 clarification, ENC-1342): the paywall (NotEntitled)
     // and error (Error) screens still gate entry. Only CAC availability must
     // never block an entitled user, so Entitled admits here regardless of CAC.
@@ -47,7 +55,12 @@ fun entitlementGateDisposition(
         is EntitlementState.Entitled -> EntitlementGateDisposition.Admit
         EntitlementState.NotEntitled -> EntitlementGateDisposition.Paywall
         EntitlementState.Error -> EntitlementGateDisposition.Error
-        EntitlementState.SignedOut -> EntitlementGateDisposition.Loading
+        // ENC-1450: SignedOut entitlement with SignedIn presence (revoked or
+        // expired session, account switch) routes to sign-in instead of
+        // holding on Loading indefinitely.
+        EntitlementState.SignedOut -> EntitlementGateDisposition.SignIn
+        // ENC-1342: the transient Checking hold. Reachable here because the
+        // NoAccount guard above exempts Checking for every presence.
         EntitlementState.Checking -> EntitlementGateDisposition.Loading
     }
 }

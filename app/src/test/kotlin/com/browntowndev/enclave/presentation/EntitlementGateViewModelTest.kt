@@ -18,11 +18,14 @@ import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.theme.FakeThemePreferencesPort
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementDenial
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
+import com.browntowndev.enclave.presentation.navigation.Routes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -147,13 +150,77 @@ class EntitlementGateViewModelTest {
         }
 
     @Test
-    fun `no account bypasses the gate even when not entitled`() =
+    fun `no account completed gates to sign-in even when not entitled`() =
         runTest {
             val viewModel =
                 viewModel(
                     authManager = FakeAuthManager(AuthState.Unauthenticated),
                     entitlementPort = FakeEntitlementPort(EntitlementState.NotEntitled),
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            viewModel.uiState.map { it.entitlementGate }.test {
+                assertEquals(EntitlementGatePresentation.SignIn, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `no account completed gates to sign-in even when entitled`() =
+        runTest {
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Unauthenticated),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            viewModel.uiState.map { it.entitlementGate }.test {
+                assertEquals(EntitlementGatePresentation.SignIn, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `no account checking gates to loading without signed-in presence`() =
+        runTest {
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Unauthenticated),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Checking),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            viewModel.uiState.test {
+                val state = awaitItem()
+                assertEquals(EntitlementGatePresentation.Loading, state.entitlementGate)
+                assertFalse(state.isSignedIn)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `signed-in checking gates to loading with signed-in presence`() =
+        runTest {
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Checking),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = true)),
+                )
+            viewModel.uiState.test {
+                val state = awaitItem()
+                assertEquals(EntitlementGatePresentation.Loading, state.entitlementGate)
+                assertTrue(state.isSignedIn)
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `no account checking keeps onboarding reachable when incomplete`() =
+        runTest {
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Unauthenticated),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Checking),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
                 assertEquals(EntitlementGatePresentation.Bypass, awaitItem())
@@ -195,7 +262,7 @@ class EntitlementGateViewModelTest {
         }
 
     @Test
-    fun `sign-out resets the gate to bypass`() =
+    fun `sign-out gates to sign-in instead of bypass`() =
         runTest {
             val authManager = FakeAuthManager(AuthState.Authenticated(user))
             val viewModel =
@@ -207,13 +274,13 @@ class EntitlementGateViewModelTest {
             viewModel.uiState.map { it.entitlementGate }.test {
                 assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
                 authManager.setAuthState(AuthState.Unauthenticated)
-                assertEquals(EntitlementGatePresentation.Bypass, awaitItem())
+                assertEquals(EntitlementGatePresentation.SignIn, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
 
     @Test
-    fun `account switch through signed-out loads instead of paywall`() =
+    fun `account switch through signed-out routes to sign-in instead of loading`() =
         runTest {
             val authManager = FakeAuthManager(AuthState.Authenticated(user))
             val entitlementPort = FakeEntitlementPort(EntitlementState.NotEntitled)
@@ -226,7 +293,7 @@ class EntitlementGateViewModelTest {
             viewModel.uiState.map { it.entitlementGate }.test {
                 assertEquals(EntitlementGatePresentation.Paywall, awaitItem())
                 entitlementPort.setEntitlementState(EntitlementState.SignedOut)
-                assertEquals(EntitlementGatePresentation.Loading, awaitItem())
+                assertEquals(EntitlementGatePresentation.SignIn, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -268,7 +335,7 @@ class EntitlementGateViewModelTest {
         }
 
     @Test
-    fun `checking holds the startup screen even when onboarding is incomplete`() =
+    fun `checking keeps onboarding reachable when onboarding is incomplete`() =
         runTest {
             val entitlementPort = FakeEntitlementPort(EntitlementState.Checking)
             val viewModel =
@@ -278,10 +345,107 @@ class EntitlementGateViewModelTest {
                     settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
                 )
             viewModel.uiState.map { it.entitlementGate }.test {
-                assertEquals(EntitlementGatePresentation.Loading, awaitItem())
-                entitlementPort.setEntitlementState(EntitlementState.Error)
                 assertEquals(EntitlementGatePresentation.Bypass, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
         }
+
+    @Test
+    fun `completion admission admits signed-in entitled before the completed flag settles`() =
+        runTest {
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
+                )
+            viewModel.uiState.test {
+                val state = awaitItem()
+                assertEquals(EntitlementGatePresentation.Bypass, state.entitlementGate)
+                assertTrue(state.isCompletionAdmitted())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `completion admission denies the lag case when inputs are not entitled`() =
+        runTest {
+            val viewModel =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.NotEntitled),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
+                )
+            viewModel.uiState.test {
+                val state = awaitItem()
+                // Gate snapshot still reads Bypass here; raw inputs must deny.
+                assertEquals(EntitlementGatePresentation.Bypass, state.entitlementGate)
+                assertFalse(state.isCompletionAdmitted())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `completion admission denies no-account and checking inputs`() =
+        runTest {
+            val noAccount =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Unauthenticated),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Entitled()),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
+                )
+            noAccount.uiState.test {
+                assertFalse(awaitItem().isCompletionAdmitted())
+                cancelAndIgnoreRemainingEvents()
+            }
+
+            val checking =
+                viewModel(
+                    authManager = FakeAuthManager(AuthState.Authenticated(user)),
+                    entitlementPort = FakeEntitlementPort(EntitlementState.Checking),
+                    settingsPort = FakeSettingsPort(SettingsData(onboardingCompleted = false)),
+                )
+            checking.uiState.test {
+                assertFalse(awaitItem().isCompletionAdmitted())
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+
+    @Test
+    fun `mounts nav graph predicate covers bypass admit and sign-in only`() {
+        assertTrue(EntitlementGatePresentation.Bypass.mountsNavGraph())
+        assertTrue(EntitlementGatePresentation.Admit.mountsNavGraph())
+        assertTrue(EntitlementGatePresentation.SignIn.mountsNavGraph())
+        assertFalse(EntitlementGatePresentation.Loading.mountsNavGraph())
+        assertFalse(EntitlementGatePresentation.Error.mountsNavGraph())
+        assertFalse(EntitlementGatePresentation.Paywall.mountsNavGraph())
+    }
+
+    @Test
+    fun `deep links are handled only when the gate admits`() {
+        assertTrue(EntitlementGatePresentation.Admit.allowsDeepLinkHandling())
+        assertFalse(EntitlementGatePresentation.Bypass.allowsDeepLinkHandling())
+        assertFalse(EntitlementGatePresentation.Loading.allowsDeepLinkHandling())
+        assertFalse(EntitlementGatePresentation.Error.allowsDeepLinkHandling())
+        assertFalse(EntitlementGatePresentation.Paywall.allowsDeepLinkHandling())
+        assertFalse(EntitlementGatePresentation.SignIn.allowsDeepLinkHandling())
+    }
+
+    @Test
+    fun `effective start destination keeps the original route only when admitted`() {
+        assertEquals(Routes.CHAT, EntitlementGatePresentation.Admit.effectiveStartDestination(Routes.CHAT))
+        assertEquals(
+            Routes.MODEL_DOWNLOAD,
+            EntitlementGatePresentation.Admit.effectiveStartDestination(Routes.MODEL_DOWNLOAD),
+        )
+        EntitlementGatePresentation.entries
+            .filter { it != EntitlementGatePresentation.Admit }
+            .forEach { gate ->
+                assertEquals(
+                    Routes.ONBOARDING,
+                    gate.effectiveStartDestination(Routes.CHAT),
+                    "gate $gate must not start at app content",
+                )
+            }
+    }
 }

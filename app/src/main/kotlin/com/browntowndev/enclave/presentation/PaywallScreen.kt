@@ -42,7 +42,7 @@ fun PaywallScreen(
                 Text(
                     text =
                         "Enclave Cloud needs an active subscription. Subscribe to continue, " +
-                            "or sign out and use Enclave without an account.",
+                            "or sign out and sign in with an entitled account.",
                     style = EnclaveThemeAccessor.spec.typography.bodyLarge,
                     color = EnclaveThemeAccessor.colors.textMuted,
                 )

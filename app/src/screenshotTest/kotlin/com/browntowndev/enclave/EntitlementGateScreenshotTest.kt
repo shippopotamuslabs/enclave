@@ -45,6 +45,25 @@ fun EntitlementLoadingTonalDarkPreview() {
     }
 }
 
+// ENC-1450: a fresh signed-out user sees no Sign out action.
+@PreviewTest
+@Preview(name = "Entitlement Loading Without Sign Out Tonal Light", showBackground = true)
+@Composable
+fun EntitlementLoadingWithoutSignOutTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EntitlementLoadingScreen(onSignOutClick = null)
+    }
+}
+
+@PreviewTest
+@Preview(name = "Entitlement Loading Without Sign Out Tonal Dark", showBackground = true)
+@Composable
+fun EntitlementLoadingWithoutSignOutTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EntitlementLoadingScreen(onSignOutClick = null)
+    }
+}
+
 @PreviewTest
 @Preview(name = "Entitlement Error Tonal Light", showBackground = true)
 @Composable
