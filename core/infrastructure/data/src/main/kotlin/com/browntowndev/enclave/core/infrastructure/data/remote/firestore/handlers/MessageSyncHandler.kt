@@ -51,6 +51,7 @@ internal class MessageSyncHandler(
                 "role" to entity.role.apiValue,
                 "message_state" to entity.messageState.apiValue,
                 "failure_kind" to entity.failureKind,
+                "failure_correlation_id" to entity.failureCorrelationId,
                 "updated_at" to entity.updatedAt,
                 "deleted" to entity.deleted,
             )

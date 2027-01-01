@@ -71,6 +71,7 @@ class ChatInferenceRequestPreparer(
             clock = clock,
             embeddingEnginePort = embeddingEnginePort,
             toolSearchEmbeddingCache = toolSearchEmbeddingCache,
+            telemetry = telemetry,
         )
 
     // ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name

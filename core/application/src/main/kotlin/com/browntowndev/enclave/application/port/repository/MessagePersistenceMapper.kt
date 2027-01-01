@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
+import com.browntowndev.enclave.domain.model.chat.persistedFailureCorrelationId
 import com.browntowndev.enclave.domain.model.chat.persistedFailureKindCode
 import com.browntowndev.enclave.domain.model.chat.persistedMessageState
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -39,6 +40,8 @@ data class PersistMessageDataRequest(
     val telemetry: List<TurnTelemetry>,
     /** Stable failure-kind code for a FAILED row (slice G); null otherwise. */
     val failureKind: String? = null,
+    /** Support correlation reference for a FAILED row (ENC-1474); null otherwise. */
+    val failureCorrelationId: String? = null,
 )
 
 /**
@@ -68,6 +71,7 @@ object MessagePersistenceMapper {
             transcriptSegments = snapshot.transcriptSegments,
             telemetry = snapshot.telemetryRows,
             failureKind = snapshot.persistedFailureKind(),
+            failureCorrelationId = snapshot.persistedFailureCorrelationId(),
         )
 
     internal fun fromAccumulator(accumulator: MessageAccumulator): PersistMessageDataRequest {
@@ -100,6 +104,8 @@ object MessagePersistenceMapper {
             telemetry = accumulator.telemetryRows.toList(),
             failureKind =
                 if (persistedState == MessageState.FAILED) accumulator.failureKind?.name else null,
+            failureCorrelationId =
+                if (persistedState == MessageState.FAILED) accumulator.failureCorrelationId else null,
         )
     }
 
@@ -113,6 +119,18 @@ object MessagePersistenceMapper {
         when (val phase = turnPhase) {
             is TurnPhase.Terminal -> phase.outcome.persistedFailureKindCode()
             null -> failureKindCode ?: failureKind?.name
+            is TurnPhase.Active -> null
+        }
+
+    // ENC-1474: same persist-point derivation as the kind code, but the
+    // unstamped path keeps the correlation only on a FAILED durable state.
+    private fun MessageSnapshot.persistedFailureCorrelationId(): String? =
+        when (val phase = turnPhase) {
+            is TurnPhase.Terminal -> phase.outcome.persistedFailureCorrelationId()
+            null ->
+                failureCorrelationId.takeIf {
+                    persistedMessageState() == MessageState.FAILED
+                }
             is TurnPhase.Active -> null
         }
 
@@ -146,5 +164,6 @@ internal suspend fun ChatPort.persistMessageData(request: PersistMessageDataRequ
         transcriptSegments = request.transcriptSegments,
         telemetry = request.telemetry,
         failureKind = request.failureKind,
+        failureCorrelationId = request.failureCorrelationId,
     )
 }

@@ -117,11 +117,12 @@ class FakeChatPort(
     override suspend fun updateMessageState(
         messageId: MessageId,
         messageState: MessageState,
-        failureKind: String?,
+        failureKind: String?, failureCorrelationId: String?,
     ) {
         updateMessageStateCalls += messageId to messageState
         updateMessageStateFailureKinds += failureKind
-        updateMessage(messageId) { it.copy(messageState = messageState, failureKind = failureKind) }
+        updateMessage(messageId) { it.copy(messageState = messageState, failureKind = failureKind,
+            failureCorrelationId = failureCorrelationId) }
         updateMessageStateHook?.invoke(messageId, messageState)
     }
 
@@ -275,6 +276,7 @@ class FakeChatPort(
         transcriptSegments: List<MessageTranscriptSegment>,
         telemetry: List<TurnTelemetry>,
         failureKind: String?,
+        failureCorrelationId: String?,
     ) {
         persistAllMessageDataCalls += PersistedMessageData(messageId, content, messageState, failureKind)
         persistAllMessageDataSources += webSearchSources
@@ -302,6 +304,7 @@ class FakeChatPort(
                 thinkingRaw = thinkingRaw,
                 messageState = messageState,
                 failureKind = failureKind,
+                failureCorrelationId = failureCorrelationId,
                 webSearchSources = webSearchSources,
             )
         }
@@ -340,6 +343,7 @@ class FakeChatPort(
                     role = Role.ASSISTANT,
                     messageState = snapshot.persistedStateForFake(),
                     failureKind = snapshot.failureKindCode ?: snapshot.failureKind?.name,
+                    failureCorrelationId = snapshot.failureCorrelationId.takeIf { snapshot.persistedStateForFake() == MessageState.FAILED },
                     modelType = snapshot.modelType,
                     thinkingStartTime = snapshot.thinkingStartTime,
                     thinkingEndTime = snapshot.thinkingEndTime,
@@ -362,6 +366,7 @@ class FakeChatPort(
             thinkingRaw = snapshot.thinkingRaw.ifBlank { null },
             messageState = snapshot.persistedStateForFake(),
             failureKind = snapshot.failureKindCode ?: snapshot.failureKind?.name,
+            failureCorrelationId = snapshot.failureCorrelationId.takeIf { snapshot.persistedStateForFake() == MessageState.FAILED },
             webSearchSources = snapshot.webSearchSources,
             transcriptSegments = snapshot.transcriptSegments,
         )

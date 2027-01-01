@@ -611,4 +611,127 @@ class ChatMessageProjectorTest {
         val notice = localProjector.drainNotices().single()
         assertEquals(userId.value, notice.targetMessageId)
     }
+
+    @Test
+    fun `db FAILED row settling after priming drains one notice without a snapshot (ENC-1474)`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user-1474")
+        val assistantId = MessageId("assistant-1474")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("hello"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+
+        // First projection primes against history: the pre-existing FAILED
+        // row stays silent.
+        val historicalRow =
+            dbMessage(MessageId("assistant-old"), createdAt = 2L, state = MessageState.FAILED)
+                .copy(failureKind = ChatInferenceFailureKind.UNKNOWN.name)
+        localProjector.project(listOf(userRow, historicalRow), null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+
+        // The live turn settles FAILED in the DB before any terminal snapshot
+        // is consumed (observe key retired to null): the notice still fires,
+        // carrying the persisted correlation reference (ENC-1474).
+        val failedRow =
+            dbMessage(assistantId, createdAt = 3L, state = MessageState.FAILED)
+                .copy(
+                    content = Content(""),
+                    failureKind = ChatInferenceFailureKind.UNKNOWN.name,
+                    failureCorrelationId = "A7F3-92C1",
+                )
+        val result = localProjector.project(listOf(userRow, failedRow), null, null)
+
+        assertEquals(listOf(userId), result.messages.map { it.id })
+        val notice = localProjector.drainNotices().single()
+        assertEquals(userId.value, notice.targetMessageId)
+        assertEquals("A7F3-92C1", notice.correlationId)
+        assertFalse(notice.isPartialStream)
+
+        // Re-projection does not re-notify.
+        localProjector.project(listOf(userRow, failedRow), null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
+
+    @Test
+    fun `empty first projection after switch does not prime against later history (ENC-1474)`() {
+        val localProjector = ChatMessageProjector()
+        val switchedChatId = ChatId("chat-switched-1474")
+        localProjector.onActiveChatChanged(switchedChatId)
+
+        // The pre-navigation merged list is empty; priming on it would let
+        // the next history list raise a spurious notice for an old failure.
+        localProjector.project(emptyList(), null, null)
+
+        val userRow =
+            Message(
+                id = MessageId("user-switch-1474"),
+                chatId = switchedChatId,
+                role = Role.USER,
+                content = Content("hello"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val historicalRow =
+            dbMessage(MessageId("assistant-switch-old"), createdAt = 2L, state = MessageState.FAILED)
+                .copy(
+                    chatId = switchedChatId,
+                    content = Content(""),
+                    failureKind = ChatInferenceFailureKind.UNKNOWN.name,
+                )
+        localProjector.project(listOf(userRow, historicalRow), null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
+
+    @Test
+    fun `stale previous-chat list after switch does not prime (ENC-1474)`() {
+        val localProjector = ChatMessageProjector()
+        val switchedChatId = ChatId("chat-stale-1474")
+        localProjector.onActiveChatChanged(switchedChatId)
+
+        // The replayed merged list still carries the previous chat's rows.
+        val staleUser =
+            Message(
+                id = MessageId("user-stale-1474"),
+                chatId = ChatId("chat-previous-1474"),
+                role = Role.USER,
+                content = Content("old"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val staleFailed =
+            dbMessage(MessageId("assistant-stale-1474"), createdAt = 2L, state = MessageState.FAILED)
+                .copy(
+                    chatId = ChatId("chat-previous-1474"),
+                    content = Content(""),
+                    failureKind = ChatInferenceFailureKind.UNKNOWN.name,
+                )
+        localProjector.project(listOf(staleUser, staleFailed), null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+
+        // The new chat's own history primes silently once it arrives.
+        val userRow =
+            Message(
+                id = MessageId("user-stale-new-1474"),
+                chatId = switchedChatId,
+                role = Role.USER,
+                content = Content("hello"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val historicalRow =
+            dbMessage(MessageId("assistant-stale-new"), createdAt = 2L, state = MessageState.FAILED)
+                .copy(
+                    chatId = switchedChatId,
+                    content = Content(""),
+                    failureKind = ChatInferenceFailureKind.UNKNOWN.name,
+                )
+        localProjector.project(listOf(userRow, historicalRow), null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
 }

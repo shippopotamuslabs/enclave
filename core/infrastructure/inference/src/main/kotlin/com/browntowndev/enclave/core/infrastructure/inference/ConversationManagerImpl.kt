@@ -18,6 +18,8 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
@@ -44,6 +46,8 @@ import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.LiteRtNativeToolNames
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -76,6 +80,10 @@ class ConversationManagerImpl
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val toolSearchResolverPort: ToolSearchResolverPort,
+        private val telemetry: Telemetry = NoopTelemetry,
+        // ENC-1474: clock required in collaborators, defaulted only here at
+        // the composition point and forwarded explicitly to the coordinator.
+        private val clock: Clock = SystemClock(),
     ) : ConversationManagerPort, CompletedNativeToolTurnsProvider {
         private val cache = ConversationSignatureCache()
         private val nativeToolTurnRecorder = NativeToolTurnRecorder()
@@ -118,6 +126,8 @@ class ConversationManagerImpl
                 embeddingEngine = embeddingEnginePort,
                 toolSearchResolver = toolSearchResolverPort,
                 embeddingCache = toolSearchEmbeddingCache,
+                telemetry = telemetry,
+                clock = clock,
             )
         private val toolLoop =
             LiteRtToolCallLoop(

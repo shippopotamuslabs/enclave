@@ -107,8 +107,9 @@ class ChatRepositoryImpl
             messageId: MessageId,
             messageState: MessageState,
             failureKind: String?,
+            failureCorrelationId: String?,
         ) {
-            delegate.updateMessageState(messageId, messageState, failureKind)
+            delegate.updateMessageState(messageId, messageState, failureKind, failureCorrelationId)
         }
 
         override suspend fun updateMessageContent(
@@ -207,6 +208,7 @@ class ChatRepositoryImpl
             transcriptSegments: List<MessageTranscriptSegment>,
             telemetry: List<com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry>,
             failureKind: String?,
+            failureCorrelationId: String?,
         ) {
             persistDelegate.persistAllMessageData(
                 PersistAllMessageDataParams(
@@ -227,6 +229,7 @@ class ChatRepositoryImpl
                     transcriptSegments = transcriptSegments,
                     telemetry = telemetry,
                     failureKind = failureKind,
+                    failureCorrelationId = failureCorrelationId,
                 ),
             )
         }

@@ -407,7 +407,7 @@ class EnclaveDatabaseMigrationTest {
 
     @Test
     @org.junit.jupiter.api.DisplayName("LV-DB-VERSION-001")
-    fun lvDbVersion001_databaseVersionIsNineteen() {
+    fun lvDbVersion001_databaseVersionIsTwenty() {
         val db =
             Room
                 .inMemoryDatabaseBuilder(
@@ -417,7 +417,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(19, db.openHelper.writableDatabase.version)
+            assertEquals(20, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1581,6 +1581,48 @@ class EnclaveDatabaseMigrationTest {
             assertEquals("/workspace", it.getString(1))
             assertEquals("", it.getString(2))
             assertEquals("", it.getString(3))
+            assertFalse(it.moveToNext())
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-19-20-001")
+    fun migration19To20_addsFailureCorrelationIdAndKeepsMessageRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-19-20",
+                19,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_19_20),
+                targetVersion = 20,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO chat (id, name, created, last_modified, pinned, pending_sync, updated_at, deleted) " +
+                            "VALUES ('chat-1', 'Test Chat', 100, 100, 0, 0, 100, 0)",
+                    )
+                    db.execSQL(
+                        "INSERT INTO message (id, chat_id, content, role, message_state, failure_kind, " +
+                            "pending_sync, updated_at, deleted) VALUES " +
+                            "('assistant-1', 'chat-1', 'partial answer', 'ASSISTANT', 'FAILED', 'UNKNOWN', 0, 100, 0)",
+                    )
+                },
+            )
+
+        assertEquals(20, migratedDb.version)
+
+        val columns = columnNames(migratedDb, "message")
+        assertTrue("failure_kind" in columns)
+        assertTrue("failure_correlation_id" in columns)
+
+        val cursor =
+            migratedDb.query(
+                "SELECT id, message_state, failure_kind, failure_correlation_id FROM message",
+            )
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            assertEquals("assistant-1", it.getString(0))
+            assertEquals("FAILED", it.getString(1))
+            assertEquals("UNKNOWN", it.getString(2))
+            assertNull(it.getString(3))
             assertFalse(it.moveToNext())
         }
     }

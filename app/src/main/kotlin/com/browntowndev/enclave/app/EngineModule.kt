@@ -21,6 +21,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLlamaInferenceFiles
 import com.browntowndev.enclave.core.infrastructure.inference.ConversationManagerImpl
 import com.browntowndev.enclave.core.infrastructure.inference.ImageDownscaler
@@ -108,6 +109,7 @@ abstract class EngineModule {
             externalFilesDirectory: ExternalFilesDirectoryPort,
             cryptoManager: CryptoManagerPort,
             toolArgumentsCodecPort: ToolArgumentsCodecPort,
+            telemetry: Telemetry,
         ): ConversationManagerPort =
             ConversationManagerImpl(
                 externalFilesDirectory = externalFilesDirectory,
@@ -120,6 +122,7 @@ abstract class EngineModule {
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 toolSearchResolverPort = toolSearchResolverPort,
                 modelIntegrityVerifier = modelIntegrityVerifier,
+                telemetry = telemetry,
                 imageToPngBytes = { uri ->
                     // ENC-356 slice C: decrypt encrypted-at-rest chat images in
                     // memory for the on-device LiteRT path; locked/corrupt fails closed.

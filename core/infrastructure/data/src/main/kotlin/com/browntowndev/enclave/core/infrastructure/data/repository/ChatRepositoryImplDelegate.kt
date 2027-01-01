@@ -30,11 +30,13 @@ internal class ChatRepositoryImplDelegate(
         messageId: MessageId,
         messageState: MessageState,
         failureKind: String?,
+        failureCorrelationId: String?,
     ) {
         // Single UPDATE: state and kind land together (slice G chomp).
         // Callers pass failureKind explicitly (null clears) — no default
         // so an omitted kind cannot silently clear a stored FAILED kind.
-        messageDao.updateMessageStateAndFailureKind(messageId, messageState, failureKind)
+        // The correlation id follows the same explicit-pass rule (ENC-1474).
+        messageDao.updateMessageStateAndFailureKind(messageId, messageState, failureKind, failureCorrelationId)
         if (messageState.isTerminal) {
             messageDao.updateMessageCreatedAt(messageId, System.currentTimeMillis())
         }
@@ -121,7 +123,7 @@ internal class ChatRepositoryImplDelegate(
         messageDao.updateThinkingEndTime(messageId, 0)
         // Through updateMessageState (slice G chomp): clears any stale
         // failure_kind and stamps created_at with the terminal transition.
-        updateMessageState(messageId, MessageState.COMPLETE, null)
+        updateMessageState(messageId, MessageState.COMPLETE, null, null)
     }
 
     suspend fun updateMessageModelType(

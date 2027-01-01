@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.TurnStage
+import com.browntowndev.enclave.domain.model.chat.failureKindFromCode
 import com.browntowndev.enclave.domain.model.chat.toMessageState
 import com.browntowndev.enclave.domain.model.chat.toTurnPhase
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
@@ -42,6 +43,8 @@ internal data class ChatMessageProjectionResult(
  *
  * Not thread-safe — must be created and used on a single coroutine (the combine lambda).
  */
+// ENC-1474 (TooManyFunctions, kept): the projector owns one projection lifecycle; the shared notice-enqueue step and DB-row path are slices of that same lifecycle, not separable collaborators.
+@Suppress("TooManyFunctions")
 internal class ChatMessageProjector {
     private data class MessageInputKey(
         val dbMessage: Message,
@@ -58,6 +61,12 @@ internal class ChatMessageProjector {
     private val failedBlankMessageIds = mutableSetOf<MessageId>()
     private val pendingNotices = mutableListOf<ChatNotice>()
     private var nextNoticeId = 1L
+
+    // ENC-1474: DB-row failure notices prime against rows already present on
+    // first projection (history must not re-notify on chat open); rows that
+    // settle FAILED mid-session notify even when the live snapshot retired
+    // before the projector consumed it.
+    private var dbNoticesPrimed = false
 
     private var memoDbMessages: List<Message>? = null
     private var memoSnapshot: AccumulatedMessages? = null
@@ -77,6 +86,7 @@ internal class ChatMessageProjector {
         notifiedTurnKeys.clear()
         failedBlankMessageIds.clear()
         pendingNotices.clear()
+        dbNoticesPrimed = false
         // nextNoticeId intentionally not reset: notice ids stay monotonic
         // for the projector lifetime so a fresh notice never reuses an id
         // the ViewModel queue may still hold.
@@ -122,6 +132,7 @@ internal class ChatMessageProjector {
         activeMessagesMap.forEach { (messageId, snapshot) ->
             collectFailureNotice(messageId, snapshot, dbMessages)
         }
+        collectDbFailureNotices(dbMessages)
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
         val projectedMap = LinkedHashMap<MessageId, ProjectedMessage>(dbMessages.size + activeMessagesMap.size)
 
@@ -201,27 +212,49 @@ internal class ChatMessageProjector {
         ) {
             return
         }
+        // ENC-1474: the DB-row path may already have notified for this id.
+        if (messageId in notifiedFailureIds) return
         val kind =
             snapshot.failureKind
                 ?: snapshot.failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)
                 ?: return
-        val hasPartialOutput = snapshot.content.isNotBlank()
-        if (!hasPartialOutput && snapshot.thinkingRaw.isBlank()) {
-            failedBlankMessageIds.add(messageId)
+        enqueueFailureNotice(
+            assistantMessageId = messageId,
+            kind = kind,
+            correlationId = snapshot.failureCorrelationId,
+            hasPartialOutput = snapshot.content.isNotBlank(),
+            hasBlankThinking = snapshot.thinkingRaw.isBlank(),
+            latestUserMessage = latestUserMessage(dbMessages),
+        )
+    }
+
+    // ENC-1474: the one notice-enqueue step shared by the snapshot path and
+    // the DB-row path. Blank tracking, deferring blank failures until a user
+    // row anchors them, dedupe by user turn / assistant id, and the notice
+    // build all live here so the paths cannot drift.
+    // ENC-1474 (LongParameterList): shared notice contract: the bounded inputs every failure notice is built from
+    @Suppress("LongParameterList")
+    private fun enqueueFailureNotice(
+        assistantMessageId: MessageId,
+        kind: ChatInferenceFailureKind,
+        correlationId: String?,
+        hasPartialOutput: Boolean,
+        hasBlankThinking: Boolean,
+        latestUserMessage: Message?,
+    ) {
+        if (!hasPartialOutput && hasBlankThinking) {
+            failedBlankMessageIds.add(assistantMessageId)
         }
-        val latestUserMessage =
-            dbMessages
-                .filter { it.role == Role.USER }
-                .maxByOrNull { it.createdAt ?: Long.MIN_VALUE }
         // Defer blank failures until the user row arrives so the inline error has a real anchor.
         if (!hasPartialOutput && latestUserMessage == null) return
         val alreadyNotified =
             if (latestUserMessage != null) {
                 !notifiedTurnKeys.add(latestUserMessage.id)
             } else {
-                !notifiedFailureIds.add(messageId)
+                !notifiedFailureIds.add(assistantMessageId)
             }
         if (alreadyNotified) return
+        notifiedFailureIds.add(assistantMessageId)
         pendingNotices.add(
             ChatNoticeMapper.noticeFor(
                 id = nextNoticeId++,
@@ -230,11 +263,58 @@ internal class ChatMessageProjector {
                 context =
                     ChatNoticeContext(
                         targetMessageId =
-                            if (hasPartialOutput) messageId.value else latestUserMessage?.id?.value,
+                            if (hasPartialOutput) assistantMessageId.value else latestUserMessage?.id?.value,
                         isPartialStream = hasPartialOutput,
-                        correlationId = snapshot.failureCorrelationId,
+                        correlationId = correlationId,
                     ),
             ),
+        )
+    }
+
+    /**
+     * ENC-1474: a turn can settle FAILED in the DB before the projector ever
+     * consumes the terminal snapshot (the observe key retires to null on the
+     * terminal row, cancelling snapshot collection). The persisted FAILED
+     * row carries the failure kind, so derive the same notice from it —
+     * deduped against the snapshot path by assistant id, and primed against
+     * history on first projection so old failures stay silent.
+     */
+    private fun collectDbFailureNotices(dbMessages: List<Message>) {
+        val failedRows = failedDbRows(dbMessages)
+        if (!dbNoticesPrimed) {
+            // ENC-1474: prime only against the first list that belongs to the
+            // active chat. An empty pre-navigation list or the previous
+            // chat's replayed rows must not consume the priming slot.
+            if (!belongsToActiveChat(dbMessages)) return
+            dbNoticesPrimed = true
+            failedRows.forEach { message -> notifiedFailureIds.add(message.id) }
+            return
+        }
+        val latestUserMessage = latestUserMessage(dbMessages)
+        failedRows.forEach { dbMessage ->
+            collectDbFailureNoticeRow(dbMessage = dbMessage, latestUserMessage = latestUserMessage)
+        }
+    }
+
+    private fun belongsToActiveChat(dbMessages: List<Message>): Boolean {
+        if (dbMessages.isEmpty()) return false
+        val activeChatId = cachedActiveChatId ?: return true
+        return dbMessages.any { message -> message.chatId == activeChatId }
+    }
+
+    /** One DB FAILED row's notice collection (ENC-1474), via the shared enqueue step. */
+    private fun collectDbFailureNoticeRow(
+        dbMessage: Message,
+        latestUserMessage: Message?,
+    ) {
+        if (dbMessage.id in notifiedFailureIds) return
+        enqueueFailureNotice(
+            assistantMessageId = dbMessage.id,
+            kind = failureKindFromCode(dbMessage.failureKind),
+            correlationId = dbMessage.failureCorrelationId,
+            hasPartialOutput = dbMessage.content.text.isNotBlank(),
+            hasBlankThinking = dbMessage.thinkingRaw.isNullOrBlank(),
+            latestUserMessage = latestUserMessage,
         )
     }
 
@@ -254,6 +334,19 @@ private fun MessageTranscriptSegment.isBlankText(): Boolean =
         is MessageTranscriptSegment.ToolCalls -> calls.isEmpty()
         is MessageTranscriptSegment.UserSteer -> verbatim.isBlank()
     }
+
+/** Persisted FAILED assistant rows carrying a failure kind (ENC-1474). */
+private fun failedDbRows(dbMessages: List<Message>): List<Message> =
+    dbMessages.filter { message ->
+        message.role == Role.ASSISTANT &&
+            message.messageState == MessageState.FAILED &&
+            !message.failureKind.isNullOrBlank()
+    }
+
+private fun latestUserMessage(dbMessages: List<Message>): Message? =
+    dbMessages
+        .filter { it.role == Role.USER }
+        .maxByOrNull { it.createdAt ?: Long.MIN_VALUE }
 
 private fun Message.mergeWebSearchSourcesFrom(snapshot: MessageSnapshot?): Message {
     if (snapshot == null || snapshot.webSearchSources.isEmpty() || webSearchSources.isNotEmpty()) {
@@ -332,6 +425,7 @@ private fun MessageSnapshot.toMessage(
         createdAt = createdAt,
         messageState = messageState,
         failureKind = failureKindCode ?: failureKind?.name,
+        failureCorrelationId = failureCorrelationId,
         modelType = modelType,
         webSearchSources = webSearchSources,
         transcriptSegments = transcriptSegments,

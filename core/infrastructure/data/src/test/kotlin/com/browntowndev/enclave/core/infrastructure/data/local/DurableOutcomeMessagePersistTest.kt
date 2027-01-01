@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.infrastructure.data.local
 import androidx.test.core.app.ApplicationProvider
 import com.browntowndev.enclave.core.infrastructure.data.local.dao.message.MessagePersistPayload
 import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toDomain
+import com.browntowndev.enclave.core.infrastructure.data.mapper.message.toEntity
 import com.browntowndev.enclave.core.infrastructure.data.repository.createFrameworkInMemoryEnclaveDatabase
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -55,12 +56,15 @@ class DurableOutcomeMessagePersistTest {
                     id = MessageId("assistant-failed"),
                     state = MessageState.FAILED,
                     failureKind = "BUSY",
+                    failureCorrelationId = "A7F3-92C1",
                 ),
             )
 
             val readBack = requireNotNull(dao.getMessageById(MessageId("assistant-failed"))).message.toDomain()
             assertEquals(MessageState.FAILED, readBack.messageState)
             assertEquals("BUSY", readBack.failureKind)
+            assertEquals("A7F3-92C1", readBack.failureCorrelationId)
+            assertEquals("A7F3-92C1", readBack.toEntity().failureCorrelationId)
             assertEquals("partial answer", readBack.content.text)
         }
 
@@ -80,6 +84,7 @@ class DurableOutcomeMessagePersistTest {
             val readBack = requireNotNull(dao.getMessageById(MessageId("assistant-cancelled"))).message.toDomain()
             assertEquals(MessageState.CANCELLED, readBack.messageState)
             assertNull(readBack.failureKind)
+            assertNull(readBack.failureCorrelationId)
         }
 
     @Test
@@ -91,6 +96,7 @@ class DurableOutcomeMessagePersistTest {
                     id = MessageId("assistant-retry"),
                     state = MessageState.FAILED,
                     failureKind = "BUSY",
+                    failureCorrelationId = "A7F3-92C1",
                 ),
             )
 
@@ -105,12 +111,14 @@ class DurableOutcomeMessagePersistTest {
             val readBack = requireNotNull(dao.getMessageById(MessageId("assistant-retry"))).message.toDomain()
             assertEquals(MessageState.COMPLETE, readBack.messageState)
             assertNull(readBack.failureKind)
+            assertNull(readBack.failureCorrelationId)
         }
 
     private fun payload(
         id: MessageId,
         state: MessageState,
         failureKind: String?,
+        failureCorrelationId: String? = null,
     ): MessagePersistPayload =
         MessagePersistPayload(
             messageId = id,
@@ -122,6 +130,7 @@ class DurableOutcomeMessagePersistTest {
             content = "partial answer",
             messageState = state,
             failureKind = failureKind,
+            failureCorrelationId = failureCorrelationId,
             pipelineStep = null,
         )
 

@@ -82,6 +82,7 @@ internal class FirestorePendingSyncEngineDelegate(
                 // one wire encoding for message_state in both writers.
                 "message_state" to msg.messageState.apiValue,
                 "failure_kind" to msg.failureKind,
+                "failure_correlation_id" to msg.failureCorrelationId,
                 "created_at" to msg.createdAt,
                 "model_type" to msg.modelType?.name,
                 "updated_at" to System.currentTimeMillis(),

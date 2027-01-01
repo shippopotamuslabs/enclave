@@ -12,6 +12,10 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 
 data class SearchToolsHostInput(
     val query: String,
@@ -31,6 +35,8 @@ class SearchToolsHostCoordinator(
     private val embeddingEngine: EmbeddingEnginePort,
     private val toolSearchResolver: ToolSearchResolverPort,
     private val embeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
+    private val telemetry: Telemetry = NoopTelemetry,
+    private val clock: Clock = SystemClock(),
 ) {
     // ENC-1432 (LongParameterList): host tool surface: the host passes arguments and catalog by name
     @Suppress("LongParameterList")
@@ -51,6 +57,8 @@ class SearchToolsHostCoordinator(
                     catalog = input.toolCatalog,
                     embeddingEngine = embeddingEngine,
                     embeddingCache = embeddingCache,
+                    telemetry = telemetry,
+                    clock = clock,
                 )
         val activeTools =
             input.activationRegistry
