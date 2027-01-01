@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -127,6 +128,20 @@ class TurnActivityScrollToggleTest {
             tallAssistant("assistant-after-2", "following two"),
         )
 
+    @Composable
+    private fun TurnActivityMessageListContent(
+        messages: List<ChatMessage>,
+        heightDp: Int,
+    ) {
+        Box(modifier = Modifier.size(360.dp, heightDp.dp)) {
+            MessageList(
+                messages = messages,
+                hasActiveIndicator = false,
+                isPreview = true,
+            )
+        }
+    }
+
     @OptIn(ExperimentalTestApi::class)
     @Test
     fun interleavedTurnRendersEachRunCollapsibleInPlace(): TestResult =
@@ -158,13 +173,10 @@ class TurnActivityScrollToggleTest {
                 )
             setContent {
                 EnclaveTheme {
-                    Box(modifier = Modifier.size(360.dp, 800.dp)) {
-                        MessageList(
-                            messages = listOf(user("user-i", "interleave question"), interleavedTurn),
-                            hasActiveIndicator = false,
-                            isPreview = true,
-                        )
-                    }
+                    TurnActivityMessageListContent(
+                        messages = listOf(user("user-i", "interleave question"), interleavedTurn),
+                        heightDp = 800,
+                    )
                 }
             }
 
@@ -186,13 +198,7 @@ class TurnActivityScrollToggleTest {
         runComposeUiTest {
             setContent {
                 EnclaveTheme {
-                    Box(modifier = Modifier.size(360.dp, 480.dp)) {
-                        MessageList(
-                            messages = messages,
-                            hasActiveIndicator = false,
-                            isPreview = true,
-                        )
-                    }
+                    TurnActivityMessageListContent(messages = messages, heightDp = 480)
                 }
             }
 
@@ -263,19 +269,16 @@ class TurnActivityScrollToggleTest {
         runComposeUiTest {
             setContent {
                 EnclaveTheme {
-                    Box(modifier = Modifier.size(360.dp, 800.dp)) {
-                        MessageList(
-                            messages =
-                                listOf(
-                                    user("user-0", "first question"),
-                                    tallAssistant("assistant-0", "earlier answer"),
-                                    user("user-target", "target question"),
-                                    targetTurn,
-                                ),
-                            hasActiveIndicator = false,
-                            isPreview = true,
-                        )
-                    }
+                    TurnActivityMessageListContent(
+                        messages =
+                            listOf(
+                                user("user-0", "first question"),
+                                tallAssistant("assistant-0", "earlier answer"),
+                                user("user-target", "target question"),
+                                targetTurn,
+                            ),
+                        heightDp = 800,
+                    )
                 }
             }
 
@@ -340,13 +343,7 @@ class TurnActivityScrollToggleTest {
         runComposeUiTest {
             setContent {
                 EnclaveTheme {
-                    Box(modifier = Modifier.size(360.dp, 480.dp)) {
-                        MessageList(
-                            messages = messages,
-                            hasActiveIndicator = false,
-                            isPreview = true,
-                        )
-                    }
+                    TurnActivityMessageListContent(messages = messages, heightDp = 480)
                 }
             }
 
