@@ -9,6 +9,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -27,11 +28,12 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 fun EnclavePanel(
     modifier: Modifier = Modifier,
     outlined: Boolean = false,
+    shape: Shape = EnclaveThemeAccessor.shapes.panel,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = EnclaveThemeAccessor.shapes.panel,
+        shape = shape,
         colors =
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface,

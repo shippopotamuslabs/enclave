@@ -1,19 +1,13 @@
 package com.browntowndev.enclave.feature.onboarding
 
-import com.browntowndev.enclave.application.usecase.billing.StartCheckoutSessionUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -103,87 +97,6 @@ fun OnboardingViewModel.onSignInWithGoogle() {
                 )
             }
         }
-    }
-}
-
-/**
- * Owns the Enclave Cloud checkout session for the plan step (ENC-1453).
- * Mirrors the paywall semantics in PaywallViewModel: a second tap while a
- * request is in flight is ignored, a success emits the checkout URL for
- * the route to open, and a failure surfaces the no-charge message inline
- * without navigating. Leaving the plan step invalidates the in-flight
- * request so a late success cannot open the browser off-step.
- */
-internal class OnboardingCheckoutCoordinator(
-    private val scope: CoroutineScope,
-    private val uiState: MutableStateFlow<OnboardingUiState>,
-    private val startCheckoutSessionUseCase: StartCheckoutSessionUseCase,
-    private val retryEntitlementCheckUseCase: RetryEntitlementCheckUseCase,
-    private val errorHandler: ViewModelErrorHandler,
-) {
-    private val checkoutChannel = Channel<String>(Channel.BUFFERED)
-    val checkoutUrlEvents: Flow<String> = checkoutChannel.receiveAsFlow()
-
-    private var activeCheckoutRequest = 0
-    private var awaitingCheckoutReturn = false
-
-    fun onSubscribeClick() {
-        if (uiState.value.isStartingCheckout) return
-        val request = ++activeCheckoutRequest
-        uiState.update { it.copy(isStartingCheckout = true, checkoutErrorMessage = null) }
-        scope.launch {
-            val result =
-                try {
-                    startCheckoutSessionUseCase()
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    errorHandler.handleOnboardingFailure(
-                        operationName = "onboarding.checkout.start",
-                        userMessage = "",
-                        cause = e,
-                        devMessage = "onboarding_checkout_start_failed",
-                    )
-                    Result.failure(e)
-                }
-            result
-                .onSuccess { url ->
-                    if (request == activeCheckoutRequest) {
-                        awaitingCheckoutReturn = true
-                        uiState.update { it.copy(isStartingCheckout = false) }
-                        checkoutChannel.trySend(url)
-                    }
-                }.onFailure {
-                    if (request == activeCheckoutRequest) {
-                        uiState.update {
-                            it.copy(
-                                isStartingCheckout = false,
-                                checkoutErrorMessage = "Could not start checkout. No charge was made. Please try again.",
-                            )
-                        }
-                    }
-                }
-        }
-    }
-
-    fun onCheckoutOpenFailed() {
-        awaitingCheckoutReturn = false
-        uiState.update { it.copy(checkoutErrorMessage = "Could not open checkout. No charge was made. Please try again.") }
-    }
-
-    fun onResume() {
-        if (!awaitingCheckoutReturn) return
-        awaitingCheckoutReturn = false
-        retryEntitlementCheckUseCase()
-    }
-
-    fun invalidateCheckout() {
-        activeCheckoutRequest++
-        awaitingCheckoutReturn = false
-        while (checkoutChannel.tryReceive().isSuccess) {
-            Unit
-        }
-        uiState.update { it.copy(isStartingCheckout = false, checkoutErrorMessage = null) }
     }
 }
 

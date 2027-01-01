@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.sp
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import kotlin.math.pow
 
 /**
  * Guards the Shippopotamus gospel token definitions (contracts/UI_DESIGN_SPEC.md §8,
@@ -166,6 +167,49 @@ class ShippopotamusTokensTest {
         assertEquals(57.sp, displayLarge.fontSize)
         assertEquals(64.sp, displayLarge.lineHeight)
         assertEquals((-0.25).sp, displayLarge.letterSpacing)
+    }
+
+    /**
+     * ENC-1375 gradient waiver (UI_DESIGN_SPEC §3 C17): pin the paywall
+     * headline gradient stops and their contrast vs surfaceBase (bg-base)
+     * in both modes. Dark stops need 4.5:1 (body-grade); light stops sit
+     * on the large bold headline, so 3:1 (large-text floor) applies.
+     */
+    @Test
+    fun paywallGradientStops_matchMockupAndMeetContrastFloors() {
+        assertEquals(Color(0xFF7C7CF4), ShippopotamusPalette.AccentGradientStart)
+        assertEquals(Color(0xFF9D8CFF), ShippopotamusPalette.AccentGradientEnd)
+        assertEquals(Color(0xFF5457E8), ShippopotamusPaletteLight.AccentGradientStart)
+        assertEquals(Color(0xFF7C5CFF), ShippopotamusPaletteLight.AccentGradientEnd)
+
+        val darkBase = ShippopotamusPalette.BgBase
+        assertTrue(contrastRatio(ShippopotamusPalette.AccentGradientStart, darkBase) >= 4.5)
+        assertTrue(contrastRatio(ShippopotamusPalette.AccentGradientEnd, darkBase) >= 4.5)
+
+        val lightBase = ShippopotamusPaletteLight.BgBase
+        assertTrue(contrastRatio(ShippopotamusPaletteLight.AccentGradientStart, lightBase) >= 3.0)
+        assertTrue(contrastRatio(ShippopotamusPaletteLight.AccentGradientEnd, lightBase) >= 3.0)
+    }
+
+    private fun relativeLuminance(color: Color): Double {
+        fun linear(channel: Float): Double =
+            if (channel <= 0.04045) {
+                (channel / 12.92).toDouble()
+            } else {
+                ((channel + 0.055) / 1.055).pow(2.4)
+            }
+        return 0.2126 * linear(color.red) + 0.7152 * linear(color.green) + 0.0722 * linear(color.blue)
+    }
+
+    private fun contrastRatio(
+        foreground: Color,
+        background: Color,
+    ): Double {
+        val foregroundLuminance = relativeLuminance(foreground)
+        val backgroundLuminance = relativeLuminance(background)
+        val lighter = maxOf(foregroundLuminance, backgroundLuminance)
+        val darker = minOf(foregroundLuminance, backgroundLuminance)
+        return (lighter + 0.05) / (darker + 0.05)
     }
 
     @Test

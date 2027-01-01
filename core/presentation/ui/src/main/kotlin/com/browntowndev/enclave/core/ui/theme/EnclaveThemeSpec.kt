@@ -17,6 +17,9 @@ data class EnclaveColors(
     val accent: Color,
     val onAccent: Color,
     val accentMuted: Color,
+    /** Paywall headline gradient ramp (ENC-1375): start and end stops. */
+    val accentGradientStart: Color,
+    val accentGradientEnd: Color,
     val surfaceBase: Color,
     val surfaceRaised: Color,
     val surfaceSunken: Color,

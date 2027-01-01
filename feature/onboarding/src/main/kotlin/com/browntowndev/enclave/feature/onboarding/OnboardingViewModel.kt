@@ -2,34 +2,35 @@ package com.browntowndev.enclave.feature.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
+import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
+import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
-import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
-import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
+import com.browntowndev.enclave.core.ui.checkout.CheckoutCoordinator
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
+import com.browntowndev.enclave.core.ui.component.assignment.toUi
+import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
-import com.browntowndev.enclave.core.ui.component.assignment.toUi
-import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
-import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 
 @HiltViewModel
 class OnboardingViewModel
@@ -71,6 +72,7 @@ class OnboardingViewModel
             get() = accountDeps.startCheckoutSessionUseCase
         internal val vmScope: CoroutineScope
             get() = viewModelScope
+
         companion object {
             const val SIGN_IN_STEP = 1
             const val PLAN_STEP = 2
@@ -88,13 +90,27 @@ class OnboardingViewModel
         private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
         val events = _events.receiveAsFlow()
 
+        // ENC-1375: shared checkout session (ENC-1453 semantics); leaving
+        // the plan step invalidates via onPreviousStep so a late success
+        // cannot open the browser off-step.
         internal val checkoutCoordinator =
-            OnboardingCheckoutCoordinator(
+            CheckoutCoordinator(
                 scope = viewModelScope,
-                uiState = _uiState,
-                startCheckoutSessionUseCase = startCheckoutSessionUseCase,
-                retryEntitlementCheckUseCase = retryEntitlementCheckUseCase,
-                errorHandler = errorHandler,
+                startCheckout = { startCheckoutSessionUseCase() },
+                retryEntitlement = { retryEntitlementCheckUseCase() },
+                applyCheckoutState = { starting, error ->
+                    _uiState.update {
+                        it.copy(isStartingCheckout = starting, checkoutErrorMessage = error)
+                    }
+                },
+                onStartException = { e ->
+                    errorHandler.handleOnboardingFailure(
+                        operationName = "onboarding.checkout.start",
+                        userMessage = "",
+                        cause = e,
+                        devMessage = "onboarding_checkout_start_failed",
+                    )
+                },
             )
 
         val checkoutUrlEvents: kotlinx.coroutines.flow.Flow<String>
@@ -166,8 +182,7 @@ class OnboardingViewModel
             }
         }
 
-
-        fun onSubscribeClick() = checkoutCoordinator.onSubscribeClick()
+        fun onSubscribeClick() = checkoutCoordinator.subscribe()
 
         fun onCheckoutOpenFailed() = checkoutCoordinator.onCheckoutOpenFailed()
 
@@ -176,7 +191,7 @@ class OnboardingViewModel
         fun onPreviousStep() {
             val step = _uiState.value.currentStep
             if (step == PLAN_STEP) {
-                checkoutCoordinator.invalidateCheckout()
+                checkoutCoordinator.invalidate()
             }
             if (step > 0) {
                 _uiState.update { it.copy(currentStep = step - 1) }
@@ -186,9 +201,7 @@ class OnboardingViewModel
         fun onCompleteOnboarding() {
             completionCoordinator.complete()
         }
-
     }
-
 
 internal fun launchFetchTtsModels(
     scope: CoroutineScope,
@@ -302,4 +315,3 @@ internal fun ttsDiscoveryFailureState(
         ttsDiscoveryError = "TTS model discovery failed",
     )
 }
-

@@ -6,15 +6,23 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.presentation.EntitlementErrorScreen
 import com.browntowndev.enclave.presentation.EntitlementLoadingScreen
+import com.browntowndev.enclave.presentation.PaywallBillingPeriod
 import com.browntowndev.enclave.presentation.PaywallScreen
 import com.browntowndev.enclave.presentation.PaywallUiState
+import com.browntowndev.enclave.presentation.YEARLY_BILLING_UNAVAILABLE_MESSAGE
 
 @PreviewTest
 @Preview(name = "Paywall Tonal Light", showBackground = true)
 @Composable
 fun PaywallTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
-        PaywallScreen(uiState = PaywallUiState(), onSubscribeClick = {}, onSignOutClick = {})
+        PaywallScreen(
+            uiState = PaywallUiState(),
+            onSubscribeClick = {},
+            onSignOutClick = {},
+            onBillingPeriodSelected = {},
+            onRefreshStatusClick = {},
+        )
     }
 }
 
@@ -23,7 +31,51 @@ fun PaywallTonalLightPreview() {
 @Composable
 fun PaywallTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
-        PaywallScreen(uiState = PaywallUiState(), onSubscribeClick = {}, onSignOutClick = {})
+        PaywallScreen(
+            uiState = PaywallUiState(),
+            onSubscribeClick = {},
+            onSignOutClick = {},
+            onBillingPeriodSelected = {},
+            onRefreshStatusClick = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Paywall Yearly Tonal Light", showBackground = true)
+@Composable
+fun PaywallYearlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        PaywallScreen(
+            uiState =
+                PaywallUiState(
+                    billingPeriod = PaywallBillingPeriod.YEARLY,
+                    yearlyBlockReason = YEARLY_BILLING_UNAVAILABLE_MESSAGE,
+                ),
+            onSubscribeClick = {},
+            onSignOutClick = {},
+            onBillingPeriodSelected = {},
+            onRefreshStatusClick = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Paywall Yearly Tonal Dark", showBackground = true)
+@Composable
+fun PaywallYearlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        PaywallScreen(
+            uiState =
+                PaywallUiState(
+                    billingPeriod = PaywallBillingPeriod.YEARLY,
+                    yearlyBlockReason = YEARLY_BILLING_UNAVAILABLE_MESSAGE,
+                ),
+            onSubscribeClick = {},
+            onSignOutClick = {},
+            onBillingPeriodSelected = {},
+            onRefreshStatusClick = {},
+        )
     }
 }
 

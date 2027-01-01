@@ -52,6 +52,10 @@ object ShippopotamusPalette {
     val AccentActive: Color = Color(0xFF5F62B9)
     val AccentBorderSubtle: Color = Color(0xFF4B4EBF)
 
+    // Paywall headline gradient (ENC-1375): indigo ramp, start to end.
+    val AccentGradientStart: Color = Color(0xFF7C7CF4)
+    val AccentGradientEnd: Color = Color(0xFF9D8CFF)
+
     /**
      * Dark tertiary-token site: TonalSpec maps `accentMuted` to this token on dark.
      * Pairing vs textPrimary (`#EDEEF0`) is 7.56:1, pinned by
@@ -120,6 +124,10 @@ object ShippopotamusPaletteLight {
      */
     val AccentBorderSubtle: Color = Color(0xFF7A7CFF)
     val AccentDeep: Color = Color(0xFF2F31A0)
+
+    // Paywall headline gradient (ENC-1375), light-depth twins of the dark ramp.
+    val AccentGradientStart: Color = Color(0xFF5457E8)
+    val AccentGradientEnd: Color = Color(0xFF7C5CFF)
 
     /** rgba(84,87,232,0.12) — tonal containers; pair with accent-deep text. */
     val AccentMutedBg: Color = Color(0x1F5457E8)

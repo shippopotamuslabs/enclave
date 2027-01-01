@@ -46,6 +46,8 @@ object TonalSpec {
                 // Dark accentMuted mapping: AccentDeep vs textPrimary 7.56:1,
                 // pinned by EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight.
                 accentMuted = ShippopotamusPalette.AccentDeep,
+                accentGradientStart = ShippopotamusPalette.AccentGradientStart,
+                accentGradientEnd = ShippopotamusPalette.AccentGradientEnd,
                 surfaceBase = ShippopotamusPalette.BgBase,
                 surfaceRaised = ShippopotamusPalette.Surface1,
                 surfaceSunken = ShippopotamusPalette.BgSubtle,
@@ -68,6 +70,8 @@ object TonalSpec {
                 // textPrimary 4.98:1 (dark 7.56:1), pinned by
                 // EnclaveThemeSpecTest.tonal_accentMutedVsTextPrimary_meetsWcag45InDarkAndLight.
                 accentMuted = ShippopotamusPaletteLight.AccentBorderSubtle,
+                accentGradientStart = ShippopotamusPaletteLight.AccentGradientStart,
+                accentGradientEnd = ShippopotamusPaletteLight.AccentGradientEnd,
                 surfaceBase = ShippopotamusPaletteLight.BgBase,
                 surfaceRaised = ShippopotamusPaletteLight.Surface1,
                 surfaceSunken = ShippopotamusPaletteLight.BgSubtle,
