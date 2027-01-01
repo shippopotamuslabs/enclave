@@ -5,10 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Binder
+import android.os.Build
 import android.os.DeadObjectException
 import android.os.IBinder
 import android.os.Parcel
 import android.os.RemoteException
+import com.browntowndev.enclave.domain.model.inference.UtilityOnnxRuntimeRequirements
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
@@ -27,10 +29,20 @@ internal data class UtilityOnnxDispatchBinders(
 
 internal class AndroidUtilityOnnxProcessClient(
     private val context: Context,
+    private val supportedAbisProvider: () -> List<String> = { Build.SUPPORTED_ABIS.toList() },
 ) : UtilityOnnxProcessClient {
     private val requestIdGenerator = AtomicLong(1L)
 
     override suspend fun execute(request: UtilityOnnxGenerationRequest): UtilityOnnxRemoteResult {
+        // Unsupported ABI (e.g. x86_64 emulator): never bind/start the worker
+        // process or touch ONNX native code. TransportFailed keeps the
+        // existing silent fallback (backend returns null).
+        val supportedAbis = supportedAbisProvider()
+        if (!UtilityOnnxRuntimeRequirements.isSupportedAbi(supportedAbis)) {
+            return UtilityOnnxRemoteResult.TransportFailed(
+                "Utility ONNX unsupported on this ABI $supportedAbis",
+            )
+        }
         val requestId = requestIdGenerator.getAndIncrement()
         val serviceDeferred = CompletableDeferred<IBinder?>()
         val resultDeferred = CompletableDeferred<UtilityOnnxRemoteResult>()

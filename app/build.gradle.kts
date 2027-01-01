@@ -97,6 +97,15 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Emulator dev builds: x86_64 system images need x86_64 native
+            // libs (sqlite-vec, Rust agent/classifier, ONNX AAR) alongside
+            // arm64-v8a. Release stays arm64-only (defaultConfig above).
+            ndk {
+                abiFilters.clear()
+                abiFilters += listOf("arm64-v8a", "x86_64")
+            }
+        }
         release {
             // ENC-871: enables the plugin's native symbol tasks for this
             // variant (injectCrashlyticsBuildIdsRelease,
@@ -388,6 +397,9 @@ androidComponents {
                         (bytes[offset].toInt() and 0xFF) or
                             ((bytes[offset + 1].toInt() and 0xFF) shl 8)
 
+                    val EM_AARCH64 = 183
+                    val EM_X86_64 = 62
+
                     fun u32le(bytes: ByteArray, offset: Int): Long {
                         var value = 0L
                         for (i in 0 until 4) {
@@ -422,9 +434,12 @@ androidComponents {
                         throw GradleException(
                             "App packaging is missing libsqlite_vec.so in variants: [$variantName]. " +
                                 "It is vendored at core/infrastructure/data/src/main/jniLibs/arm64-v8a/libsqlite_vec.so " +
-                                "(ENC-496) and must be tracked in git (see the .gitignore allowlist).",
+                                "(ENC-496, plus an x86_64 build beside it for emulator debug builds) " +
+                                "and must be tracked in git (see the .gitignore allowlist).",
                         )
                     }
+                    var sawAarch64 = false
+                    var sawX8664 = false
                     for (packagedFile in packagedFiles) {
                         val elf = packagedFile.readBytes()
                         // Every packaging failure names the same file the
@@ -457,8 +472,16 @@ androidComponents {
                             fail("is not a shared library (e_type=$eType, expected ET_DYN=3, ENC-644).")
                         }
                         val eMachine = u16le(elf, 18)
-                        if (eMachine != 183) {
-                            fail("is not AArch64 (e_machine=$eMachine, expected EM_AARCH64=183, ENC-644).")
+                        if (eMachine != EM_AARCH64 && eMachine != EM_X86_64) {
+                            fail(
+                                "is not AArch64 or x86_64 " +
+                                    "(e_machine=$eMachine, expected EM_AARCH64=$EM_AARCH64 or EM_X86_64=$EM_X86_64, ENC-644).",
+                            )
+                        }
+                        if (eMachine == EM_AARCH64) {
+                            sawAarch64 = true
+                        } else if (eMachine == EM_X86_64) {
+                            sawX8664 = true
                         }
                         val phoff = u64le(elf, 32)
                         val phentsize = u16le(elf, 54)
@@ -496,6 +519,25 @@ androidComponents {
                         if (loadSegmentCount == 0) {
                             fail("has no PT_LOAD segments (ENC-644).")
                         }
+                    }
+                    // The arm64 guarantee stands: every variant must still
+                    // ship an AArch64 libsqlite_vec.so. x86_64 is additive
+                    // (emulator debug builds only), never a substitute.
+                    if (!sawAarch64) {
+                        throw GradleException(
+                            "libsqlite_vec.so in variant $variantName has no AArch64 " +
+                                "(EM_AARCH64=$EM_AARCH64) file; every variant must ship the arm64-v8a build (ENC-644).",
+                        )
+                    }
+                    // Debug builds target x86_64 emulators, so the debug
+                    // variant must also ship the x86_64 build. Release stays
+                    // arm64-only and is not required to carry it.
+                    if (variantName == "debug" && !sawX8664) {
+                        throw GradleException(
+                            "libsqlite_vec.so in variant $variantName has no x86_64 " +
+                                "(EM_X86_64=$EM_X86_64) file; debug builds must ship the build vendored at " +
+                                "core/infrastructure/data/src/main/jniLibs/x86_64/libsqlite_vec.so (ENC-644).",
+                        )
                     }
                     logger.lifecycle(
                         "Verified libsqlite_vec.so packaging in variant: $variantName",

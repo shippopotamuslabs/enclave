@@ -11,6 +11,10 @@ import com.browntowndev.enclave.core.support.debuglog.DebugLog
 internal object LocalImageGenNative {
     private const val TAG = "LocalImageGenNative"
 
+    /** True only when `liblocal_image_gen_jni.so` loaded; false on ABIs it is not built for (e.g. x86_64 emulator). */
+    var isLoaded: Boolean = false
+        private set
+
     init {
         // Vendor lib only — do not bundle libcdsprpc.so in jniLibs (HIDL deps live in vendor ns).
         try {
@@ -18,7 +22,12 @@ internal object LocalImageGenNative {
         } catch (e: UnsatisfiedLinkError) {
             DebugLog.e(TAG, "Failed to load vendor libcdsprpc.so", e)
         }
-        System.loadLibrary("local_image_gen_jni")
+        try {
+            System.loadLibrary("local_image_gen_jni")
+            isLoaded = true
+        } catch (e: UnsatisfiedLinkError) {
+            DebugLog.e(TAG, "Failed to load liblocal_image_gen_jni.so", e)
+        }
     }
 
     external fun nativeInit(
