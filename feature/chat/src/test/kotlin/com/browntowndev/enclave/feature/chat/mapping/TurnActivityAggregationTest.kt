@@ -295,6 +295,88 @@ class TurnActivityAggregationTest {
         assertTrue(!cancelledLabel.detailIsError)
     }
 
+    private fun steer(ordinal: Int) =
+        TranscriptSegmentUi.UserSteer(ordinal = ordinal, verbatim = "steer $ordinal")
+
+    @Test
+    fun runs_split_on_every_answer_with_anchor_ordinals() {
+        val runs =
+            aggregateTurnActivityRuns(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    answer(ordinal = 1),
+                    wave(ordinal = 2, card("a"), card("b")),
+                    answer(ordinal = 3),
+                    thought(ordinal = 4, durationSeconds = 6L),
+                ),
+            )
+
+        assertEquals(3, runs.size)
+        assertEquals(listOf(0, 2, 4), runs.map { it.entries.first().ordinal })
+    }
+
+    @Test
+    fun consecutive_thought_and_tools_form_one_run() {
+        val runs =
+            aggregateTurnActivityRuns(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    wave(ordinal = 1, card("a"), card("b"), card("c")),
+                    answer(ordinal = 2),
+                ),
+            )
+
+        assertEquals(1, runs.size)
+        assertEquals(listOf(0, 1), runs.single().entries.map { it.ordinal })
+        assertEquals(3, runs.single().totalToolCalls)
+    }
+
+    @Test
+    fun answers_only_turn_has_no_runs() {
+        assertEquals(
+            emptyList<TurnActivitySummary>(),
+            aggregateTurnActivityRuns(listOf(answer(ordinal = 0), answer(ordinal = 1))),
+        )
+        assertEquals(emptyList<TurnActivitySummary>(), aggregateTurnActivityRuns(emptyList()))
+    }
+
+    @Test
+    fun user_steer_breaks_runs() {
+        val runs =
+            aggregateTurnActivityRuns(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    steer(ordinal = 1),
+                    wave(ordinal = 2, card("a")),
+                ),
+            )
+
+        assertEquals(2, runs.size)
+        assertEquals(listOf(0, 2), runs.map { it.entries.first().ordinal })
+    }
+
+    @Test
+    fun run_totals_are_per_run_not_per_turn() {
+        val runs =
+            aggregateTurnActivityRuns(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    wave(ordinal = 1, card("a"), card("b")),
+                    answer(ordinal = 2),
+                    thought(ordinal = 3, durationSeconds = 6L),
+                    wave(ordinal = 4, card("c")),
+                ),
+            )
+
+        assertEquals(2, runs.size)
+        assertEquals(4L, runs[0].totalThoughtSeconds)
+        assertEquals(2, runs[0].totalToolCalls)
+        assertEquals("Thought 4s, Called 2 tools", finishedTurnActivityHeaderLabel(runs[0]))
+        assertEquals(6L, runs[1].totalThoughtSeconds)
+        assertEquals(1, runs[1].totalToolCalls)
+        assertEquals("Thought 6s, Called 1 tool", finishedTurnActivityHeaderLabel(runs[1]))
+    }
+
     @Test
     fun missing_or_blank_path_never_counts_as_touched_file() {
         val summary =
