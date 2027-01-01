@@ -63,9 +63,6 @@ class OnboardingViewModel
             get() = discoveryDeps.observeProvidedRoster
         internal val loginWithGoogleUseCase: com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
             get() = accountDeps.loginWithGoogleUseCase
-        internal val recordAccountPresenceChoiceUseCase:
-            com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
-            get() = accountDeps.recordAccountPresenceChoiceUseCase
         internal val observeEntitlementStateUseCase: com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
             get() = accountDeps.observeEntitlementStateUseCase
         internal val retryEntitlementCheckUseCase: com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
@@ -160,10 +157,6 @@ class OnboardingViewModel
             if (step > 0) {
                 _uiState.update { it.copy(currentStep = step - 1) }
             }
-        }
-
-        fun onSkipMedia() {
-            _uiState.update { it.copy(currentStep = COMPLETION_STEP) }
         }
 
         fun onCompleteOnboarding() {

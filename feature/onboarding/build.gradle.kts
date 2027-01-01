@@ -65,7 +65,13 @@ dependencies {
     testImplementation(libs.kotlin.reflect)
     testImplementation(testFixtures(project(":core:domain")))
     testImplementation(testFixtures(project(":core:application")))
+    testImplementation(testFixtures(project(":core:presentation:ui")))
     testImplementation(project(":core:support:testing"))
+    testImplementation(libs.robolectric)
+    testImplementation(libs.robolectric.junit.platform)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     // ENC-626: :core:presentation:ui harness now comes from the central AGP
     // test-suite convention in root build.gradle.kts.
 

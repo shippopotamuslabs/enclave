@@ -131,7 +131,6 @@ private fun OnboardingSignInSample() {
             callbacks =
                 SignInStepCallbacks(
                 onSignInClick = {},
-                onContinueWithoutAccount = {},
                 onNext = {},
                 onPrevious = {},
                 ),

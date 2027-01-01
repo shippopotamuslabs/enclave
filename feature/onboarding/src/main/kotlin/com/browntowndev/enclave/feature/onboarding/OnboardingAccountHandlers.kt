@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +32,8 @@ internal fun EntitlementState.toPlanUi(): OnboardingPlanUi =
 /**
  * Applies an entitlement reading to the plan step. A signed-in reading also
  * marks the sign-in step signed in; a signed-out reading clears it unless a
- * sign-in attempt is currently running.
+ * sign-in attempt is currently running. Step reconciliation for revoked
+ * readings lives in [reconcileStepForEntitlement] (ENC-1451).
  */
 internal fun OnboardingUiState.withEntitlement(plan: OnboardingPlanUi): OnboardingUiState {
     val nextSignInState =
@@ -48,6 +48,7 @@ internal fun OnboardingUiState.withEntitlement(plan: OnboardingPlanUi): Onboardi
             OnboardingPlanUi.UNKNOWN -> signInState
         }
     return copy(
+        currentStep = reconcileStepForEntitlement(plan),
         planState = plan,
         signInState = nextSignInState,
         isRefreshingPlan = false,
@@ -97,35 +98,6 @@ fun OnboardingViewModel.onSignInWithGoogle() {
                     signInState = OnboardingSignInUi.SIGNED_OUT,
                     signInError = "Sign-in failed. Please try again.",
                 )
-            }
-        }
-    }
-}
-
-fun OnboardingViewModel.onContinueWithoutAccount() {
-    if (uiState.value.signInState == OnboardingSignInUi.SIGNING_IN) return
-    vmScope.launch {
-        try {
-            recordAccountPresenceChoiceUseCase(AccountPresenceChoice.NoAccount)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            errorHandler.handleOnboardingFailure(
-                operationName = "onboarding.continueWithoutAccount",
-                userMessage = "",
-                cause = e,
-                devMessage = "onboarding_continue_without_account_failed",
-            )
-            mutableUiStateFlow().update { state ->
-                state.copy(signInError = "Could not save your choice. Please try again.")
-            }
-            return@launch
-        }
-        mutableUiStateFlow().update { state ->
-            if (state.currentStep == OnboardingViewModel.SIGN_IN_STEP) {
-                state.copy(currentStep = OnboardingViewModel.COMPLETION_STEP)
-            } else {
-                state
             }
         }
     }

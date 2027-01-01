@@ -36,7 +36,6 @@ fun OnboardingScreen(
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
     onSignInWithGoogle: () -> Unit,
-    onContinueWithoutAccount: () -> Unit,
     onSubscribeClick: () -> Unit,
     onRefreshEntitlement: () -> Unit,
     onCompleteOnboarding: () -> Unit,
@@ -63,7 +62,6 @@ fun OnboardingScreen(
             onPreviousStep = onPreviousStep,
             onCompleteOnboarding = onCompleteOnboarding,
             onSignInWithGoogle = onSignInWithGoogle,
-            onContinueWithoutAccount = onContinueWithoutAccount,
             onSubscribeClick = onSubscribeClick,
             onRefreshEntitlement = onRefreshEntitlement,
         )
@@ -109,7 +107,6 @@ private class OnboardingWelcomeCallbacks(
     val onPreviousStep: () -> Unit,
     val onCompleteOnboarding: () -> Unit,
     val onSignInWithGoogle: () -> Unit,
-    val onContinueWithoutAccount: () -> Unit,
     val onSubscribeClick: () -> Unit,
     val onRefreshEntitlement: () -> Unit,
 )
@@ -241,7 +238,6 @@ private fun OnboardingSignInPage(
         callbacks =
             SignInStepCallbacks(
                 onSignInClick = callbacks.onSignInWithGoogle,
-                onContinueWithoutAccount = callbacks.onContinueWithoutAccount,
                 onNext = callbacks.onNextStep,
                 onPrevious = callbacks.onPreviousStep,
             ),

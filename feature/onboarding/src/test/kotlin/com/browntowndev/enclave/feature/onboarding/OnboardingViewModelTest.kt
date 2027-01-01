@@ -332,20 +332,34 @@ class OnboardingViewModelTest {
             observeProvidedRoster = roster,
         )
 
-    private suspend fun TestScope.driveEntitledToCompletionStep() {
+    private suspend fun TestScope.applyEntitledPlan() {
         fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
         advanceUntilIdle()
+    }
+
+    private suspend fun TestScope.driveEntitledToPlanStep() {
+        applyEntitledPlan()
         viewModel.onAgeConfirmedChange(true)
         viewModel.onTosAcceptedChange(true)
         viewModel.onNextStep()
         advanceUntilIdle()
         viewModel.onNextStep()
         advanceUntilIdle()
+    }
+
+    private suspend fun TestScope.driveEntitledToMediaStep() {
+        driveEntitledToPlanStep()
+        viewModel.onNextStep()
+        advanceUntilIdle()
+    }
+
+    private suspend fun TestScope.driveEntitledToCompletionStep() {
+        driveEntitledToPlanStep()
         viewModel.onRefreshEntitlement()
         assertEquals(OnboardingPlanUi.ENTITLED, viewModel.uiState.value.planState)
         viewModel.onNextStep()
         advanceUntilIdle()
-        viewModel.onSkipMedia()
+        viewModel.onNextStep()
         advanceUntilIdle()
         assertEquals(4, viewModel.uiState.value.currentStep)
     }
@@ -359,7 +373,6 @@ class OnboardingViewModelTest {
                 ),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(fakeEntitlementPort),
             retryEntitlementCheckUseCase = com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase(fakeEntitlementPort),
-            recordAccountPresenceChoiceUseCase = RecordAccountPresenceChoiceUseCase(fakeSettingsRepository),
         )
 
     private fun createViewModelWithFlowMode(flowMode: OnboardingFlowMode): OnboardingViewModel {
@@ -413,8 +426,8 @@ class OnboardingViewModelTest {
     // -------- OB-06 --------
 
     @Test
-    @DisplayName("OB-06 — ENC-588 sign-in step — Skip advances to plan step")
-    fun `OB-06 skipping sign-in advances to plan step`() =
+    @DisplayName("OB-06 — ENC-1451 sign-in required — signed-out next stays on sign-in step")
+    fun `OB-06 signed-out next does not advance from sign-in step`() =
         runTest {
             advanceUntilIdle()
             // Navigate to the sign-in step (step 1)
@@ -424,12 +437,19 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
 
             assertEquals(1, viewModel.uiState.value.currentStep)
+            assertEquals(OnboardingSignInUi.SIGNED_OUT, viewModel.uiState.value.signInState)
 
-            // Skipping sign-in must work without breaking local-mode users.
+            // Sign-in is required (ENC-1451): repeated next never advances,
+            // never records a no-account choice, and never reaches completion.
+            viewModel.onNextStep()
+            advanceUntilIdle()
             viewModel.onNextStep()
             advanceUntilIdle()
 
-            assertEquals(2, viewModel.uiState.value.currentStep)
+            val state = viewModel.uiState.value
+            assertEquals(1, state.currentStep)
+            assertEquals(OnboardingSignInUi.SIGNED_OUT, state.signInState)
+            assertNull(fakeSettingsRepository.settingsFlow.first().accountPresenceChoice)
         }
 
     // -------- OB-07 --------
@@ -438,14 +458,7 @@ class OnboardingViewModelTest {
     @DisplayName("OB-07 — Continue advances through sign-in and plan to media step")
     fun `OB-07 onNextStep advances through plan to media step 3`() =
         runTest {
-            // Navigate to step 1
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToPlanStep()
             assertEquals(2, viewModel.uiState.value.currentStep)
 
             // Plan step continue advances to the optional media step.
@@ -459,15 +472,8 @@ class OnboardingViewModelTest {
     @DisplayName("OB-08b — Back from completion returns to media step")
     fun `OB-08b onPreviousStep from completion returns to media step 3`() =
         runTest {
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
+            driveEntitledToMediaStep()
             viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onSkipMedia()
             advanceUntilIdle()
             assertEquals(4, viewModel.uiState.value.currentStep)
 
@@ -480,22 +486,14 @@ class OnboardingViewModelTest {
     // -------- OB-09 --------
 
     @Test
-    @DisplayName("OB-09 — Media step — Skip advances to completion without saving")
-    fun `OB-09 onSkipMedia advances to completion step 4 and does not call save use cases`() =
+    @DisplayName("OB-09 — Media step — Continue advances to completion without saving")
+    fun `OB-09 onNextStep from media advances to completion step 4 and does not call save use cases`() =
         runTest {
-            // Navigate to step 2
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToMediaStep()
 
             assertEquals(3, viewModel.uiState.value.currentStep)
 
-            viewModel.onSkipMedia()
+            viewModel.onNextStep()
             advanceUntilIdle()
 
             assertEquals(4, viewModel.uiState.value.currentStep)
@@ -510,17 +508,8 @@ class OnboardingViewModelTest {
     @DisplayName("OB-10 — Step 3 — Complete persists flags and emits NavigateToChat")
     fun `OB-10 onCompleteOnboarding persists flags and emits NavigateToChat`() =
         runTest {
-
-            // Navigate through sign-in, plan, and media to the completion step
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
+            driveEntitledToMediaStep()
             viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onSkipMedia()
             advanceUntilIdle()
 
             assertEquals(4, viewModel.uiState.value.currentStep)
@@ -583,16 +572,7 @@ class OnboardingViewModelTest {
     @DisplayName("OB-DEFERRED-SAVE — TTS and Media are saved only when onboarding completes")
     fun `TTS and Media drafts are deferred and saved on complete`() =
         runTest {
-
-            // Navigate to step 2
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToMediaStep()
 
             // Configure TTS and Media
             val ttsDraft =
@@ -667,12 +647,7 @@ class OnboardingViewModelTest {
     @DisplayName("OB-LOCAL-MEDIA — Media draft saves media provider and emits NavigateToChat")
     fun `media draft emits NavigateToChat`() =
         runTest {
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToPlanStep()
 
             val mediaDraft =
                 MediaProviderAssetUi(
@@ -916,6 +891,7 @@ class OnboardingViewModelTest {
     @Test
     fun `media useAsDefault assigns defaults per task on completion` () =
         runTest {
+            applyEntitledPlan()
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.mediaCoordinator.onMediaAssetFieldChange(
@@ -942,6 +918,10 @@ class OnboardingViewModelTest {
                 assertEquals(
                     setOf(
                         FakeSetDefaultModelUseCase.Args(
+                            ModelType.DEFAULT,
+                            DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
+                        ),
+                        FakeSetDefaultModelUseCase.Args(
                             ModelType.IMAGE_GENERATION,
                             com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(MediaProviderId("media-id")),
                         ),
@@ -960,6 +940,7 @@ class OnboardingViewModelTest {
     @Test
     fun `media MUSIC capability leaves image slots unassigned and emits NavigateToChat`() =
         runTest {
+            applyEntitledPlan()
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.mediaCoordinator.onMediaCapabilitySelected(MediaCapabilityUi.MUSIC)
@@ -980,7 +961,17 @@ class OnboardingViewModelTest {
                 viewModel.onCompleteOnboarding()
                 advanceUntilIdle()
 
-                assertTrue(fakeSetDefaultModel.calls.isEmpty())
+                // Only the entitled Provided seed assigns a default; the
+                // MUSIC capability leaves the image slots unassigned.
+                assertEquals(
+                    listOf(
+                        FakeSetDefaultModelUseCase.Args(
+                            ModelType.DEFAULT,
+                            DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
+                        ),
+                    ),
+                    fakeSetDefaultModel.calls,
+                )
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
@@ -989,12 +980,7 @@ class OnboardingViewModelTest {
     @Test
     fun `fal TTS completion is rejected and persists nothing after fal TTS deletion`() =
         runTest {
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToPlanStep()
 
             viewModel.onTtsAssetFieldChange(
                 TtsProviderAssetUi(
@@ -1017,6 +1003,7 @@ class OnboardingViewModelTest {
     @Test
     fun `tts useAsDefault assigns default TTS provider on completion`() =
         runTest {
+            applyEntitledPlan()
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.onTtsAssetFieldChange(
@@ -1040,6 +1027,10 @@ class OnboardingViewModelTest {
                 assertEquals(1, fakeTtsRepository.savedCalls.size)
                 assertEquals(
                     listOf(
+                        FakeSetDefaultModelUseCase.Args(
+                            ModelType.DEFAULT,
+                            DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
+                        ),
                         FakeSetDefaultModelUseCase.Args(
                             ModelType.TTS,
                             com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(TtsProviderId("tts-id")),
@@ -1089,13 +1080,7 @@ class OnboardingViewModelTest {
     @DisplayName("OB-24 — Advances through plan and media to completion")
     fun `OB-24 advancing steps reaches completion`() =
         runTest {
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToPlanStep()
 
             assertEquals(2, viewModel.uiState.value.currentStep)
 
@@ -1114,14 +1099,7 @@ class OnboardingViewModelTest {
     @DisplayName("OB-29 - Backs out of completion to media then plan")
     fun `OB-29 backs out of completion to media then plan step`() =
         runTest {
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToMediaStep()
             viewModel.onNextStep()
             advanceUntilIdle()
             assertEquals(4, viewModel.uiState.value.currentStep)
@@ -1139,15 +1117,8 @@ class OnboardingViewModelTest {
     @DisplayName("OB-30 - Back from completion returns to the media step")
     fun `OB-30 back from completion returns to media step`() =
         runTest {
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
+            driveEntitledToMediaStep()
             viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onSkipMedia()
             advanceUntilIdle()
             assertEquals(4, viewModel.uiState.value.currentStep)
 
@@ -1184,9 +1155,10 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    @DisplayName("ENC507-01 — Continue without an account records the choice and lands on completion")
-    fun `ENC507-01 continue without account records choice and skips plan and media`() =
+    @DisplayName("ENC-1451-02 — Sign-in failure stays on the sign-in step with an error")
+    fun `ENC1451-02 sign-in failure keeps user on sign-in step with error`() =
         runTest {
+            fakeAuthManager.signInResult = Result.failure(RuntimeException("sign-in unavailable"))
             advanceUntilIdle()
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
@@ -1194,77 +1166,47 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
             assertEquals(1, viewModel.uiState.value.currentStep)
 
-            viewModel.onContinueWithoutAccount()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertEquals(OnboardingViewModel.COMPLETION_STEP, state.currentStep)
-            assertEquals(OnboardingSignInUi.SIGNED_OUT, state.signInState)
-            assertNull(state.signInError)
-            assertEquals(
-                AccountPresenceChoice.NoAccount,
-                fakeSettingsRepository.settingsFlow.first().accountPresenceChoice,
-            )
-        }
-
-    @Test
-    @DisplayName("ENC507-02 — Failed no-account recording surfaces an error and stays on the sign-in step")
-    fun `ENC507-02 recording failure keeps user on sign-in step with error`() =
-        runTest {
-            fakeSettingsRepository.shouldThrowOnUpdateAccountPresenceChoice = true
-            advanceUntilIdle()
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            assertEquals(1, viewModel.uiState.value.currentStep)
-
-            viewModel.onContinueWithoutAccount()
+            viewModel.onSignInWithGoogle()
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
             assertEquals(1, state.currentStep)
-            assertEquals("Could not save your choice. Please try again.", state.signInError)
-            assertNull(fakeSettingsRepository.settingsFlow.first().accountPresenceChoice)
+            assertEquals(OnboardingSignInUi.SIGNED_OUT, state.signInState)
+            assertEquals("sign-in unavailable", state.signInError)
         }
 
     @Test
-    @DisplayName("ENC588-02 — Skipped sign-in shows signed-out plan state")
-    fun `ENC588-02 skipped sign-in shows signed-out plan`() =
+    @DisplayName("ENC-1451-03 — Signed-out reading past sign-in routes back to the sign-in step")
+    fun `ENC1451-03 signed-out entitlement on plan step routes to sign-in`() =
         runTest {
+            driveEntitledToPlanStep()
+            assertEquals(2, viewModel.uiState.value.currentStep)
+            assertEquals(OnboardingPlanUi.ENTITLED, viewModel.uiState.value.planState)
+
             fakeEntitlementPort.setEntitlementState(EntitlementState.SignedOut)
             advanceUntilIdle()
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onRefreshEntitlement()
 
-            val state = viewModel.uiState.value
-            assertEquals(2, state.currentStep)
+            var state = viewModel.uiState.value
+            assertEquals(OnboardingViewModel.SIGN_IN_STEP, state.currentStep)
             assertEquals(OnboardingPlanUi.SIGNED_OUT, state.planState)
             assertEquals(OnboardingSignInUi.SIGNED_OUT, state.signInState)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            state = viewModel.uiState.value
+            assertEquals(OnboardingViewModel.SIGN_IN_STEP, state.currentStep)
         }
 
     @Test
     @DisplayName("ENC588-03 — Entitled completion seeds the Enclave Cloud default")
     fun `ENC588-03 entitled completion seeds provided default on FAST slot`() =
         runTest {
-            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
-            advanceUntilIdle()
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToPlanStep()
             viewModel.onRefreshEntitlement()
             assertEquals(OnboardingPlanUi.ENTITLED, viewModel.uiState.value.planState)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onSkipMedia()
+            viewModel.onNextStep()
             advanceUntilIdle()
             assertEquals(4, viewModel.uiState.value.currentStep)
 
@@ -1350,19 +1292,12 @@ class OnboardingViewModelTest {
                                 ),
                                 ),
                 )
-            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
-            advanceUntilIdle()
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToPlanStep()
             viewModel.onRefreshEntitlement()
             assertEquals(OnboardingPlanUi.ENTITLED, viewModel.uiState.value.planState)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onSkipMedia()
+            viewModel.onNextStep()
             advanceUntilIdle()
 
             viewModel.events.test {
@@ -1744,8 +1679,8 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    @DisplayName("ENC588-04 — Not-entitled completion does not seed Enclave Cloud")
-    fun `ENC588-04 not entitled completion does not seed provided default`() =
+    @DisplayName("ENC-1451-04 — Not entitled never reaches media or completion")
+    fun `ENC1451-04 not entitled plan next stays on plan step`() =
         runTest {
             fakeEntitlementPort.setEntitlementState(EntitlementState.NotEntitled)
             advanceUntilIdle()
@@ -1757,19 +1692,129 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
             viewModel.onRefreshEntitlement()
             assertEquals(OnboardingPlanUi.NOT_ENTITLED, viewModel.uiState.value.planState)
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onSkipMedia()
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
+            viewModel.onNextStep()
             advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(OnboardingViewModel.PLAN_STEP, state.currentStep)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+            assertTrue(fakeSetDefaultModel.calls.isEmpty())
+        }
+
+    @Test
+    @DisplayName("ENC-1451-05 — Checking plan state never advances to media or completion")
+    fun `ENC1451-05 checking plan next stays on plan step`() =
+        runTest {
+            driveEntitledToPlanStep()
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Checking)
+            advanceUntilIdle()
+            assertEquals(OnboardingPlanUi.UNKNOWN, viewModel.uiState.value.planState)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+        }
+
+    @Test
+    @DisplayName("ENC-1451-06 — Error plan state never advances to media or completion")
+    fun `ENC1451-06 error plan next stays on plan step`() =
+        runTest {
+            driveEntitledToPlanStep()
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Error)
+            advanceUntilIdle()
+            assertEquals(OnboardingPlanUi.UNKNOWN, viewModel.uiState.value.planState)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+        }
+
+    @Test
+    @DisplayName("ENC-1451-07 — Entitlement revoked on media step routes back to plan")
+    fun `ENC1451-07 not entitled on media routes back to plan step`() =
+        runTest {
+            driveEntitledToMediaStep()
+            assertEquals(OnboardingViewModel.MEDIA_STEP, viewModel.uiState.value.currentStep)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+            advanceUntilIdle()
+            assertEquals(OnboardingPlanUi.NOT_ENTITLED, viewModel.uiState.value.planState)
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+        }
+
+    @Test
+    @DisplayName("ENC-1451-08 — Entitlement revoked on completion step blocks completion save")
+    fun `ENC1451-08 revoked on completion routes to plan and complete does not persist`() =
+        runTest {
+            driveEntitledToCompletionStep()
+            assertEquals(OnboardingViewModel.COMPLETION_STEP, viewModel.uiState.value.currentStep)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+            advanceUntilIdle()
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            val state = viewModel.uiState.value
+            assertFalse(state.isSaving)
+            assertEquals("Enclave Cloud subscription required", state.saveError)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+        }
+
+    @Test
+    @DisplayName("ENC-1451-09 — RESTORED resolution past step 0 clamps to welcome and completes")
+    fun `ENC1451-09 restored resolution clamps to step 0 and completion works`() =
+        runTest {
+            applyEntitledPlan()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(OnboardingViewModel.SIGN_IN_STEP, viewModel.uiState.value.currentStep)
+            assertEquals(OnboardingFlowModeUi.FULL, viewModel.uiState.value.flowMode)
+
+            fakeResolveFlowMode.mode = OnboardingFlowMode.RESTORED
 
             viewModel.events.test {
                 viewModel.onCompleteOnboarding()
                 advanceUntilIdle()
 
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-                assertTrue(fakeSetDefaultModel.calls.isEmpty())
                 cancelAndIgnoreRemainingEvents()
             }
+            val state = viewModel.uiState.value
+            assertEquals(OnboardingFlowModeUi.RESTORED, state.flowMode)
+            assertEquals(0, state.currentStep)
+            assertTrue(fakeSettingsRepository.onboardingCompleted)
         }
 
     @Test
@@ -1866,18 +1911,11 @@ class OnboardingViewModelTest {
     @DisplayName("ENC588-09 — Entitled completion waits for the seeded Provided default before navigating")
     fun `ENC588-09 completion does not navigate until seeded provided default is visible`() =
         runTest {
-            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
-            advanceUntilIdle()
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
+            driveEntitledToPlanStep()
             viewModel.onRefreshEntitlement()
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onSkipMedia()
+            viewModel.onNextStep()
             advanceUntilIdle()
             assertEquals(4, viewModel.uiState.value.currentStep)
 

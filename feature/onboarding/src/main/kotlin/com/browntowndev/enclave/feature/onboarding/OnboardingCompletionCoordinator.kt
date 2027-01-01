@@ -93,6 +93,19 @@ internal class OnboardingCompletionCoordinator(
                 refreshFlowMode()
             }
             val latestState = uiState.value
+            // Hard guard (ENC-1451): a FULL-flow completion requires an
+            // entitled reading at save time. Step routing already keeps
+            // completion unreachable while not entitled; this stops a
+            // direct complete call (or a revocation landing mid-save) from
+            // persisting onboardingCompleted. RESTORED is exempt.
+            if (latestState.flowMode == OnboardingFlowModeUi.FULL &&
+                currentPlanUi() != OnboardingPlanUi.ENTITLED
+            ) {
+                uiState.update {
+                    it.copy(isSaving = false, saveError = "Enclave Cloud subscription required")
+                }
+                return@launch
+            }
             uiState.update { it.copy(isSaving = true, saveError = null) }
 
             confirmAge()
@@ -261,7 +274,17 @@ internal class OnboardingCompletionCoordinator(
 
     internal suspend fun refreshFlowMode() {
         val flowMode = resolveOnboardingFlowModeUseCase().toUi()
-        uiState.update { it.copy(flowMode = flowMode) }
+        uiState.update {
+            // RESTORED has only the welcome step (ENC-1451 correction): an
+            // async resolution landing past step 0 clamps back to 0 in the
+            // same update, so GET STARTED stays reachable. Landing past
+            // step 0 otherwise dead-ends the restored flow.
+            if (flowMode == OnboardingFlowModeUi.RESTORED) {
+                it.copy(flowMode = flowMode, currentStep = 0)
+            } else {
+                it.copy(flowMode = flowMode)
+            }
+        }
     }
 
     private fun reportFailure(

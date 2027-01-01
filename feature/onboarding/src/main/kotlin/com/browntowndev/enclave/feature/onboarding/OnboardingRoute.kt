@@ -45,7 +45,6 @@ fun OnboardingRoute(
         ttsState = ttsState,
         mediaState = mediaState,
         onSignInWithGoogle = viewModel::onSignInWithGoogle,
-        onContinueWithoutAccount = viewModel::onContinueWithoutAccount,
         onSubscribeClick = onSubscribeClick,
         onRefreshEntitlement = viewModel::onRefreshEntitlement,
         onCompleteOnboarding = viewModel::onCompleteOnboarding,

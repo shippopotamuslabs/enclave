@@ -25,7 +25,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.OnboardingSignInUi
 
-/** Sign-in step (ENC-588): optional Google sign-in. Skipping keeps local mode working. */
+/** Sign-in step (ENC-588, ENC-1451): required Google sign-in. Continue shows only once signed in. */
 @Composable
 fun SignInStep(
     signInState: OnboardingSignInUi,
@@ -50,7 +50,6 @@ fun SignInStep(
         }
         SignInBottomBar(
             signInState = signInState,
-            onContinueWithoutAccount = callbacks.onContinueWithoutAccount,
             onNext = callbacks.onNext,
             onPrevious = callbacks.onPrevious,
         )
@@ -137,7 +136,6 @@ private fun SignInBody(
 @Composable
 private fun SignInBottomBar(
     signInState: OnboardingSignInUi,
-    onContinueWithoutAccount: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
 ) {
@@ -161,13 +159,6 @@ private fun SignInBottomBar(
                 onClick = onNext,
                 modifier = Modifier.weight(1.5f),
             )
-        } else {
-            EnclaveSecondaryButton(
-                text = "Continue without an account",
-                onClick = onContinueWithoutAccount,
-                modifier = Modifier.weight(1.5f),
-                enabled = !isSigningIn,
-            )
         }
     }
 }
@@ -182,7 +173,6 @@ internal fun SignInStepLightPreview() {
             callbacks =
                 SignInStepCallbacks(
                     onSignInClick = {},
-                    onContinueWithoutAccount = {},
                     onNext = {},
                     onPrevious = {},
                 ),
@@ -200,7 +190,6 @@ internal fun SignInStepDarkPreview() {
             callbacks =
                 SignInStepCallbacks(
                     onSignInClick = {},
-                    onContinueWithoutAccount = {},
                     onNext = {},
                     onPrevious = {},
                 ),

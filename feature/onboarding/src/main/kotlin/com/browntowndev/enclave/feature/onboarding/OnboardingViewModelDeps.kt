@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
-import com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
@@ -56,6 +55,5 @@ class OnboardingAccountDeps
         val loginWithGoogleUseCase: LoginWithGoogleUseCase,
         val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         val retryEntitlementCheckUseCase: RetryEntitlementCheckUseCase,
-        val recordAccountPresenceChoiceUseCase: RecordAccountPresenceChoiceUseCase,
     )
 

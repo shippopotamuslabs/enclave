@@ -45,7 +45,7 @@ internal class OnboardingTermsCoordinator(
             OnboardingViewModel.PLAN_STEP ->
                 uiState.update { current -> advanceOnboardingFromPlanStep(current) }
             OnboardingViewModel.MEDIA_STEP ->
-                uiState.update { it.copy(currentStep = OnboardingViewModel.COMPLETION_STEP) }
+                uiState.update { current -> advanceOnboardingFromMediaStep(current) }
             OnboardingViewModel.COMPLETION_STEP -> onCompleteOnboarding()
             else -> Unit
         }
