@@ -19,6 +19,7 @@ import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ToolCallCardUi
@@ -137,6 +138,7 @@ class TurnActivityScrollToggleTest {
             MessageList(
                 messages = messages,
                 hasActiveIndicator = false,
+                chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
                 isPreview = true,
             )
         }

@@ -31,6 +31,11 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  * assigned first. Additionally, the `started` argument of every
  * `stateIn`/`shareIn` call must resolve to `SharingStarted.WhileSubscribed`;
  * custom or unresolved sharing values are flagged.
+ *
+ * Sole sanctioned exception: `ChatViewModel.uiState` uses the file-private
+ * `ResettingWhileSubscribedSharingStarted`, which stops after the same
+ * timeout and also resets the replay cache. It keeps no pipeline active
+ * without subscribers, so it satisfies this rule's intent.
  */
 class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
     override val issue =
@@ -107,6 +112,7 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
                     ?: return@forEach
             val startedExpression = startedArg.getArgumentExpression() ?: return@forEach
             if (isWhileSubscribed(startedExpression, imports, propertyInitializers, depth = 0)) return@forEach
+            if (isSanctionedResettingSharingStarted(startedExpression, path, className)) return@forEach
             if (resolvesToForbiddenSharing(startedExpression, imports, propertyInitializers, depth = 0)) return@forEach
             if (!reported.add(startedExpression)) return@forEach
             report(
@@ -246,6 +252,18 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
         }
     }
 
+    private fun isSanctionedResettingSharingStarted(
+        expression: KtExpression,
+        path: String?,
+        className: String?,
+    ): Boolean {
+        if (className != CHAT_VIEW_MODEL_CLASS) return false
+        if (path == null || !path.contains(FEATURE_CHAT_PATH_SEGMENT) || !path.endsWith(CHAT_VIEW_MODEL_FILE)) return false
+        val unwrapped = unwrapParenthesized(expression) as? KtCallExpression ?: return false
+        val calleeText = unwrapped.calleeExpression?.text?.replace(Regex("\\s+"), "") ?: return false
+        return calleeText == RESETTING_SHARING_STARTED
+    }
+
     private fun unwrapParenthesized(expression: KtExpression): KtExpression {
         var current = expression
         while (current is KtParenthesizedExpression) {
@@ -256,5 +274,9 @@ class ForbiddenEagerStateInInViewModel(config: Config) : Rule(config) {
 
     companion object {
         const val RULE_ID = "ForbiddenEagerStateInInViewModel"
+        private const val CHAT_VIEW_MODEL_CLASS = "ChatViewModel"
+        private const val CHAT_VIEW_MODEL_FILE = "ChatViewModel.kt"
+        private const val FEATURE_CHAT_PATH_SEGMENT = "feature/chat"
+        private const val RESETTING_SHARING_STARTED = "ResettingWhileSubscribedSharingStarted"
     }
 }

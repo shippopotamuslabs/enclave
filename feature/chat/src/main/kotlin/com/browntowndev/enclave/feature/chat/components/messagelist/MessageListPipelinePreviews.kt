@@ -6,6 +6,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
@@ -20,6 +21,7 @@ fun PreviewPipelineDraftOneGeneratingWithThinking() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             chatMode = ChatModeUi.COUNCIL,
             messages =
@@ -63,6 +65,7 @@ fun PreviewPipelineDraftOneThinking() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages =
                 listOf(
@@ -106,6 +109,7 @@ fun PreviewPipelineDraftOneProcessing() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages =
                 listOf(
@@ -138,6 +142,7 @@ fun PreviewPipelineFullChainWithFinalThinking() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages = fullChainWithFinalThinkingMessages(),
         )
@@ -152,6 +157,7 @@ fun PreviewPipelineFullChainNoFinalThinking() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages = fullChainNoFinalThinkingMessages(),
         )
@@ -166,6 +172,7 @@ fun PreviewPipelineVariousStepsInProgress() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages = variousStepsInProgressMessages(),
         )
@@ -180,6 +187,7 @@ fun PreviewPipelineDraftOneAllStates() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages = draftOneAllStatesMessages(),
         )
@@ -194,6 +202,7 @@ fun PreviewPipelineFinalAllStates() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages = finalAllStatesMessages(),
         )

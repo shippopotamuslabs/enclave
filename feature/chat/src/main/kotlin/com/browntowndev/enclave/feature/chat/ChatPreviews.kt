@@ -30,7 +30,7 @@ fun PreviewChatTopBarDark() {
 fun PreviewChatScreenDark() {
     EnclaveTheme(darkTheme = true) {
         ChatScreen(
-            uiState = ChatUiState(isChatModelConfigured = true),
+            uiState = ChatUiState(chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED),
             callbacks = noopChatCallbackHolders(),
         )
     }

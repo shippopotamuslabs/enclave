@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
@@ -67,6 +68,7 @@ class MessageListTurnErrorUiTest {
                     MessageList(
                         messages = listOf(userMessage),
                         hasActiveIndicator = false,
+                        chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
                         turnErrorsByMessageId = mapOf(userMessage.id to errorRow()),
                         onTurnErrorAction = { id, action -> actions += id to action },
                         onTurnErrorDismiss = { id -> dismissed += id },
@@ -95,6 +97,7 @@ class MessageListTurnErrorUiTest {
                     MessageList(
                         messages = listOf(userMessage),
                         hasActiveIndicator = false,
+                        chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
                         turnErrorsByMessageId =
                             mapOf("user-1" to errorRow(noticeId = 1L, canRetry = true, cardVisible = false)),
                         isPreview = true,
@@ -116,6 +119,7 @@ class MessageListTurnErrorUiTest {
                     MessageList(
                         messages = listOf(userMessage.copy(id = "user-2", content = ContentUi(text = "Too large"))),
                         hasActiveIndicator = false,
+                        chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
                         turnErrorsByMessageId =
                             mapOf(
                                 "user-2" to

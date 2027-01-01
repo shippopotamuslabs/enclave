@@ -24,10 +24,12 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.QueuedSteerUi
 import com.browntowndev.enclave.feature.chat.components.ChatActionCallbacks
@@ -59,7 +61,7 @@ fun MessageList(
     isLoadingTts: Boolean = false,
     isPausedTts: Boolean = false,
     isPreview: Boolean = false,
-    isChatModelConfigured: Boolean = true,
+    chatModelConfiguration: ChatModelConfigurationUi,
     chatMode: ChatModeUi = ChatModeUi.DEFAULT,
     onEditMessage: (String) -> Unit = { _: String -> },
     onPlayAudio: (String) -> Unit = {},
@@ -142,7 +144,7 @@ fun MessageList(
         MessageListEmptyContent(
             modifier = modifier,
             topContentPadding = topContentPadding,
-            isChatModelConfigured = isChatModelConfigured,
+            chatModelConfiguration = chatModelConfiguration,
             onNavigateToSettings = onNavigateToSettings,
         )
     } else {
@@ -245,20 +247,28 @@ private fun rememberMessageListState(): LazyListState =
 private fun MessageListEmptyContent(
     modifier: Modifier,
     topContentPadding: Dp,
-    isChatModelConfigured: Boolean,
+    chatModelConfiguration: ChatModelConfigurationUi,
     onNavigateToSettings: () -> Unit,
 ) {
     // Only clearance beyond the default in-flow padding shifts the empty
     // state, so the default (non-overlay) rendering is unchanged while
     // the glazed overlay bar gets its measured clearance.
     val emptyStateTopClearance = (topContentPadding - MessageListTopContentPadding).coerceAtLeast(0.dp)
-    if (!isChatModelConfigured) {
-        UnconfiguredChatState(
-            onNavigateToSettings = onNavigateToSettings,
-            modifier = modifier.padding(top = emptyStateTopClearance),
-        )
-    } else {
-        MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
+    when (chatModelConfiguration) {
+        ChatModelConfigurationUi.UNKNOWN ->
+            Box(
+                modifier = modifier.padding(top = emptyStateTopClearance).fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                EnclaveCircularProgressIndicator()
+            }
+        ChatModelConfigurationUi.UNCONFIGURED ->
+            UnconfiguredChatState(
+                onNavigateToSettings = onNavigateToSettings,
+                modifier = modifier.padding(top = emptyStateTopClearance),
+            )
+        ChatModelConfigurationUi.CONFIGURED ->
+            MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
     }
 }
 
