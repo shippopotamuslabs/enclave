@@ -721,6 +721,80 @@ class ModelConfigurationViewModelTest {
             )
         }
 
+    // ENC-1459: the BYOK and Local tabs had no ViewModel-level toggle
+    // coverage (Cloud and Media did), so a dead handler on either tab
+    // would ship unnoticed. These pin disable-persists + re-enable for
+    // both kinds through the real handlers and use cases.
+    @Test
+    fun `byok toggle disables the OpenRouter config and re-enables it`() =
+        runTest {
+            advanceUntilIdle()
+            val before = viewModel.uiState.value.enabledModels.byok
+            val row = before.models.single { it.id == "cfg-4" }
+            assertTrue(row.isEnabled)
+
+            viewModel.enabledModelToggleHandlers.onToggleByokModelEnabled(configId = "cfg-4", enabled = false)
+            advanceUntilIdle()
+
+            val afterDisable = viewModel.uiState.value.enabledModels.byok
+            assertFalse(afterDisable.models.single { it.id == "cfg-4" }.isEnabled)
+            assertEquals(0, afterDisable.enabledCount)
+
+            viewModel.enabledModelToggleHandlers.onToggleByokModelEnabled(configId = "cfg-4", enabled = true)
+            advanceUntilIdle()
+
+            val afterEnable = viewModel.uiState.value.enabledModels.byok
+            assertTrue(afterEnable.models.single { it.id == "cfg-4" }.isEnabled)
+        }
+
+    @Test
+    fun `local toggle disables the local config and re-enables it`() =
+        runTest {
+            localModelAssetsStateFlow.value = listOf(liteRtAsset())
+            advanceUntilIdle()
+            val before = viewModel.uiState.value.enabledModels.local
+            assertTrue(before.models.single { it.id == "cfg-1" }.isEnabled)
+
+            viewModel.enabledModelToggleHandlers.onToggleLocalModelEnabled(configId = "cfg-1", enabled = false)
+            advanceUntilIdle()
+
+            val afterDisable = viewModel.uiState.value.enabledModels.local
+            assertFalse(afterDisable.models.single { it.id == "cfg-1" }.isEnabled)
+            assertEquals(0, afterDisable.enabledCount)
+
+            viewModel.enabledModelToggleHandlers.onToggleLocalModelEnabled(configId = "cfg-1", enabled = true)
+            advanceUntilIdle()
+
+            val afterEnable = viewModel.uiState.value.enabledModels.local
+            assertTrue(afterEnable.models.single { it.id == "cfg-1" }.isEnabled)
+        }
+
+    @Test
+    fun `disabling an assigned local config surfaces blocked message and keeps it enabled`() =
+        runTest {
+            localModelAssetsStateFlow.value = listOf(liteRtAsset())
+            enabledModelsDefaultPort.emitDefaults(
+                listOf(
+                    DefaultModelAssignment(
+                        modelType = ModelType.DEFAULT,
+                        apiConfigId = null,
+                        localConfigId = LocalModelConfigurationId("cfg-1"),
+                    ),
+                ),
+            )
+            advanceUntilIdle()
+
+            viewModel.enabledModelToggleHandlers.onToggleLocalModelEnabled(configId = "cfg-1", enabled = false)
+            advanceUntilIdle()
+
+            val section = viewModel.uiState.value.enabledModels
+            assertTrue(section.local.models.single { it.id == "cfg-1" }.isEnabled)
+            assertTrue(
+                (section.blockedMessage as? EnabledModelsBlockedReason.ToggleBlocked)?.message?.contains("Default") == true,
+                "was ${section.blockedMessage}",
+            )
+        }
+
     @Test
     fun `media catalog failure shows failed status and retry reloads`() =
         runTest {
