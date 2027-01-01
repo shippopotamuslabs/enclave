@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
+import com.browntowndev.enclave.feature.chat.TtsPlaybackState
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.PipelineStepUi
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetConfig
@@ -19,6 +20,7 @@ import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.Detail
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.rememberDetailBottomSheetController
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallsBottomSheet
 
+// ENC-1437 (LongParameterList, kept): AssistantResponse public hoisting surface (TTS flags, trailing indicator, message callbacks) called by MessageListItem and previews; internal sub-composables already group theirs.
 @Suppress("LongParameterList")
 @Composable
 fun AssistantResponse(
@@ -50,14 +52,13 @@ fun AssistantResponse(
 
     AssistantResponseDetailEffects(
         controller = detailSheetController,
-        showStepDetails = showStepDetails,
-        selectedStepName = selectedStepName,
-        contentText = contentText,
-        isStreaming = isStreaming,
-        showSources = showSources,
-        sources = message.webSearchSources,
-        onDismissStep = { showStepDetails = false },
-        onDismissSources = { showSources = false },
+        stepDetailsArgs =
+            AssistantResponseStepDetailsEffectArgs(
+                controller = detailSheetController, showStepDetails = showStepDetails,
+                selectedStepName = selectedStepName, contentText = contentText,
+                isStreaming = isStreaming, onDismissStep = { showStepDetails = false },
+            ),
+        showSources = showSources, sources = message.webSearchSources, onDismissSources = { showSources = false },
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -77,22 +78,26 @@ fun AssistantResponse(
         if (!isCompletedStep) {
             AssistantResponseFinalMessage(
                 message = message,
-                contentText = contentText,
-                isStreaming = isStreaming,
                 isPreview = isPreview,
-                hasTtsProviderAssigned = hasTtsProviderAssigned,
-                isPlayingTts = isPlayingTts,
-                isLoadingTts = isLoadingTts,
-                isPausedTts = isPausedTts,
+                ttsPlayback =
+                    TtsPlaybackState(
+                        hasTtsProviderAssigned = hasTtsProviderAssigned,
+                        isPlayingTts = isPlayingTts,
+                        isLoadingTts = isLoadingTts,
+                        isPausedTts = isPausedTts,
+                    ),
                 trailingStatusIndicator = trailingStatusIndicator,
-                onPlayAudio = onPlayAudio,
-                onPauseAudio = onPauseAudio,
-                onArtifactCardClick = onArtifactCardClick,
-                onNavigateToStudio = onNavigateToStudio,
-                onShareClick = onShareClick,
-                onStatsClick = onStatsClick,
-                onOpenToolCallsSheet = { wave -> selectedToolWaveOrdinal = wave.ordinal },
-                onShowSources = { showSources = true },
+                callbacks =
+                    AssistantResponseCallbacks(
+                        onPlayAudio = onPlayAudio,
+                        onPauseAudio = onPauseAudio,
+                        onArtifactCardClick = onArtifactCardClick,
+                        onNavigateToStudio = onNavigateToStudio,
+                        onShareClick = onShareClick,
+                        onStatsClick = onStatsClick,
+                        onShowSources = { showSources = true },
+                        onOpenToolCallsSheet = { wave -> selectedToolWaveOrdinal = wave.ordinal },
+                    ),
             )
         }
         ToolCallsSheetHost(message.transcriptSegments, selectedToolWaveOrdinal) { selectedToolWaveOrdinal = null }
@@ -146,7 +151,7 @@ private fun completedStepOnClick(
         onShowDetails
     }
 
-private fun assistantResponseIsStreaming(
+internal fun assistantResponseIsStreaming(
     message: ChatMessage,
     isPreview: Boolean,
 ): Boolean =
@@ -220,29 +225,15 @@ private fun ToolCallsSheetHost(
     resolveLiveToolWave(segments, waveOrdinal)?.let { ToolCallsBottomSheet(wave = it, onDismiss = onDismiss) }
 }
 
-@Suppress("LongParameterList")
 @Composable
 private fun AssistantResponseDetailEffects(
-    controller: com.browntowndev.enclave.feature.chat.components.detailbottomsheet.DetailBottomSheetController,
-    showStepDetails: Boolean,
-    selectedStepName: String,
-    contentText: String,
-    isStreaming: Boolean,
+    controller: DetailBottomSheetController,
+    stepDetailsArgs: AssistantResponseStepDetailsEffectArgs,
     showSources: Boolean,
     sources: List<com.browntowndev.enclave.feature.chat.WebSearchSourceUi>,
-    onDismissStep: () -> Unit,
     onDismissSources: () -> Unit,
 ) {
-    AssistantResponseStepDetailsEffect(
-        assistantResponseStepDetailsEffectArgs = AssistantResponseStepDetailsEffectArgs(
-            controller = controller,
-            showStepDetails = showStepDetails,
-            selectedStepName = selectedStepName,
-            contentText = contentText,
-            isStreaming = isStreaming,
-            onDismissStep = onDismissStep,
-        ),
-    )
+    AssistantResponseStepDetailsEffect(stepDetailsArgs)
     AssistantResponseSourcesEffect(
         controller = controller,
         showSources = showSources,

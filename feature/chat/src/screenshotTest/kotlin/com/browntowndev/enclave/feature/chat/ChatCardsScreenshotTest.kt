@@ -16,6 +16,8 @@ import com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon
 import com.browntowndev.enclave.core.ui.testing.rememberPreviewImageLoader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.components.WebSearchSourceRow
+import com.browntowndev.enclave.feature.chat.TtsPlaybackState
+import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponseCallbacks
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.ArtifactCard
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponseActionRow
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.CompletedStepRow
@@ -391,15 +393,24 @@ private fun AssistantResponseActionRowSample() {
                 ),
             contentText = "Sample response text",
             isComplete = true,
-            hasTtsProviderAssigned = true,
-            isPlayingTts = false,
-            isLoadingTts = false,
-            isPausedTts = false,
-            onPlayAudio = {},
-            onPauseAudio = {},
-            onShareClick = {},
-            onShowSources = {},
-            onStatsClick = {},
+            ttsPlayback =
+                TtsPlaybackState(
+                    hasTtsProviderAssigned = true,
+                    isPlayingTts = false,
+                    isLoadingTts = false,
+                    isPausedTts = false,
+                ),
+            callbacks =
+                AssistantResponseCallbacks(
+                    onPlayAudio = {},
+                    onPauseAudio = {},
+                    onArtifactCardClick = { _, _ -> },
+                    onNavigateToStudio = { _, _, _, _ -> },
+                    onShareClick = {},
+                    onShowSources = {},
+                    onStatsClick = {},
+                    onOpenToolCallsSheet = {},
+                ),
         )
     }
 }

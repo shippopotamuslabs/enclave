@@ -68,10 +68,10 @@ import kotlinx.coroutines.launch
  * flows passed to [start] are the long-lived inputs and are read
  * directly instead of mirrored into fields.
  */
-// ENC-1397 (LargeClass, TooManyFunctions): facade over the CacSession* collaborators; callers reach one cohesive session surface here.
+// ENC-1437 (TooManyFunctions, kept): facade over the CacSession* collaborators; ChatViewModel reaches one cohesive session surface here, extraction would scatter it.
 @Suppress("LargeClass", "TooManyFunctions")
 class CacSessionCoordinator
-    // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 15 parameters is a distinct CAC use case and a holder would hide the injected graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(

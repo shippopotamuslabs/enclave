@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.feature.chat.delegates.SendMessageRequest
+
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatPort
@@ -92,11 +94,14 @@ class InferenceOrchestratorNavigationDetachTest {
             launch {
                 orchestrator.sendMessage(
                     scope = viewModelScope,
-                    input = "Hello",
-                    responseMode = ChatResponseMode.Default,
-                    selectedImageUris = emptyList(),
-                    fileAttachments = emptyList(),
-                    initialChatId = null,
+                    request =
+                        SendMessageRequest(
+                            input = "Hello",
+                            responseMode = ChatResponseMode.Default,
+                            selectedImageUris = emptyList(),
+                            fileAttachments = emptyList(),
+                            initialChatId = null,
+                        ),
                     onInputCleared = {},
                 )
             }

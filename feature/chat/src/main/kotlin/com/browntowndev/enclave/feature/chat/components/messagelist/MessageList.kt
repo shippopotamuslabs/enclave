@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.components.messagelist
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -42,7 +43,7 @@ internal val MessageListTopContentPadding = 12.dp
 internal val MessageListLazyCacheWindowDp = MessageListLazyCacheWindow
 
 // ENC-943 (LongMethod, 70 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
-// ENC-943 (LongParameterList, 26 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): MessageList public hoisting surface (messages, TTS flags, callbacks, steers) called by ChatScreen and previews; grouping would scatter the contract every caller passes explicitly.
 @Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -138,25 +139,85 @@ fun MessageList(
             onNavigateToSettings = onNavigateToSettings,
         )
     } else {
-        MessageListContent(
-            modifier = modifier,
-            topContentPadding = topContentPadding,
-            messages = messages,
-            chatId = chatId,
-            latestUserMessageIndex = latestUserMessageIndex,
-            listState = listState,
-            hasTtsProviderAssigned = hasTtsProviderAssigned,
-            isPlayingTts = isPlayingTts,
-            isLoadingTts = isLoadingTts,
-            isPausedTts = isPausedTts,
-            chatMode = chatMode,
-            callbacks = callbacks,
-            turnErrorsByMessageId = turnErrorsByMessageId,
-            isPreview = isPreview,
-            queuedSteers = queuedSteers,
-            steerEditId = steerEditId,
-            onQueuedSteerClick = onQueuedSteerClick,
-        )
+        val heightTracker = remember(chatId) { MessageListHeightTracker() }
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .then(rememberViewportRecordingModifier(heightTracker = heightTracker)),
+        ) {
+            val bottomContentPadding = 16.dp
+            val itemSpacing = 12.dp
+            val activeTurnMessageHeightKeys = messageListActiveTurnHeightKeys(messages, latestUserMessageIndex)
+            val fabScrollTargetIndex = messageListFabScrollTargetIndex(messages, latestUserMessageIndex, queuedSteers.size)
+            val fabVisible = rememberScrollToBottomFabVisible(listState)
+            val coroutineScope = rememberCoroutineScope()
+            val focusManager = LocalFocusManager.current
+            val nestedScrollConnection = rememberMessageListNestedScrollConnection(focusManager)
+
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .nestedScroll(nestedScrollConnection),
+                state = listState,
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                contentPadding =
+                    PaddingValues(
+                        top = topContentPadding,
+                        bottom = bottomContentPadding,
+                    ),
+            ) {
+                items(
+                    count = messages.size,
+                    key = { index -> messages[index].messageListHeightKey() },
+                    contentType = { index -> messages[index].role },
+                ) { index ->
+                    val message = messages[index]
+                    // Unconditional Column wrapper (ENC-1096): the item keeps one
+                    // composition group path whether or not it is the last row.
+                    Column {
+                        MessageListItem(
+                            messageListItemArgs =
+                                MessageListItemArgs(
+                                    message = message,
+                                    hasTtsProviderAssigned = hasTtsProviderAssigned,
+                                    isPlayingTts = isPlayingTts,
+                                    isLoadingTts = isLoadingTts,
+                                    isPausedTts = isPausedTts,
+                                    chatMode = chatMode,
+                                    callbacks = callbacks,
+                                    isPreview = isPreview,
+                                    turnError = turnErrorsByMessageId[message.id],
+                                ),
+                            modifier =
+                                rememberHeightTrackingModifier(
+                                    heightKey = message.messageListHeightKey(),
+                                    heightTracker = heightTracker,
+                                ),
+                        )
+                        // The bottom spacer fills the viewport below the active
+                        // turn; queued bubbles render there instead (ENC-1355),
+                        // so the spacer steps aside while any are queued.
+                        if (index == messages.lastIndex && latestUserMessageIndex != -1 && queuedSteers.isEmpty()) {
+                            MessageListBottomSpacer(
+                                heightTracker = heightTracker,
+                                activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
+                                verticalContentPadding = topContentPadding + bottomContentPadding,
+                                itemSpacing = itemSpacing,
+                            )
+                        }
+                    }
+                }
+                queuedSteerItems(
+                    queuedSteers = queuedSteers,
+                    steerEditId = steerEditId,
+                    onQueuedSteerClick = onQueuedSteerClick,
+                )
+            }
+
+            MessageListScrollFab(fabVisible, fabScrollTargetIndex, coroutineScope, listState)
+        }
     }
 }
 
@@ -191,90 +252,6 @@ private fun MessageListEmptyContent(
         )
     } else {
         MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
-    }
-}
-
-@Suppress("LongParameterList")
-@Composable
-private fun MessageListContent(
-    modifier: Modifier,
-    topContentPadding: Dp,
-    messages: List<ChatMessage>,
-    chatId: String?,
-    latestUserMessageIndex: Int,
-    listState: LazyListState,
-    hasTtsProviderAssigned: Boolean,
-    isPlayingTts: Boolean,
-    isLoadingTts: Boolean,
-    isPausedTts: Boolean,
-    chatMode: ChatModeUi,
-    callbacks: MessageListCallbacks,
-    turnErrorsByMessageId: Map<String, ChatTurnErrorRowUi>,
-    isPreview: Boolean,
-    queuedSteers: List<QueuedSteerUi> = emptyList(),
-    steerEditId: String? = null,
-    onQueuedSteerClick: (String) -> Unit = {},
-) {
-    val heightTracker = remember(chatId) { MessageListHeightTracker() }
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .then(rememberViewportRecordingModifier(heightTracker = heightTracker)),
-    ) {
-        val bottomContentPadding = 16.dp
-        val itemSpacing = 12.dp
-        val activeTurnMessageHeightKeys = messageListActiveTurnHeightKeys(messages, latestUserMessageIndex)
-        val fabScrollTargetIndex = messageListFabScrollTargetIndex(messages, latestUserMessageIndex, queuedSteers.size)
-        val fabVisible = rememberScrollToBottomFabVisible(listState)
-        val coroutineScope = rememberCoroutineScope()
-        val focusManager = LocalFocusManager.current
-        val nestedScrollConnection = rememberMessageListNestedScrollConnection(focusManager)
-
-        LazyColumn(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .nestedScroll(nestedScrollConnection),
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(itemSpacing),
-            contentPadding =
-                PaddingValues(
-                    top = topContentPadding,
-                    bottom = bottomContentPadding,
-                ),
-        ) {
-            items(
-                count = messages.size,
-                key = { index -> messages[index].messageListHeightKey() },
-                contentType = { index -> messages[index].role },
-            ) { index ->
-                val message = messages[index]
-                MessageListRow(
-                    message = message,
-
-                    hasTtsProviderAssigned = hasTtsProviderAssigned, isPlayingTts = isPlayingTts,
-                    isLoadingTts = isLoadingTts, isPausedTts = isPausedTts,
-                    chatMode = chatMode, callbacks = callbacks, isPreview = isPreview,
-                    heightTracker = heightTracker,
-                    // The bottom spacer fills the viewport below the active
-                    // turn; queued bubbles render there instead (ENC-1355),
-                    // so the spacer steps aside while any are queued.
-                    showBottomSpacer =
-                        index == messages.lastIndex && latestUserMessageIndex != -1 && queuedSteers.isEmpty(),
-                    activeTurnMessageHeightKeys = activeTurnMessageHeightKeys,
-                    verticalContentPadding = topContentPadding + bottomContentPadding, itemSpacing = itemSpacing,
-                    turnError = turnErrorsByMessageId[message.id],
-                )
-            }
-            queuedSteerItems(
-                queuedSteers = queuedSteers,
-                steerEditId = steerEditId,
-                onQueuedSteerClick = onQueuedSteerClick,
-            )
-        }
-
-        MessageListScrollFab(fabVisible, fabScrollTargetIndex, coroutineScope, listState)
     }
 }
 

@@ -9,6 +9,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.isPipelineTerminal
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineState
+import com.browntowndev.enclave.feature.moa.service.InferenceServiceStartExtras
 import com.browntowndev.enclave.feature.moa.service.InferenceServiceStarter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -53,10 +54,13 @@ class InferenceServicePipelineExecutor
                     serviceStarter.startService(
                         chatId = chatId,
                         userMessage = userMessage,
-                        stateJson = stateJson,
-                        userMessageId = userMessageId?.value,
-                        assistantMessageId = assistantMessageId?.value,
-                        seatOverrides = seatOverrides,
+                        extras =
+                            InferenceServiceStartExtras(
+                                stateJson = stateJson,
+                                userMessageId = userMessageId?.value,
+                                assistantMessageId = assistantMessageId?.value,
+                                seatOverrides = seatOverrides,
+                            ),
                     )
                 } catch (ex: Exception) {
                     inferenceEventBus.clearPipelineRequest(chatId)

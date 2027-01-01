@@ -32,7 +32,7 @@ import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
 
-// ENC-1397 (LongParameterList): Compose hoisting; parameters are this composable's state/callback surface.
+// ENC-1437 (LongParameterList, kept): chooser hoisting surface forwarded by CacSessionChooserBottomSheet; repo-picker actions are already grouped, remaining lambdas are distinct chooser steps.
 @Suppress("LongParameterList")
 @Composable
 internal fun CacSessionChooserContent(

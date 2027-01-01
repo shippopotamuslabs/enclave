@@ -44,8 +44,7 @@ class ChatNoticeTest {
                 id = 9L,
                 kind = ChatInferenceFailureKind.TRANSPORT_FAILURE,
                 retryText = "hi",
-                targetMessageId = "assistant-1",
-                isPartialStream = true,
+                context = ChatNoticeContext(targetMessageId = "assistant-1", isPartialStream = true),
             )
         assertEquals("The response didn't finish", notice.title)
         assertTrue(notice.body.contains("partial text stays above"))
@@ -85,7 +84,7 @@ class ChatNoticeTest {
                 id = 10L,
                 kind = ChatInferenceFailureKind.ALLOWANCE_EXHAUSTED,
                 retryText = "hi",
-                isPartialStream = true,
+                context = ChatNoticeContext(isPartialStream = true),
             )
         assertEquals("Monthly cloud limit reached", allowance.title)
         assertEquals(ChatTurnErrorAction.UPGRADE, allowance.action)
@@ -97,8 +96,7 @@ class ChatNoticeTest {
                 id = 11L,
                 kind = ChatInferenceFailureKind.UNKNOWN,
                 retryText = "hi",
-                isPartialStream = true,
-                correlationId = "ABCD-2345",
+                context = ChatNoticeContext(isPartialStream = true, correlationId = "ABCD-2345"),
             )
         assertTrue(unknown.body.contains("share the reference below"))
         assertTrue(unknown.body.contains("partial text stays above"))

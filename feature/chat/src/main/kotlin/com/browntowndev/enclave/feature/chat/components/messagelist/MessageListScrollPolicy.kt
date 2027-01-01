@@ -89,19 +89,32 @@ internal fun messageListBottomSpacerElementHeightPx(
     return spacerHeightPx + spacingPx.roundToInt()
 }
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+internal data class MessageListScrollInputs(
+    val initialScrollDone: Boolean,
+    val messagesNotEmpty: Boolean,
+    val latestUserMessageId: String?,
+    val lastScrolledUserMessageId: String?,
+    val latestUserMessageIndex: Int,
+    val messageCount: Int,
+)
+
+internal data class QueuedSteerScrollInputs(
+    val queuedSteerCount: Int = 0,
+    val lastQueuedSteerId: String? = null,
+    val lastScrolledQueuedSteerId: String? = null,
+)
+
 internal fun resolveMessageListProgrammaticScrollAction(
-    initialScrollDone: Boolean,
-    messagesNotEmpty: Boolean,
-    latestUserMessageId: String?,
-    lastScrolledUserMessageId: String?,
-    latestUserMessageIndex: Int,
-    messageCount: Int,
-    queuedSteerCount: Int = 0,
-    lastQueuedSteerId: String? = null,
-    lastScrolledQueuedSteerId: String? = null,
+    messageInputs: MessageListScrollInputs,
+    queuedSteerInputs: QueuedSteerScrollInputs = QueuedSteerScrollInputs(),
 ): MessageListProgrammaticScrollAction {
+    val initialScrollDone = messageInputs.initialScrollDone
+    val messagesNotEmpty = messageInputs.messagesNotEmpty
+    val latestUserMessageId = messageInputs.latestUserMessageId
+    val lastScrolledUserMessageId = messageInputs.lastScrolledUserMessageId
+    val latestUserMessageIndex = messageInputs.latestUserMessageIndex
+    val messageCount = messageInputs.messageCount
+    val (queuedSteerCount, lastQueuedSteerId, lastScrolledQueuedSteerId) = queuedSteerInputs
     if (!messagesNotEmpty && queuedSteerCount == 0) return MessageListProgrammaticScrollAction.None
 
     // Queued steers render after the messages (ENC-1355), so the last lazy

@@ -30,7 +30,7 @@ class InferenceServiceStarterSeatCodecTest {
             starter.createStartIntent(
                 chatId = "chat-1",
                 userMessage = "hello",
-                seatOverrides = overrides,
+                extras = InferenceServiceStartExtras(seatOverrides = overrides),
             ),
         )
 
@@ -77,14 +77,17 @@ class InferenceServiceStarterSeatCodecTest {
         withRecordingDebugLog { logging ->
             val intent =
                 starter.createStartIntent(
-                chatId = "chat-1",
-                userMessage = "hello",
-                seatOverrides =
-                    mapOf(
-                        ModelType.FINAL_SYNTHESIS to
-                            ChatModelOverride.Api(ApiModelConfigurationId("api-9"), "Api Nine"),
-                    ),
-            )
+                    chatId = "chat-1",
+                    userMessage = "hello",
+                    extras =
+                        InferenceServiceStartExtras(
+                            seatOverrides =
+                                mapOf(
+                                    ModelType.FINAL_SYNTHESIS to
+                                        ChatModelOverride.Api(ApiModelConfigurationId("api-9"), "Api Nine"),
+                                ),
+                        ),
+                )
             intent.putExtra(seatExtraKey(ModelType.MAIN), "orphan-config")
 
             val decoded = decodeSeatOverrides(intent)
