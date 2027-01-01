@@ -8,8 +8,6 @@ import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEngi
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -67,7 +65,6 @@ import com.browntowndev.enclave.domain.util.SystemClock
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Provider
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -294,14 +291,6 @@ class Dec29WordDocumentReproTest {
                     compactionSummarizer = CompactionSummarizerPort.Dummy,
                     deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
                     committedInferencePrompts = NoopCommittedInferencePromptPort,
-                    outboundToolConfirmationPort =
-                        object : OutboundToolConfirmationPort {
-                            override val pendingRequest = MutableStateFlow<OutboundToolConfirmationRequest?>(null)
-
-                            override suspend fun requestConfirmation(chatId: ChatId?, toolName: String): Boolean = true
-
-                            override fun resolve(requestId: String, approved: Boolean) = Unit
-                        },
                     cacCodingGateWiring =
                         CacCodingGateWiring(
                             lifecycle = lifecycle,

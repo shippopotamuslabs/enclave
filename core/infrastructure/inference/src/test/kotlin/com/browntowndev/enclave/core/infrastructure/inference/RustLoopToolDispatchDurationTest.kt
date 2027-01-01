@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
@@ -16,8 +15,6 @@ import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -28,21 +25,6 @@ import org.junit.jupiter.api.Test
 class RustLoopToolDispatchDurationTest {
     private val toolExecutor = FakeToolExecutor()
     private val deviceEnvironment = FakeDeviceEnvironmentPort()
-
-    private class ApprovingConfirmationPort : OutboundToolConfirmationPort {
-        override val pendingRequest: MutableStateFlow<com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest?> =
-            MutableStateFlow(null)
-
-        override suspend fun requestConfirmation(
-            chatId: ChatId?,
-            toolName: String,
-        ): Boolean = true
-
-        override fun resolve(
-            requestId: String,
-            approved: Boolean,
-        ) = Unit
-    }
 
     private class ContextReferenceAgentLoopPort :
         com.browntowndev.enclave.application.port.inference.AgentLoopPort {
@@ -56,40 +38,9 @@ class RustLoopToolDispatchDurationTest {
         override suspend fun readContextReference(referenceId: String): String = "context-content-$referenceId"
     }
 
-    private class DecliningConfirmationPort : OutboundToolConfirmationPort {
-        override val pendingRequest: MutableStateFlow<com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest?> =
-            MutableStateFlow(null)
-
-        override suspend fun requestConfirmation(
-            chatId: ChatId?,
-            toolName: String,
-        ): Boolean = false
-
-        override fun resolve(
-            requestId: String,
-            approved: Boolean,
-        ) = Unit
-    }
-
-    private class ThrowingConfirmationPort : OutboundToolConfirmationPort {
-        override val pendingRequest: MutableStateFlow<com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest?> =
-            MutableStateFlow(null)
-
-        override suspend fun requestConfirmation(
-            chatId: ChatId?,
-            toolName: String,
-        ): Boolean = throw IllegalStateException("confirmation store unavailable")
-
-        override fun resolve(
-            requestId: String,
-            approved: Boolean,
-        ) = Unit
-    }
-
     private fun dispatch(
         agentLoopPort: com.browntowndev.enclave.application.port.inference.AgentLoopPort = FakeAgentLoopPort(),
         lifecycle: FakeCacSessionLifecyclePort = FakeCacSessionLifecyclePort(),
-        confirmationPort: OutboundToolConfirmationPort = ApprovingConfirmationPort(),
     ): RustLoopToolDispatch =
         RustLoopToolDispatch(
             core =
@@ -108,7 +59,6 @@ class RustLoopToolDispatchDurationTest {
                     cacCodingToolGate =
                         CacCodingToolGate(
                             lifecycle,
-                            confirmationPort,
                             FakeEntitlementPort(EntitlementState.Entitled()),
                         ),
                 ),
@@ -223,7 +173,7 @@ class RustLoopToolDispatchDurationTest {
     // next tool call in the turn still runs.
 
     @Test
-    fun `approved start with failing createAndBind soft-fails at dispatch and the turn continues`() =
+    fun `start with failing createAndBind soft-fails at dispatch and the turn continues`() =
         runTest {
             val lifecycle = FakeCacSessionLifecyclePort()
             lifecycle.createAndBindFailure = CacRemoteException.Unauthorized
@@ -252,42 +202,5 @@ class RustLoopToolDispatchDurationTest {
             assertEquals(1, toolExecutor.executedRequests.size)
         }
 
-    @Test
-    fun `denied start lands as a soft-fail tool result at dispatch`() =
-        runTest {
-            val result =
-                dispatch(confirmationPort = DecliningConfirmationPort()).executeOneTool(
-                    AgentToolCall(
-                        "c1",
-                        ToolDefinition.START_CODING_SESSION.name,
-                        """{"environment":"python-documents-data"}""",
-                    ),
-                    options(),
-                )
 
-            assertTrue(result.softFailure, result.resultJson)
-            assertTrue(
-                result.resultJson.contains("coding_session_confirmation_declined"),
-                result.resultJson,
-            )
-            assertTrue(toolExecutor.executedRequests.isEmpty())
-        }
-
-    @Test
-    fun `a throwing confirmation port soft-fails at dispatch instead of escaping`() =
-        runTest {
-            val result =
-                dispatch(confirmationPort = ThrowingConfirmationPort()).executeOneTool(
-                    AgentToolCall(
-                        "c1",
-                        ToolDefinition.START_CODING_SESSION.name,
-                        """{"environment":"python-documents-data"}""",
-                    ),
-                    options(),
-                )
-
-            assertTrue(result.softFailure, result.resultJson)
-            assertTrue(result.resultJson.contains("tool_execution_failed"), result.resultJson)
-            assertTrue(toolExecutor.executedRequests.isEmpty())
-        }
 }

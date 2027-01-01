@@ -10,7 +10,6 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
@@ -48,7 +47,6 @@ internal data class RustLoopWiring(
     val monotonicToolActivation: MonotonicToolActivationPort,
     val compactionSummarizer: CompactionSummarizerPort,
     val deviceMemoryProbe: DeviceMemoryProbePort,
-    val outboundToolConfirmationPort: OutboundToolConfirmationPort,
     val cacSessionLifecyclePort: CacSessionLifecyclePort,
     val entitlementPort: EntitlementPort,
     val turnSessionRegistry: TurnSessionRegistry,
@@ -93,7 +91,6 @@ internal class RustLoopWrapperFactory(
                 monotonicToolActivation = wiring.monotonicToolActivation,
                 compactionSummarizer = wiring.compactionSummarizer,
                 deviceMemoryProbe = wiring.deviceMemoryProbe,
-                outboundToolConfirmationPort = wiring.outboundToolConfirmationPort,
                 cacCodingGateWiring =
                     CacCodingGateWiring(
                         lifecycle = wiring.cacSessionLifecyclePort,

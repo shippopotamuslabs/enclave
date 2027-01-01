@@ -146,7 +146,6 @@ class ToolOutcomeTelemetryTest {
             mapOf(
                 CacToolErrorCode.NO_ACTIVE_CODING_SESSION to OperationErrorType.RESOURCE_NOT_FOUND,
                 CacToolErrorCode.CODING_SESSION_PROVISIONING to OperationErrorType.HTTP_5XX,
-                CacToolErrorCode.CODING_SESSION_CONFIRMATION_DECLINED to OperationErrorType.CANCELED_BY_POLICY,
                 CacToolErrorCode.INVALID_PATH to OperationErrorType.VALIDATION_FAILED,
                 CacToolErrorCode.CODING_DAEMON_ERROR to OperationErrorType.HTTP_5XX,
                 CacToolErrorCode.CAC_NOT_CONFIGURED to OperationErrorType.RESOURCE_NOT_FOUND,

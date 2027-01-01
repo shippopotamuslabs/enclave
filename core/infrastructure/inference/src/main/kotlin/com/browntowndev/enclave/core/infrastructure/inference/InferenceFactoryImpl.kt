@@ -10,14 +10,12 @@ import com.browntowndev.enclave.application.port.inference.CommittedInferencePro
 import com.browntowndev.enclave.application.port.inference.CommittedInferenceTranscriptPort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferenceTranscriptPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort
@@ -90,7 +88,6 @@ class InferenceFactoryImpl
         private val toolSearchResolverPort: ToolSearchResolverPort,
         private val compactionSummarizer: CompactionSummarizerPort,
         private val deviceMemoryProbe: DeviceMemoryProbePort,
-        private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val cacSessionLifecyclePort: CacSessionLifecyclePort = NoopCacSessionLifecyclePort,
         private val entitlementPort: EntitlementPort = AlwaysEntitledEntitlementPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
@@ -130,7 +127,6 @@ class InferenceFactoryImpl
                         monotonicToolActivation = monotonicToolActivation,
                         compactionSummarizer = compactionSummarizer,
                         deviceMemoryProbe = deviceMemoryProbe,
-                        outboundToolConfirmationPort = outboundToolConfirmationPort,
                         cacSessionLifecyclePort = cacSessionLifecyclePort,
                         entitlementPort = entitlementPort,
                         turnSessionRegistry = turnSessionRegistry,

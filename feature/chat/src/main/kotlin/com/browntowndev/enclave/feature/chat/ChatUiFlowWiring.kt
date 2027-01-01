@@ -119,7 +119,7 @@ internal fun ChatViewModel.buildTtsPlaybackFlow(): Flow<TtsPlaybackState> {
     }
 }
 
-internal fun ChatViewModel.buildUiStateWithoutPendingConfirmation(): Flow<ChatUiState> {
+internal fun ChatViewModel.buildBaseUiStateFlow(): Flow<ChatUiState> {
     // Typed nested combines (ENC-623 R1): the 7-input vararg combine forced
     // Array casts. Two sub-combines (5 + 3 inputs) feed one outer combine, so
     // every slot keeps its compile-time type. The seat-overrides flow is gone:

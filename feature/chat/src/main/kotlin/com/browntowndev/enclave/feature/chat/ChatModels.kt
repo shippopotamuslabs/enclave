@@ -100,12 +100,6 @@ data class ChatSwapDefaultPromptUi(
     val modelDisplayName: String,
 )
 
-@Immutable
-data class OutboundToolConfirmationUi(
-    val requestId: String,
-    val toolName: String,
-)
-
 /** One queued (not yet delivered) steer shown at the bottom of the chat (ENC-1355). */
 @Immutable
 data class QueuedSteerUi(
@@ -317,7 +311,6 @@ data class ChatUiState(
     val modelOverrideSheetSelectedSelection: com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection? = null,
     val responseStatsSheet: ResponseStatsSheetUiState = ResponseStatsSheetUiState(),
     val chatStatsSheet: ChatStatsSheetUiState = ChatStatsSheetUiState(),
-    val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,
     val cacSession: CacSessionUiState = CacSessionUiState(),
     val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
     val councilSeatPicker: CouncilSeatPickerUi? = null,

@@ -140,12 +140,6 @@ internal class ChatInferenceToolPlanBuilder(
                     chatId = chatId,
                     userMessageId = userMessageId,
                     assistantMessageId = assistantMessageId,
-                ).copy(
-                    hasUntrustedContext =
-                        hasUntrustedContext(
-                            preRetrievalSources = resolved.preRetrievalSources,
-                            userMessage = searchConfig.userMessage,
-                        ),
                 ),
         )
     }

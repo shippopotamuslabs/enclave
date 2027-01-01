@@ -8,8 +8,6 @@ import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseC
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.application.qualifier.ChatReducerDispatcher
-import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUiMapper
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUiMapper
@@ -79,14 +77,12 @@ class ChatUiDeps
         val apiModelAssetUiMapper: ApiModelAssetUiMapper,
     )
 
-/** Tool-confirmation and infrastructure dependencies for [ChatViewModel] (ENC-1031 grouping). */
+/** Tool and infrastructure dependencies for [ChatViewModel] (ENC-1031 grouping). */
 class ChatToolDeps
     @Inject
     constructor(
         val errorHandler: ViewModelErrorHandler,
         val inferenceLockManager: InferenceLockManager,
-        val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase,
-        val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase,
         val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
         val setDefaultModel: SetDefaultModelUseCase,
     )

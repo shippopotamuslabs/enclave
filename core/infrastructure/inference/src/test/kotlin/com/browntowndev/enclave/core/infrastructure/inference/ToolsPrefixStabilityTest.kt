@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.NoopCommittedInferencePromptPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
@@ -202,7 +201,6 @@ class ToolsPrefixStabilityTest {
                     compactionSummarizer = CompactionSummarizerPort.Dummy,
                     deviceMemoryProbe = DeviceMemoryProbePort.Permissive,
                     committedInferencePrompts = NoopCommittedInferencePromptPort,
-                    outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
                     cacCodingGateWiring = CacCodingGateWiring(),
                     telemetry = FakeTelemetry(),
                 )

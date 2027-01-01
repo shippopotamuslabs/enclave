@@ -1,7 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacAccess
@@ -25,10 +24,9 @@ import kotlinx.serialization.json.put
 /**
  * Host-side gate for CAC coding tools at the RustLoop interception seam (ENC-392).
  *
- * The first start_coding_session per chat is the spend-committing act: it
- * requires explicit user confirmation (reusing the outbound-tool confirmation
- * flow) before the lifecycle service creates the daemon session. Later starts
- * pass freely. Every other family tool requires an active binding: missing,
+ * The first start_coding_session per chat creates the daemon session
+ * through the lifecycle service. Later starts pass freely. Every other
+ * family tool requires an active binding: missing,
  * terminal, or tombstoned bindings soft-fail with no_active_coding_session,
  * provisioning bindings soft-fail retryably — except tools allowed while
  * provisioning per [CacProvisioningToolPolicy] (coding_session_status),
@@ -45,7 +43,6 @@ import kotlinx.serialization.json.put
  */
 internal class CacCodingToolGate(
     private val lifecycle: CacSessionLifecyclePort,
-    private val confirmationPort: OutboundToolConfirmationPort,
     private val entitlementPort: EntitlementPort,
     private val livingDocumentEditContext: suspend (ChatId) -> LivingDocumentEditContext? = { null },
 ) {
@@ -108,13 +105,11 @@ internal class CacCodingToolGate(
 
     /**
      * ENC-1319: every post-entitlement failure on this path — binding
-     * observation, the approval wait, and the post-approval
-     * [CacSessionLifecyclePort.createAndBind] — becomes a model-visible
-     * soft fail, exactly like deny. An escaping throw here kills the
-     * agent-loop producer channel and the turn settles with the
-     * still-RUNNING call marked interrupted. Cancellation (user Stop
-     * during the approval wait) is not a [CacRemoteException] and
-     * propagates unchanged.
+     * observation and the [CacSessionLifecyclePort.createAndBind] call —
+     * becomes a model-visible soft fail. An escaping throw here kills
+     * the agent-loop producer channel and the turn settles with the
+     * still-RUNNING call marked interrupted. Cancellation is not a
+     * [CacRemoteException] and propagates unchanged.
      */
     private suspend fun interceptStart(
         call: AgentToolCall,
@@ -124,20 +119,12 @@ internal class CacCodingToolGate(
             if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
                 return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
             }
-            // ENC-1471: malformed arguments soft-fail before any confirmation
-            // prompt or session creation; they must not silently start a
-            // session in the default environment/project.
+            // ENC-1471: malformed arguments soft-fail before any session
+            // creation; they must not silently start a session in the
+            // default environment/project.
             val (environment, project) =
                 parseStartArgs(call.argumentsJson) ?: return@withLock softFail(malformedStartArgsFailure())
             try {
-                val binding = lifecycle.observeBinding(chatId.value).first()
-                if (binding == null) {
-                    val approved = confirmationPort.requestConfirmation(chatId, call.name)
-                    if (!approved) {
-                        DebugLog.d(TAG, "User declined coding session start for chat ${chatId.value}")
-                        return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_CONFIRMATION_DECLINED))
-                    }
-                }
                 // ENC-1093: a chat with an attached Library document starts its
                 // session as an edit session for that document; the lifecycle
                 // write injects the contract plus state/schema context.
