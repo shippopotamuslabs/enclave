@@ -65,7 +65,7 @@ data class ReadFileParams(
 data class WriteFileParams(
     @ToolParam(description = "Path of the file to write, relative to the coding session workspace.")
     val path: String,
-    @ToolParam(description = "Full new contents of the file.")
+    @ToolParam(description = "Full new contents of the file. Text only; binary deliverables are produced by a script instead.")
     val content: String,
 ) : ToolParameters
 

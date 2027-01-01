@@ -367,17 +367,20 @@ class SearchToolPromptComposerTest {
     }
 
     @Test
-    fun `ENC-1466 hint pins listing, published check, explicit values, outbox, and host-side waiting`() {
+    fun `ENC-1466 hint pins listing, published check, explicit values, outbox, ready-return, and no-narration`() {
         val hint = SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT
         assertTrue(hint.contains(ToolDefinition.LIST_CODING_ENVIRONMENTS.name))
         assertTrue(hint.contains("published"))
         assertTrue(hint.contains("explicit values"))
         assertTrue(hint.contains("You have coding tools"))
         assertTrue(hint.contains("outbox"))
-        assertTrue(hint.contains("host waits"))
-        assertFalse(hint.contains("polling"), "ENC-1466: the host polls provisioning; the model does not")
+        assertTrue(hint.contains("start call returns ready or provisioning"))
+        assertTrue(hint.contains(ToolDefinition.CODING_SESSION_STATUS.name))
+        assertTrue(hint.contains("Never narrate tool names"))
+        assertFalse(hint.contains("polling"), "ENC-1466 correction: the host polls provisioning; the model does not")
         val wordCount = hint.split(Regex("\\s+")).filter { it.isNotEmpty() }.size
-        assertTrue(wordCount <= 80, "coding hint must be at most 80 words, was $wordCount: $hint")
+        // 110: the ENC-1466 body mandates discovery + outbox + ready-return + no-narration in one hint.
+        assertTrue(wordCount <= 110, "coding hint must be at most 110 words, was $wordCount: $hint")
     }
 
     @Test

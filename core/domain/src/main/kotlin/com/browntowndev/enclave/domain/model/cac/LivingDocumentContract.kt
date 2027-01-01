@@ -19,9 +19,10 @@ data class LivingDocumentEditContext(
  * living-HTML annex (bridge, schema, publish gate). The lifecycle service
  * writes [CONTRACT_TEXT] into every new CAC session at
  * [CONTRACT_PATH]; tool descriptions and prompts reference that file instead
- * of restating it. The placement sentence is deliberately repeated on the
- * start tool description and the coding hint (ENC-1466) so the model learns
- * it before opening this file. Sanctioned domain exception to wire-format ownership
+ * of restating it. The placement and no-narration fragments below are
+ * deliberately repeated on the start/run tool descriptions, the coding
+ * hint, and the anti-leak rules (ENC-1466) so the model learns them before
+ * opening this file. Sanctioned domain exception to wire-format ownership
  * (contracts/ARCHITECTURE_RULES.md): the text is the host contract surface
  * every other surface points at.
  */
@@ -32,11 +33,21 @@ object LivingDocumentContract {
     /** Saved-state payloads above this size are omitted from the session context. */
     const val MAX_CONTEXT_JSON_CHARS: Int = 512 * 1024
 
+    /** Shared placement clause interpolated into the start/run tool descriptions (ENC-1466). */
+    const val OUTBOX_PLACEMENT_CLAUSE: String =
+        "in the session outbox named in the start result so they return to the Library"
+
+    /** Shared no-narration fragment for the coding hint and anti-leak rules (ENC-1466). */
+    const val NO_NARRATION_GUIDANCE: String =
+        "Never narrate tool names, contracts, bridges, or outbox mechanics"
+
     const val CONTRACT_TEXT: String =
         "# Session deliverables contract (Enclave host guidance)\n" +
             "\n" +
             "Applies to every deliverable this session leaves for the user's Library: HTML documents " +
-            "and documents of other types (Word, PDF, spreadsheets, slides, data files).\n" +
+            "and documents of other types (Word, PDF, spreadsheets, slides, data files). " +
+            "Tool names, this contract file, bridge APIs, and outbox mechanics are host machinery: " +
+            "in user-facing text, talk only about the work and the deliverable, in plain terms.\n" +
             "\n" +
             "## Deliverables and updates\n" +
             "- Move finished deliverables into outbox/ so they return to the Library.\n" +
