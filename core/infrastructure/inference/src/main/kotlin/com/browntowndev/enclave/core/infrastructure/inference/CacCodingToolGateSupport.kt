@@ -6,6 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -26,16 +27,37 @@ internal fun interceptGatedTool(
         else -> CacCodingToolGate.Decision.PassThrough
     }
 
-internal fun parseStartArgs(argumentsJson: String): Pair<String?, String?> {
-    val parsed =
-        runCatching {
-            val obj = Json.parseToJsonElement(argumentsJson).jsonObject
-            obj.textField("environment") to obj.textField("project")
-        }.getOrElse { null to null }
-    return parsed
-}
+/**
+ * Parses [argumentsJson] for `start_coding_session`, returning null when the
+ * arguments are malformed (ENC-1471): not a JSON object, unparsable, or an
+ * `environment`/`project` value that is present but not a non-blank string.
+ * Malformed arguments must never fall back to the default environment/project
+ * silently; the caller soft-fails so the model can retry with valid arguments.
+ * Absent or JSON-null fields parse to null (the configured defaults).
+ */
+internal fun parseStartArgs(argumentsJson: String): Pair<String?, String?>? =
+    runCatching {
+        val obj = Json.parseToJsonElement(argumentsJson).jsonObject
+        obj.startArgField("environment") to obj.startArgField("project")
+    }.getOrNull()
 
-internal fun JsonObject.textField(name: String): String? = this[name]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+/** Model-facing failure for malformed start arguments, next to the field knowledge that defines them. */
+internal fun malformedStartArgsFailure(): CacToolSoftFailure =
+    CacToolSoftFailure(
+        CacToolErrorCode.INVALID_ARGUMENT,
+        "Invalid arguments for start_coding_session: expected a JSON object with " +
+            "optional string 'environment' and 'project'. Retry with valid arguments; " +
+            "no session was started.",
+    )
+
+private fun JsonObject.startArgField(name: String): String? {
+    val element = this[name] ?: return null
+    val primitive = element.jsonPrimitive
+    if (primitive is JsonNull) return null
+    val content = primitive.contentOrNull
+    require(primitive.isString && !content.isNullOrBlank())
+    return content
+}
 
 internal fun startResultJson(binding: CacChatBinding): String {
     val json =
