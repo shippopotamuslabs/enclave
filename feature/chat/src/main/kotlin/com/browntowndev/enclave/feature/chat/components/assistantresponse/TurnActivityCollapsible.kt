@@ -54,6 +54,17 @@ import com.browntowndev.enclave.feature.chat.mapping.toolsEntryLabel
 /** Bulb-slot width shared by the header row and the tree indent (ENC-1446). */
 private val bulbSlotWidth = 46.dp
 private val treeStubWidth = 16.dp
+private val headerVerticalPadding = 8.dp
+private val bulbIconSize = 24.dp
+private val treeStubGap = 8.dp
+
+// Line starts one stub gap below the bulb icon: header padding + half the
+// bulb box and icon (icon is centered) + the icon height + the gap.
+private val treeLineTopOffset =
+    headerVerticalPadding + bulbSlotWidth / 2 + bulbIconSize / 2 + treeStubGap
+
+// Last stub sits at the center of its 48dp-min sub-row, 24dp above the bottom.
+private val treeLineBottomInset = 24.dp
 
 /**
  * The one per-turn activity collapsible (ENC-1446): a lightbulb header over
@@ -86,20 +97,34 @@ internal fun TurnActivityCollapsible(
     var expanded by remember(firstOrdinal, args.live) {
         mutableStateOf(args.initiallyExpanded ?: args.live)
     }
-    Column(modifier = modifier.fillMaxWidth()) {
-        TurnActivityHeader(
-            summary = args.summary,
-            live = args.live,
-            expanded = expanded,
-            onToggle = { expanded = !expanded },
-        )
+    val border = EnclaveThemeAccessor.colors.borderSubtle
+    Box(modifier = modifier.fillMaxWidth()) {
         if (expanded) {
-            TurnActivityTree(
+            Canvas(modifier = Modifier.matchParentSize()) {
+                val lineX = (bulbSlotWidth / 2).toPx()
+                drawLine(
+                    color = border,
+                    start = androidx.compose.ui.geometry.Offset(lineX, treeLineTopOffset.toPx()),
+                    end = androidx.compose.ui.geometry.Offset(lineX, size.height - treeLineBottomInset.toPx()),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+        }
+        Column {
+            TurnActivityHeader(
                 summary = args.summary,
-                isPreview = args.isPreview,
-                onOpenToolCallsSheet = args.onOpenToolCallsSheet,
-                onOpenThinkingSheet = args.onOpenThinkingSheet,
+                live = args.live,
+                expanded = expanded,
+                onToggle = { expanded = !expanded },
             )
+            if (expanded) {
+                TurnActivityTree(
+                    summary = args.summary,
+                    isPreview = args.isPreview,
+                    onOpenToolCallsSheet = args.onOpenToolCallsSheet,
+                    onOpenThinkingSheet = args.onOpenThinkingSheet,
+                )
+            }
         }
     }
 }
@@ -119,7 +144,7 @@ private fun TurnActivityHeader(
                 .heightIn(min = 48.dp)
                 .clickable(role = Role.Button) { onToggle() }
                 .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
-                .padding(vertical = 8.dp),
+                .padding(vertical = headerVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(bulbSlotWidth), contentAlignment = Alignment.Center) {
@@ -127,7 +152,7 @@ private fun TurnActivityHeader(
                 painter = painterResource(R.drawable.lightbulb),
                 contentDescription = null,
                 tint = colors.textMuted,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(bulbIconSize),
             )
         }
         Spacer(modifier = Modifier.width(5.dp))
@@ -176,33 +201,21 @@ private fun TurnActivityTree(
         elapsedForComplete: Int,
     ) -> Unit,
 ) {
-    val border = EnclaveThemeAccessor.colors.borderSubtle
-    Box(modifier = Modifier.fillMaxWidth()) {
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val lineX = (bulbSlotWidth / 2).toPx()
-            drawLine(
-                color = border,
-                start = androidx.compose.ui.geometry.Offset(lineX, 24.dp.toPx()),
-                end = androidx.compose.ui.geometry.Offset(lineX, size.height - 24.dp.toPx()),
-                strokeWidth = 1.dp.toPx(),
-            )
-        }
-        Column {
-            summary.entries.forEach { entry ->
-                key(entry.ordinal) {
-                    when (entry) {
-                        is TurnActivityEntry.Thought ->
-                            ThoughtActivitySubRow(
-                                entry = entry,
-                                isPreview = isPreview,
-                                onOpenThinkingSheet = onOpenThinkingSheet,
-                            )
-                        is TurnActivityEntry.Tools ->
-                            ToolsActivitySubRow(
-                                entry = entry,
-                                onOpenToolCallsSheet = onOpenToolCallsSheet,
-                            )
-                    }
+    Column {
+        summary.entries.forEach { entry ->
+            key(entry.ordinal) {
+                when (entry) {
+                    is TurnActivityEntry.Thought ->
+                        ThoughtActivitySubRow(
+                            entry = entry,
+                            isPreview = isPreview,
+                            onOpenThinkingSheet = onOpenThinkingSheet,
+                        )
+                    is TurnActivityEntry.Tools ->
+                        ToolsActivitySubRow(
+                            entry = entry,
+                            onOpenToolCallsSheet = onOpenToolCallsSheet,
+                        )
                 }
             }
         }
@@ -273,7 +286,7 @@ private fun ActivitySubRow(
                     .heightIn(min = 1.dp)
                     .background(border),
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(treeStubGap))
         Text(
             text =
                 buildAnnotatedString {
@@ -289,7 +302,7 @@ private fun ActivitySubRow(
                         val detailColor: Color =
                             when {
                                 label.detailIsError -> colors.error
-                                label.detailIsRunning -> colors.warning
+                                label.detailIsRunning -> colors.accent
                                 else -> colors.textMuted
                             }
                         withStyle(SpanStyle(color = detailColor)) { append(label.detail) }
