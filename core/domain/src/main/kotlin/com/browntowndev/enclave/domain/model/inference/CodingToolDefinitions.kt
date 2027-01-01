@@ -18,8 +18,8 @@ internal object CodingToolDefinitions {
                     "in the default workspace and bootstrap there; never invent an environment name — an " +
                     "unpublished environment cannot be created from chat. " +
                     "For deliverable files of any type (PDF, Word, Excel, slides, data, HTML), confirm a curated " +
-                    "environment is published and place finished deliverables in the session outbox named in the " +
-                    "start result so they return to the Library. " +
+                    "environment is published and place finished deliverables " +
+                    "${LivingDocumentContract.OUTBOX_PLACEMENT_CLAUSE}. " +
                     "Read ${LivingDocumentContract.CONTRACT_PATH} in the session workspace for the deliverables " +
                     "rules and include them in the session task; before authoring HTML, also follow its " +
                     "living-HTML annex.",
@@ -75,8 +75,8 @@ internal object CodingToolDefinitions {
                     "stderr, and the exit code. Use for a build, to test code, run a script, or run a terminal " +
                     "command in the remote repository workspace on the coding daemon: build the project, run " +
                     "the test suite. Requires an active coding session. " +
-                    "Put finished deliverables in the session outbox named in the start result so they return " +
-                    "to the Library; files elsewhere in the workspace are scratch and are removed when the " +
+                    "Put finished deliverables ${LivingDocumentContract.OUTBOX_PLACEMENT_CLAUSE}; " +
+                    "files elsewhere in the workspace are scratch and are removed when the " +
                     "session ends. " +
                     "Set background=true for long-running commands to detach them and receive a process_id " +
                     "for list_processes, read_process_log, and kill_process.",

@@ -374,7 +374,7 @@ class SearchToolPromptComposerTest {
         assertTrue(hint.contains("explicit values"))
         assertTrue(hint.contains("You have coding tools"))
         assertTrue(hint.contains("outbox"))
-        assertTrue(hint.contains("start call returns when the session is ready"))
+        assertTrue(hint.contains("start call returns ready or provisioning"))
         assertTrue(hint.contains(ToolDefinition.CODING_SESSION_STATUS.name))
         assertTrue(hint.contains("Never narrate tool names"))
         assertFalse(hint.contains("polling"), "ENC-1466 correction: the host polls provisioning; the model does not")

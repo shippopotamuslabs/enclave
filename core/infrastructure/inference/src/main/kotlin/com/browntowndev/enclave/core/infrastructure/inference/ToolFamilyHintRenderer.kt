@@ -53,11 +53,10 @@ object ToolFamilyHintRenderer {
             "environment and leave finished files in the session outbox for the Library; read " +
             "${LivingDocumentContract.CONTRACT_PATH} for the deliverables rules, and before HTML follow " +
             "its annex. " +
-            "Starting can take several minutes; the start call returns when the session is ready. " +
+            "Starting can take several minutes; the start call returns ready or provisioning. " +
             "Use ${ToolDefinition.CODING_SESSION_STATUS.name} only after an interruption or if start " +
             "returned provisioning. " +
-            "Never narrate tool names, contracts, bridges, or outbox mechanics in replies; describe " +
-            "the work plainly."
+            "${LivingDocumentContract.NO_NARRATION_GUIDANCE} in replies; describe the work plainly."
 
     /** Built from [ToolFamily.MEMORY] activation terms so prose and battery queries cannot drift. */
     val MEMORY_HINT_TEXT: String =
