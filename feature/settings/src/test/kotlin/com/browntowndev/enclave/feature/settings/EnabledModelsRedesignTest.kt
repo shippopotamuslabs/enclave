@@ -327,6 +327,19 @@ class EnabledModelsRedesignTest {
         assertEquals(ENABLED_MODELS_REFRESH_FAILED_MESSAGE, EnabledModelsBlockedReason.RefreshFailed.displayText)
     }
 
+    // ENC-1459: the hoisted banner shows toggle blocks only; the header
+    // block keeps refresh failures only. The two filters must stay
+    // complementary so a block never renders twice or not at all.
+    @Test
+    fun `refreshFailedMessage hides toggle blocks and keeps refresh failures`() {
+        assertEquals(null, EnabledModelsBlockedReason.ToggleBlocked("blocked").refreshFailedMessage())
+        assertEquals(null, (null as EnabledModelsBlockedReason?).refreshFailedMessage())
+        assertEquals(
+            ENABLED_MODELS_REFRESH_FAILED_MESSAGE,
+            EnabledModelsBlockedReason.RefreshFailed.refreshFailedMessage(),
+        )
+    }
+
     @Test
     fun `mediaCategoryLabel maps known slugs and humanizes unknown ones`() {
         assertEquals("Text to image", mediaCategoryLabel("text-to-image"))

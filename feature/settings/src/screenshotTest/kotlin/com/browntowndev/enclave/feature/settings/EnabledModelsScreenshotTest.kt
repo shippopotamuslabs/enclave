@@ -91,11 +91,16 @@ private val goldenMediaCatalog =
 private fun goldenCloudState(
     enabledIds: Set<String> = setOf("anthropic/claude-sonnet-4.5", "google/gemini-2.5-flash"),
     trendingIds: List<String> = listOf("anthropic/claude-sonnet-4.5", "mistralai/mistral-large-3"),
+    blockedMessage: EnabledModelsBlockedReason? = null,
 ): EnabledModelsUiState =
     buildEnabledModelsUiState(
         accountPresence = AccountPresenceUi.SIGNED_IN,
         enabledState = EnabledModelsState(enabledModelIds = enabledIds, isSeeded = true),
-        transient = EnabledModelsTransientState(sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD),
+        transient =
+            EnabledModelsTransientState(
+                sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+                blockedMessage = blockedMessage,
+            ),
         defaultModels = emptyList(),
         catalog = goldenCloudCatalog,
         catalogState =
@@ -194,6 +199,44 @@ fun EnabledModelsCloudBrowseDarkPreview() {
                 goldenCloudState(
                     enabledIds = emptySet(),
                     trendingIds = listOf("mistralai/mistral-large-3"),
+                ),
+            )
+        }
+    }
+}
+
+// ENC-1459: a toggle-blocked reason renders above the scrolling list
+// (under the source tabs), so it stays visible wherever the user tapped.
+@PreviewTest
+@Preview(name = "EnabledModels Toggle Blocked Light", showBackground = true)
+@Composable
+fun EnabledModelsToggleBlockedLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost {
+            StagedEnabledModelsScreen(
+                goldenCloudState(
+                    blockedMessage =
+                        EnabledModelsBlockedReason.ToggleBlocked(
+                            "Reassign this model from Default first, then disable it.",
+                        ),
+                ),
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Toggle Blocked Dark", showBackground = true)
+@Composable
+fun EnabledModelsToggleBlockedDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost {
+            StagedEnabledModelsScreen(
+                goldenCloudState(
+                    blockedMessage =
+                        EnabledModelsBlockedReason.ToggleBlocked(
+                            "Reassign this model from Default first, then disable it.",
+                        ),
                 ),
             )
         }
