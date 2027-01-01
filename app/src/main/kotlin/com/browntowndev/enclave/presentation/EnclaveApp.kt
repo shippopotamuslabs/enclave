@@ -21,9 +21,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
-import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
-import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraph
+import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraphArgs
 import com.browntowndev.enclave.presentation.navigation.Routes
 import kotlinx.coroutines.launch
 
@@ -75,22 +74,22 @@ private fun showEnclaveSnackbar(
     }
 }
 
-// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** App-update snackbar inputs for [EnclaveApp], grouped from the ready startup state (ENC-1436). */
+class EnclaveAppUpdateNotice(
+    val availableVersionName: String? = null,
+    val downloadUrl: String? = null,
+    val onDownloadClick: ((String) -> Unit)? = null,
+    val onDismissed: (() -> Unit)? = null,
+)
+
 @Composable
 fun EnclaveApp(
-    viewModel: EnclaveAppViewModel = hiltViewModel(),
-    initialRoute: String = Routes.MODEL_DOWNLOAD,
-    modelsResult: DownloadModelsResult?,
-    errorMessage: String? = null,
+    navArgs: EnclaveNavGraphArgs,
     navigationIntent: Intent? = null,
-    refreshDownloadPlan: DownloadPlanRefresher? = null,
-    updateAvailableVersionName: String? = null,
-    updateDownloadUrl: String? = null,
-    onUpdateDownloadClick: ((String) -> Unit)? = null,
-    onUpdateDismissed: (() -> Unit)? = null,
-    hasProvidedDefault: Boolean = false,
+    updateNotice: EnclaveAppUpdateNotice = EnclaveAppUpdateNotice(),
+    viewModel: EnclaveAppViewModel = hiltViewModel(),
 ) {
+    val initialRoute = navArgs.startDestination
     val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
     val themeUiState = appUiState.theme
     val snackbarHostState = remember { SnackbarHostState() }
@@ -98,11 +97,11 @@ fun EnclaveApp(
     ErrorSnackbarEffect(errorHandler = viewModel.errorHandler, snackbarHostState = snackbarHostState)
 
     UpdateAvailableSnackbarEffect(
-        updateAvailableVersionName = updateAvailableVersionName,
-        updateDownloadUrl = updateDownloadUrl,
+        updateAvailableVersionName = updateNotice.availableVersionName,
+        updateDownloadUrl = updateNotice.downloadUrl,
         snackbarHostState = snackbarHostState,
-        onUpdateDownloadClick = onUpdateDownloadClick,
-        onUpdateDismissed = onUpdateDismissed,
+        onUpdateDownloadClick = updateNotice.onDownloadClick,
+        onUpdateDismissed = updateNotice.onDismissed,
     )
 
     EnclaveTheme(
@@ -131,13 +130,8 @@ fun EnclaveApp(
             Box(Modifier.fillMaxSize()) {
                 EnclaveNavGraph(
                     navController = navController,
-                    startDestination = initialRoute,
-                    isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(initialRoute),
-                    modelsResult = modelsResult,
-                    errorMessage = errorMessage,
-                    hasProvidedDefault = hasProvidedDefault,
-                    refreshDownloadPlan = refreshDownloadPlan,
                     onShowSnackbar = onShowSnackbar,
+                    args = navArgs,
                 )
                 SharedChatDeepLinkEffect(
                     navigationIntent = navigationIntent,

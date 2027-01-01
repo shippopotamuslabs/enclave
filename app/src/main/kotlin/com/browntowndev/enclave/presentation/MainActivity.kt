@@ -33,6 +33,8 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
+import com.browntowndev.enclave.presentation.navigation.EnclaveNavGraphArgs
+import com.browntowndev.enclave.presentation.navigation.Routes
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -118,21 +120,28 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
     private fun VaultUnlockedContent(currentState: AppStartupState.Ready) {
         // App renders only after initialRoute is verified and vault is unlocked
         EnclaveApp(
-            initialRoute = currentState.initialRoute,
-            modelsResult = currentState.modelsResult,
-            errorMessage = currentState.initializationError,
-            hasProvidedDefault = currentState.hasProvidedDefault,
+            navArgs =
+                EnclaveNavGraphArgs(
+                    startDestination = currentState.initialRoute,
+                    modelsResult = currentState.modelsResult,
+                    errorMessage = currentState.initializationError,
+                    hasProvidedDefault = currentState.hasProvidedDefault,
+                    refreshDownloadPlan =
+                        DownloadPlanRefresher {
+                            viewModel.refreshDownloadModels()
+                        },
+                    isSharedChatImportAllowed = Routes.isSharedChatDeepLinkAllowed(currentState.initialRoute),
+                ),
             navigationIntent = latestIntent,
-            refreshDownloadPlan =
-                DownloadPlanRefresher {
-                    viewModel.refreshDownloadModels()
-                },
-            updateAvailableVersionName = currentState.availableVersionName,
-            updateDownloadUrl = currentState.updateDownloadUrl,
-            onUpdateDownloadClick = { downloadUrl ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
-            },
-            onUpdateDismissed = { viewModel.dismissAppUpdate() },
+            updateNotice =
+                EnclaveAppUpdateNotice(
+                    availableVersionName = currentState.availableVersionName,
+                    downloadUrl = currentState.updateDownloadUrl,
+                    onDownloadClick = { downloadUrl ->
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(downloadUrl)))
+                    },
+                    onDismissed = { viewModel.dismissAppUpdate() },
+                ),
         )
     }
 

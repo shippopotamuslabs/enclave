@@ -10,7 +10,7 @@ import com.browntowndev.enclave.application.port.repository.CloudSyncPort
  * results are test-controlled vars. Mirrors the defaults the MockK relaxed mocks
  * provided (successful no-ops).
  */
-// ENC-943 (TooManyFunctions, 27 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1436 (TooManyFunctions): Test fake mirrors CloudSyncPort method-for-method; splitting scatters the substituted surface.
 @Suppress("TooManyFunctions")
 class FakeCloudSyncPort : CloudSyncPort {
     val calls = mutableListOf<String>()

@@ -42,7 +42,7 @@ class EnclaveApplication :
     Application(),
     Configuration.Provider,
     coil3.SingletonImageLoader.Factory {
-    // ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+    // ENC-1436 (TooManyFunctions): Hilt EntryPoint interface mirrors the SingletonComponent provision surface; EntryPointAccessors needs one interface.
     @Suppress("TooManyFunctions")
     @EntryPoint
     @InstallIn(SingletonComponent::class)
