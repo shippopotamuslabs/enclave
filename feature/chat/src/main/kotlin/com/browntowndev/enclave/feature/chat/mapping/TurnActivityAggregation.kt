@@ -93,10 +93,12 @@ internal fun aggregateTurnActivity(
 
 /**
  * Groups a turn's activity into runs: a run is a maximal sequence of
- * consecutive thinking/tool segments, broken by any answer or user-steer
- * segment. Each run aggregates through [aggregateTurnActivity] on its own
- * slice, so totals are per run, and each summary's first entry ordinal is
- * the anchor where that run's collapsible renders in place.
+ * consecutive thinking/tool segments, broken by any non-blank answer or
+ * user-steer segment. Blank answer segments render no text, so they stay
+ * transparent and never split a run (ENC-1479). Each run aggregates
+ * through [aggregateTurnActivity] on its own slice, so totals are per
+ * run, and each summary's first entry ordinal is the anchor where that
+ * run's collapsible renders in place.
  */
 internal fun aggregateTurnActivityRuns(
     segments: List<TranscriptSegmentUi>,
@@ -113,7 +115,9 @@ internal fun aggregateTurnActivityRuns(
         when (segment) {
             is TranscriptSegmentUi.ThinkingBlock, is TranscriptSegmentUi.ToolCallsRow ->
                 currentRun += segment
-            is TranscriptSegmentUi.AnswerBlock, is TranscriptSegmentUi.UserSteer -> flushRun()
+            is TranscriptSegmentUi.AnswerBlock ->
+                if (segment.text.isNotBlank()) flushRun()
+            is TranscriptSegmentUi.UserSteer -> flushRun()
         }
     }
     flushRun()

@@ -106,17 +106,27 @@ class TranscriptIndicatorDuplicatePolicyTest {
     }
 
     @Test
-    fun `trailing processing strip shown when transcript segments exist`() {
+    fun `trailing processing strip shown when no running activity segment owns status`() {
         assertTrue(
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Processing,
-                hasStreamingThinkingSegment = false,
+                hasRunningActivity = false,
             ),
         )
     }
 
     @Test
-    fun `trailing thinking strip shown when no streaming thinking segment owns status`() {
+    fun `trailing processing strip hidden when running tool wave owns status`() {
+        assertFalse(
+            transcriptLayoutShowsTrailingStatusIndicator(
+                indicatorState = IndicatorState.Processing,
+                hasRunningActivity = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `trailing thinking strip shown when no running activity segment owns status`() {
         assertTrue(
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState =
@@ -124,7 +134,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingRaw = "next thought",
                         thinkingDurationSeconds = 0L,
                     ),
-                hasStreamingThinkingSegment = false,
+                hasRunningActivity = false,
             ),
         )
     }
@@ -138,7 +148,21 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingRaw = "streaming thought",
                         thinkingDurationSeconds = 0L,
                     ),
-                hasStreamingThinkingSegment = true,
+                hasRunningActivity = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `trailing thinking strip hidden when running tool wave owns status`() {
+        assertFalse(
+            transcriptLayoutShowsTrailingStatusIndicator(
+                indicatorState =
+                    IndicatorState.Thinking(
+                        thinkingRaw = "thinking during tools",
+                        thinkingDurationSeconds = 242L,
+                    ),
+                hasRunningActivity = true,
             ),
         )
     }
@@ -148,7 +172,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
         assertFalse(
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Complete(thinkingData = null),
-                hasStreamingThinkingSegment = false,
+                hasRunningActivity = false,
             ),
         )
     }

@@ -24,15 +24,17 @@ internal fun messageListShowsTopLevelStatusIndicator(
 
 /**
  * Once transcript rows exist, active processing/thinking status belongs after the latest transcript
- * segment so previous thinking and answer text do not move.
+ * segment so previous thinking and answer text do not move. A run that is still running (streaming
+ * thought or running tool wave) already shows its live status in its collapsible (ENC-1479), so
+ * the trailing strip stays hidden then and only fills the gaps between runs.
  */
 internal fun transcriptLayoutShowsTrailingStatusIndicator(
     indicatorState: IndicatorState?,
-    hasStreamingThinkingSegment: Boolean,
+    hasRunningActivity: Boolean,
 ): Boolean =
     when (indicatorState) {
-        is IndicatorState.Processing -> true
-        is IndicatorState.Thinking -> !hasStreamingThinkingSegment
+        is IndicatorState.Processing -> !hasRunningActivity
+        is IndicatorState.Thinking -> !hasRunningActivity
         else -> false
     }
 

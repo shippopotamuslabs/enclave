@@ -52,7 +52,10 @@ class TurnActivityAggregationTest {
         isStreaming = isStreaming,
     )
 
-    private fun answer(ordinal: Int) = TranscriptSegmentUi.AnswerBlock(ordinal = ordinal, text = "answer $ordinal")
+    private fun answer(
+        ordinal: Int,
+        text: String = "answer $ordinal",
+    ) = TranscriptSegmentUi.AnswerBlock(ordinal = ordinal, text = text)
 
     @Test
     fun interleaved_segments_aggregate_in_turn_order_with_summed_totals() {
@@ -430,6 +433,23 @@ class TurnActivityAggregationTest {
             aggregateTurnActivityRuns(listOf(answer(ordinal = 0), answer(ordinal = 1))),
         )
         assertEquals(emptyList<TurnActivitySummary>(), aggregateTurnActivityRuns(emptyList()))
+    }
+
+    @Test
+    fun blank_answer_does_not_break_run() {
+        val runs =
+            aggregateTurnActivityRuns(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    answer(ordinal = 1, text = ""),
+                    wave(ordinal = 2, card("a")),
+                    answer(ordinal = 3, text = "   "),
+                    thought(ordinal = 4, durationSeconds = 6L),
+                ),
+            )
+
+        assertEquals(1, runs.size)
+        assertEquals(listOf(0, 2, 4), runs.single().entries.map { it.ordinal })
     }
 
     @Test

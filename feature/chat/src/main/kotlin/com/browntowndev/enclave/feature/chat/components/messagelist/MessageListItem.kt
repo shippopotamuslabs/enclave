@@ -50,7 +50,7 @@ internal fun MessageListItem(
                 .fillMaxWidth()
                 .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
     ) {
-        val (hasTranscriptSegments, hasStreamingThinkingSegment) = messageListTranscriptFlags(messageListItemArgs.message)
+        val (hasTranscriptSegments, hasRunningActivity) = messageListTranscriptFlags(messageListItemArgs.message)
         if (!hasTranscriptSegments) {
             MessageListItemIndicators(
                 messageListItemIndicatorsArgs = MessageListItemIndicatorsArgs(
@@ -83,7 +83,7 @@ internal fun MessageListItem(
                         messageListTrailingIndicatorsArgs = MessageListTrailingIndicatorsArgs(
                             message = messageListItemArgs.message,
                             hasTranscriptSegments = hasTranscriptSegments,
-                            hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+                            hasRunningActivity = hasRunningActivity,
                             chatMode = messageListItemArgs.chatMode,
                             reserveCrewGeneratingSlotState = reserveCrewGeneratingSlotState,
                             isPreview = messageListItemArgs.isPreview,
@@ -175,9 +175,15 @@ private fun rememberReserveCrewGeneratingSlot(
 
 private fun messageListTranscriptFlags(message: ChatMessage): Pair<Boolean, Boolean> {
     val hasTranscriptSegments = message.transcriptSegments.isNotEmpty()
-    val hasStreamingThinkingSegment =
+    // Mirrors TurnActivitySummary.hasRunningActivity: a streaming thought or a running
+    // tool wave is already live in its run's collapsible, so it owns status UI (ENC-1479).
+    val hasRunningActivity =
         message.transcriptSegments.any { segment ->
-            (segment is TranscriptSegmentUi.ThinkingBlock) && segment.isStreaming
+            when (segment) {
+                is TranscriptSegmentUi.ThinkingBlock -> segment.isStreaming
+                is TranscriptSegmentUi.ToolCallsRow -> segment.isRunning
+                is TranscriptSegmentUi.AnswerBlock, is TranscriptSegmentUi.UserSteer -> false
+            }
         }
-    return hasTranscriptSegments to hasStreamingThinkingSegment
+    return hasTranscriptSegments to hasRunningActivity
 }
