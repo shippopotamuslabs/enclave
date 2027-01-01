@@ -3,6 +3,9 @@ package com.browntowndev.enclave.feature.onboarding
 /**
  * FULL flow step order (ENC-588, ENC-1451): welcome/legal gate (0),
  * sign-in (1), Enclave Cloud plan (2), optional media (3), completion (4).
+ * The welcome step also waits for the first flow-mode resolution
+ * (ENC-1452): leaving it under the default FULL mode while resolution
+ * is still pending would freeze FULL in and forfeit RESTORED.
  * Sign-in is required: the sign-in step advances only once signed in.
  * The plan step advances only when entitled, and completion is reachable
  * only from the media step while entitled. A subscription is required to
@@ -21,7 +24,9 @@ private fun advanceWhen(
     }
 
 internal fun advanceOnboardingFromTermsStep(state: OnboardingUiState): OnboardingUiState =
-    advanceWhen(state, OnboardingViewModel.SIGN_IN_STEP) { it.ageConfirmed && it.tosAccepted }
+    advanceWhen(state, OnboardingViewModel.SIGN_IN_STEP) {
+        it.ageConfirmed && it.tosAccepted && it.isFlowModeResolved
+    }
 
 internal fun advanceOnboardingFromSignInStep(state: OnboardingUiState): OnboardingUiState =
     advanceWhen(state, OnboardingViewModel.PLAN_STEP) {

@@ -175,6 +175,7 @@ class OnboardingViewModelTest {
     private fun createViewModel(
         setDefaultModelUseCase: SetDefaultModelUseCase = fakeSetDefaultModel,
         observeProvidedRoster: ObserveProvidedRosterUseCase = defaultProvidedRoster(),
+        resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
     ): OnboardingViewModel =
         OnboardingViewModel(
             completionDeps =
@@ -190,7 +191,7 @@ class OnboardingViewModelTest {
                     saveMediaProviderUseCase = saveMedia,
                     setDefaultModelUseCase = setDefaultModelUseCase,
                     getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
-                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                    resolveOnboardingFlowModeUseCase = resolveOnboardingFlowModeUseCase,
                     observeProvidedRoster = observeProvidedRoster,
                     seedEnabledModels = seedEnabledModelsUseCase(),
                     observeEnabledModels = observeEnabledModelsUseCase(),
@@ -332,6 +333,23 @@ class OnboardingViewModelTest {
             observeProvidedRoster = roster,
         )
 
+    private suspend fun TestScope.completeExpecting(
+        flowMode: OnboardingFlowModeUi,
+        step: Int,
+    ) {
+        viewModel.events.test {
+            viewModel.onCompleteOnboarding()
+            advanceUntilIdle()
+
+            assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+            cancelAndIgnoreRemainingEvents()
+        }
+        val state = viewModel.uiState.value
+        assertEquals(flowMode, state.flowMode)
+        assertEquals(step, state.currentStep)
+        assertTrue(fakeSettingsRepository.onboardingCompleted)
+    }
+
     private suspend fun TestScope.applyEntitledPlan() {
         fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
         advanceUntilIdle()
@@ -378,6 +396,35 @@ class OnboardingViewModelTest {
     private fun createViewModelWithFlowMode(flowMode: OnboardingFlowMode): OnboardingViewModel {
         fakeResolveFlowMode.mode = flowMode
         return createViewModel()
+    }
+
+    /**
+     * ViewModel over the real flow-mode resolver with synced credentials
+     * seeded, so entitlement-driven seating (ENC-1452 C1/C2/C4) runs the
+     * production resolution path against [fakeEntitlementPort].
+     */
+    private fun createViewModelWithRealResolver(entitlement: EntitlementState): OnboardingViewModel {
+        fakeEntitlementPort.setEntitlementState(entitlement)
+        val apiModelPort =
+            FakeApiModelPort().apply {
+                seedCredentials(
+                    listOf(
+                        com.browntowndev.enclave.domain.model.config.ApiCredentials(
+                            id = com.browntowndev.enclave.domain.model.config.ApiCredentialsId("cred-1"),
+                            displayName = "OpenRouter",
+                            provider = ApiProvider.OPENROUTER,
+                            credentialAlias = "openrouter",
+                        ),
+                    ),
+                )
+            }
+        val realResolver =
+            com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCaseImpl(
+                apiModelRepository = apiModelPort,
+                activeModelProvider = com.browntowndev.enclave.core.testing.FakeActiveModelProvider(),
+                observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(fakeEntitlementPort),
+            )
+        return createViewModel(resolveOnboardingFlowModeUseCase = realResolver)
     }
 
     // -------- OB-02 --------
@@ -1791,8 +1838,8 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    @DisplayName("ENC-1451-09 — RESTORED resolution past step 0 clamps to welcome and completes")
-    fun `ENC1451-09 restored resolution clamps to step 0 and completion works`() =
+    @DisplayName("ENC-1451-09 — Past step 0 the frozen FULL mode completes without flipping to RESTORED (ENC-1452)")
+    fun `ENC1451-09 past step 0 refresh freeze keeps FULL and completion works`() =
         runTest {
             applyEntitledPlan()
             viewModel.onAgeConfirmedChange(true)
@@ -1804,17 +1851,112 @@ class OnboardingViewModelTest {
 
             fakeResolveFlowMode.mode = OnboardingFlowMode.RESTORED
 
+            completeExpecting(OnboardingFlowModeUi.FULL, OnboardingViewModel.SIGN_IN_STEP)
+        }
+
+    @Test
+    @DisplayName("ENC-1452-01 — RESTORED resolution landing on step 0 settles and completes")
+    fun `ENC1452-01 restored resolution at step 0 settles to RESTORED and completes`() =
+        runTest {
+            advanceUntilIdle()
+            assertEquals(OnboardingFlowModeUi.FULL, viewModel.uiState.value.flowMode)
+            assertEquals(0, viewModel.uiState.value.currentStep)
+
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+            fakeResolveFlowMode.mode = OnboardingFlowMode.RESTORED
+
+            completeExpecting(OnboardingFlowModeUi.RESTORED, 0)
+        }
+
+    @Test
+    @DisplayName("ENC-1452-02 — Mid-wizard flip at the plan step stays frozen in FULL (ENC-1452)")
+    fun `ENC1452-02 past step 0 at plan step refresh does not flip or yank the step`() =
+        runTest {
+            driveEntitledToPlanStep()
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+            assertEquals(OnboardingFlowModeUi.FULL, viewModel.uiState.value.flowMode)
+
+            fakeResolveFlowMode.mode = OnboardingFlowMode.RESTORED
+
+            completeExpecting(OnboardingFlowModeUi.FULL, OnboardingViewModel.PLAN_STEP)
+        }
+
+    @Test
+    @DisplayName("ENC-1452-03 — Welcome step cannot be left before first resolution lands (C1)")
+    fun `ENC1452-03 continue at step 0 does not advance while resolution pending`() =
+        runTest {
+            viewModel = createViewModelWithRealResolver(EntitlementState.Checking)
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+
+            // Resolution still suspended on the held Checking verdict:
+            // CONTINUE must not leave step 0 under the default FULL mode.
+            viewModel.onNextStep()
+            assertEquals(0, viewModel.uiState.value.currentStep)
+            assertFalse(viewModel.uiState.value.isFlowModeResolved)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
+            advanceUntilIdle()
+
+            val settled = viewModel.uiState.value
+            assertEquals(OnboardingFlowModeUi.RESTORED, settled.flowMode)
+            assertEquals(0, settled.currentStep)
+            assertTrue(settled.isFlowModeResolved)
+
             viewModel.events.test {
-                viewModel.onCompleteOnboarding()
+                viewModel.onNextStep()
                 advanceUntilIdle()
 
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                expectNoEvents()
                 cancelAndIgnoreRemainingEvents()
             }
-            val state = viewModel.uiState.value
-            assertEquals(OnboardingFlowModeUi.RESTORED, state.flowMode)
-            assertEquals(0, state.currentStep)
             assertTrue(fakeSettingsRepository.onboardingCompleted)
+        }
+
+    @Test
+    @DisplayName("ENC-1452-04 — Entitled verdict after placeholder SignedOut seats RESTORED at step 0 (C2)")
+    fun `ENC1452-04 placeholder SignedOut FULL then entitled verdict seats RESTORED`() =
+        runTest {
+            viewModel = createViewModelWithRealResolver(EntitlementState.SignedOut)
+            advanceUntilIdle()
+
+            val placeholder = viewModel.uiState.value
+            assertEquals(OnboardingFlowModeUi.FULL, placeholder.flowMode)
+            assertEquals(0, placeholder.currentStep)
+            assertTrue(placeholder.isFlowModeResolved)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
+            advanceUntilIdle()
+
+            val seated = viewModel.uiState.value
+            assertEquals(OnboardingFlowModeUi.RESTORED, seated.flowMode)
+            assertEquals(0, seated.currentStep)
+        }
+
+    @Test
+    @DisplayName("ENC-1452-05 — Duplicate complete during suspended refresh saves once (C4)")
+    fun `ENC1452-05 double complete during pending refresh emits one NavigateToChat`() =
+        runTest {
+            viewModel = createViewModelWithRealResolver(EntitlementState.Checking)
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                viewModel.onCompleteOnboarding()
+                assertTrue(viewModel.uiState.value.isSaving)
+
+                fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(fakeSettingsRepository.onboardingCompleted)
+            assertFalse(viewModel.uiState.value.isSaving)
         }
 
     @Test

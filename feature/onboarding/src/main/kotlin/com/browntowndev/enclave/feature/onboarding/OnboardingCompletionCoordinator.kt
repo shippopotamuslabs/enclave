@@ -79,6 +79,11 @@ internal class OnboardingCompletionCoordinator(
 ) {
     fun complete() {
         val state = uiState.value
+        // Duplicate-tap guard (ENC-1452): a running completion owns
+        // isSaving from entry (set synchronously below, before the
+        // launch and its refresh), so a second tap cannot race a
+        // second save. Error returns inside the launch clear it.
+        if (state.isSaving) return
         if (!state.ageConfirmed) {
             uiState.update { it.copy(saveError = "Age confirmation is required") }
             return
@@ -87,6 +92,7 @@ internal class OnboardingCompletionCoordinator(
             uiState.update { it.copy(saveError = "Terms of Service agreement is required") }
             return
         }
+        uiState.update { it.copy(isSaving = true, saveError = null) }
 
         scope.launch {
             if (state.flowMode == OnboardingFlowModeUi.FULL) {
@@ -106,7 +112,6 @@ internal class OnboardingCompletionCoordinator(
                 }
                 return@launch
             }
-            uiState.update { it.copy(isSaving = true, saveError = null) }
 
             confirmAge()
             setAutomaticErrorTracking(latestState.automaticErrorTrackingEnabled)
@@ -273,16 +278,25 @@ internal class OnboardingCompletionCoordinator(
     }
 
     internal suspend fun refreshFlowMode() {
+        // Freeze pre-check (ENC-1452): past step 0 the mode cannot
+        // change, so skip the resolver (and its verdict wait) entirely.
+        // The in-update check below still covers a step advance that
+        // raced the suspending resolution.
+        if (uiState.value.currentStep > 0) return
         val flowMode = resolveOnboardingFlowModeUseCase().toUi()
-        uiState.update {
-            // RESTORED has only the welcome step (ENC-1451 correction): an
-            // async resolution landing past step 0 clamps back to 0 in the
-            // same update, so GET STARTED stays reachable. Landing past
-            // step 0 otherwise dead-ends the restored flow.
-            if (flowMode == OnboardingFlowModeUi.RESTORED) {
-                it.copy(flowMode = flowMode, currentStep = 0)
-            } else {
-                it.copy(flowMode = flowMode)
+        uiState.update { state ->
+            // Freeze (ENC-1452): past step 0 the resolved mode must not
+            // flip in either direction, so the pager keeps its page
+            // count under the current step when a late sync or verdict
+            // lands mid-wizard. Every landing marks the first
+            // resolution resolved (ENC-1452), which opens the welcome
+            // step gate. At step 0 resolution may still settle; the
+            // ENC-1451 clamp keeps RESTORED on its welcome step.
+            when {
+                state.currentStep > 0 -> state.copy(isFlowModeResolved = true)
+                flowMode == OnboardingFlowModeUi.RESTORED ->
+                    state.copy(flowMode = flowMode, currentStep = 0, isFlowModeResolved = true)
+                else -> state.copy(flowMode = flowMode, isFlowModeResolved = true)
             }
         }
     }

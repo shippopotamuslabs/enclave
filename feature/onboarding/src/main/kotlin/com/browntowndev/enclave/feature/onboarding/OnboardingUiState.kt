@@ -8,6 +8,11 @@ import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 data class OnboardingUiState(
     val flowMode: OnboardingFlowModeUi = OnboardingFlowModeUi.FULL,
     val currentStep: Int = 0,
+    // False until the first flow-mode resolution lands (ENC-1452): while
+    // the resolver is still suspended on the entitlement verdict, the
+    // default FULL mode must not let the user leave the welcome step,
+    // or the freeze would forfeit a RESTORED seating.
+    val isFlowModeResolved: Boolean = false,
     val ageConfirmed: Boolean = false,
     val automaticErrorTrackingEnabled: Boolean = false,
     val tosReviewed: Boolean = false,

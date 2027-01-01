@@ -143,6 +143,7 @@ class OnboardingViewModel
                 scope = viewModelScope,
                 uiState = _uiState,
                 observeEntitlementStateUseCase = observeEntitlementStateUseCase,
+                refreshFlowMode = { completionCoordinator.refreshFlowMode() },
             )
 
         init {

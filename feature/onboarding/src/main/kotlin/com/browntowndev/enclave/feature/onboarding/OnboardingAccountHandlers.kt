@@ -113,11 +113,24 @@ internal class OnboardingAccountCoordinator(
     scope: CoroutineScope,
     uiState: MutableStateFlow<OnboardingUiState>,
     observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
+    private val refreshFlowMode: suspend () -> Unit = {},
 ) {
     init {
         observeEntitlementStateUseCase()
             .onEach { entitlement ->
                 uiState.update { state -> state.withEntitlement(entitlement.toPlanUi()) }
+                // ENC-1452: an entitled verdict landing while the wizard
+                // still sits on the welcome step re-runs flow resolution,
+                // so a placeholder SignedOut reading at start cannot
+                // forfeit RESTORED. Past step 0 the refresh freeze keeps
+                // the mode fixed (and the refresh itself returns early).
+                val state = uiState.value
+                if (entitlement is EntitlementState.Entitled &&
+                    state.flowMode == OnboardingFlowModeUi.FULL &&
+                    state.currentStep == 0
+                ) {
+                    scope.launch { refreshFlowMode() }
+                }
             }.launchIn(scope)
     }
 }
