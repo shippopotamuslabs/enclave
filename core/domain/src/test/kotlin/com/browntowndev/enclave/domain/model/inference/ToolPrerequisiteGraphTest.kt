@@ -125,7 +125,7 @@ class ToolPrerequisiteGraphTest {
         val writeDesc = ToolDefinition.WRITE_FILE.description
         assertTrue(writeDesc.contains("Text files only"))
         assertTrue(writeDesc.contains("python-docx"))
-        assertTrue(writeDesc.contains("Put every file the user should keep in outbox/"))
+        assertTrue(writeDesc.contains("Put every file the user should keep in outbox/ in the session workspace"))
 
         assertTrue(ToolDefinition.WRITE_FILE.parametersJson.contains("Text only"))
     }

@@ -140,7 +140,7 @@ internal object CodingToolDefinitions {
                     "Text files only: binary deliverables (docx, xlsx, pdf) cannot be written this way — " +
                     "produce them by running a script in the session (for example python-docx), then place " +
                     "the finished file in the session outbox. " +
-                    "Put every file the user should keep in outbox/ inside the session workspace: at session " +
+                    "Put every file the user should keep in outbox/ in the session workspace: at session " +
                     "end everything there transfers to the user, and files left outside outbox/ are removed. " +
                     "The path is relative to the workspace. Requires an active coding session.",
             parametersClass = WriteFileParams::class,
