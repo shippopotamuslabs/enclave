@@ -45,6 +45,9 @@ class ToolFamilyHintRendererTest {
                 prompt.contains(SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT),
                 "$label must contain the ENC-974 coding hint verbatim",
             )
+            ToolFamily.CODING.activationTerms.forEach { term ->
+                assertTrue(prompt.contains(term), "$label must contain activation term: $term")
+            }
         }
     }
 
@@ -122,6 +125,17 @@ class ToolFamilyHintRendererTest {
             val prompt = compose(fullMediaCatalog(), strategy, compact)
             assertTrue(prompt.contains(heading(ToolFamily.MEDIA)), label)
             ToolFamily.MEDIA.activationTerms.forEach { term ->
+                assertTrue(prompt.contains(term), "$label must contain activation term: $term")
+            }
+        }
+    }
+
+    @Test
+    fun `library hints render with every battery term on every path when gated on`() {
+        strategies.forEach { (strategy, compact, label) ->
+            val prompt = compose(libraryCatalog(), strategy, compact)
+            assertTrue(prompt.contains(heading(ToolFamily.LIBRARY)), label)
+            ToolFamily.LIBRARY.activationTerms.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
         }
@@ -208,6 +222,9 @@ class ToolFamilyHintRendererTest {
 
     private fun fullMediaCatalog(): List<ToolCatalogEntry> =
         ToolFamily.MEDIA.anchorToolNames.map { catalogEntry(it) }
+
+    private fun libraryCatalog(): List<ToolCatalogEntry> =
+        ToolFamily.LIBRARY.anchorToolNames.map { catalogEntry(it) }
     @Test
     fun `coding hint points at the living contract file`() {
         assertTrue(
