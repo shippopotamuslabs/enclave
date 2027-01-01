@@ -33,6 +33,11 @@ class FakeCacSessionLifecyclePort(
 
     var createAndBindFailure: CacRemoteException? = null
 
+    /** Outbox placement copied onto bindings from [createAndBind] (ENC-1466); empty by default. */
+    var createOutboxDir: String = ""
+
+    var createOutboxGuidance: String = ""
+
     var lastLivingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext? = null
         private set
 
@@ -66,6 +71,8 @@ class FakeCacSessionLifecyclePort(
                 createdAtEpochMs = nowEpochMs,
                 updatedAtEpochMs = nowEpochMs,
                 workdir = "/workspace",
+                outboxDir = createOutboxDir,
+                outboxGuidance = createOutboxGuidance,
             )
         seed(binding)
         return binding

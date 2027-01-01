@@ -37,7 +37,7 @@ import androidx.room.TypeConverters
         CacChatBindingEntity::class,
         ServerContentHashEntity::class,
     ],
-    version = 18,
+    version = 19,
 )
 @TypeConverters(ModelTypeConverters::class)
 // ENC-1433: RoomDatabase accessor list mirrors the registered DAO set for this schema.

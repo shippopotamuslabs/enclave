@@ -14,10 +14,14 @@ data class LivingDocumentEditContext(
 )
 
 /**
- * The one living-document authoring contract (ENC-1094), owned by the host.
- * The lifecycle service writes [CONTRACT_TEXT] into every new CAC session at
+ * The one session deliverables contract, owned by the host: a general
+ * deliverables section for every Library-bound file plus the ENC-1094
+ * living-HTML annex (bridge, schema, publish gate). The lifecycle service
+ * writes [CONTRACT_TEXT] into every new CAC session at
  * [CONTRACT_PATH]; tool descriptions and prompts reference that file instead
- * of restating it. Sanctioned domain exception to wire-format ownership
+ * of restating it. The placement sentence is deliberately repeated on the
+ * start tool description and the coding hint (ENC-1466) so the model learns
+ * it before opening this file. Sanctioned domain exception to wire-format ownership
  * (contracts/ARCHITECTURE_RULES.md): the text is the host contract surface
  * every other surface points at.
  */
@@ -29,9 +33,21 @@ object LivingDocumentContract {
     const val MAX_CONTEXT_JSON_CHARS: Int = 512 * 1024
 
     const val CONTRACT_TEXT: String =
-        "# Living document contract (Enclave host guidance)\n" +
+        "# Session deliverables contract (Enclave host guidance)\n" +
             "\n" +
-            "Applies to every HTML document this session delivers to the user's Library.\n" +
+            "Applies to every deliverable this session leaves for the user's Library: HTML documents " +
+            "and documents of other types (Word, PDF, spreadsheets, slides, data files).\n" +
+            "\n" +
+            "## Deliverables and updates\n" +
+            "- Move finished deliverables into outbox/ so they return to the Library.\n" +
+            "- To update an existing document, write outbox/outbox-manifest.json with exactly\n" +
+            "  this root shape (no extra keys):\n" +
+            "  {\"version\":1,\"items\":[{\"filename\":\"<new file>\"," +
+            "\"replaces_item_id\":\"<existing LibraryItem id>\"}]}\n" +
+            "  The filename must match the delivered file exactly.\n" +
+            "\n" +
+            "## Annex: living HTML documents\n" +
+            "The rules below apply only to living HTML documents.\n" +
             "\n" +
             "## State bridge\n" +
             "- The viewer injects window.CACBridge. Call window.CACBridge.getState() on load:\n" +
@@ -63,13 +79,8 @@ object LivingDocumentContract {
             "  `default` is optional, must match the declared type, and is never null;\n" +
             "  `version` is a non-negative integer; `__proto__` key names are forbidden.\n" +
             "\n" +
-            "## Deliverables and updates\n" +
-            "- Move finished deliverables into outbox/ so they return to the Library.\n" +
-            "- To update an existing document, write outbox/outbox-manifest.json with exactly\n" +
-            "  this root shape (no extra keys):\n" +
-            "  {\"version\":1,\"items\":[{\"filename\":\"<new file>\"," +
-            "\"replaces_item_id\":\"<existing LibraryItem id>\"}]}\n" +
-            "  The filename must match the delivered file exactly. Add schema_version,\n" +
+            "## Migrations and the publish gate\n" +
+            "- Add schema_version,\n" +
             "  schema_hash, and migrations when the schema changes. Migrations shape:\n" +
             "  {\"renames\":{\"<old key>\":\"<new key>\"},\"drops\":[\"<removed key>\"],\n" +
             "  \"defaults\":{\"<key>\":<raw JSON value>}} — renames is a string-to-string\n" +

@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase
-import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
@@ -71,10 +70,9 @@ class CacSessionLifecycleService
         private val effectiveEndpointPort: CacEffectiveEndpointPort,
         private val pendingStopScheduler: CacPendingStopSchedulerPort,
         private val artifactPull: CacSessionArtifactPull,
-        private val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
+        private val contractWriter: LivingContractWriter,
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
-        private val contractWriter = LivingContractWriter(cacSessionPort, buildLivingDocumentEditContext)
         private val provisioningPoller =
             CacProvisioningPoller(
                 bindingStore,
@@ -98,7 +96,7 @@ class CacSessionLifecycleService
             effectiveEndpointPort: CacEffectiveEndpointPort,
             pendingStopScheduler: CacPendingStopSchedulerPort,
             artifactPull: CacSessionArtifactPull,
-            buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
+            contractWriter: LivingContractWriter,
             pollIntervalMs: Long,
             pollTimeoutMs: Long,
             nowMillis: () -> Long,
@@ -108,7 +106,7 @@ class CacSessionLifecycleService
             effectiveEndpointPort,
             pendingStopScheduler,
             artifactPull,
-            buildLivingDocumentEditContext,
+            contractWriter,
             SystemClock(),
         ) {
             this.pollIntervalMs = pollIntervalMs
@@ -136,6 +134,8 @@ class CacSessionLifecycleService
                     createdAtEpochMs = now,
                     updatedAtEpochMs = now,
                     workdir = created.workdir,
+                    outboxDir = created.outboxDir,
+                    outboxGuidance = created.outboxGuidance,
                 )
             bindingStore.upsert(binding)
             // ENC-1469: remember the edit context so a heal after the poll

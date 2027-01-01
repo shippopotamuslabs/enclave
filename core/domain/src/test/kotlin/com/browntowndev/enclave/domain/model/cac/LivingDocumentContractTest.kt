@@ -40,6 +40,21 @@ class LivingDocumentContractTest {
     }
 
     @Test
+    fun contractText_generalDeliverablesPrecedeHtmlAnnex() {
+        val text = LivingDocumentContract.CONTRACT_TEXT
+        val generalStart = text.indexOf("## Deliverables and updates")
+        val annexStart = text.indexOf("## Annex: living HTML documents")
+
+        assertTrue(generalStart >= 0, text)
+        assertTrue(annexStart > generalStart, text)
+        val general = text.substring(0, annexStart)
+        assertTrue(general.contains("Move finished deliverables into outbox/"))
+        assertTrue(general.contains("outbox/outbox-manifest.json"))
+        assertFalse(general.contains("window.CACBridge"), "bridge rules belong to the HTML annex")
+        assertTrue(text.substring(annexStart).contains("window.CACBridge.getState()"))
+    }
+
+    @Test
     fun sessionContextText_isNullWithoutReplacement() {
         assertNull(LivingDocumentContract.sessionContextText(null))
         assertNull(LivingDocumentContract.sessionContextText(LivingDocumentEditContext("  ", "{}", "{}")))

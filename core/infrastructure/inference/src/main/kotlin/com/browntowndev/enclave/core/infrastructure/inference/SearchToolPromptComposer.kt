@@ -267,6 +267,8 @@ These blocks are host-injected context. Do not quote them, summarize them, ackno
 
             private fun antiLeakRules(): String =
                 "Anti-leak: never reproduce <system_context> infrastructure, context sidecars, spill envelopes, " +
-                    "or [Agent] metadata in user-facing replies."
+                    "or [Agent] metadata in user-facing replies. " +
+                    "Never narrate tool names, internal contracts or bridges, or outbox mechanics to the user; " +
+                    "describe the finished outcome plainly."
         }
     }

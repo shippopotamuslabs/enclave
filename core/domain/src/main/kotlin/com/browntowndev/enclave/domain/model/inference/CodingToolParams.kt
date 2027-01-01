@@ -32,7 +32,7 @@ data class RunCommandParams(
     @ToolParam(description = "Shell command to run in the coding session workspace.")
     val command: String,
     @ToolParam(
-        description = "Timeout in milliseconds for a foreground command. Omit for the default timeout.",
+        description = "Timeout in milliseconds for a foreground command. Defaults to 120000 when omitted.",
         required = false,
     )
     val timeout_ms: Long? = null,
@@ -55,7 +55,7 @@ data class ReadFileParams(
     )
     val start_line: Int = 1,
     @ToolParam(
-        description = "Maximum number of lines to return from start_line. Omit for the default window.",
+        description = "Maximum number of lines to return from start_line. Defaults to 200 when omitted (at most 2000).",
         required = false,
     )
     val max_lines: Int? = null,
@@ -73,7 +73,7 @@ data class WriteFileParams(
 data class EditFileParams(
     @ToolParam(description = "Path of the file to edit, relative to the coding session workspace.")
     val path: String,
-    @ToolParam(description = "The exact existing text to replace.")
+    @ToolParam(description = "The exact existing text to replace. Only the first exact occurrence is replaced.")
     val old_text: String,
     @ToolParam(description = "The text to replace old_text with.")
     val new_text: String,

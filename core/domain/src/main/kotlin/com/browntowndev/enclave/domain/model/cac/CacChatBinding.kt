@@ -30,6 +30,15 @@ data class CacChatBinding(
      * before schema v7 until their next session create.
      */
     val workdir: String = "",
+    /**
+     * Outbox directory and guidance returned by session.create (ENC-1466),
+     * forwarded into the start_coding_session result so the model learns
+     * where finished deliverables go. Persisted with the binding (like
+     * [workdir]) so provisioning-poll re-reads keep them; empty for bindings
+     * created before schema v19 until their next session create.
+     */
+    val outboxDir: String = "",
+    val outboxGuidance: String = "",
 ) {
     /**
      * Copy refreshed from a folded daemon [state]: status and placement are

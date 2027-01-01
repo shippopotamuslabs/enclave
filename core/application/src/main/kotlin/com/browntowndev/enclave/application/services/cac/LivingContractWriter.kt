@@ -1,12 +1,20 @@
 package com.browntowndev.enclave.application.services.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.cacFailureErrorType
+import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.util.Clock
 import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+
+/** Bounded telemetry operation for contract-write failures (ENC-1466). */
+const val CAC_CONTRACT_WRITE_OPERATION: String = "cac.contract.write"
 
 /**
  * Writes the host living-document contract into a session workspace
@@ -14,15 +22,20 @@ import kotlinx.coroutines.CancellationException
  * outbox rule. Callers gate on a usable (RUNNING, not pending-stop)
  * binding; createAndBind, the PROVISIONING-to-RUNNING transition, and
  * reattach each attempt it, so a failed write heals on the next
- * transition instead of being lost. Best-effort per attempt: the
- * application layer has no logger, and a failed write must not fail
- * the bind. The tool descriptions point at this file, so a missing
- * write degrades guidance until the next heal point.
+ * transition instead of being lost. Best-effort per attempt: a failed
+ * write must not fail the bind, but it is no longer silent (ENC-1466) —
+ * it records a bounded telemetry failure outcome. The tool descriptions
+ * point at this file, so a missing write degrades guidance until the
+ * next heal point.
  */
-internal class LivingContractWriter(
-    private val cacSessionPort: CacSessionPort,
-    private val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
-) {
+class LivingContractWriter
+    @Inject
+    constructor(
+        private val cacSessionPort: CacSessionPort,
+        private val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
+        private val telemetry: Telemetry,
+        private val clock: Clock,
+    ) {
     /**
      * Edit contexts captured at bind time (ENC-1469), keyed by chat, so a
      * contract heal after the initial provisioning window expired carries
@@ -87,8 +100,15 @@ internal class LivingContractWriter(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Throwable) {
-            // Best-effort by design; see the class doc above.
+        } catch (error: Throwable) {
+            // Best-effort by design (see class doc), but never silent (ENC-1466).
+            telemetry.emitFailureOutcomeSafely(
+                operationName = CAC_CONTRACT_WRITE_OPERATION,
+                errorType = cacFailureErrorType(error),
+                isTerminal = false,
+                timestampMs = clock.currentTimeMillis(),
+                onFailure = {},
+            )
         }
     }
 }

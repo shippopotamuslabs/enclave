@@ -55,6 +55,8 @@ internal fun CacCreatedSessionDto.toDomain(): CacCreatedSession =
         provider = provider,
         workdir = workdir,
         status = CacSessionStatus.fromWire(status),
+        outboxDir = outboxDir.orEmpty(),
+        outboxGuidance = outboxGuidance.orEmpty(),
     )
 
 internal fun CacExecResultDto.toDomain(): CacExecOutcome =

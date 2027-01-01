@@ -49,6 +49,11 @@ class FakeCacSessionPort : CacSessionPort {
     /** Status a provisioning session settles into once its provisioning responses run out. */
     var settledStatus: CacSessionStatus = CacSessionStatus.RUNNING
 
+    /** Outbox placement reported by [createSession] (ENC-1466); empty by default. */
+    var createOutboxDir: String = ""
+
+    var createOutboxGuidance: String = ""
+
     private val provisioningResponsesBySession = linkedMapOf<String, Int>()
 
     var createFailure: CacRemoteException? = null
@@ -122,6 +127,8 @@ class FakeCacSessionPort : CacSessionPort {
                 provider = "local",
                 workdir = "/workspace",
                 status = createStatus,
+                outboxDir = createOutboxDir,
+                outboxGuidance = createOutboxGuidance,
             )
         provisioningResponsesBySession[sessionId] = provisioningGetStateResponses
         created
