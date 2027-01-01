@@ -221,6 +221,10 @@ Dashboard (`enclave-operation-outcomes-dashboard.json`, schemaVersion 39):
 | Volume — total outcomes by operation | `rate()` all outcomes by `operation_name,operation_outcome` (denominators) |
 | Loki by `correlation.id` | `{service_name=~".+"} \| enclave_event_type="OPERATION_OUTCOME" \| correlation_id="${correlation_id}"` |
 | Loki by `session.id` | Same shape with `session_id="${session_id}"` |
+| Ingestion true loss (401/403 stat, id 1330) | GCL `jsonPayload.event="otel_proxy_gate_rejected" AND (jsonPayload.status=401 OR jsonPayload.status=403)` |
+| Ingestion 429 retryable (stat, id 1331) | GCL same event + `jsonPayload.status=429` |
+| Upstream forward failures (stat, id 1332) | GCL `jsonPayload.event="otel_proxy_forward_failed"` |
+| Outbox stale drops (table, id 1333) | `sum by(drop_reason,drop_source)(increase(enclave_telemetry_outbox_dropped_total[$__range]))` — series name unverified live; no alert rule yet |
 
 Variables: `DS_PROMETHEUS`/`DS_LOKI` (datasource placeholders),
 `operation_name` (regex textbox, `.*`), `correlation_id` and `session_id`
@@ -427,16 +431,51 @@ plugin `googlecloud-logging-datasource`, placeholder
 "rejections / hour" (all reasons, not a failure subset).
 
 **Operation Outcomes (`enclave-operation-outcomes-dashboard.json`, full
-spec):** one additive stat panel `otel-rejections-stat` (id 1330) at the
-top (y=0, h=4; all pre-existing items shifted down 4, specs untouched).
-Same filter, server-logs datasource only — never client telemetry.
-Value is the rejection count in the dashboard window (stat reduce
-`count`); thresholds green below 1, red at 1+. Any positive count means
-ingestion was rejected at otelProxy in that window and the panels below
-may be blind. One sentence in "How to read this dashboard" (`panel-100`)
-points at the stat. This file had no stat panel to clone; the vizConfig
-follows the sibling stat shape in
-`enclave-inference-overview-dashboard.json` (`panel-10`).
+spec, version 7):** the top ingestion row now splits rejections by
+outcome instead of counting all of them together. All four panels use
+the server-logs datasource where noted — never client telemetry — with
+stat reduce `count` and thresholds green below 1, red at 1+.
+
+- `otel-rejections-stat` (id 1330) — **true loss only.** Filter
+  `jsonPayload.event="otel_proxy_gate_rejected" AND (jsonPayload.status=401 OR jsonPayload.status=403)`.
+  401 (unauthenticated) and 403 (not entitled) drop the upload.
+  Any positive count means telemetry was lost at otelProxy in that
+  window and the panels below may be blind.
+- `otel-rejections-429-stat` (id 1331, new) — **retryable 429s.**
+  Same event filter plus `jsonPayload.status=429`. A 429 rejects
+  now but the client retries later, so this panel measures delay,
+  not loss. The per-user limit was raised from 60 to 600
+  requests/hour (`OTEL_PROXY_RATE_LIMIT` in
+  `functions/src/security/callableGuard.ts`; landed with this spec
+  change), so post-change 429s mean a much heavier sender than the
+  old limit allowed.
+- `otel-forward-failed-stat` (id 1332, new) — **proxy 502 blind
+  spot.** Filter `jsonPayload.event="otel_proxy_forward_failed"`.
+  otelProxy returns a generic 502 for every forward failure, so
+  without this panel a total upload outage reads as silence. The
+  log lines carry `jsonPayload.failureClass` and
+  `jsonPayload.upstreamStatus`; split by those at apply time via
+  labelsToFields + Group by, as with the server-logs panels below.
+- `outbox-dropped-table` (id 1333, new) — **stale-drop blind spot.**
+  PromQL table
+  `sum by (drop_reason, drop_source) (increase(enclave_telemetry_outbox_dropped_total[$__range]))`
+  over the `enclave.telemetry.outbox.dropped` counter. The Mimir
+  series name and sanitized label names are **unverified live**, so
+  no alert rule covers this series yet (see Unverified below).
+
+Layout: the three stats share the top row (y=0, h=4, w=8 each), the
+drops table sits below "How to read this dashboard" (y=8, h=8), and
+all pre-existing items below shifted down 8. "How to read this
+dashboard" (`panel-100`) now points at the true-loss stat and names
+the adjacent 429 and forward-failure stats. The stat vizConfig shape
+follows the sibling stat in
+`enclave-inference-overview-dashboard.json` (`panel-10`), as before.
+
+**No new alert rules.** The drop-counter series name is unverified
+live, and the two log-based stats have no PromQL series to alert on,
+so `enclave-alert-rules.json` is unchanged by this work. Alerting on
+any of these signals waits until the series names are confirmed in
+Explore against live traffic.
 
 **Validation record (`gcloud logging read`, window
 2026-12-29T11:44:00Z..2026-12-30T11:55:00Z, filter above plus the window
@@ -445,24 +484,38 @@ timestamps):** exactly **1058** rows — `resource-exhausted` ×1047 (no
 `missing_bearer` ×2. Reference row present:
 `2026-12-30T11:37:50.956693Z reason=missing_bearer gateCode=unauthenticated
 status=401` (no `authErrorCode`). So `panel-133001` sums to 1058 over
-that window and the blindness stat fires (>0) for it. Both JSON files
-parse; the stat filter is byte-identical to the server-logs filter.
+that window. Under the current split panels, the true-loss stat
+(401/403) reads **11** over that window (9 + 2) and the 429 stat
+reads **1047** — historical record only; the window stays as the
+pre-split baseline. Both JSON files parse; the stat filters extend
+the server-logs event filter with `jsonPayload.status` terms.
 
 **Apply steps:** server logs — merge `panel-133001`/`panel-133002` and
 the new layout row into live `smmv9t4`, replace
 `${DS_GOOGLE_CLOUD_LOGGING}`, add the apply-time transformations above,
-re-validate the 1058 total in Grafana. Operation Outcomes — import the
-updated spec (or copy `otel-rejections-stat`); the
-`${DS_GOOGLE_CLOUD_LOGGING}` variable is now declared in the dashboard
-variables, so pick the Google Cloud Logging datasource at import (the
-server-logs partial spec panels still use the placeholder convention
-from ENC-1329), and verify the stat two ways:
+re-validate the 1058 total in Grafana. The server-logs panels keep
+the undifferentiated `otel_proxy_gate_rejected` filter on purpose:
+`panel-133001` already splits by `reason` + `authErrorCode` at apply
+time, so the 401/403 vs 429 split is visible there without a query
+change. Operation Outcomes — import the updated spec (version 7) or
+copy the four ingestion panels; the `${DS_GOOGLE_CLOUD_LOGGING}`
+variable is now declared in the dashboard variables, so pick the
+Google Cloud Logging datasource at import (the server-logs partial
+spec panels still use the placeholder convention from ENC-1329), and
+verify the stats two ways:
 (i) in a window containing known `otel_proxy_gate_rejected` rows (the
-reference window has 1058) the stat must show that count (>0, red),
-because it counts `timestamp`-field values = rows;
-(ii) in a window with zero rejections, record what the stat actually
-shows (0 vs No data) and adjust the panel text if No data would be
-misread as healthy.
+reference window above: true-loss 11, 429s 1047) each stat must show
+its slice count (>0, red), because it counts `timestamp`-field
+values = rows;
+(ii) in a window with zero rejections, record what each stat
+actually shows (0 vs No data) and adjust the panel text if No data
+would be misread as healthy.
+Also confirm in Explore whether
+`enclave_telemetry_outbox_dropped_total` with `drop_reason` /
+`drop_source` labels exists; if not, find the real series name
+before trusting the drops table. **Live import still pending:** no
+Grafana token exists on this machine, so none of the above has run
+against the live dashboard yet.
 
 **Client investigation (no code changed):** the bearer for OTLP export
 comes from a sync header supplier

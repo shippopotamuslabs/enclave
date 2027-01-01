@@ -217,6 +217,7 @@ class OtelTelemetryEmitterTest {
             correlationProvider = correlationProvider,
             loggerProvider = { fakeLogger() },
             meterProvider = { fakeMeter() },
+            isSdkRegistered = { true },
         )
     }
 
@@ -468,6 +469,7 @@ class OtelTelemetryEmitterTest {
                     correlationProvider = correlationProvider,
                     loggerProvider = { fakeLogger() },
                     meterProvider = { fakeMeter() },
+                    isSdkRegistered = { true },
                 )
             val outcome =
                 InferenceOutcome(
@@ -786,6 +788,33 @@ class OtelTelemetryEmitterTest {
         }
 
     @Test
+    fun `emitBatch reports failure when no SDK is registered globally`() =
+        runTest {
+            // Default providers read the real global SDK; no test (or app
+            // code) registers one in this JVM, so the global is the no-op.
+            val defaultEmitter =
+                OtelTelemetryEmitter(
+                    tokenCache = FirebaseIdTokenCache(FirebaseIdTokenProvider { "cached-token" }),
+                    correlationProvider = correlationProvider,
+                )
+            val outcome =
+                InferenceOutcome(
+                    eventId = TelemetryEventId("evt-noop-sdk"),
+                    timestampMs = 1_716_854_400_000L,
+                    provider = TelemetryProviderName("OpenAI"),
+                    modelId = TelemetryModelId("gpt-test"),
+                    latencyMs = 1L,
+                    tokenCount = null,
+                    costUsd = null,
+                    success = true,
+                )
+
+            val result = defaultEmitter.emitBatch(listOf(outcome.toEntity()))
+
+            assertTrue(result.isFailure)
+        }
+
+    @Test
     fun `proxy base url derives from project id`() {
         assertEquals(
             "https://us-central1-enclave-497101.cloudfunctions.net/otelProxy",
@@ -834,6 +863,7 @@ class OtelTelemetryEmitterTest {
                     correlationProvider = correlationProvider,
                     loggerProvider = { fakeLogger() },
                     meterProvider = { throw IllegalStateException("meter boom") },
+                    isSdkRegistered = { true },
                 )
 
             withRecordingDebugLog { logging ->
