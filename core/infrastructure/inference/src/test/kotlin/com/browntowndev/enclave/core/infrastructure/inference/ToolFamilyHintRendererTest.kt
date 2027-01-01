@@ -109,33 +109,22 @@ class ToolFamilyHintRendererTest {
     }
 
     @Test
-    fun `x companion hints render with every battery term on every path when gated on`() {
-        strategies.forEach { (strategy, compact, label) ->
-            val prompt = compose(xCompanionCatalog(), strategy, compact)
-            assertTrue(prompt.contains(heading(ToolFamily.X_COMPANION)), label)
-            ToolFamily.X_COMPANION.activationTerms.forEach { term ->
-                assertTrue(prompt.contains(term), "$label must contain activation term: $term")
-            }
-        }
-    }
+    fun `x companion hints render with every battery term on every path when gated on`() =
+        assertFamilyTerms(ToolFamily.X_COMPANION)
 
     @Test
-    fun `media hints render with every battery term on every path when gated on`() {
-        strategies.forEach { (strategy, compact, label) ->
-            val prompt = compose(fullMediaCatalog(), strategy, compact)
-            assertTrue(prompt.contains(heading(ToolFamily.MEDIA)), label)
-            ToolFamily.MEDIA.activationTerms.forEach { term ->
-                assertTrue(prompt.contains(term), "$label must contain activation term: $term")
-            }
-        }
-    }
+    fun `media hints render with every battery term on every path when gated on`() =
+        assertFamilyTerms(ToolFamily.MEDIA)
 
     @Test
-    fun `library hints render with every battery term on every path when gated on`() {
+    fun `library hints render with every battery term on every path when gated on`() =
+        assertFamilyTerms(ToolFamily.LIBRARY)
+
+    private fun assertFamilyTerms(family: ToolFamily) {
         strategies.forEach { (strategy, compact, label) ->
-            val prompt = compose(libraryCatalog(), strategy, compact)
-            assertTrue(prompt.contains(heading(ToolFamily.LIBRARY)), label)
-            ToolFamily.LIBRARY.activationTerms.forEach { term ->
+            val prompt = compose(anchorCatalog(family), strategy, compact)
+            assertTrue(prompt.contains(heading(family)), label)
+            family.activationTerms.forEach { term ->
                 assertTrue(prompt.contains(term), "$label must contain activation term: $term")
             }
         }
@@ -217,14 +206,9 @@ class ToolFamilyHintRendererTest {
             catalogEntry(ToolDefinition.MANAGE_MEMORIES.name),
         )
 
-    private fun xCompanionCatalog(): List<ToolCatalogEntry> =
-        ToolFamily.X_COMPANION.anchorToolNames.map { catalogEntry(it) }
+    private fun anchorCatalog(family: ToolFamily): List<ToolCatalogEntry> =
+        family.anchorToolNames.map { catalogEntry(it) }
 
-    private fun fullMediaCatalog(): List<ToolCatalogEntry> =
-        ToolFamily.MEDIA.anchorToolNames.map { catalogEntry(it) }
-
-    private fun libraryCatalog(): List<ToolCatalogEntry> =
-        ToolFamily.LIBRARY.anchorToolNames.map { catalogEntry(it) }
     @Test
     fun `coding hint points at the living contract file`() {
         assertTrue(
