@@ -20,13 +20,6 @@ internal fun ChatPendingDialogsHost(
     uiState: ChatUiState,
     onSharedChatImportCancelled: () -> Unit,
 ) {
-    uiState.pendingOutboundToolConfirmation?.let { pending ->
-        OutboundToolConfirmationDialog(
-            pending = pending,
-            onApprove = { viewModel.chatGenerationActions.onApproveOutboundToolConfirmation(it) },
-            onDeny = { viewModel.chatGenerationActions.onDenyOutboundToolConfirmation(it) },
-        )
-    }
     (uiState.shareState as? ShareState.PendingImportConfirmation)?.let { pendingImport ->
         SharedChatImportDialog(
             pendingImport = pendingImport,
@@ -65,69 +58,6 @@ internal fun SharedChatImportDialog(
                 text = stringResource(R.string.shared_chat_import_cancel_action),
                 onClick = onCancel,
                 enabled = !pendingImport.isImporting,
-            )
-        },
-    )
-}
-
-@Composable
-internal fun OutboundToolConfirmationDialog(
-    pending: OutboundToolConfirmationUi,
-    onApprove: (String) -> Unit,
-    onDeny: (String) -> Unit,
-) {
-    EnclaveAlertDialog(
-        onDismissRequest = { onDeny(pending.requestId) },
-        title = { Text(text = stringResource(R.string.outbound_tool_confirm_title)) },
-        text = {
-            Text(
-                text = stringResource(R.string.outbound_tool_confirm_body, pending.toolName),
-            )
-        },
-        confirmButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.outbound_tool_confirm_allow),
-                onClick = { onApprove(pending.requestId) },
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.outbound_tool_confirm_block),
-                onClick = { onDeny(pending.requestId) },
-            )
-        },
-    )
-}
-
-@Composable
-internal fun CacStartConfirmDialog(
-    confirm: CacSessionStartConfirmUi,
-    onConfirmed: () -> Unit,
-    onDismissed: () -> Unit,
-) {
-    EnclaveAlertDialog(
-        onDismissRequest = onDismissed,
-        title = { Text(text = stringResource(R.string.cac_confirm_title)) },
-        text = {
-            Text(
-                text =
-                    if (confirm.project.isNotBlank()) {
-                        stringResource(R.string.cac_confirm_body, confirm.environment, confirm.project)
-                    } else {
-                        stringResource(R.string.cac_confirm_body_no_project, confirm.environment)
-                    },
-            )
-        },
-        confirmButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.cac_confirm_action),
-                onClick = onConfirmed,
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.cac_confirm_cancel),
-                onClick = onDismissed,
             )
         },
     )

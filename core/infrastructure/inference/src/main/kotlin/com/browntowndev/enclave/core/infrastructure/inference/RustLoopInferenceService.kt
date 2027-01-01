@@ -9,7 +9,6 @@ import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort
 import com.browntowndev.enclave.application.telemetry.Telemetry
@@ -17,7 +16,6 @@ import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
-import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.appendonly.clearAppendOnlyOnRustCompactionBoundary
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
@@ -94,7 +92,6 @@ class RustLoopInferenceService(
     private val deviceEnvironmentRepository: DeviceEnvironmentPort,
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val monotonicToolActivation: MonotonicToolActivationPort,
-    private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
     private val cacCodingGateWiring: CacCodingGateWiring,
     private val telemetry: Telemetry,
     private val turnSessionRegistry: TurnSessionRegistry? = null,
@@ -105,7 +102,6 @@ class RustLoopInferenceService(
     private val cacCodingToolGate =
         CacCodingToolGate(
             cacCodingGateWiring.lifecycle,
-            outboundToolConfirmationPort,
             cacCodingGateWiring.entitlementPort,
             cacCodingGateWiring.livingDocumentEditContext,
         )
@@ -144,7 +140,6 @@ class RustLoopInferenceService(
                     agentLoopPort = agentLoopPort,
                     cacCodingToolGate = cacCodingToolGate,
                 ),
-            outboundToolConfirmationPort = outboundToolConfirmationPort,
         )
 
     override fun sendPrompt(
@@ -162,7 +157,7 @@ class RustLoopInferenceService(
             val attemptOutcomeEmitted = AtomicBoolean(false)
             val lastAttemptFailed = AtomicBoolean(false)
             try {
-                val taintTracker = seedRustLoopTurn(prompt = prompt, options = options)
+                seedRustLoopTurn(options = options)
                 val history = transcriptBuilder.buildHistory(options.chatId, conversationHistory.toList())
                 val userContent = buildUserContent(prompt, options)
                 val initialMessages = history + listOf(ChatMessage(Role.USER, userContent))
@@ -179,7 +174,6 @@ class RustLoopInferenceService(
                 val host =
                     buildRustLoopHost(
                         options = options,
-                        taintTracker = taintTracker,
                         harnessOutputBuffer = harnessOutputBuffer,
                         modelTurnInProgress = context.modelTurnInProgress,
                         telemetrySequenceIndex = telemetrySequenceIndex,
@@ -249,24 +243,13 @@ class RustLoopInferenceService(
         val lastAttemptFailed: AtomicBoolean = AtomicBoolean(false),
     )
 
-    private fun seedRustLoopTurn(
-        prompt: String,
-        options: GenerationOptions,
-    ): AgentTurnTaintTracker {
+    private fun seedRustLoopTurn(options: GenerationOptions) {
         activeChatId = options.chatId
         toolActivationRegistry.seedTurn(options.activeTools.map { it.name })
-        val taintTracker = AgentTurnTaintTracker()
-        val hasUntrustedContent =
-            options.hasUntrustedContext || options.includedFiles.isNotEmpty() || prompt.contains("File attached:")
-        if (hasUntrustedContent) {
-            taintTracker.markUntrustedExternalContent()
-        }
-        return taintTracker
     }
 
     private fun buildRustLoopHost(
         options: GenerationOptions,
-        taintTracker: AgentTurnTaintTracker,
         harnessOutputBuffer: HarnessOutputSanitizer.StreamBuffer,
         modelTurnInProgress: AtomicBoolean,
         telemetrySequenceIndex: AtomicInteger,
@@ -276,7 +259,6 @@ class RustLoopInferenceService(
         RustLoopAgentLoopHost(
             inner = inner,
             options = options,
-            taintTracker = taintTracker,
             rustLoopToolExecutor = rustLoopToolExecutor,
             compactionSummarizerDelegate = compactionSummarizerDelegate,
             rollingSummarizer = rollingSummarizer,

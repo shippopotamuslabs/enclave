@@ -69,6 +69,7 @@ internal class ChatRepositoryImplPersistDelegate(
                 ) ?: params.content,
             messageState = params.messageState,
             failureKind = params.failureKind,
+            failureCorrelationId = params.failureCorrelationId,
             pipelineStep = params.pipelineStep,
             webSearchSources = params.webSearchSources.map { SensitiveEntityFieldEncryptors.encrypt(it.toEntity(), healer) },
             mediaUrisJson =

@@ -48,6 +48,8 @@ class LivingDocumentContractTest {
         assertTrue(generalStart >= 0, text)
         assertTrue(annexStart > generalStart, text)
         val general = text.substring(0, annexStart)
+        assertTrue(general.contains("host machinery"))
+        assertTrue(general.contains("talk only about the work and the deliverable"))
         assertTrue(general.contains("Move finished deliverables into outbox/"))
         assertTrue(general.contains("outbox/outbox-manifest.json"))
         assertFalse(general.contains("window.CACBridge"), "bridge rules belong to the HTML annex")

@@ -22,10 +22,6 @@ enum class CacToolErrorCode(
         "coding_session_provisioning",
         "The coding session is still provisioning. Retry shortly.",
     ),
-    CODING_SESSION_CONFIRMATION_DECLINED(
-        "coding_session_confirmation_declined",
-        "The user declined to start a coding session.",
-    ),
     INVALID_PATH(
         "invalid_path",
         "Invalid path. Paths must be relative to the coding session workspace.",

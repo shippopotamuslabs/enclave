@@ -137,6 +137,26 @@ suspend fun Telemetry.emitCloudSteerDiscardSafely(
 }
 
 /**
+ * Emits a bounded non-terminal MODEL_NOT_READY outcome for a degrade that
+ * keeps the turn usable without the embedding model (ENC-1474). Callers keep
+ * their operation-name constants at the call site.
+ */
+suspend fun Telemetry.emitModelNotReadyDegradeSafely(
+    operationName: String,
+    timestampMs: Long,
+    onFailure: (Throwable) -> Unit,
+) {
+    emitFailureOutcomeSafely(
+        operationName = operationName,
+        errorType = OperationErrorType.MODEL_NOT_READY,
+        isTerminal = false,
+        timestampMs = timestampMs,
+        correlationId = null,
+        onFailure = onFailure,
+    )
+}
+
+/**
  * Emits a bounded `cloud.steer.feed` success outcome so discard-rate alerts
  * have a denominator (ENC-1282).
  */

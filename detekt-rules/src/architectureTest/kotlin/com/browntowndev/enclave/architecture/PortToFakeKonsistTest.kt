@@ -216,7 +216,6 @@ class PortToFakeKonsistTest {
                 "com.browntowndev.enclave.application.port.inference.EmbeddingRegenerationStorePort",
                 "com.browntowndev.enclave.application.port.inference.LlamaEnginePort",
                 "com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort",
-                "com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort",
                 "com.browntowndev.enclave.application.port.inference.PipelineExecutorPort",
                 "com.browntowndev.enclave.application.port.inference.ToolEnvelopeParserPort",
                 "com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort",

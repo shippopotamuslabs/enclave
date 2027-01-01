@@ -2,8 +2,6 @@ package com.browntowndev.enclave.feature.chat
 
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutionEventPort
 import com.browntowndev.enclave.application.port.media.TtsPlaybackControllerPort
 import com.browntowndev.enclave.application.port.repository.ChatPort
@@ -19,10 +17,8 @@ import com.browntowndev.enclave.application.usecase.inference.ActiveChatTurnSnap
 import com.browntowndev.enclave.application.usecase.inference.CancelInferenceUseCase
 import com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ObserveToolExecutionEventsUseCase
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
-import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUseCase
 import com.browntowndev.enclave.application.usecase.media.ControlTtsPlaybackUseCase
 import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase
@@ -140,7 +136,6 @@ object ChatViewModelTestSupport {
         stageImageAttachmentUseCase: StageImageAttachmentUseCase,
         uiSelectionRepository: UiSelectionPort = FakeUiSelectionRepository(),
         inferenceTelemetryRepositoryPort: FakeInferenceTelemetryPort = FakeInferenceTelemetryPort(),
-        outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         setDefaultModelUseCase: com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase =
             com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase(),
         optionalPackUseCases: com.browntowndev.enclave.application.usecase.download.InFeatureOptionalPackUseCases =
@@ -325,10 +320,6 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase(
                         DenyAllowedExtractUrlStorePort,
                     ),
-                requestOutboundToolConfirmationUseCase =
-                    com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase(
-                        outboundToolConfirmationPort,
-                    ),
                 parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                 activeChatIdOwner = inferenceOrchestrator,
                 toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
@@ -399,10 +390,6 @@ object ChatViewModelTestSupport {
                         ChatToolDeps(
                             errorHandler = errorHandler,
                             inferenceLockManager = inferenceLockManager,
-                            observeOutboundToolConfirmation =
-                                ObserveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
-                            resolveOutboundToolConfirmation =
-                                ResolveOutboundToolConfirmationUseCase(outboundToolConfirmationPort),
                             optionalPackCoordinator =
                                 InFeatureOptionalPackCoordinator(
                                     optionalPackUseCases = optionalPackUseCases,

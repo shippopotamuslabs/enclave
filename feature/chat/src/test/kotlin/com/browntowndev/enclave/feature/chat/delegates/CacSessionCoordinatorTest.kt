@@ -483,7 +483,7 @@ class CacSessionCoordinatorTest {
     }
 
     @Test
-    fun `confirming start creates the binding and the banner follows`() =
+    fun `starting from the chooser creates the binding and the banner follows`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"), env("default"))
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
@@ -492,15 +492,12 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.onEnvironmentSelected("default")
 
-            coordinator.requestStart()
-            val confirm = coordinator.uiState.value.pendingStartConfirm
-            assertEquals("default", confirm?.environment)
-            assertEquals("cac-live-test", confirm?.project)
+            coordinator.requestStart(backgroundScope)
             assertEquals(null, coordinator.uiState.value.chooser)
-
-            coordinator.confirmStart(backgroundScope)
             runCurrent()
             assertTrue(lifecyclePort.calls.contains("createAndBind:chat-1"))
+            assertEquals("default", lifecyclePort.binding("chat-1")?.environment)
+            assertEquals("cac-live-test", lifecyclePort.binding("chat-1")?.project)
             assertEquals(
                 CacSessionPhaseUi.RUNNING,
                 coordinator.uiState.value.banner
@@ -517,12 +514,11 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.openChooser(backgroundScope)
             runCurrent()
-            coordinator.requestStart()
-
-            coordinator.confirmStart(backgroundScope)
+            coordinator.requestStart(backgroundScope)
             runCurrent()
 
-            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            assertEquals(false, coordinator.uiState.value.isStarting)
+            assertTrue(lifecyclePort.calls.contains("createAndBind:chat-1"))
             assertTrue(errorHandler.handledUserMessages.any { it.contains("Sign in again") })
         }
 
@@ -599,7 +595,6 @@ class CacSessionCoordinatorTest {
 
             assertEquals(CacAccessUi.Hidden, coordinator.uiState.value.access)
             assertEquals(null, coordinator.uiState.value.chooser)
-            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
         }
 
     @Test
@@ -610,9 +605,7 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.openChooser(backgroundScope)
             runCurrent()
-            coordinator.requestStart()
-
-            coordinator.confirmStart(backgroundScope)
+            coordinator.requestStart(backgroundScope)
             assertEquals(true, coordinator.uiState.value.isStarting)
             coordinator.openChooser(backgroundScope)
             runCurrent()
@@ -623,7 +616,7 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `openChooser works in a fresh chat without persisting until confirmStart`() =
+    fun `openChooser works in a fresh chat without persisting until start`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"))
             chatIdFlow.value = null
@@ -642,8 +635,7 @@ class CacSessionCoordinatorTest {
                 ensureCalls++
                 com.browntowndev.enclave.domain.model.chat.ChatId("fresh-chat-1")
             }
-            coordinator.requestStart()
-            coordinator.confirmStart(backgroundScope)
+            coordinator.requestStart(backgroundScope)
             runCurrent()
 
             assertEquals(1, ensureCalls)
@@ -651,7 +643,7 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `confirmStart surfaces an error when persisting a fresh chat fails`() =
+    fun `start surfaces an error when persisting a fresh chat fails`() =
         runTest {
             sessionPort.environments = listOf(env("stratum"))
             chatIdFlow.value = null
@@ -663,8 +655,7 @@ class CacSessionCoordinatorTest {
 
             coordinator.openChooser(backgroundScope)
             runCurrent()
-            coordinator.requestStart()
-            coordinator.confirmStart(backgroundScope)
+            coordinator.requestStart(backgroundScope)
             runCurrent()
 
             assertEquals(false, coordinator.uiState.value.isStarting)
@@ -733,8 +724,11 @@ class CacSessionCoordinatorTest {
             assertEquals(GitHubRepoPickerUiState.Ready(listOf("a/one", "cac-live-test")), coordinator.uiState.value.chooser?.repoPicker)
             assertEquals("cac-live-test", coordinator.uiState.value.chooser?.project)
             coordinator.onRepositorySelected("a/one")
-            coordinator.requestStart()
-            assertEquals("a/one", coordinator.uiState.value.pendingStartConfirm?.project)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("a/one", lifecyclePort.binding("chat-1")?.project)
+            assertEquals("stratum", lifecyclePort.binding("chat-1")?.environment)
         }
 
     @Test
@@ -747,25 +741,34 @@ class CacSessionCoordinatorTest {
             coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Disconnected(), coordinator.uiState.value.chooser?.repoPicker)
-            coordinator.requestStart()
-            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
-            coordinator.dismissPendingSheets()
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("cac-live-test", lifecyclePort.binding("chat-1")?.project)
+            coordinator.stopSession(backgroundScope)
+            runCurrent()
 
             gitHubPort.seededState = GitHubConnectionResult.Success(GitHubConnectionState.Connected("octocat", emptyList()))
             coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Empty, coordinator.uiState.value.chooser?.repoPicker)
-            coordinator.requestStart()
-            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
-            coordinator.dismissPendingSheets()
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("cac-live-test", lifecyclePort.binding("chat-1")?.project)
+            coordinator.stopSession(backgroundScope)
+            runCurrent()
 
             gitHubPort.failure = GitHubConnectionResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO)
             coordinator.openChooser(backgroundScope)
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Failed(), coordinator.uiState.value.chooser?.repoPicker)
-            coordinator.requestStart()
-            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
-            coordinator.dismissPendingSheets()
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("cac-live-test", lifecyclePort.binding("chat-1")?.project)
+            coordinator.stopSession(backgroundScope)
+            runCurrent()
 
             gitHubPort.failure = null
             gitHubPort.seededState = GitHubConnectionResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
@@ -773,8 +776,10 @@ class CacSessionCoordinatorTest {
             runCurrent()
             assertEquals(GitHubRepoPickerUiState.Hidden, coordinator.uiState.value.chooser?.repoPicker)
             assertEquals("cac-live-test", coordinator.uiState.value.chooser?.project)
-            coordinator.requestStart()
-            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("cac-live-test", lifecyclePort.binding("chat-1")?.project)
         }
 
     @Test
@@ -807,9 +812,11 @@ class CacSessionCoordinatorTest {
             assertEquals(CacAccess.Live, exit.cacAccess)
             assertEquals(true, exit.settled)
 
-            coordinator.requestStart()
-            assertEquals("stratum", coordinator.uiState.value.pendingStartConfirm?.environment)
-            assertEquals("cac-live-test", coordinator.uiState.value.pendingStartConfirm?.project)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("stratum", lifecyclePort.binding("chat-1")?.environment)
+            assertEquals("cac-live-test", lifecyclePort.binding("chat-1")?.project)
         }
 
     @Test
@@ -833,9 +840,12 @@ class CacSessionCoordinatorTest {
             assertEquals(false, chooser?.isStartBlocked)
             assertEquals(true, chooser?.canStart)
 
-            coordinator.requestStart()
-            assertEquals("stratum", coordinator.uiState.value.pendingStartConfirm?.environment)
-            assertEquals("", coordinator.uiState.value.pendingStartConfirm?.project)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("stratum", lifecyclePort.binding("chat-1")?.environment)
+            // The blank project goes in as null; the fake substitutes its own default.
+            assertEquals("default", lifecyclePort.binding("chat-1")?.project)
         }
 
     @Test
@@ -852,12 +862,14 @@ class CacSessionCoordinatorTest {
             coordinator.onFromGitHubClicked()
             assertEquals(CacChooserStepUi.RepoPicker(), coordinator.uiState.value.chooser?.step)
             assertEquals(false, coordinator.uiState.value.chooser?.canStart)
-            coordinator.requestStart()
-            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(CacChooserStepUi.RepoPicker(), coordinator.uiState.value.chooser?.step)
+            assertTrue(lifecyclePort.calls.none { it.startsWith("createAndBind:") })
             coordinator.onRepoPickerContinue(backgroundScope)
             runCurrent()
             assertEquals(CacChooserStepUi.RepoPicker(), coordinator.uiState.value.chooser?.step)
-            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            assertTrue(lifecyclePort.calls.none { it.startsWith("createAndBind:") })
         }
 
     @Test
@@ -1247,13 +1259,17 @@ class CacSessionCoordinatorTest {
 
             assertEquals("drafty", coordinator.uiState.value.chooser?.selectedEnvironment)
             assertEquals(true, coordinator.uiState.value.chooser?.isStartBlocked)
-            coordinator.requestStart()
-            assertEquals(null, coordinator.uiState.value.pendingStartConfirm)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals("drafty", coordinator.uiState.value.chooser?.selectedEnvironment)
+            assertTrue(lifecyclePort.calls.none { it.startsWith("createAndBind:") })
 
             coordinator.onEnvironmentSelected("pub")
             assertEquals(false, coordinator.uiState.value.chooser?.isStartBlocked)
-            coordinator.requestStart()
-            assertEquals("pub", coordinator.uiState.value.pendingStartConfirm?.environment)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.chooser)
+            assertEquals("pub", lifecyclePort.binding("chat-1")?.environment)
         }
 
     @Test

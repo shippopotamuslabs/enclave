@@ -97,7 +97,7 @@ class ChatRepositorySyncTest {
     @Test
     fun `updateMessageState triggers sync`() =
         runTest {
-            repository.updateMessageState(MessageId("id"), MessageState.COMPLETE, null)
+            repository.updateMessageState(MessageId("id"), MessageState.COMPLETE, null, null)
 
             assertEquals(1, syncTrigger.triggerCalls)
         }

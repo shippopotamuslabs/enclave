@@ -12,7 +12,6 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.OnDeviceInferenceCancellationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
@@ -22,6 +21,7 @@ import com.browntowndev.enclave.application.port.repository.ActiveModelProviderP
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.update.InstalledAppVersionPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.infrastructure.inference.AndroidLlamaInferenceFiles
 import com.browntowndev.enclave.core.infrastructure.inference.ConversationManagerImpl
 import com.browntowndev.enclave.core.infrastructure.inference.ImageDownscaler
@@ -107,9 +107,9 @@ abstract class EngineModule {
             toolSearchResolverPort: ToolSearchResolverPort,
             modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
             externalFilesDirectory: ExternalFilesDirectoryPort,
-            outboundToolConfirmationPort: OutboundToolConfirmationPort,
             cryptoManager: CryptoManagerPort,
             toolArgumentsCodecPort: ToolArgumentsCodecPort,
+            telemetry: Telemetry,
         ): ConversationManagerPort =
             ConversationManagerImpl(
                 externalFilesDirectory = externalFilesDirectory,
@@ -121,8 +121,8 @@ abstract class EngineModule {
                 monotonicToolActivation = monotonicToolActivation,
                 toolSearchEmbeddingCache = toolSearchEmbeddingCache,
                 toolSearchResolverPort = toolSearchResolverPort,
-                outboundToolConfirmationPort = outboundToolConfirmationPort,
                 modelIntegrityVerifier = modelIntegrityVerifier,
+                telemetry = telemetry,
                 imageToPngBytes = { uri ->
                     // ENC-356 slice C: decrypt encrypted-at-rest chat images in
                     // memory for the on-device LiteRT path; locked/corrupt fails closed.

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.toolsearch
 
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.inference.LiteRtNativeToolNames
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
@@ -109,15 +110,28 @@ class ToolSearchResolverCore
                 .take(inputs.effectiveLimit)
         matches = filterMatchesForStrategy(matches, inputs.strategy)
         val topBm25Score = matches.firstOrNull()?.score ?: 0.0
-        if (matches.isEmpty() || topBm25Score < ToolSearchThresholds.TAU_BM25) {
-            matches =
-                embeddingSearch(
-                    queryEmbedding = inputs.embeddingEngine.getEmbedding(inputs.trimmedQuery),
-                    searchIndex = inputs.searchIndex,
-                    descriptionsByName = inputs.descriptionsByName,
-                    limit = inputs.effectiveLimit,
-                )
-            matches = filterMatchesForStrategy(matches, inputs.strategy)
+        // ENC-1474: a BM25-only index (degraded catalog build) has no
+        // embeddings to fall back to, and a not-ready embedding engine must
+        // not escape either path — weak queries keep their BM25 matches.
+        if ((matches.isEmpty() || topBm25Score < ToolSearchThresholds.TAU_BM25) &&
+            inputs.searchIndex.embeddingsByToolName.isNotEmpty()
+        ) {
+            val queryEmbedding =
+                try {
+                    inputs.embeddingEngine.getEmbedding(inputs.trimmedQuery)
+                } catch (_: EmbeddingModelNotReadyException) {
+                    null
+                }
+            if (queryEmbedding != null) {
+                matches =
+                    embeddingSearch(
+                        queryEmbedding = queryEmbedding,
+                        searchIndex = inputs.searchIndex,
+                        descriptionsByName = inputs.descriptionsByName,
+                        limit = inputs.effectiveLimit,
+                    )
+                matches = filterMatchesForStrategy(matches, inputs.strategy)
+            }
         }
         return matches
     }

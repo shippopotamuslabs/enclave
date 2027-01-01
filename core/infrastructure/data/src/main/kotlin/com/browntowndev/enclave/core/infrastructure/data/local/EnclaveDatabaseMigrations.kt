@@ -330,6 +330,17 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1474 (schema v20): message gains one nullable
+    // failure_correlation_id column (support correlation reference for
+    // FAILED rows, persisted alongside failure_kind); existing rows read
+    // it as NULL.
+    val MIGRATION_19_20 =
+        object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE message ADD COLUMN failure_correlation_id TEXT")
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -351,6 +362,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_16_17,
             MIGRATION_17_18,
             MIGRATION_18_19,
+            MIGRATION_19_20,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

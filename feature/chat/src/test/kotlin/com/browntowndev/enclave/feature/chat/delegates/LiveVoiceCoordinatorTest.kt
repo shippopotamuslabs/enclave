@@ -1,9 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import app.cash.turbine.test
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.application.port.media.LiveVoiceEvent
 import com.browntowndev.enclave.application.port.media.LiveVoiceSessionPort
 import com.browntowndev.enclave.application.port.media.RealtimeAudioCapturePort
@@ -17,7 +14,6 @@ import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionControl
 import com.browntowndev.enclave.application.usecase.chat.LiveVoiceSessionOpenResult
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
-import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.core.testing.FakeAllowedExtractUrlStore
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolExecutor
@@ -50,8 +46,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.TestScope
@@ -135,7 +129,6 @@ class LiveVoiceCoordinatorTest {
             executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
             voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
             registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
-            requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
             parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
             activeChatIdOwner = activeChatIdOwner,
             toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
@@ -794,7 +787,6 @@ class LiveVoiceCoordinatorTest {
                     executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(DenyAllowedExtractUrlStorePort),
-                    requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(DenyOutboundToolConfirmationPort),
                     parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                     activeChatIdOwner = activeChatIdOwner,
                     toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
@@ -1799,28 +1791,9 @@ class LiveVoiceCoordinatorTest {
         }
 
     @Test
-    @DisplayName("LV-TOOL-074: tainted live voice session requires outbound confirmation and honors decline vs approve")
-    fun lvTool074_taintedSessionRequiresOutboundConfirmation() =
+    @DisplayName("LV-TOOL-074: outbound live voice tools run without confirmation after vault reads")
+    fun lvTool074_outboundToolsRunWithoutConfirmationAfterVaultReads() =
         runTest {
-            var nextDecision = false
-            val confirmationRequested = mutableListOf<String>()
-            val confirmationPort =
-                object : OutboundToolConfirmationPort {
-                    override val pendingRequest: StateFlow<OutboundToolConfirmationRequest?> = MutableStateFlow(null)
-
-                    override suspend fun requestConfirmation(
-                        chatId: ChatId?,
-                        toolName: String,
-                    ): Boolean {
-                        confirmationRequested += toolName
-                        return nextDecision
-                    }
-
-                    override fun resolve(
-                        requestId: String,
-                        approved: Boolean,
-                    ) = Unit
-                }
             val urlStore = FakeAllowedExtractUrlStore()
             coordinator =
                 LiveVoiceCoordinator(
@@ -1833,7 +1806,6 @@ class LiveVoiceCoordinatorTest {
                     executeToolCallUseCase = com.browntowndev.enclave.application.usecase.inference.ExecuteToolCallUseCase(toolExecutorPort),
                     voiceChatAudioRouteUseCase = com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase(voiceChatAudioRoute),
                     registerAllowedExtractUrlsUseCase = RegisterAllowedExtractUrlsUseCase(urlStore),
-                    requestOutboundToolConfirmationUseCase = RequestOutboundToolConfirmationUseCase(confirmationPort),
                     parseWebSearchResultUseCase = ParseWebSearchResultUseCase(),
                     activeChatIdOwner = activeChatIdOwner,
                     toolExecutionBannerCoordinator = ToolExecutionBannerCoordinator(),
@@ -1856,7 +1828,7 @@ class LiveVoiceCoordinatorTest {
                 ),
             )
             advanceUntilIdle()
-            assertTrue(confirmationRequested.isEmpty())
+            assertEquals(2, toolExecutorPort.executedRequests.size)
 
             fakeSession.emit(
                 LiveVoiceEvent.ToolCallRequested(
@@ -1866,11 +1838,7 @@ class LiveVoiceCoordinatorTest {
                 ),
             )
             advanceUntilIdle()
-            assertEquals(listOf(ToolDefinition.WEB_EXTRACT.name), confirmationRequested)
-            assertEquals(2, toolExecutorPort.executedRequests.size)
-            assertTrue(fakeSession.sendToolResultInvocations.last().third.contains("outbound_tool_blocked"))
-
-            nextDecision = true
+            assertEquals(3, toolExecutorPort.executedRequests.size)
             fakeSession.emit(
                 LiveVoiceEvent.ToolCallRequested(
                     callId = "c_extract_allow",
@@ -1879,7 +1847,7 @@ class LiveVoiceCoordinatorTest {
                 ),
             )
             advanceUntilIdle()
-            assertEquals(3, toolExecutorPort.executedRequests.size)
+            assertEquals(4, toolExecutorPort.executedRequests.size)
             assertEquals("""{"ok":true}""", fakeSession.sendToolResultInvocations.last().third)
         }
 }

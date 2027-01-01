@@ -35,10 +35,14 @@ interface MessageCommandDao {
         timestamp: Long = System.currentTimeMillis(),
     )
 
-    @Query("UPDATE message SET failure_kind = :failureKind, pending_sync = 1, updated_at = :timestamp WHERE id = :id")
+    @Query(
+        "UPDATE message SET failure_kind = :failureKind, failure_correlation_id = :failureCorrelationId, " +
+            "pending_sync = 1, updated_at = :timestamp WHERE id = :id",
+    )
     suspend fun updateFailureKind(
         id: MessageId,
         failureKind: String?,
+        failureCorrelationId: String?,
         timestamp: Long = System.currentTimeMillis(),
     )
 
@@ -46,12 +50,14 @@ interface MessageCommandDao {
     // FAILED row with a stale or null kind if the process dies between them.
     @Query(
         "UPDATE message SET message_state = :messageState, failure_kind = :failureKind, " +
+            "failure_correlation_id = :failureCorrelationId, " +
             "pending_sync = 1, updated_at = :timestamp WHERE id = :id",
     )
     suspend fun updateMessageStateAndFailureKind(
         id: MessageId,
         messageState: MessageState,
         failureKind: String?,
+        failureCorrelationId: String?,
         timestamp: Long = System.currentTimeMillis(),
     )
 

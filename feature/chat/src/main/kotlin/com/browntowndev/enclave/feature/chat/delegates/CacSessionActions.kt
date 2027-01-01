@@ -6,8 +6,8 @@ import kotlinx.coroutines.CoroutineScope
 
 /**
  * CAC session lifecycle actions for
- * [com.browntowndev.enclave.feature.chat.ChatViewModel] (ENC-1395): start
- * confirmation, paywall and banner dismissal, workbench/working-diff
+ * [com.browntowndev.enclave.feature.chat.ChatViewModel] (ENC-1395):
+ * paywall and banner dismissal, workbench/working-diff
  * navigation, and session stop. Session state lives in
  * [CacSessionCoordinator].
  */
@@ -20,13 +20,9 @@ class CacSessionActions(
     private val cacSessionCoordinator: CacSessionCoordinator
         get() = sessionDeps.cacSessionCoordinator
 
-    fun onCacStartSessionClick() = cacSessionCoordinator.requestStart()
+    fun onCacStartSessionClick() = cacSessionCoordinator.requestStart(scope)
 
-    fun onCacStartConfirmed() = cacSessionCoordinator.confirmStart(scope)
-
-    fun onCacStartDismissed() = cacSessionCoordinator.dismissPendingSheets()
-
-    fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPendingSheets()
+    fun onCacPaywallDismissed() = cacSessionCoordinator.dismissPaywall()
 
     fun onCacWorkbenchClick(onNavigateToWorkbench: () -> Unit) {
         cacSessionCoordinator.onCacAccessClick(onNavigateToWorkbench)

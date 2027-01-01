@@ -225,19 +225,34 @@ class FakeMessageCommandDao(
         id: MessageId,
         messageState: MessageState,
         failureKind: String?,
+        failureCorrelationId: String?,
         timestamp: Long,
     ) {
         mutate(id) {
-            it.copy(messageState = messageState, failureKind = failureKind, pendingSync = 1, updatedAt = timestamp)
+            it.copy(
+                messageState = messageState,
+                failureKind = failureKind,
+                failureCorrelationId = failureCorrelationId,
+                pendingSync = 1,
+                updatedAt = timestamp,
+            )
         }
     }
 
     override suspend fun updateFailureKind(
         id: MessageId,
         failureKind: String?,
+        failureCorrelationId: String?,
         timestamp: Long,
     ) {
-        mutate(id) { it.copy(failureKind = failureKind, pendingSync = 1, updatedAt = timestamp) }
+        mutate(id) {
+            it.copy(
+                failureKind = failureKind,
+                failureCorrelationId = failureCorrelationId,
+                pendingSync = 1,
+                updatedAt = timestamp,
+            )
+        }
     }
 
     override suspend fun updateMessageCreatedAt(

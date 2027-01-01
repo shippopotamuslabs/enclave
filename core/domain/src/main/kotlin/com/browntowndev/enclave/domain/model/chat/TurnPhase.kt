@@ -149,6 +149,17 @@ fun TurnOutcome.persistedFailureKindCode(): String? =
 fun failureKindFromCodeOrNull(code: String?): ChatInferenceFailureKind? =
     ChatInferenceFailureKind.entries.firstOrNull { it.name.equals(code, ignoreCase = true) }
 
+/**
+ * Persisted failure correlation id for a [TurnOutcome] (ENC-1474), or null
+ * when the outcome carries no failure reference. Only [TurnOutcome.Failed]
+ * carries one; Interrupted has no classified failure to reference.
+ */
+fun TurnOutcome.persistedFailureCorrelationId(): String? =
+    when (this) {
+        is TurnOutcome.Failed -> correlationId
+        else -> null
+    }
+
 /** Parses a persisted failure-kind code; unknown codes read as [ChatInferenceFailureKind.UNKNOWN]. */
 fun failureKindFromCode(code: String?): ChatInferenceFailureKind =
     failureKindFromCodeOrNull(code) ?: ChatInferenceFailureKind.UNKNOWN

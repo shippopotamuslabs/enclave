@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.error.AgentFailureException
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -93,6 +94,10 @@ object ChatInferenceErrorClassifier {
             is ProvidedInferenceException -> classifyProvidedError(error)
             is InferenceIOException ->
                 Failure(ChatInferenceErrorCategory.TRANSPORT_FAILURE, ChatInferenceFailureKind.NETWORK_OFFLINE)
+            // Residual uncaught embedding-not-ready sites (ENC-1474): a missing
+            // utility model or unsupported ABI is classifiable, never UNKNOWN.
+            is EmbeddingModelNotReadyException ->
+                Failure(ChatInferenceErrorCategory.GENERIC, ChatInferenceFailureKind.GENERIC)
             else -> null
         }
 

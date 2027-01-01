@@ -20,5 +20,6 @@ open class UpdateChatMessageUseCase
             messageId: MessageId,
             messageState: MessageState,
             failureKind: String?,
-        ) = chatPort.updateMessageState(messageId, messageState, failureKind)
+            failureCorrelationId: String?,
+        ) = chatPort.updateMessageState(messageId, messageState, failureKind, failureCorrelationId)
     }

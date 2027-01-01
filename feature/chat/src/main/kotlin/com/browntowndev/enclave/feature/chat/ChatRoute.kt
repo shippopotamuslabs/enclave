@@ -289,13 +289,6 @@ private fun ChatCacDialogsHost(
     viewModel: ChatViewModel,
     uiState: ChatUiState,
 ) {
-    uiState.cacSession.pendingStartConfirm?.let { confirm ->
-        CacStartConfirmDialog(
-            confirm = confirm,
-            onConfirmed = { viewModel.cacSessionActions.onCacStartConfirmed() },
-            onDismissed = { viewModel.cacSessionActions.onCacStartDismissed() },
-        )
-    }
     if (uiState.cacSession.pendingPaywall) {
         CacPaywallDialog(onDismiss = { viewModel.cacSessionActions.onCacPaywallDismissed() })
     }

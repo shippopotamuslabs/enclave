@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.application.telemetry.emitModelNotReadyDegradeSafely
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
@@ -17,6 +18,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -41,6 +43,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 // Mirrors FirebaseEntitlementPort CHECK_TIMEOUT_MS in :core:infrastructure:data
 // (internal there, so this module keeps its own bound with the same value).
 private const val ENTITLEMENT_SETTLE_TIMEOUT_MS = 10_000L
+
+/** Bounded operation name for degraded prompt-embedding resolution (ENC-1474). */
+internal const val EMBEDDING_RESOLVE_OPERATION: String = "embedding.resolve"
 
 // ENC-1432 (LongParameterList): internal collaborator constructor: each parameter is a distinct port/use-case dependency
 @Suppress("LongParameterList")
@@ -290,9 +295,29 @@ internal class ChatInferenceSearchResolver(
         historyMessages?.firstOrNull { it.id == userMessageId }
             ?: turnContextDependencies.messageRepository.getMessageById(userMessageId)
 
-    /** Prompt embedding for intent/memory retrieval; null for blank prompts. */
+    /**
+     * Prompt embedding for intent/memory retrieval; null for blank prompts.
+     * A not-ready embedding model (missing model or unsupported ABI) degrades
+     * to null — the intent policy already handles a missing embedding, so the
+     * turn must not fail here (ENC-1474).
+     */
     internal suspend fun resolveEmbedding(prompt: String): FloatArray? =
-        if (prompt.isNotBlank()) embeddingEnginePort.getEmbedding(prompt) else null
+        if (prompt.isBlank()) {
+            null
+        } else {
+            try {
+                embeddingEnginePort.getEmbedding(prompt)
+            } catch (_: EmbeddingModelNotReadyException) {
+                // ENC-1474: record the degrade as a bounded expected-failure
+                // outcome (no exception text); the turn itself still succeeds.
+                telemetry.emitModelNotReadyDegradeSafely(
+                    operationName = EMBEDDING_RESOLVE_OPERATION,
+                    timestampMs = clock.currentTimeMillis(),
+                    onFailure = {},
+                )
+                null
+            }
+        }
 
     /**
      * Runs turn-context contributors: LOCAL lane first (failures abort before any

@@ -36,7 +36,13 @@ class MessageDaoPersist
             commands.updateThinkingRaw(messageId, payload.thinkingRaw, timestamp)
             commands.updateMessageContentText(messageId, payload.content, timestamp)
             commands.updateMessagePipelineStep(messageId, payload.pipelineStep, timestamp)
-            commands.updateMessageStateAndFailureKind(messageId, payload.messageState, payload.failureKind, timestamp)
+            commands.updateMessageStateAndFailureKind(
+                messageId,
+                payload.messageState,
+                payload.failureKind,
+                payload.failureCorrelationId,
+                timestamp,
+            )
             commands.updateMessageMedia(
                 id = messageId,
                 mediaUrisJson = payload.mediaUrisJson,

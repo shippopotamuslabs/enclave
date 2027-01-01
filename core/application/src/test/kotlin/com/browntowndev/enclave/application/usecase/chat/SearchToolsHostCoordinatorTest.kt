@@ -4,12 +4,14 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.inference.ToolCallStrategy
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolSearchResult
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -234,6 +236,61 @@ class SearchToolsHostCoordinatorTest {
             )
             assertTrue(names.containsAll(ToolDefinition.CODING_TOOL_NAME_SET))
         }
+
+    // ENC-1474: a not-ready embedding engine must not escape the resolver
+    // when the index carries no embeddings (BM25-only degrade) or when a
+    // stale provided index still has them; weak-BM25 queries keep their
+    // BM25 matches instead of throwing.
+    @Test
+    fun execute_not_ready_engine_with_empty_embeddings_returns_bm25_matches() =
+        runTest {
+            val (result, embeddingEngine) =
+                executeWithNotReadyEngine(ToolSearchTestFixtures.searchIndex(embeddings = emptyMap()))
+
+            assertBm25DegradeResult(result)
+            assertTrue(embeddingEngine.queries.isEmpty(), "no query embedding attempted: ${embeddingEngine.queries}")
+        }
+
+    @Test
+    fun execute_not_ready_engine_with_stale_embeddings_returns_bm25_matches() =
+        runTest {
+            val (result, _) = executeWithNotReadyEngine(ToolSearchTestFixtures.searchIndex())
+
+            assertBm25DegradeResult(result)
+        }
+
+    private fun assertBm25DegradeResult(result: ToolSearchResult) {
+        val json = Json.parseToJsonElement(result.resultJson).jsonObject
+        val matches = json["matches"]?.jsonArray.orEmpty()
+        assertEquals("ok", json["status"]?.jsonPrimitive?.content)
+        assertTrue(matches.isNotEmpty(), "BM25 matches survive the degrade: ${result.resultJson}")
+        assertEquals("bm25", matches.first().jsonObject["match_method"]?.jsonPrimitive?.content)
+    }
+
+    private suspend fun executeWithNotReadyEngine(
+        providedIndex: com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot,
+    ): Pair<ToolSearchResult, FakeEmbeddingEngine> {
+        val embeddingEngine =
+            FakeEmbeddingEngine().apply {
+                failure = EmbeddingModelNotReadyException("model not ready")
+            }
+        val coordinator = SearchToolsHostCoordinator(embeddingEngine, FakeToolSearchResolverPort())
+        val registry = ToolSessionActivationRegistry()
+        registry.seedTurn(listOf(ToolDefinition.SEARCH_TOOLS.name))
+        val result =
+            coordinator.execute(
+                SearchToolsHostInput(
+                    query = "the",
+                    limit = 5,
+                    toolCatalog = ToolSearchTestFixtures.bm25Catalog,
+                    activationRegistry = registry,
+                    providedIndex = providedIndex,
+                    strategy = ToolCallStrategy.JSON_XML_ENVELOPE,
+                    chatId = null,
+                ),
+            )
+        return result to embeddingEngine
+    }
 
     @Test
     fun execute_extension_discovery_does_not_expand() =

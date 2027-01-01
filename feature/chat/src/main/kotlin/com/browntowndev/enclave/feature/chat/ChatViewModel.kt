@@ -20,8 +20,6 @@ import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.dbMessagesFingerprint
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
-import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
-import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.LocalModelAssetUi
@@ -163,12 +161,6 @@ class ChatViewModel
         internal val inferenceLockManager: InferenceLockManager
             get() = toolDeps.inferenceLockManager
 
-        private val observeOutboundToolConfirmation: ObserveOutboundToolConfirmationUseCase
-            get() = toolDeps.observeOutboundToolConfirmation
-
-        internal val resolveOutboundToolConfirmation: ResolveOutboundToolConfirmationUseCase
-            get() = toolDeps.resolveOutboundToolConfirmation
-
         internal val optionalPackCoordinator: InFeatureOptionalPackCoordinator
             get() = toolDeps.optionalPackCoordinator
 
@@ -184,21 +176,6 @@ class ChatViewModel
         val shareUiEvents = chatShareCoordinator.shareUiEvents
         internal val chatErrorMessagesChannel = Channel<Int>(Channel.BUFFERED)
         val chatErrorMessages: Flow<Int> = chatErrorMessagesChannel.receiveAsFlow()
-
-        private val pendingOutboundToolConfirmationFlow: StateFlow<OutboundToolConfirmationUi?> =
-            observeOutboundToolConfirmation()
-                .map { request ->
-                    request?.let {
-                        OutboundToolConfirmationUi(
-                            requestId = it.requestId,
-                            toolName = it.toolName,
-                        )
-                    }
-                }.stateIn(
-                    scope = viewModelScope,
-                    started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
-                    initialValue = null,
-                )
 
         private val navigationChatIdFlow =
             savedStateHandle
@@ -336,17 +313,12 @@ class ChatViewModel
                     replay = 1,
                 )
 
-        private val uiStateWithoutPendingConfirmation: Flow<ChatUiState> =
-            buildUiStateWithoutPendingConfirmation()
-
-        private val uiStateWithPendingConfirmation: Flow<ChatUiState> =
-            combine(uiStateWithoutPendingConfirmation, pendingOutboundToolConfirmationFlow) { state, pendingConfirmation ->
-                state.copy(pendingOutboundToolConfirmation = pendingConfirmation)
-            }
+        private val baseUiStateFlow: Flow<ChatUiState> =
+            buildBaseUiStateFlow()
 
         val uiState: StateFlow<ChatUiState> =
             combine(
-                uiStateWithPendingConfirmation,
+                baseUiStateFlow,
                 cacSessionCoordinator.uiState,
                 providerAuthCoordinator.cardState,
                 optionalPackCoordinator.prompt,

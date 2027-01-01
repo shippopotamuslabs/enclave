@@ -1,7 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationRequest
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -10,11 +8,6 @@ import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
@@ -30,62 +23,14 @@ import org.junit.jupiter.api.Test
 @DisplayName("CacCodingToolGate")
 class CacCodingToolGateTest {
     private lateinit var lifecycle: FakeCacSessionLifecyclePort
-    private lateinit var confirmation: ScriptedConfirmationPort
     private lateinit var entitlement: FakeEntitlementPort
     private lateinit var gate: CacCodingToolGate
-
-    private class ScriptedConfirmationPort(
-        var approved: Boolean,
-    ) : OutboundToolConfirmationPort {
-        override val pendingRequest: StateFlow<OutboundToolConfirmationRequest?> =
-            MutableStateFlow(null)
-
-        var requestCount: Int = 0
-            private set
-
-        override suspend fun requestConfirmation(
-            chatId: ChatId?,
-            toolName: String,
-        ): Boolean {
-            requestCount++
-            return approved
-        }
-
-        override fun resolve(
-            requestId: String,
-            approved: Boolean,
-        ) = Unit
-    }
-
-    /** Mirrors SuspendedPromptCoordinator semantics: suspends until resolve(). */
-    private class SuspendingConfirmationPort : OutboundToolConfirmationPort {
-        override val pendingRequest: StateFlow<OutboundToolConfirmationRequest?> =
-            MutableStateFlow(null)
-        val requested = CompletableDeferred<Unit>()
-        private val decision = CompletableDeferred<Boolean>()
-
-        override suspend fun requestConfirmation(
-            chatId: ChatId?,
-            toolName: String,
-        ): Boolean {
-            requested.complete(Unit)
-            return decision.await()
-        }
-
-        override fun resolve(
-            requestId: String,
-            approved: Boolean,
-        ) {
-            decision.complete(approved)
-        }
-    }
 
     @BeforeEach
     fun setup() {
         lifecycle = FakeCacSessionLifecyclePort()
-        confirmation = ScriptedConfirmationPort(approved = true)
         entitlement = FakeEntitlementPort(EntitlementState.Entitled())
-        gate = CacCodingToolGate(lifecycle, confirmation, entitlement)
+        gate = CacCodingToolGate(lifecycle, entitlement)
     }
 
     private fun call(
@@ -131,22 +76,6 @@ class CacCodingToolGateTest {
         }
 
     @Test
-    fun `first start denied soft-fails and creates nothing`() =
-        runTest {
-            confirmation.approved = false
-
-            val decision =
-                gate.intercept(
-                    call("start_coding_session", """{"environment":"stratum"}"""),
-                    ChatId("chat-1"),
-                )
-
-            assertEquals("coding_session_confirmation_declined", errorCodeOf(decision))
-            assertEquals(1, confirmation.requestCount)
-            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
-        }
-
-    @Test
     fun `malformed start arguments soft-fail invalid_argument and create nothing`() =
         runTest {
             val decision =
@@ -156,7 +85,6 @@ class CacCodingToolGateTest {
                 )
 
             assertEquals("invalid_argument", errorCodeOf(decision))
-            assertEquals(0, confirmation.requestCount)
             assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
         }
 
@@ -170,7 +98,6 @@ class CacCodingToolGateTest {
                 )
 
             assertEquals("invalid_argument", errorCodeOf(decision))
-            assertEquals(0, confirmation.requestCount)
             assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
         }
 
@@ -201,7 +128,7 @@ class CacCodingToolGateTest {
         }
 
     @Test
-    fun `first start approved creates the session and reports placement without session id`() =
+    fun `first start creates the session and reports placement without session id`() =
         runTest {
             val decision =
                 gate.intercept(
@@ -216,7 +143,6 @@ class CacCodingToolGateTest {
             assertEquals("enclave", result["project"]?.jsonPrimitive?.contentOrNull)
             assertEquals("/workspace", result["workdir"]?.jsonPrimitive?.contentOrNull)
             assertFalse(handled.resultJson.contains("session_id"))
-            assertEquals(1, confirmation.requestCount)
             assertTrue(lifecycle.calls.contains("createAndBind:chat-1"))
         }
 
@@ -253,7 +179,6 @@ class CacCodingToolGateTest {
             val contextGate =
                 CacCodingToolGate(
                     lifecycle,
-                    confirmation,
                     entitlement,
                     livingDocumentEditContext = { context },
                 )
@@ -270,7 +195,6 @@ class CacCodingToolGateTest {
             val failingGate =
                 CacCodingToolGate(
                     lifecycle,
-                    confirmation,
                     entitlement,
                     livingDocumentEditContext = { throw IllegalStateException("decrypt failed") },
                 )
@@ -282,14 +206,13 @@ class CacCodingToolGateTest {
         }
 
     @Test
-    fun `later start with an existing binding skips confirmation`() =
+    fun `later start with an existing binding still creates the session`() =
         runTest {
             seedBinding(status = CacSessionStatus.STOPPED)
 
             val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
 
             assertTrue(decision is CacCodingToolGate.Decision.Handled)
-            assertEquals(0, confirmation.requestCount)
         }
 
     @Test
@@ -359,12 +282,11 @@ class CacCodingToolGateTest {
         }
 
     @Test
-    fun `list_coding_environments passes through with no binding and never asks confirmation`() =
+    fun `list_coding_environments passes through with no binding`() =
         runTest {
             val decision = gate.intercept(call("list_coding_environments"), ChatId("chat-1"))
 
             assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
-            assertEquals(0, confirmation.requestCount)
         }
 
     @Test
@@ -375,7 +297,6 @@ class CacCodingToolGateTest {
             val decision = gate.intercept(call("list_coding_environments"), ChatId("chat-1"))
 
             assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
-            assertEquals(0, confirmation.requestCount)
         }
 
     @Test
@@ -386,7 +307,6 @@ class CacCodingToolGateTest {
             val decision = gate.intercept(call("list_coding_environments"), ChatId("chat-1"))
 
             assertEquals(CacCodingToolGate.Decision.PassThrough, decision)
-            assertEquals(0, confirmation.requestCount)
         }
 
     @Test
@@ -452,7 +372,6 @@ class CacCodingToolGateTest {
             val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
 
             assertEquals("cac_not_configured", errorCodeOf(decision))
-            assertEquals(0, confirmation.requestCount)
             assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
         }
 
@@ -464,7 +383,6 @@ class CacCodingToolGateTest {
             val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
 
             assertEquals("cac_not_configured", errorCodeOf(decision))
-            assertEquals(0, confirmation.requestCount)
             assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
         }
 
@@ -476,7 +394,6 @@ class CacCodingToolGateTest {
             val decision = gate.intercept(call("start_coding_session"), ChatId("chat-1"))
 
             assertEquals("cac_not_configured", errorCodeOf(decision))
-            assertEquals(0, confirmation.requestCount)
             assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
         }
 
@@ -500,34 +417,26 @@ class CacCodingToolGateTest {
             assertTrue(lifecycle.calls.contains("failAndStop:chat-1"))
         }
 
-    // ENC-1319 regression suite (converted from the phase-1 probe): an
-    // approved start whose createAndBind fails must soft-fail like deny,
-    // never throw out of intercept and kill the turn.
+    // ENC-1319 regression suite (converted from the phase-1 probe): a
+    // start whose createAndBind fails must soft-fail, never throw out
+    // of intercept and kill the turn.
 
     @Test
-    fun `approve then createAndBind unauthorized soft-fails instead of throwing`() =
+    fun `createAndBind unauthorized soft-fails instead of throwing`() =
         runTest {
-            val suspending = SuspendingConfirmationPort()
-            val approvingGate = CacCodingToolGate(lifecycle, suspending, entitlement)
             lifecycle.createAndBindFailure = CacRemoteException.Unauthorized
 
-            val pending =
-                async {
-                    approvingGate.intercept(
-                        call("start_coding_session", """{"environment":"python-documents-data"}"""),
-                        ChatId("chat-1"),
-                    )
-                }
-            suspending.requested.await()
-            suspending.resolve("req-1", approved = true)
-
-            val decision = pending.await()
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """{"environment":"python-documents-data"}"""),
+                    ChatId("chat-1"),
+                )
             assertEquals("cac_unauthorized", errorCodeOf(decision))
             assertTrue(lifecycle.calls.contains("createAndBind:chat-1"), lifecycle.calls.toString())
         }
 
     @Test
-    fun `approve then createAndBind unreachable soft-fails instead of throwing`() =
+    fun `createAndBind unreachable soft-fails instead of throwing`() =
         runTest {
             lifecycle.createAndBindFailure = CacRemoteException.Unreachable()
 
@@ -538,29 +447,4 @@ class CacCodingToolGateTest {
             assertTrue(lifecycle.calls.contains("createAndBind:chat-1"), lifecycle.calls.toString())
         }
 
-    @Test
-    fun `stop during the approval wait cancels cleanly with no soft-fail conversion`() =
-        runTest {
-            val suspending = SuspendingConfirmationPort()
-            val waitingGate = CacCodingToolGate(lifecycle, suspending, entitlement)
-
-            val pending =
-                async {
-                    waitingGate.intercept(
-                        call("start_coding_session", """{"environment":"python-documents-data"}"""),
-                        ChatId("chat-1"),
-                    )
-                }
-            suspending.requested.await()
-
-            pending.cancel()
-            val outcome = runCatching { pending.await() }
-
-            assertTrue(
-                outcome.exceptionOrNull() is CancellationException,
-                "expected CancellationException, got $outcome",
-            )
-            assertTrue(pending.isCancelled)
-            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
-        }
 }

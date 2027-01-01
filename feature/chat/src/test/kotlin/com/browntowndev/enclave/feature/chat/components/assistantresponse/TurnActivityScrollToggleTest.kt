@@ -1,10 +1,12 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
@@ -82,14 +84,17 @@ class TurnActivityScrollToggleTest {
                 ),
         )
 
-    private fun toolCard(callId: String) =
+    private fun toolCard(
+        callId: String,
+        status: ToolCallStatusUi = ToolCallStatusUi.COMPLETED,
+    ) =
         ToolCallCardUi(
             callId = callId,
             toolName = "web_search",
             title = "web_search",
             iconToken = ToolIconUi.BUILD,
             tintToken = ToolTintUi.SLATE,
-            status = ToolCallStatusUi.COMPLETED,
+            status = status,
             summary = "web_search",
         )
 
@@ -383,5 +388,136 @@ class TurnActivityScrollToggleTest {
                 midDelta < fullDelta,
                 "below-marker had finished moving at 100ms (midDelta=$midDelta, fullDelta=$fullDelta)",
             )
+        }
+
+    // ENC-1463: live is per run, not per message. A streaming turn must not
+    // mark finished runs live ("Thinking" header, expanded) just because the
+    // message-level isStreaming flag is true.
+    private fun twoRunMessage(
+        id: String,
+        secondRunStreaming: Boolean,
+    ) = ChatMessage(
+        id = id,
+        chatId = "chat-1",
+        role = MessageRole.Assistant,
+        content = ContentUi(text = ""),
+        formattedTimestamp = "10:04 AM",
+        transcriptSegments =
+            listOf(
+                TranscriptSegmentUi.ThinkingBlock(
+                    ordinal = 0,
+                    text = "finished first thought",
+                    durationSeconds = 10L,
+                ),
+                TranscriptSegmentUi.AnswerBlock(ordinal = 1, text = "mid-answer"),
+                TranscriptSegmentUi.ThinkingBlock(
+                    ordinal = 2,
+                    text = "second thought",
+                    durationSeconds = if (secondRunStreaming) null else 5L,
+                    thinkingStartTimeMs = if (secondRunStreaming) 1L else null,
+                    isStreaming = secondRunStreaming,
+                ),
+                TranscriptSegmentUi.AnswerBlock(ordinal = 3, text = "tail-answer"),
+            ),
+    )
+
+    @Composable
+    private fun TranscriptUnderTest(message: ChatMessage) {
+        Box(modifier = Modifier.size(360.dp, 800.dp)) {
+            Column {
+                AssistantResponseTranscript(
+                    message = message,
+                    contentText = "",
+                    isStreaming = true,
+                    isPreview = true,
+                    trailingStatusIndicator = null,
+                    onOpenToolCallsSheet = {},
+                    onOpenThinkingSheet = { _, _, _, _ -> },
+                )
+            }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun streamingTurnMarksOnlyRunningRunLive(): TestResult =
+        runComposeUiTest {
+            setContent {
+                EnclaveTheme {
+                    TranscriptUnderTest(twoRunMessage(id = "assistant-two-run-live", secondRunStreaming = true))
+                }
+            }
+
+            // Finished run: summary header, collapsed (no sub-row).
+            onAllNodesWithText("Thought 10s").assertCountEquals(1)
+            onAllNodesWithText("Thought for 10s").assertCountEquals(0)
+            // Active run: exactly one "Thinking 0s" header, expanded. With
+            // isPreview=true the streaming elapsed stays at zero seconds.
+            onAllNodesWithText("Thinking 0s").assertCountEquals(1)
+            onAllNodesWithText("Thought for 0s", substring = true).assertCountEquals(1)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun streamingTurnWithAllRunsFinishedShowsNoLiveRun(): TestResult =
+        runComposeUiTest {
+            setContent {
+                EnclaveTheme {
+                    TranscriptUnderTest(twoRunMessage(id = "assistant-two-run-finished", secondRunStreaming = false))
+                }
+            }
+
+            onAllNodesWithText("Thinking", substring = true).assertCountEquals(0)
+            onAllNodesWithText("Thought 10s").assertCountEquals(1)
+            onAllNodesWithText("Thought 5s").assertCountEquals(1)
+            onAllNodesWithText("Thought for 10s").assertCountEquals(0)
+            onAllNodesWithText("Thought for 5s").assertCountEquals(0)
+        }
+
+    // ENC-1463: while a tool wave runs, the live header names the wave
+    // ("Calling 2 tools") instead of the static "Thinking", and the run
+    // stays expanded so both sub-rows show.
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun runningToolWaveShowsCallingHeaderAndExpandedSubRows(): TestResult =
+        runComposeUiTest {
+            val runningWaveTurn =
+                ChatMessage(
+                    id = "assistant-running-wave",
+                    chatId = "chat-1",
+                    role = MessageRole.Assistant,
+                    content = ContentUi(text = ""),
+                    formattedTimestamp = "10:05 AM",
+                    transcriptSegments =
+                        listOf(
+                            TranscriptSegmentUi.ThinkingBlock(
+                                ordinal = 0,
+                                text = "finished thought before the wave",
+                                durationSeconds = 10L,
+                            ),
+                            TranscriptSegmentUi.ToolCallsRow(
+                                ordinal = 1,
+                                label = "wave",
+                                isRunning = true,
+                                calls =
+                                    listOf(
+                                        toolCard("a", status = ToolCallStatusUi.RUNNING),
+                                        toolCard("b", status = ToolCallStatusUi.RUNNING),
+                                    ),
+                                failedCount = 0,
+                            ),
+                        ),
+                )
+            setContent {
+                EnclaveTheme {
+                    TranscriptUnderTest(runningWaveTurn)
+                }
+            }
+
+            onAllNodesWithText("Calling 2 tools").assertCountEquals(1)
+            onAllNodesWithText("Thinking", substring = true).assertCountEquals(0)
+            // Expanded: the finished thought and the tools sub-rows render.
+            onAllNodesWithText("Thought for 10s", substring = true).assertCountEquals(1)
+            onAllNodesWithText("Called 2 tools", substring = true).assertCountEquals(1)
         }
 }

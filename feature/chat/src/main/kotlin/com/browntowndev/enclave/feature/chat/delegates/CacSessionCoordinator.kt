@@ -33,7 +33,6 @@ import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacPrTabUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
-import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
@@ -51,8 +50,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Owns CAC remote-session UI state for chat (ENC-384/ENC-1032):
- * entitlement-gated availability, the persistent session banner, the
- * session chooser, and the first-session start confirmation.
+ * entitlement-gated availability, the persistent session banner, and
+ * the session chooser.
  *
  * The banner is fed exclusively by the host-side binding record (observed
  * through ObserveCacBindingUseCase); the UI never polls the daemon and
@@ -61,8 +60,9 @@ import kotlinx.coroutines.launch
  * lifecycle layer, so DONE/FAILED stickiness and dismissal stickiness are
  * derived there instead of mutating coordinator fields mid-emission.
  *
- * Starting a session goes through the chooser confirmation (environment
- * named) and then StartCacSessionUseCase; tool-call starts keep flowing
+ * Tapping Start session in the chooser starts directly through
+ * StartCacSessionUseCase, with no extra confirmation (ENC-1476);
+ * tool-call starts keep flowing
  * through the inference gate unchanged. Actions take the caller scope
  * (ViewModel passes viewModelScope, like the settings delegates); the
  * flows passed to [start] are the long-lived inputs and are read
@@ -323,47 +323,22 @@ class CacSessionCoordinator
             _uiState.update { it.copy(chooser = null) }
         }
 
-        fun requestStart() {
+        fun requestStart(scope: CoroutineScope) {
             val chooser = _uiState.value.chooser ?: return
             if (!chooser.canStart) return
             if (_uiState.value.access != CacAccessUi.Live) return
-            _uiState.update { state ->
-                state.copy(
-                    chooser = null,
-                    pendingStartConfirm =
-                        CacSessionStartConfirmUi(
-                            environment = chooser.selectedEnvironment,
-                            project = chooser.project.trim(),
-                        ),
-                )
-            }
-        }
-
-        /** Dismisses the transient start-confirm and paywall sheets (mutually exclusive). */
-        fun dismissPendingSheets() {
-            _uiState.update { it.copy(pendingStartConfirm = null, pendingPaywall = false) }
-        }
-
-        fun onCacAccessClick(onLive: () -> Unit) {
-            when (_uiState.value.access) {
-                CacAccessUi.Live -> onLive()
-                CacAccessUi.Paywall -> _uiState.update { it.copy(pendingPaywall = true) }
-                CacAccessUi.Hidden -> Unit
-            }
-        }
-
-        fun confirmStart(scope: CoroutineScope) {
-            val confirm = _uiState.value.pendingStartConfirm ?: return
             if (_uiState.value.isStarting) return
-            _uiState.update { it.copy(pendingStartConfirm = null, isStarting = true) }
+            val environment = chooser.selectedEnvironment
+            val project = chooser.project.trim()
+            _uiState.update { it.copy(chooser = null, isStarting = true) }
             shared.startJob =
                 scope.launch {
                     try {
                         val chatId = chatIdState?.value ?: activeChatIdOwner.ensurePersistedChatId().value
                         startCacSessionUseCase(
                             chatId = chatId,
-                            environment = confirm.environment,
-                            project = confirm.project.takeIf { it.isNotBlank() },
+                            environment = environment,
+                            project = project.takeIf { it.isNotBlank() },
                         )
                     } catch (error: CancellationException) {
                         throw error
@@ -384,6 +359,19 @@ class CacSessionCoordinator
                         _uiState.update { it.copy(isStarting = false) }
                     }
                 }
+        }
+
+        /** Dismisses the transient paywall sheet. */
+        fun dismissPaywall() {
+            _uiState.update { it.copy(pendingPaywall = false) }
+        }
+
+        fun onCacAccessClick(onLive: () -> Unit) {
+            when (_uiState.value.access) {
+                CacAccessUi.Live -> onLive()
+                CacAccessUi.Paywall -> _uiState.update { it.copy(pendingPaywall = true) }
+                CacAccessUi.Hidden -> Unit
+            }
         }
 
         fun stopSession(scope: CoroutineScope) {

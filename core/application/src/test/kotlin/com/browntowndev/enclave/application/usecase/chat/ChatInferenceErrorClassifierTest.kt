@@ -4,6 +4,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
 import com.browntowndev.enclave.domain.model.error.AgentFailureException
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
@@ -30,6 +31,16 @@ class ChatInferenceErrorClassifierTest {
         val failure = ChatInferenceErrorClassifier.classify(ActiveModelConfigurationDecryptException(ModelType.DEFAULT))
         assertEquals(ChatInferenceErrorCategory.DECRYPT_FAILURE, failure.category)
         assertEquals(ChatInferenceFailureKind.DECRYPT_FAILURE, failure.kind)
+    }
+
+    @Test
+    fun `classifies embedding-not-ready exception instead of UNKNOWN (ENC-1474)`() {
+        val failure =
+            ChatInferenceErrorClassifier.classify(
+                EmbeddingModelNotReadyException("Utility ONNX unsupported on this ABI [x86_64]"),
+            )
+        assertEquals(ChatInferenceFailureKind.GENERIC, failure.kind)
+        assertEquals(ChatInferenceErrorCategory.GENERIC, failure.category)
     }
 
     @Test

@@ -35,7 +35,6 @@ internal fun LiveVoiceCoordinator.resetSessionState(
     acceptedToolCallIds.clear()
     currentAssistantMessageId = null
     turnWebSearchSources.clear()
-    taintTracker.reset()
     latestMicLevel = 0f
     resetAssistantAudioVisualization()
     dispatchLiveVoiceUiEvent(LiveVoiceUiEvent.SessionStartRequested)

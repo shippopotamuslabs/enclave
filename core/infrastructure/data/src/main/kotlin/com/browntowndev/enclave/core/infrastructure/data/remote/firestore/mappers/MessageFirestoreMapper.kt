@@ -55,6 +55,7 @@ internal object MessageFirestoreMapper {
             // Restoring them as-is would resurrect the "stop" icon on chats opened in a new session.
             messageState = readMessageState(doc),
             failureKind = doc.getString("failure_kind")?.takeIf { it.isNotBlank() },
+            failureCorrelationId = doc.getString("failure_correlation_id")?.takeIf { it.isNotBlank() },
             createdAt = doc.getLong("created_at") ?: 0L,
             modelType = doc.getString("model_type")?.let { ModelType.fromApiValue(it) },
             thinkingDurationSeconds = doc.getLong("thinking_duration_seconds"),

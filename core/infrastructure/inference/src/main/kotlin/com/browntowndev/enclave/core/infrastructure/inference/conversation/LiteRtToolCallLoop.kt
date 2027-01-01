@@ -2,11 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.inference.conversation
 
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultDecision
 import com.browntowndev.enclave.core.infrastructure.inference.LocalToolResultPolicy
 import com.browntowndev.enclave.core.infrastructure.inference.PromptTokenContext
@@ -27,14 +24,11 @@ internal class LiteRtToolCallLoop(
     private val cancellationGate: ConversationCancellationGate,
     private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
     private val nativeToolTurnRecorder: NativeToolTurnRecorder,
-    private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
 ) {
     private val consecutiveSoftFailures = AtomicInteger(0)
-    private val taintTracker = AgentTurnTaintTracker()
 
     fun resetForNewTurn() {
         consecutiveSoftFailures.set(0)
-        taintTracker.reset()
         nativeToolTurnRecorder.reset()
     }
 
@@ -101,7 +95,6 @@ internal class LiteRtToolCallLoop(
         if (rejection != null) return rejection
 
         val rawResultJson = toolExecutor.execute(effectiveRequest).resultJson
-        taintTracker.recordToolCompleted(effectiveRequest.toolName)
         val turn = turnContext.turn
         val modelId = turn.modelPath?.substringAfterLast('/')
         val decision =
@@ -140,13 +133,6 @@ internal class LiteRtToolCallLoop(
             return LocalToolResultPolicy.buildContextWindowExceededToolError(effectiveRequest.toolName)
         }
 
-        if (taintTracker.requiresOutboundConfirmation(effectiveRequest.toolName)) {
-            val approved = outboundToolConfirmationPort.requestConfirmation(effectiveRequest.chatId, effectiveRequest.toolName)
-            if (!approved) {
-                DebugLog.w(TAG, "Blocked tainted LiteRT outbound tool call tool=${effectiveRequest.toolName}")
-                return OUTBOUND_TOOL_BLOCKED_JSON
-            }
-        }
         return null
     }
 
@@ -282,8 +268,6 @@ internal class LiteRtToolCallLoop(
     companion object {
         private const val TAG = "ConversationManagerPort"
         private const val TRANSIENT_TOOL_BUFFER_TOKENS = 30
-        private const val OUTBOUND_TOOL_BLOCKED_JSON =
-            """{"error":"outbound_tool_blocked","reason":"User declined outbound network request after private vault access."}"""
     }
 }
 

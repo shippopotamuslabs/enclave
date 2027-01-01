@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.chat.DegradedSteerHandoff
 import com.browntowndev.enclave.domain.model.chat.SteerPhase
 import com.browntowndev.enclave.domain.model.chat.SteerRow
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
+import com.browntowndev.enclave.domain.model.chat.persistedFailureCorrelationId
 import com.browntowndev.enclave.domain.model.chat.persistedFailureKindCode
 import com.browntowndev.enclave.domain.model.chat.persistedMessageState
 import java.util.concurrent.atomic.AtomicReference
@@ -159,6 +160,7 @@ open class ReconcileDeadTurnsUseCase
                             messageId = message.id,
                             messageState = TurnOutcome.Interrupted.persistedMessageState(),
                             failureKind = TurnOutcome.Interrupted.persistedFailureKindCode(),
+                            failureCorrelationId = TurnOutcome.Interrupted.persistedFailureCorrelationId(),
                         )
                         // A session can still register (or a council seat
                         // phase be created) between the recheck and the
@@ -169,6 +171,7 @@ open class ReconcileDeadTurnsUseCase
                                 messageId = message.id,
                                 messageState = message.messageState,
                                 failureKind = message.failureKind,
+                                failureCorrelationId = message.failureCorrelationId,
                             )
                         } else {
                             reconciled++

@@ -162,7 +162,6 @@ private fun cacSoftFailureErrorType(code: CacToolErrorCode): OperationErrorType 
         CacToolErrorCode.INVALID_ARGUMENT,
         CacToolErrorCode.CAC_INVALID_CONFIGURATION,
         -> OperationErrorType.VALIDATION_FAILED
-        CacToolErrorCode.CODING_SESSION_CONFIRMATION_DECLINED -> OperationErrorType.CANCELED_BY_POLICY
         CacToolErrorCode.CODING_DAEMON_ERROR, CacToolErrorCode.CODING_SESSION_PROVISIONING ->
             OperationErrorType.HTTP_5XX
     }

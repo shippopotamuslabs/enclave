@@ -111,6 +111,26 @@ class ToolPrerequisiteGraphTest {
     }
 
     @Test
+    fun `coding tool descriptions state outbox placement, text-only writes, and the two-part contract pointer`() {
+        val startDesc = ToolDefinition.START_CODING_SESSION.description
+        assertTrue(startDesc.contains("unpublished environment cannot be created from chat"))
+        assertTrue(startDesc.contains("place finished deliverables in the session outbox"))
+        assertTrue(startDesc.contains("for the deliverables rules"))
+        assertTrue(startDesc.contains("living-HTML annex"))
+
+        val runDesc = ToolDefinition.RUN_COMMAND.description
+        assertTrue(runDesc.contains("Put finished deliverables in the session outbox"))
+        assertTrue(runDesc.contains("scratch"))
+
+        val writeDesc = ToolDefinition.WRITE_FILE.description
+        assertTrue(writeDesc.contains("Text files only"))
+        assertTrue(writeDesc.contains("python-docx"))
+        assertTrue(writeDesc.contains("Put every file the user should keep in outbox/ in the session workspace"))
+
+        assertTrue(ToolDefinition.WRITE_FILE.parametersJson.contains("Text only"))
+    }
+
+    @Test
     fun `coding tool descriptions state the new-project default-workspace path`() {
         assertTrue(
             ToolDefinition.START_CODING_SESSION.description.contains("never invent an environment name"),

@@ -100,12 +100,6 @@ data class ChatSwapDefaultPromptUi(
     val modelDisplayName: String,
 )
 
-@Immutable
-data class OutboundToolConfirmationUi(
-    val requestId: String,
-    val toolName: String,
-)
-
 /** One queued (not yet delivered) steer shown at the bottom of the chat (ENC-1355). */
 @Immutable
 data class QueuedSteerUi(
@@ -317,7 +311,6 @@ data class ChatUiState(
     val modelOverrideSheetSelectedSelection: com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection? = null,
     val responseStatsSheet: ResponseStatsSheetUiState = ResponseStatsSheetUiState(),
     val chatStatsSheet: ChatStatsSheetUiState = ChatStatsSheetUiState(),
-    val pendingOutboundToolConfirmation: OutboundToolConfirmationUi? = null,
     val cacSession: CacSessionUiState = CacSessionUiState(),
     val optionalPackPrompt: InFeatureOptionalPackPromptUi? = null,
     val councilSeatPicker: CouncilSeatPickerUi? = null,
@@ -612,7 +605,6 @@ data class CacSessionUiState(
     val isPendingStop: Boolean = false,
     val banner: CacSessionBannerUi? = null,
     val chooser: CacSessionChooserUiState? = null,
-    val pendingStartConfirm: CacSessionStartConfirmUi? = null,
     val pendingPaywall: Boolean = false,
     val providerAuthCard: ProviderAuthCardUiState? = null,
     val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
@@ -898,12 +890,6 @@ data class CacSessionChooserUiState(
                 !isStartBlocked &&
                 selectedEnvironment.isNotBlank()
 }
-
-@Immutable
-data class CacSessionStartConfirmUi(
-    val environment: String,
-    val project: String,
-)
 
 /**
  * CAC remote-session callbacks for ChatScreen (ENC-384 review): one holder
