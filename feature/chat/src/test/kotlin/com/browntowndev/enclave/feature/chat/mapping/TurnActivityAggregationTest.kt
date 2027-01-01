@@ -295,6 +295,98 @@ class TurnActivityAggregationTest {
         assertTrue(!cancelledLabel.detailIsError)
     }
 
+    // ENC-1463: the live header names the active entry, not a static
+    // "Thinking", and the active entry is the last still-running one.
+    @Test
+    fun live_header_for_streaming_thought_shows_elapsed() {
+        val summary = aggregateTurnActivity(listOf(thought(ordinal = 0, isStreaming = true)))!!
+        val entry = activeTurnActivityEntry(summary)
+
+        assertEquals("Thinking 0s", liveTurnActivityHeaderLabel(entry, elapsedSeconds = 0))
+        assertEquals("Thinking 1m 5s", liveTurnActivityHeaderLabel(entry, elapsedSeconds = 65))
+    }
+
+    @Test
+    fun live_header_for_running_wave_shows_calling_count() {
+        val oneCall =
+            aggregateTurnActivity(
+                listOf(wave(ordinal = 0, card("a", status = ToolCallStatusUi.RUNNING))),
+            )!!
+        assertEquals(
+            "Calling 1 tool",
+            liveTurnActivityHeaderLabel(activeTurnActivityEntry(oneCall), elapsedSeconds = 0),
+        )
+
+        val threeCalls =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", status = ToolCallStatusUi.RUNNING),
+                        card("b"),
+                        card("c"),
+                    ),
+                ),
+            )!!
+        assertEquals(
+            "Calling 3 tools",
+            liveTurnActivityHeaderLabel(activeTurnActivityEntry(threeCalls), elapsedSeconds = 0),
+        )
+    }
+
+    @Test
+    fun live_header_falls_back_to_thinking_for_finished_or_missing_entry() {
+        val finished = aggregateTurnActivity(listOf(thought(ordinal = 0, durationSeconds = 3L)))!!
+
+        assertEquals(
+            "Thinking",
+            liveTurnActivityHeaderLabel(finished.entries.single(), elapsedSeconds = 9),
+        )
+        assertEquals("Thinking", liveTurnActivityHeaderLabel(null, elapsedSeconds = 9))
+    }
+
+    @Test
+    fun active_entry_is_last_running_entry_in_turn_order() {
+        val finishedThoughtThenRunningTools =
+            aggregateTurnActivity(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    wave(
+                        ordinal = 1,
+                        card("a", status = ToolCallStatusUi.RUNNING),
+                        card("b", status = ToolCallStatusUi.RUNNING),
+                    ),
+                ),
+            )!!
+        val toolsEntry = activeTurnActivityEntry(finishedThoughtThenRunningTools)
+        assertTrue(toolsEntry is TurnActivityEntry.Tools)
+        assertEquals(1, toolsEntry?.ordinal)
+
+        val finishedToolsThenStreamingThought =
+            aggregateTurnActivity(
+                listOf(
+                    wave(ordinal = 0, card("a"), card("b")),
+                    thought(ordinal = 1, isStreaming = true),
+                ),
+            )!!
+        val thoughtEntry = activeTurnActivityEntry(finishedToolsThenStreamingThought)
+        assertTrue(thoughtEntry is TurnActivityEntry.Thought)
+        assertEquals(1, thoughtEntry?.ordinal)
+    }
+
+    @Test
+    fun active_entry_is_null_when_every_entry_finished() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    wave(ordinal = 1, card("a"), card("b")),
+                ),
+            )!!
+
+        assertNull(activeTurnActivityEntry(summary))
+    }
+
     private fun steer(ordinal: Int) =
         TranscriptSegmentUi.UserSteer(ordinal = ordinal, verbatim = "steer $ordinal")
 
