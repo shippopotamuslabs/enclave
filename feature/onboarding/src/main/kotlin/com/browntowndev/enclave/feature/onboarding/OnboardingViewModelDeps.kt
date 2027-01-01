@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.onboarding
 
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
-import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
@@ -60,9 +59,3 @@ class OnboardingAccountDeps
         val recordAccountPresenceChoiceUseCase: RecordAccountPresenceChoiceUseCase,
     )
 
-/** Model-detail use cases for [OnboardingViewModel] (ENC-943 grouping). */
-class OnboardingConnectionDeps
-    @Inject
-    constructor(
-        val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
-    )

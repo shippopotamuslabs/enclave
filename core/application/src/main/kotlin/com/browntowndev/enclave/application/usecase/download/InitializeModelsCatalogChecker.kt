@@ -211,9 +211,9 @@ internal class InitializeModelsCatalogChecker(
     /**
      * Whether local downloads for an image slot must be suppressed. Besides an
      * explicit API assignment for the slot itself, an unassigned image slot is
-     * suppressed when MAIN is API: API onboarding assigns only text slots
-     * (BulkAssignApiProviderUseCase), so image slots stay unassigned when the
-     * user skips media setup, and without this a later run (e.g. the download
+     * suppressed when MAIN is API: API configuration assigns only text slots,
+     * so image slots stay unassigned when the user skips media setup, and
+     * without this a later run (e.g. the download
      * screen's refresh) would resurrect local image pack downloads. An explicit
      * local image assignment always wins over the MAIN-API signal.
      */

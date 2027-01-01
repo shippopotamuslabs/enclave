@@ -186,9 +186,7 @@ class OnboardingViewModelTest {
                         observeEnabledModels = observeEnabledModelsUseCase(),
                         setModelEnabled = setModelEnabledUseCase(),
                 ),
-                connectionDeps = OnboardingConnectionDeps(
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                ),
                 accountDeps = accountDeps(),
                 errorHandler = errorHandler,
             )
@@ -340,10 +338,7 @@ class OnboardingViewModelTest {
                     observeEnabledModels = observeEnabledModelsUseCase(),
                     setModelEnabled = setModelEnabledUseCase(),
                 ),
-            connectionDeps =
-                OnboardingConnectionDeps(
-                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                ),
+            fetchApiProviderModelDetailUseCase = fakeFetchDetail,
             accountDeps = accountDeps(),
             errorHandler = errorHandler,
         )
@@ -428,9 +423,7 @@ class OnboardingViewModelTest {
                 observeEnabledModels = observeEnabledModelsUseCase(),
                 setModelEnabled = setModelEnabledUseCase(),
             ),
-            connectionDeps = OnboardingConnectionDeps(
-                fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-            ),
+            fetchApiProviderModelDetailUseCase = fakeFetchDetail,
             accountDeps = accountDeps(),
                 errorHandler = errorHandler,
         )
@@ -479,9 +472,6 @@ class OnboardingViewModelTest {
             assertEquals(0, viewModel.uiState.value.currentStep)
         }
 
-    // -------- OB-05 --------
-
-
     // -------- OB-06 --------
 
     @Test
@@ -526,9 +516,6 @@ class OnboardingViewModelTest {
 
             assertEquals(3, viewModel.uiState.value.currentStep)
         }
-
-    // -------- OB-08 --------
-
 
     @Test
     @DisplayName("OB-08b — Back from completion returns to media step")
@@ -586,7 +573,7 @@ class OnboardingViewModelTest {
     fun `OB-10 onCompleteOnboarding persists flags and emits NavigateToChat`() =
         runTest {
 
-            // Navigate to step 3 via API path
+            // Navigate through sign-in, plan, and media to the completion step
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
@@ -616,12 +603,6 @@ class OnboardingViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
-    // -------- OB-11 --------
-
-
-    // -------- OB-15 --------
-
 
     // -------- OB-16 --------
 
@@ -657,9 +638,6 @@ class OnboardingViewModelTest {
                 cancelAndIgnoreRemainingEvents()
             }
         }
-
-    
-
 
     // -------- OB-DEFERRED-SAVE --------
 
@@ -881,17 +859,6 @@ class OnboardingViewModelTest {
             }
         }
 
-
-
-
-    // -------- ENC-723 shared BYOK draft state --------
-
-
-
-
-
-
-
     // -------- ENC-725 shared media form state --------
 
     @Test
@@ -1081,9 +1048,6 @@ class OnboardingViewModelTest {
             }
         }
 
-
-
-
     @Test
     fun `fal TTS completion is rejected and persists nothing after fal TTS deletion`() =
         runTest {
@@ -1181,7 +1145,6 @@ class OnboardingViewModelTest {
             assertFalse(viewModel.uiState.value.isTtsConfigured)
         }
 
-
     // -------- OB-24 — step walk to completion --------
 
     @Test
@@ -1208,9 +1171,6 @@ class OnboardingViewModelTest {
 
             assertEquals(4, viewModel.uiState.value.currentStep)
         }
-
-
-
 
     @Test
     @DisplayName("OB-29 - Backs out of completion to media then plan")
@@ -1257,7 +1217,6 @@ class OnboardingViewModelTest {
 
             assertEquals(3, viewModel.uiState.value.currentStep)
         }
-
 
     // -------- ENC-588 — sign-in to plan to chat flow --------
 
@@ -1470,10 +1429,7 @@ class OnboardingViewModelTest {
                                 observeEnabledModels = observeEnabledModelsUseCase(),
                                 setModelEnabled = setModelEnabledUseCase(),
                         ),
-                    connectionDeps =
-                        OnboardingConnectionDeps(
-                            fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                        ),
+                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                     accountDeps = accountDeps(),
                     errorHandler = errorHandler,
                 )

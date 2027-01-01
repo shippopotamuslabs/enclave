@@ -10,13 +10,12 @@ import com.browntowndev.enclave.domain.model.inference.ApiReasoningEffort
 /**
  * Canonical draft-to-domain conversion for API presets: the single owner of the numeric
  * parsing fallbacks (4096/4096/40), blank custom-header filtering, the reasoning-effort
- * default, and OpenRouter routing gating/pinning. SaveApiPresetUseCase and
- * BulkAssignApiProviderUseCase both delegate here, so new [ApiModelConfiguration] fields
- * are wired once.
+ * default, and OpenRouter routing gating/pinning. SaveApiPresetUseCase delegates here,
+ * so new [ApiModelConfiguration] fields are wired once.
  *
  * [apiCredentialsId] is supplied by the caller that owns persistence ordering (the parent
- * credentials id for a settings save, the just-saved credentials id for bulk-assign); pass
- * [provider] whenever [routingPolicy] is [ApiPresetRoutingPolicy.GATE_AND_PIN].
+ * credentials id for a settings save); pass [provider] whenever [routingPolicy] is
+ * [ApiPresetRoutingPolicy.GATE_AND_PIN].
  */
 fun ApiPresetDraft.toApiModelConfiguration(
     apiCredentialsId: ApiCredentialsId,

@@ -56,8 +56,7 @@ fun ApiModelConfigUi.toApiPresetDraft(): ApiPresetDraft =
  * [com.browntowndev.enclave.application.usecase.settings.toApiModelConfiguration]) with
  * [ApiPresetRoutingPolicy.VERBATIM]: a UI model carries no provider, so routing is preserved
  * exactly instead of being provider-gated/pinned. Persisted saves must go through
- * SaveApiPresetUseCase or BulkAssignApiProviderUseCase, which supply the provider and use
- * gate-and-pin routing.
+ * SaveApiPresetUseCase, which supplies the provider and uses gate-and-pin routing.
  */
 fun ApiModelConfigUi.toDomain(): com.browntowndev.enclave.domain.model.config.ApiModelConfiguration =
     toApiPresetDraft().toApiModelConfiguration(

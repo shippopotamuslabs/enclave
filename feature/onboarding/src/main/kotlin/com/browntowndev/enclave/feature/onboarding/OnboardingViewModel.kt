@@ -37,7 +37,7 @@ class OnboardingViewModel
     constructor(
         private val completionDeps: OnboardingCompletionDeps,
         private val discoveryDeps: OnboardingDiscoveryDeps,
-        private val connectionDeps: OnboardingConnectionDeps,
+        private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase,
         private val accountDeps: OnboardingAccountDeps,
         internal val errorHandler: ViewModelErrorHandler,
     ) : ViewModel() {
@@ -61,8 +61,6 @@ class OnboardingViewModel
             get() = discoveryDeps.resolveOnboardingFlowModeUseCase
         private val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
             get() = discoveryDeps.observeProvidedRoster
-        private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase
-            get() = connectionDeps.fetchApiProviderModelDetailUseCase
         internal val loginWithGoogleUseCase: com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
             get() = accountDeps.loginWithGoogleUseCase
         internal val recordAccountPresenceChoiceUseCase:

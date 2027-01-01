@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.onboarding
 
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
@@ -24,7 +25,7 @@ class ResolveOnboardingFlowModeUseCaseImpl
                 return OnboardingFlowMode.RESTORED
             }
             val hasSyncedSlotConfiguration =
-                BulkAssignApiProviderUseCase.TEXT_SLOTS.any { slot ->
+                TEXT_SLOTS.any { slot ->
                     activeModelProvider.getActiveConfiguration(slot) != null
                 }
             return if (hasSyncedSlotConfiguration) {
@@ -32,5 +33,17 @@ class ResolveOnboardingFlowModeUseCaseImpl
             } else {
                 OnboardingFlowMode.FULL
             }
+        }
+
+        private companion object {
+            /** The five text-model slots checked for synced configuration (VISION excluded). */
+            val TEXT_SLOTS: List<ModelType> =
+                listOf(
+                    ModelType.MAIN,
+                    ModelType.DEFAULT,
+                    ModelType.DRAFT_ONE,
+                    ModelType.DRAFT_TWO,
+                    ModelType.FINAL_SYNTHESIS,
+                )
         }
     }

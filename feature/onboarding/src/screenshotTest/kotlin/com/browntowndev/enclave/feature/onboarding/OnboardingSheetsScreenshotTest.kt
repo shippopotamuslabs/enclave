@@ -48,7 +48,6 @@ private fun OnboardingSheetsSample(content: @Composable () -> Unit) {
     }
 }
 
-
 // --- TTS configure step -----------------------------------------------------
 // Full-screen step (ENC-727) replaces the old TTS configure sheet: the
 // shared Settings TTS form with a pinned save footer.
