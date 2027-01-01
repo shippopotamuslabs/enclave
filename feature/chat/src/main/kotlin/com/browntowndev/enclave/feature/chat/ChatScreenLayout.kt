@@ -200,6 +200,7 @@ internal fun ChatInputDock(
             onDismiss = chatInputDockArgs.cacSessionActions.onSessionBannerDismiss,
             onDiffClick = chatInputDockArgs.cacSessionActions.onWorkingDiffClick,
             onPrClick = chatInputDockArgs.cacSessionActions.onPullRequestClick,
+            onStepsClick = chatInputDockArgs.cacSessionActions.onStepsClick,
         )
         InputBar(
             modifier = Modifier.fillMaxWidth(),

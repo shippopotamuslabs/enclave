@@ -3,7 +3,12 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
+import com.browntowndev.enclave.application.usecase.cac.FetchCacWorkingDiffUseCase
+import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
+import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
+import com.browntowndev.enclave.application.usecase.cac.FetchSessionLinkedPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
@@ -19,7 +24,9 @@ import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionProgressStarterPort
+import com.browntowndev.enclave.core.testing.FakeCacWorkingDiffPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.core.testing.FakeGitHubPrPort
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
@@ -54,6 +61,8 @@ class CacSessionCoordinatorFixture {
     }
     val entitlementPort = FakeEntitlementPort(EntitlementState.Entitled())
     val telemetry = FakeTelemetry()
+    val workingDiffPort = FakeCacWorkingDiffPort()
+    val pullRequestPort = FakeGitHubPrPort()
     val activeChatIdOwner = FakeActiveChatIdOwner()
 
     class FakeActiveChatIdOwner : ActiveChatIdOwner {
@@ -83,6 +92,20 @@ class CacSessionCoordinatorFixture {
                 StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
             stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
+            // Dock lookups resolve through the lifecycle port's own store:
+            // fixture bindings are seeded there via lifecyclePort.seed.
+            getCacSessionStateUseCase = GetCacSessionStateUseCase(lifecyclePort.bindingStore, sessionPort),
+            fetchChatWorkingDiffUseCase =
+                FetchChatWorkingDiffUseCase(
+                    lifecyclePort.bindingStore,
+                    FetchCacWorkingDiffUseCase(workingDiffPort),
+                    entitlementPort,
+                ),
+            fetchChatSessionPullRequestsUseCase =
+                FetchChatSessionPullRequestsUseCase(
+                    lifecyclePort.bindingStore,
+                    FetchSessionLinkedPullRequestsUseCase(pullRequestPort),
+                ),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
             activeChatIdOwner = activeChatIdOwner,
             errorHandler = errorHandler,

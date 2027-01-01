@@ -57,6 +57,186 @@ fun CacBannerCompleteTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "CacBannerStarting Tonal Light", showBackground = true)
+@Composable
+fun CacBannerStartingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerStartingSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerStarting Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerStartingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerStartingSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerFailed Tonal Light", showBackground = true)
+@Composable
+fun CacBannerFailedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerFailedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerFailed Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerFailedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerFailedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerStopped Tonal Light", showBackground = true)
+@Composable
+fun CacBannerStoppedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerStoppedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerStopped Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerStoppedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerStoppedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerLongTruncation Tonal Light", showBackground = true)
+@Composable
+fun CacBannerLongTruncationTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerLongTruncationSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerLongTruncation Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerLongTruncationTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerLongTruncationSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerCleanBranch Tonal Light", showBackground = true)
+@Composable
+fun CacBannerCleanBranchTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerCleanBranchSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerCleanBranch Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerCleanBranchTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerCleanBranchSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerChangesOnly Tonal Light", showBackground = true)
+@Composable
+fun CacBannerChangesOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerChangesOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerChangesOnly Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerChangesOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerChangesOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerStepsOnly Tonal Light", showBackground = true)
+@Composable
+fun CacBannerStepsOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerStepsOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerStepsOnly Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerStepsOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerStepsOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerPrsOnly Tonal Light", showBackground = true)
+@Composable
+fun CacBannerPrsOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerPrsOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerPrsOnly Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerPrsOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerPrsOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerBranchOnly Tonal Light", showBackground = true)
+@Composable
+fun CacBannerBranchOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacBannerBranchOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerBranchOnly Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerBranchOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacBannerBranchOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerInSitu Tonal Light", showBackground = true)
+@Composable
+fun CacBannerInSituTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        CacBannerInSituSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerInSitu Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerInSituTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        CacBannerInSituSample()
+    }
+}
+
+@PreviewTest
 @Preview(name = "CacChooserBrowse Tonal Light", showBackground = true)
 @Composable
 fun CacChooserBrowseTonalLightPreview() {
@@ -219,15 +399,10 @@ fun CacChooserEmptyEnvironmentsTonalDarkPreview() {
 }
 
 @Composable
-private fun CacBannerRunningSample() {
+private fun CacDockSample(banner: CacSessionBannerUi) {
     Column(modifier = Modifier.width(400.dp)) {
         CacSessionBanner(
-            banner =
-                CacSessionBannerUi(
-                    phase = CacSessionPhaseUi.RUNNING,
-                    environment = "stratum",
-                    project = "cac-live-test",
-                ),
+            banner = banner,
             onStopClick = {},
             onDismiss = {},
         )
@@ -235,19 +410,176 @@ private fun CacBannerRunningSample() {
 }
 
 @Composable
+private fun CacBannerRunningSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1032-gateway",
+            changes = CacDockChangesUi(additions = 409, deletions = 111),
+            steps = CacDockStepsUi(done = 12, total = 13),
+            pullRequests = CacDockPullRequestsUi(total = 6, open = 1),
+        ),
+    )
+}
+
+@Composable
 private fun CacBannerCompleteSample() {
-    Column(modifier = Modifier.width(400.dp)) {
-        CacSessionBanner(
-            banner =
-                CacSessionBannerUi(
-                    phase = CacSessionPhaseUi.COMPLETE,
-                    environment = "stratum",
-                    project = "cac-live-test",
-                ),
-            onStopClick = {},
-            onDismiss = {},
-        )
-    }
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.COMPLETE,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1032-gateway",
+            changes = CacDockChangesUi(additions = 91, deletions = 103),
+            steps = CacDockStepsUi(done = 13, total = 13),
+            pullRequests = CacDockPullRequestsUi(total = 6, open = 0),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerStartingSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.STARTING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1032-gateway",
+            changes = CacDockChangesUi(additions = 0, deletions = 0),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerFailedSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.FAILED,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1032-gateway",
+            changes = CacDockChangesUi(additions = 17, deletions = 3),
+            steps = CacDockStepsUi(done = 4, total = 9),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerStoppedSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.STOPPED,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1032-gateway",
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerLongTruncationSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "very-long-environment-name-for-cac-live-testing",
+            project = "shippopotamuslabs/a-very-long-repository-name-for-truncation",
+            branch = "feature/enc-1425-a-very-long-branch-name-that-keeps-scrolling",
+            changes = CacDockChangesUi(additions = 409, deletions = 111),
+            steps = CacDockStepsUi(done = 12, total = 13),
+            pullRequests = CacDockPullRequestsUi(total = 6, open = 1),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerCleanBranchSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1032-resolver-split",
+            changes = CacDockChangesUi(additions = 0, deletions = 0),
+            pullRequests = CacDockPullRequestsUi(total = 6, open = 1),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerChangesOnlySample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            changes = CacDockChangesUi(additions = 409, deletions = 111),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerStepsOnlySample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            steps = CacDockStepsUi(done = 12, total = 13),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerPrsOnlySample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            pullRequests = CacDockPullRequestsUi(total = 6, open = 1),
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerBranchOnlySample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1032-gateway",
+        ),
+    )
+}
+
+@Composable
+private fun CacBannerInSituSample() {
+    ChatScreenSample(
+        uiState =
+            chatScreenSampleState(
+                isReadOnly = false,
+                secondMessageText = "Show me the session dock",
+            ).copy(
+                cacSession =
+                    CacSessionUiState(
+                        banner =
+                            CacSessionBannerUi(
+                                phase = CacSessionPhaseUi.RUNNING,
+                                environment = "cac-live-test",
+                                project = "shippopotamuslabs/enclave",
+                                branch = "enc-1032-gateway",
+                                changes = CacDockChangesUi(additions = 409, deletions = 111),
+                                steps = CacDockStepsUi(done = 12, total = 13),
+                                pullRequests = CacDockPullRequestsUi(total = 6, open = 1),
+                            ),
+                        access = CacAccessUi.Live,
+                    ),
+            ),
+        useHost = true,
+    )
 }
 
 @Composable

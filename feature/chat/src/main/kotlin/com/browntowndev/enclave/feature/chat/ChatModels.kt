@@ -623,6 +623,28 @@ data class CacSessionBannerUi(
     val phase: CacSessionPhaseUi,
     val environment: String,
     val project: String,
+    val branch: String? = null,
+    val changes: CacDockChangesUi? = null,
+    val steps: CacDockStepsUi? = null,
+    val pullRequests: CacDockPullRequestsUi? = null,
+)
+
+/** Dock changes pill counts (ENC-1425): presentation-only totals; clean diff is 0/0. */
+data class CacDockChangesUi(
+    val additions: Int,
+    val deletions: Int,
+)
+
+/** Dock steps pill (ENC-1425): done of total current-branch todos. */
+data class CacDockStepsUi(
+    val done: Int,
+    val total: Int,
+)
+
+/** Dock PRs pill (ENC-1425): total session-linked PRs and the open subset. */
+data class CacDockPullRequestsUi(
+    val total: Int,
+    val open: Int,
 )
 
 /** One environment row in the chooser and Setup list (ENC-1130/ENC-1132): presentation fields only. */
@@ -748,6 +770,7 @@ data class CacSessionActions(
     val onSessionBannerDismiss: () -> Unit = {},
     val onWorkingDiffClick: () -> Unit = {},
     val onPullRequestClick: () -> Unit = {},
+    val onStepsClick: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
     val onChooserSearchQueryChange: (String) -> Unit = {},
     val onFromGitHubClick: () -> Unit = {},
