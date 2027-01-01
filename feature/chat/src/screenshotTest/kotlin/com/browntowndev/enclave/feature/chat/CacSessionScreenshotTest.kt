@@ -454,6 +454,24 @@ fun CacStepsSheetSingleTonalDarkPreview() {
     }
 }
 
+@PreviewTest
+@Preview(name = "CacStepsSheetEmpty Tonal Light", showBackground = true)
+@Composable
+fun CacStepsSheetEmptyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacStepsSheetEmptySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacStepsSheetEmpty Tonal Dark", showBackground = true)
+@Composable
+fun CacStepsSheetEmptyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacStepsSheetEmptySample() }
+    }
+}
+
 @Composable
 private fun CacDockSample(banner: CacSessionBannerUi) {
     Column(modifier = Modifier.width(400.dp)) {
@@ -872,97 +890,83 @@ private fun CacChooserConnectSample() {
 }
 
 @Composable
-private fun CacStepsSheetMixedSample() {
+private fun CacStepsSheetSample(rows: List<CacStepRowUi>) {
     EnclaveStagedSheet {
         CacStepsSheetContent(
             steps =
                 CacStepsSheetUiState(
                     visible = true,
                     branch = "enc-1032-gateway",
-                    rows =
-                        listOf(
-                            CacStepRowUi(
-                                text = "Read contracts, ticket, and current CAC settings/client code",
-                                kind = CacStepKindUi.DONE,
-                            ),
-                            CacStepRowUi(
-                                text = "Set ENC-1032 In Progress and create feature branch",
-                                kind = CacStepKindUi.DONE,
-                            ),
-                            CacStepRowUi(
-                                text = "Remove CAC config UI and wire gateway + auth/entitlement gating",
-                                kind = CacStepKindUi.DONE,
-                            ),
-                            CacStepRowUi(
-                                text = "Update CacEndpointResolver to gateway-only path",
-                                kind = CacStepKindUi.DONE,
-                            ),
-                            CacStepRowUi(
-                                text = "Splitting PR under Chomp 2,000-line gate",
-                                kind = CacStepKindUi.IN_PROGRESS,
-                            ),
-                            CacStepRowUi(
-                                text = "Run goldens + CI, open stacked PR",
-                                kind = CacStepKindUi.PENDING,
-                            ),
-                            CacStepRowUi(
-                                text = "Write the branch-scoped steps sheet and wire the dock tap",
-                                kind = CacStepKindUi.PENDING,
-                            ),
-                            CacStepRowUi(
-                                text = "Record goldens and verify Light and Dark variants",
-                                kind = CacStepKindUi.PENDING,
-                            ),
-                        ),
+                    rows = rows,
                 ),
         )
     }
+}
+
+private const val CacStepsReadContractsText =
+    "Read contracts, ticket, and current CAC settings/client code"
+private const val CacStepsRemoveConfigText =
+    "Remove CAC config UI and wire gateway + auth/entitlement gating"
+private const val CacStepsSplittingPrText = "Splitting PR under Chomp 2,000-line gate"
+
+@Composable
+private fun CacStepsSheetMixedSample() {
+    CacStepsSheetSample(
+        rows =
+            listOf(
+                CacStepRowUi(text = CacStepsReadContractsText, kind = CacStepKindUi.DONE),
+                CacStepRowUi(
+                    text = "Set ENC-1032 In Progress and create feature branch",
+                    kind = CacStepKindUi.DONE,
+                ),
+                CacStepRowUi(text = CacStepsRemoveConfigText, kind = CacStepKindUi.DONE),
+                CacStepRowUi(
+                    text = "Update CacEndpointResolver to gateway-only path",
+                    kind = CacStepKindUi.DONE,
+                ),
+                CacStepRowUi(text = CacStepsSplittingPrText, kind = CacStepKindUi.IN_PROGRESS),
+                CacStepRowUi(
+                    text = "Run goldens + CI, open stacked PR",
+                    kind = CacStepKindUi.PENDING,
+                ),
+                CacStepRowUi(
+                    text = "Write the branch-scoped steps sheet and wire the dock tap",
+                    kind = CacStepKindUi.PENDING,
+                ),
+                CacStepRowUi(
+                    text = "Record goldens and verify Light and Dark variants",
+                    kind = CacStepKindUi.PENDING,
+                ),
+            ),
+    )
 }
 
 @Composable
 private fun CacStepsSheetAllCompleteSample() {
-    EnclaveStagedSheet {
-        CacStepsSheetContent(
-            steps =
-                CacStepsSheetUiState(
-                    visible = true,
-                    branch = "enc-1032-gateway",
-                    rows =
-                        listOf(
-                            CacStepRowUi(
-                                text = "Read contracts, ticket, and current CAC settings/client code",
-                                kind = CacStepKindUi.DONE,
-                            ),
-                            CacStepRowUi(
-                                text = "Remove CAC config UI and wire gateway + auth/entitlement gating",
-                                kind = CacStepKindUi.DONE,
-                            ),
-                            CacStepRowUi(
-                                text = "Run goldens + CI, open stacked PR",
-                                kind = CacStepKindUi.DONE,
-                            ),
-                        ),
+    CacStepsSheetSample(
+        rows =
+            listOf(
+                CacStepRowUi(text = CacStepsReadContractsText, kind = CacStepKindUi.DONE),
+                CacStepRowUi(text = CacStepsRemoveConfigText, kind = CacStepKindUi.DONE),
+                CacStepRowUi(
+                    text = "Run goldens + CI, open stacked PR",
+                    kind = CacStepKindUi.DONE,
                 ),
-        )
-    }
+            ),
+    )
 }
 
 @Composable
 private fun CacStepsSheetSingleSample() {
-    EnclaveStagedSheet {
-        CacStepsSheetContent(
-            steps =
-                CacStepsSheetUiState(
-                    visible = true,
-                    branch = "enc-1032-gateway",
-                    rows =
-                        listOf(
-                            CacStepRowUi(
-                                text = "Splitting PR under Chomp 2,000-line gate",
-                                kind = CacStepKindUi.IN_PROGRESS,
-                            ),
-                        ),
-                ),
-        )
-    }
+    CacStepsSheetSample(
+        rows =
+            listOf(
+                CacStepRowUi(text = CacStepsSplittingPrText, kind = CacStepKindUi.IN_PROGRESS),
+            ),
+    )
+}
+
+@Composable
+private fun CacStepsSheetEmptySample() {
+    CacStepsSheetSample(rows = emptyList())
 }

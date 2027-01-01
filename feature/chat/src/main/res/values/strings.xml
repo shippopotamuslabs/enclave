@@ -63,6 +63,9 @@
     <string name="cac_steps_sheet_title_with_branch">Steps · %1$s</string>
     <string name="cac_steps_sheet_subtitle">%1$d of %2$d complete</string>
     <string name="cac_steps_sheet_empty">No steps yet</string>
+    <string name="cac_steps_sheet_status_done">Done</string>
+    <string name="cac_steps_sheet_status_in_progress">In progress</string>
+    <string name="cac_steps_sheet_status_pending">Pending</string>
     <string name="cac_github_pr_title">Pull request</string>
     <string name="cac_github_pr_loading">Loading pull request</string>
     <string name="cac_github_pr_empty">No pull request for this session</string>

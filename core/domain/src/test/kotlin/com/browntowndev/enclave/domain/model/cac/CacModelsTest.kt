@@ -61,6 +61,8 @@ class CacModelsTest {
         assertEquals(CacTodoItem("Ship it", "in_progress"), CacTodoItem.normalized("Ship it", "in_progress"))
         assertTrue(CacTodoItem("Ship it", "done").isDone)
         assertFalse(CacTodoItem("Ship it").isDone)
+        assertTrue(CacTodoItem("Ship it", "in_progress").isInProgress)
+        assertFalse(CacTodoItem("Ship it", "done").isInProgress)
     }
 
     @Test

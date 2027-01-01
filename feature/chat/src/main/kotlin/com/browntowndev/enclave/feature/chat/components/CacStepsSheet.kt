@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -141,12 +142,19 @@ private fun CacStepsProgress(
 
 @Composable
 private fun CacStepRow(row: CacStepRowUi) {
+    val statusDescription =
+        when (row.kind) {
+            CacStepKindUi.DONE -> stringResource(R.string.cac_steps_sheet_status_done)
+            CacStepKindUi.IN_PROGRESS -> stringResource(R.string.cac_steps_sheet_status_in_progress)
+            CacStepKindUi.PENDING -> stringResource(R.string.cac_steps_sheet_status_pending)
+        }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .padding(vertical = 12.dp),
+                .padding(vertical = 12.dp)
+                .semantics(mergeDescendants = true) { stateDescription = statusDescription },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CacStepMarker(kind = row.kind)

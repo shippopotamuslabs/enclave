@@ -1636,7 +1636,7 @@ class CacSessionCoordinatorTest {
                     todos =
                         listOf(
                             CacTodoItem(text = "first", status = CacTodoItem.STATUS_DONE),
-                            CacTodoItem(text = "second", status = "in_progress"),
+                            CacTodoItem(text = "second", status = CacTodoItem.STATUS_IN_PROGRESS),
                             CacTodoItem(text = "third"),
                             CacTodoItem(text = "fourth", status = "waiting"),
                         ),
@@ -1838,6 +1838,73 @@ class CacSessionCoordinatorTest {
             assertEquals(listOf("new-branch-step"), sheet.rows.map { it.text })
             assertEquals(listOf(CacStepKindUi.PENDING), sheet.rows.map { it.kind })
             assertEquals(CacDockStepsUi(done = 0, total = 1), coordinator.uiState.value.banner?.steps)
+            // Single store: pill counts derive from the published rows.
+            assertEquals(coordinator.uiState.value.banner?.steps?.done, sheet.done)
+            assertEquals(coordinator.uiState.value.banner?.steps?.total, sheet.total)
+        }
+
+    @Test
+    fun `branch change with failed state fetch snapshots the next successful set`() =
+        runTest {
+            seedDockData(branch = "branch-a")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals("branch-a", coordinator.uiState.value.banner?.branch)
+            assertEquals(CacDockStepsUi(done = 2, total = 3), coordinator.uiState.value.banner?.steps)
+
+            // Branch change lands while the state fetch fails: no snapshot
+            // can be captured this cycle, so the next successful set must
+            // be snapshotted instead of shown as the new branch's steps.
+            fixture.pullRequestPort.seed(
+                "session-1",
+                GitHubPrFixtures.mergeReadyPullRequest.copy(
+                    ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 42),
+                    state = GitHubPullRequestState.OPEN,
+                    headBranch = "branch-b",
+                ),
+            )
+            sessionPort.getStateFailure = CacRemoteException.Unreachable()
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 51L))
+            runCurrent()
+            runCurrent()
+
+            var banner = coordinator.uiState.value.banner
+            assertEquals("branch-b", banner?.branch)
+            assertEquals(null, banner?.steps)
+            assertEquals(emptyList<CacStepRowUi>(), coordinator.uiState.value.stepsSheet.rows)
+
+            // Success with the same (previous branch) todos: still hidden.
+            sessionPort.getStateFailure = null
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 52L))
+            runCurrent()
+            runCurrent()
+
+            banner = coordinator.uiState.value.banner
+            assertEquals(null, banner?.steps)
+            assertEquals(emptyList<CacStepRowUi>(), coordinator.uiState.value.stepsSheet.rows)
+            assertEquals("branch-b", coordinator.uiState.value.stepsSheet.branch)
+
+            // A differing set is the new branch's steps: pill and rows show.
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos = listOf(CacTodoItem(text = "new-branch-step")),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 53L))
+            runCurrent()
+            runCurrent()
+
+            banner = coordinator.uiState.value.banner
+            assertEquals(CacDockStepsUi(done = 0, total = 1), banner?.steps)
+            val sheet = coordinator.uiState.value.stepsSheet
+            assertEquals(listOf("new-branch-step"), sheet.rows.map { it.text })
+            assertEquals(banner?.steps?.done, sheet.done)
+            assertEquals(banner?.steps?.total, sheet.total)
         }
 
 }
