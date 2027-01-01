@@ -15,7 +15,7 @@ import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagebubble.UserBubble
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallStatusChip
-import com.browntowndev.enclave.feature.chat.mapping.aggregateTurnActivity
+import com.browntowndev.enclave.feature.chat.mapping.aggregateTurnActivityRuns
 
 // ENC-1437 (LongParameterList, kept): screenshot/preview callers pass contentText/isStreaming overrides that derivation from message would change; the 7-param surface is the test-visible contract.
 @Suppress("LongParameterList")
@@ -47,22 +47,25 @@ internal fun AssistantResponseTranscript(
         return
     }
 
-    // ENC-1446: one activity collapsible per turn owns every thinking and
-    // tool segment; it renders at the first activity segment's position and
-    // the later activity segments do not render again. Text and steer
-    // segments keep their in-place order around it.
-    val activitySummary = remember(segments) { aggregateTurnActivity(segments) }
-    val firstActivityOrdinal = activitySummary?.entries?.firstOrNull()?.ordinal
+    // One activity collapsible per run (a maximal run of consecutive
+    // thinking/tool segments, broken by answer and steer segments): each
+    // run's collapsible renders in place at its first segment's position
+    // and the later activity segments of that run do not render again.
+    // Text and steer segments keep their in-place order around them.
+    val runByAnchorOrdinal =
+        remember(segments) {
+            aggregateTurnActivityRuns(segments).associateBy { it.entries.first().ordinal }
+        }
     segments.forEach { segment ->
         key(segment.ordinal) {
             when (segment) {
                 is TranscriptSegmentUi.ThinkingBlock, is TranscriptSegmentUi.ToolCallsRow -> {
-                    if (activitySummary != null && segment.ordinal == firstActivityOrdinal) {
+                    runByAnchorOrdinal[segment.ordinal]?.let { runSummary ->
                         TurnActivityCollapsible(
                             args =
                                 TurnActivityCollapsibleArgs(
-                                    summary = activitySummary,
-                                    live = isStreaming || activitySummary.hasRunningActivity,
+                                    summary = runSummary,
+                                    live = isStreaming || runSummary.hasRunningActivity,
                                     isPreview = isPreview,
                                     onOpenToolCallsSheet = onOpenToolCallsSheet,
                                     onOpenThinkingSheet = onOpenThinkingSheet,
