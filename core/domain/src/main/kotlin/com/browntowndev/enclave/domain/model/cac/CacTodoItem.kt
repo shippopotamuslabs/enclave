@@ -12,9 +12,13 @@ data class CacTodoItem(
     val isDone: Boolean
         get() = status == STATUS_DONE
 
+    val isInProgress: Boolean
+        get() = status == STATUS_IN_PROGRESS
+
     companion object {
         const val DEFAULT_STATUS = "pending"
         const val STATUS_DONE = "done"
+        const val STATUS_IN_PROGRESS = "in_progress"
 
         /**
          * Builds a todo the way the daemon fold normalizes raw entries:

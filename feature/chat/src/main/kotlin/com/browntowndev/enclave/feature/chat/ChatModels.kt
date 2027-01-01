@@ -588,6 +588,7 @@ data class CacSessionUiState(
     val pendingPaywall: Boolean = false,
     val providerAuthCard: ProviderAuthCardUiState? = null,
     val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
+    val stepsSheet: CacStepsSheetUiState = CacStepsSheetUiState(),
     val access: CacAccessUi = CacAccessUi.Hidden,
 ) {
     val isConfigured: Boolean
@@ -646,6 +647,34 @@ data class CacDockPullRequestsUi(
     val total: Int,
     val open: Int,
 )
+
+/** Presentation kind of one steps-sheet row (ENC-1426): derived once in the coordinator from the daemon todo status. */
+enum class CacStepKindUi {
+    DONE,
+    IN_PROGRESS,
+    PENDING,
+}
+
+/** One steps-sheet row (ENC-1426): text plus its derived kind; no domain status reaches the sheet. */
+@Immutable
+data class CacStepRowUi(
+    val text: String,
+    val kind: CacStepKindUi,
+)
+
+/** Steps bottom-sheet state (ENC-1426): owned by CacSessionCoordinator; rows follow the dock branch snapshot rule. */
+@Immutable
+data class CacStepsSheetUiState(
+    val visible: Boolean = false,
+    val branch: String? = null,
+    val rows: List<CacStepRowUi> = emptyList(),
+) {
+    val done: Int
+        get() = rows.count { it.kind == CacStepKindUi.DONE }
+
+    val total: Int
+        get() = rows.size
+}
 
 /** One environment row in the chooser and Setup list (ENC-1130/ENC-1132): presentation fields only. */
 @Immutable
@@ -771,6 +800,7 @@ data class CacSessionActions(
     val onWorkingDiffClick: () -> Unit = {},
     val onPullRequestClick: () -> Unit = {},
     val onStepsClick: () -> Unit = {},
+    val onStepsSheetDismiss: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},
     val onChooserSearchQueryChange: (String) -> Unit = {},
     val onFromGitHubClick: () -> Unit = {},

@@ -48,6 +48,9 @@ import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.CacStepKindUi
+import com.browntowndev.enclave.feature.chat.CacStepRowUi
+import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
@@ -128,12 +131,24 @@ class CacSessionCoordinator
         private var dockSessionId: String? = null
         private var dockBranch: String? = null
         private var dockChanges: CacDockChangesUi? = null
-        private var dockSteps: CacDockStepsUi? = null
         // Todos captured at the last branch change (ENC-1425 correction):
         // while fetched todos still equal this snapshot they belong to the
         // previous branch, so the Steps pill stays hidden. A differing set
         // clears the snapshot and shows.
         private var dockStepsSnapshot: List<CacTodoItem>? = null
+        // Set when a branch change lands in a cycle whose state fetch failed
+        // (ENC-1426 correction): the next successful state apply snapshots
+        // that set instead of showing it as the new branch's steps.
+        private var dockStepsSnapshotPending: Boolean = false
+        // Sheet rows (ENC-1426): the single retained steps store, fed by the
+        // same fetch as the pill. Emptied whenever the snapshot rule hides
+        // the pill; pill counts derive from these rows.
+        private var dockStepRows: List<CacStepRowUi> = emptyList()
+        private val dockSteps: CacDockStepsUi?
+            get() =
+                dockStepRows.takeIf { it.isNotEmpty() }?.let { rows ->
+                    CacDockStepsUi(done = rows.count { it.kind == CacStepKindUi.DONE }, total = rows.size)
+                }
         private var dockPullRequests: CacDockPullRequestsUi? = null
         private var dockSignature: CacDockSignature? = null
         private var dockGeneration: Int = 0
@@ -436,7 +451,29 @@ class CacSessionCoordinator
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
             resetDock()
-            _uiState.update { it.copy(banner = null) }
+            _uiState.update { it.copy(banner = null, stepsSheet = CacStepsSheetUiState()) }
+        }
+
+        /**
+         * Steps pill tap (ENC-1426): flips sheet visibility — rows and branch
+         * were already synced by the dock publish — then forces one refresh
+         * cycle so the list is fresh. A no-op while no Steps pill is published.
+         */
+        fun onStepsClick() {
+            if (_uiState.value.banner?.steps == null) return
+            _uiState.update { it.copy(stepsSheet = it.stepsSheet.copy(visible = true)) }
+            dockSignature = null
+            shared.lastBinding?.let { triggerDockRefresh(it) }
+        }
+
+        /** Steps sheet dismissed (ENC-1426): hides only; retained rows serve the next open. */
+        fun onStepsSheetDismiss() {
+            _uiState.update { it.copy(stepsSheet = it.stepsSheet.copy(visible = false)) }
+        }
+
+        /** Full sheet reset for chat/session switches (ENC-1426): hidden, no rows, no branch. */
+        private fun resetStepsSheetState() {
+            _uiState.update { it.copy(stepsSheet = CacStepsSheetUiState()) }
         }
 
         /**
@@ -471,8 +508,10 @@ class CacSessionCoordinator
             shared.lastBinding = binding
             if (binding == null) {
                 resetDock()
+                resetStepsSheetState()
             } else if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) {
                 clearDockCounts()
+                resetStepsSheetState()
                 dockChatId = binding.chatId
                 dockSessionId = binding.sessionId
             }
@@ -518,8 +557,9 @@ class CacSessionCoordinator
         private fun clearDockCounts() {
             dockBranch = null
             dockChanges = null
-            dockSteps = null
             dockStepsSnapshot = null
+            dockStepsSnapshotPending = false
+            dockStepRows = emptyList()
             dockPullRequests = null
         }
 
@@ -627,6 +667,12 @@ class CacSessionCoordinator
                 // fresh values below repopulate what loaded.
                 clearDockCounts()
             }
+            if (branchChanged && state == null) {
+                // The state fetch failed this cycle, so no snapshot could be
+                // captured: flag the next successful apply to snapshot its
+                // set instead of showing the previous branch's todos.
+                dockStepsSnapshotPending = true
+            }
             if (pullRequests != null) {
                 // A successful empty list clears the branch label too; a
                 // failed fetch retains the last good branch.
@@ -647,41 +693,55 @@ class CacSessionCoordinator
                         deletions = diff.files.sumOf { it.deletions },
                     )
             }
-            mergeDockIntoPublishedBanner()
+            publishDockOutcome()
+        }
+
+        /**
+         * Single dock publish (ENC-1426 correction): the docked banner and
+         * the synced sheet rows/branch land in one _uiState update, so
+         * observers never see pill counts disagreeing with sheet rows. The
+         * banner only publishes while Live with a visible banner (unchanged);
+         * sheet rows sync either way, preserving visibility.
+         */
+        private fun publishDockOutcome() {
+            val docked =
+                shared.lastBinding?.let { binding ->
+                    shared.lastDerivedBanner?.withDockCountsFor(binding)
+                }
+            if (docked != null) {
+                shared.lastDerivedBanner = docked
+            }
+            _uiState.update { state ->
+                var next =
+                    state.copy(stepsSheet = state.stepsSheet.copy(branch = dockBranch, rows = dockStepRows))
+                if (docked != null && state.access == CacAccessUi.Live && state.banner != null) {
+                    next = next.copy(banner = docked)
+                }
+                next
+            }
         }
 
         private fun applyDockSteps(
             todos: List<CacTodoItem>,
             branchChanged: Boolean,
         ) {
-            if (branchChanged) {
-                // Snapshot the set that arrived with the branch change: it
-                // is (or may still be) the previous branch's todos, so the
-                // pill stays hidden until a differing set is fetched.
+            if (branchChanged || dockStepsSnapshotPending) {
+                // Snapshot the set that arrived with (or first succeeds) the
+                // branch change: it is (or may still be) the previous
+                // branch's todos, so pill and rows stay hidden until a
+                // differing set is fetched. Counts derive from the rows.
+                dockStepsSnapshotPending = false
                 dockStepsSnapshot = todos
-                dockSteps = null
+                dockStepRows = emptyList()
                 return
             }
             val snapshot = dockStepsSnapshot
             if (snapshot != null && todos == snapshot) {
-                dockSteps = null
+                dockStepRows = emptyList()
                 return
             }
             dockStepsSnapshot = null
-            dockSteps =
-                if (todos.isEmpty()) {
-                    null
-                } else {
-                    CacDockStepsUi(done = todos.count { it.isDone }, total = todos.size)
-                }
-        }
-
-        private fun mergeDockIntoPublishedBanner() {
-            val binding = shared.lastBinding ?: return
-            val docked = shared.lastDerivedBanner?.withDockCountsFor(binding) ?: return
-            shared.lastDerivedBanner = docked
-            if (_uiState.value.access != CacAccessUi.Live) return
-            _uiState.update { state -> if (state.banner != null) state.copy(banner = docked) else state }
+            dockStepRows = todos.map { it.toStepRowUi() }
         }
 
         internal fun checkPendingEnvironmentApproval() {
@@ -722,6 +782,22 @@ private data class CacDockOutcomes(
     val pullRequests: GitHubPrResult<List<GitHubPullRequest>>,
     val diff: CacWorkingDiffResult<CacWorkingDiff>,
 )
+
+/**
+ * Daemon todo status to sheet row kind (ENC-1426), derived once here so no
+ * status logic reaches the composable: done wins, then the in-progress
+ * literal; every other status (pending, unknown) is pending.
+ */
+private fun CacTodoItem.toStepRowUi(): CacStepRowUi =
+    CacStepRowUi(
+        text = text,
+        kind =
+            when {
+                isDone -> CacStepKindUi.DONE
+                isInProgress -> CacStepKindUi.IN_PROGRESS
+                else -> CacStepKindUi.PENDING
+            },
+    )
 
 /** One dock fetch cycle identity (ENC-1425): re-emissions with the same signature dedupe. */
 private data class CacDockSignature(

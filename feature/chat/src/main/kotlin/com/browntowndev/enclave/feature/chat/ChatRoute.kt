@@ -281,6 +281,8 @@ private fun chatCacSessionActions(
         onPullRequestClick = {
             chatCacSessionActionsArgs.getChatId()?.let(chatCacSessionActionsArgs.onNavigateToPullRequest)
         },
+        onStepsClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStepsClick,
+        onStepsSheetDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStepsSheetDismiss,
         onChooserEnvironmentSelected = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserEnvironmentSelected,
         onChooserSearchQueryChange = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserSearchQueryChange,
         onFromGitHubClick = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacFromGitHubClick,
