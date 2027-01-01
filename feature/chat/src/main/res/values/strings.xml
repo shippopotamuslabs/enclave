@@ -47,16 +47,18 @@
     <string name="shared_chat_import_confirm_action">Import chat</string>
     <string name="shared_chat_import_cancel_action">Cancel</string>
 
-    <string name="cac_banner_starting">Starting session in %1$s</string>
-    <string name="cac_banner_running">Session running</string>
-    <string name="cac_banner_unknown">Session status unknown</string>
-    <string name="cac_banner_complete">Session complete</string>
-    <string name="cac_banner_failed">Session failed</string>
-    <string name="cac_banner_stopped">Session stopped</string>
-    <string name="cac_banner_stop">Stop</string>
     <string name="cac_banner_dismiss">Dismiss session banner</string>
-    <string name="cac_banner_diff">Diff</string>
-    <string name="cac_banner_pr">PR</string>
+    <string name="cac_dock_stop">Stop session</string>
+    <string name="cac_dock_phase_starting">Starting</string>
+    <string name="cac_dock_phase_running">Running</string>
+    <string name="cac_dock_phase_unknown">Unknown</string>
+    <string name="cac_dock_phase_complete">Complete</string>
+    <string name="cac_dock_phase_failed">Failed</string>
+    <string name="cac_dock_phase_stopped">Stopped</string>
+    <string name="cac_dock_changes">Changes</string>
+    <string name="cac_dock_steps">Steps %1$d/%2$d</string>
+    <string name="cac_dock_prs">PRs %1$d</string>
+    <string name="cac_dock_prs_open">PRs %1$d · %2$d open</string>
     <string name="cac_github_pr_title">Pull request</string>
     <string name="cac_github_pr_loading">Loading pull request</string>
     <string name="cac_github_pr_empty">No pull request for this session</string>

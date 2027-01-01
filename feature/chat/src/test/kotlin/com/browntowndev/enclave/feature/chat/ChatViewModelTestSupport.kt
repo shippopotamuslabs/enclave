@@ -239,6 +239,30 @@ object ChatViewModelTestSupport {
                         com.browntowndev.enclave.core.testing
                             .FakeCacSessionProgressStarterPort(),
                     ),
+                getCacSessionStateUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase(
+                        cacLifecyclePort.bindingStore,
+                        com.browntowndev.enclave.application.usecase.cac.FetchCacSessionStateUseCase(
+                            cacSessionPort,
+                        ),
+                    ),
+                fetchChatWorkingDiffUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase(
+                        cacLifecyclePort.bindingStore,
+                        com.browntowndev.enclave.application.usecase.cac.FetchCacWorkingDiffUseCase(
+                            com.browntowndev.enclave.core.testing.FakeCacWorkingDiffPort(),
+                        ),
+                        com.browntowndev.enclave.core.testing.FakeEntitlementPort(
+                            com.browntowndev.enclave.domain.model.entitlement.EntitlementState.Entitled(),
+                        ),
+                    ),
+                fetchChatSessionPullRequestsUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase(
+                        cacLifecyclePort.bindingStore,
+                        com.browntowndev.enclave.application.usecase.cac.FetchSessionLinkedPullRequestsUseCase(
+                            com.browntowndev.enclave.core.testing.FakeGitHubPrPort(),
+                        ),
+                    ),
                 observeEntitlementStateUseCase =
                     com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase(
                         com.browntowndev.enclave.core.testing.FakeEntitlementPort(

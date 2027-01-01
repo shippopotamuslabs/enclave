@@ -79,7 +79,6 @@ private fun ChatArtifactCardSample() {
                 ArtifactCardUiModel(
                     artifactId = "1",
                     title = "Quarterly Plan",
-                    documentJson = "{}",
                     badgeLabel = "PDF",
                     metaLine = "PDF \u00B7 212 KB \u00B7 Edited 2h ago",
                     libraryItemId = "1",
@@ -203,7 +202,6 @@ private fun ChatArtifactCardPdfSample() {
         ArtifactCardUiModel(
             artifactId = "pdf-1",
             title = "Budget Report",
-            documentJson = "{}",
             badgeLabel = "PDF",
             metaLine = "PDF \u00B7 212 KB \u00B7 Edited 2h ago",
             libraryItemId = "pdf-1",
@@ -220,7 +218,6 @@ private fun ChatArtifactCardHtmlSample() {
         ArtifactCardUiModel(
             artifactId = "html-1",
             title = "Living Dashboard",
-            documentJson = "{}",
             badgeLabel = "HTML",
             metaLine = "HTML \u00B7 48 KB \u00B7 Edited 1d ago",
             libraryItemId = "html-1",
@@ -238,7 +235,6 @@ private fun ChatArtifactCardImageSample() {
         ArtifactCardUiModel(
             artifactId = "img-1",
             title = "Sketch",
-            documentJson = "{}",
             badgeLabel = "IMG",
             metaLine = "IMG \u00B7 1.2 MB \u00B7 Edited 3d ago",
             libraryItemId = "img-1",
@@ -255,7 +251,6 @@ private fun ChatArtifactCardOfficeSample() {
         ArtifactCardUiModel(
             artifactId = "docx-1",
             title = "Contract Draft",
-            documentJson = "{}",
             badgeLabel = "DOCX",
             metaLine = "DOCX \u00B7 96 KB \u00B7 Edited 5m ago",
             libraryItemId = "docx-1",
@@ -272,7 +267,6 @@ private fun ChatArtifactCardSheetsSample() {
         ArtifactCardUiModel(
             artifactId = "xlsx-1",
             title = "Forecast",
-            documentJson = "{}",
             badgeLabel = "XLSX",
             metaLine = "XLSX \u00B7 64 KB \u00B7 Edited 5m ago",
             libraryItemId = "xlsx-1",
@@ -289,7 +283,6 @@ private fun ChatArtifactCardDeckSample() {
         ArtifactCardUiModel(
             artifactId = "pptx-1",
             title = "Quarterly Deck",
-            documentJson = "{}",
             badgeLabel = "PPTX",
             metaLine = "PPTX \u00B7 1.8 MB \u00B7 Edited 5m ago",
             libraryItemId = "pptx-1",
@@ -306,7 +299,6 @@ private fun ChatArtifactCardExcerptSample() {
         ArtifactCardUiModel(
             artifactId = "md-1",
             title = "Release Notes",
-            documentJson = "{}",
             badgeLabel = "MD",
             metaLine = "MD \u00B7 12 KB \u00B7 Edited 1h ago",
             libraryItemId = "md-1",
@@ -437,7 +429,6 @@ private fun ChatArtifactCardDeletedSample() {
                 ArtifactCardUiModel(
                     artifactId = "deleted-1",
                     title = "Quarterly Plan",
-                    documentJson = "{}",
                     badgeLabel = "PDF",
                     metaLine = "Deleted",
                     libraryItemId = "deleted-1",

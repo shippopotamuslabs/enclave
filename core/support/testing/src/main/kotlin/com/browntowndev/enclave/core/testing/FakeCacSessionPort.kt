@@ -53,6 +53,7 @@ class FakeCacSessionPort : CacSessionPort {
 
     var createFailure: CacRemoteException? = null
     var getStateFailure: CacRemoteException? = null
+    var throwUnexpectedOnGetState: Boolean = false
     var completeFailure: CacRemoteException? = null
     var failFailure: CacRemoteException? = null
     var stopFailure: CacRemoteException? = null
@@ -286,6 +287,7 @@ class FakeCacSessionPort : CacSessionPort {
 
     override suspend fun getState(sessionId: String): CacSessionState = synchronized(lock) {
         calls += "getState:$sessionId"
+        if (throwUnexpectedOnGetState) throw IllegalStateException("unexpected getState failure")
         getStateFailure?.let { throw it }
         val state = requireSession(sessionId)
         val remaining = provisioningResponsesBySession[sessionId] ?: 0

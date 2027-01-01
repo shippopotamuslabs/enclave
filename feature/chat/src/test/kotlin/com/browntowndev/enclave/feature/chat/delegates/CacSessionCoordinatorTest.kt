@@ -20,6 +20,18 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
+import com.browntowndev.enclave.feature.chat.CacDockChangesUi
+import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
+import com.browntowndev.enclave.feature.chat.CacDockStepsUi
+import com.browntowndev.enclave.core.testing.GitHubPrFixtures
+import com.browntowndev.enclave.domain.model.cac.CacTodoItem
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFile
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFileStatus
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestRef
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -1258,7 +1270,8 @@ class CacSessionCoordinatorTest {
             )
             coordinator.onRepoPickerBack()
             runCurrent()
-            advanceUntilIdle()
+            runCurrent()
+            runCurrent()
 
             val chooser = coordinator.uiState.value.chooser
             assertEquals(CacChooserStepUi.Browse(), chooser?.step)
@@ -1286,7 +1299,8 @@ class CacSessionCoordinatorTest {
 
             fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
             runCurrent()
-            advanceUntilIdle()
+            runCurrent()
+            runCurrent()
 
             assertEquals(null, coordinator.uiState.value.chooser)
             assertEquals(emptyList<Any>(), environmentPort.listEnvironments())
@@ -1322,6 +1336,291 @@ class CacSessionCoordinatorTest {
             assertEquals(CacChooserStepUi.Browse(), chooser?.step)
             assertEquals("Octocat-New-Thing", chooser?.environments?.lastOrNull()?.name)
         }
+    // Dock (ENC-1425): counts ride the published banner; the pure derivation
+    // stays the phase source. Session "session-1" is the fixture binding's.
+    private fun seedDockData(branch: String = "enc-1425-dock") {
+        sessionPort.seedState(
+            CacSessionState(
+                sessionId = "session-1",
+                status = CacSessionStatus.RUNNING,
+                todos =
+                    listOf(
+                        CacTodoItem(text = "one", status = CacTodoItem.STATUS_DONE),
+                        CacTodoItem(text = "two", status = CacTodoItem.STATUS_DONE),
+                        CacTodoItem(text = "three"),
+                    ),
+            ),
+        )
+        fixture.workingDiffPort.seed(
+            CacWorkingDiff(
+                sessionId = "session-1",
+                baseRef = "main",
+                baseSha = "a".repeat(40),
+                headSha = "b".repeat(40),
+                truncated = false,
+                fileMaxBytes = 65536,
+                totalMaxBytes = 524288,
+                files =
+                    listOf(
+                        CacWorkingDiffFile(
+                            path = "README.md",
+                            oldPath = null,
+                            status = CacWorkingDiffFileStatus.MODIFIED,
+                            additions = 3,
+                            deletions = 1,
+                            binary = false,
+                            unifiedDiff = "",
+                            hunks = emptyList(),
+                            truncated = false,
+                        ),
+                        CacWorkingDiffFile(
+                            path = "New.kt",
+                            oldPath = null,
+                            status = CacWorkingDiffFileStatus.ADDED,
+                            additions = 2,
+                            deletions = 1,
+                            binary = false,
+                            unifiedDiff = "",
+                            hunks = emptyList(),
+                            truncated = false,
+                        ),
+                    ),
+            ),
+        )
+        fixture.pullRequestPort.seed(
+            "session-1",
+            GitHubPrFixtures.mergeReadyPullRequest.copy(
+                ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 42),
+                state = GitHubPullRequestState.OPEN,
+                headBranch = branch,
+            ),
+        )
+        fixture.pullRequestPort.seed(
+            "session-1",
+            GitHubPrFixtures.mergeReadyPullRequest.copy(
+                ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 43),
+                state = GitHubPullRequestState.CLOSED,
+                headBranch = branch,
+            ),
+        )
+    }
+
+    @Test
+    fun `dock counts populate on binding`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            val banner = coordinator.uiState.value.banner
+            assertEquals(CacSessionPhaseUi.RUNNING, banner?.phase)
+            assertEquals("enc-1425-dock", banner?.branch)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), banner?.changes)
+            assertEquals(CacDockStepsUi(done = 2, total = 3), banner?.steps)
+            assertEquals(CacDockPullRequestsUi(total = 2, open = 1), banner?.pullRequests)
+        }
+
+    @Test
+    fun `dock counts reset on chat switch`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals("enc-1425-dock", coordinator.uiState.value.banner?.branch)
+
+            chatIdFlow.value = "chat-2"
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner)
+
+            lifecyclePort.seed(binding(chatId = "chat-2").copy(sessionId = "session-2"))
+            runCurrent()
+            runCurrent()
+            val banner = coordinator.uiState.value.banner
+            assertEquals(CacSessionPhaseUi.RUNNING, banner?.phase)
+            assertEquals(null, banner?.branch)
+            assertEquals(null, banner?.changes)
+            assertEquals(null, banner?.steps)
+            assertEquals(null, banner?.pullRequests)
+        }
+
+    @Test
+    fun `branch change resets stale changes until a fresh diff loads`() =
+        runTest {
+            seedDockData(branch = "branch-a")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals("branch-a", coordinator.uiState.value.banner?.branch)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), coordinator.uiState.value.banner?.changes)
+
+            // New head branch, and the fresh diff fetch fails this cycle:
+            // the old branch's changes must not render against branch-b.
+            fixture.pullRequestPort.seed(
+                "session-1",
+                GitHubPrFixtures.mergeReadyPullRequest.copy(
+                    ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 42),
+                    state = GitHubPullRequestState.OPEN,
+                    headBranch = "branch-b",
+                ),
+            )
+            fixture.workingDiffPort.failure =
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 42L))
+            runCurrent()
+            runCurrent()
+
+            var banner = coordinator.uiState.value.banner
+            assertEquals("branch-b", banner?.branch)
+            assertEquals(null, banner?.changes)
+            // Snapshot semantics: todos fetched with the branch change are
+            // still the previous branch's set, so the Steps pill hides
+            // until a differing todo set arrives.
+            assertEquals(null, banner?.steps)
+
+            fixture.workingDiffPort.failure = null
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos = listOf(CacTodoItem(text = "new-branch-step")),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 43L))
+            runCurrent()
+            runCurrent()
+
+            banner = coordinator.uiState.value.banner
+            assertEquals("branch-b", banner?.branch)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), banner?.changes)
+            assertEquals(CacDockStepsUi(done = 0, total = 1), banner?.steps)
+        }
+
+    @Test
+    fun `steps pill is preserved when the state fetch fails and clears on empty success`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockStepsUi(done = 2, total = 3), coordinator.uiState.value.banner?.steps)
+
+            sessionPort.getStateFailure = CacRemoteException.Unreachable()
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 11L))
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockStepsUi(done = 2, total = 3), coordinator.uiState.value.banner?.steps)
+
+            sessionPort.getStateFailure = null
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos = emptyList(),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 12L))
+            runCurrent()
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner?.steps)
+        }
+
+    @Test
+    fun `branch label clears when the PR list succeeds empty`() =
+        runTest {
+            seedDockData(branch = "branch-a")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals("branch-a", coordinator.uiState.value.banner?.branch)
+
+            fixture.pullRequestPort.unlinkAllPullRequests("session-1")
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 21L))
+            runCurrent()
+            runCurrent()
+
+            val banner = coordinator.uiState.value.banner
+            assertEquals(null, banner?.branch)
+            assertEquals(CacDockPullRequestsUi(total = 0, open = 0), banner?.pullRequests)
+        }
+
+    @Test
+    fun `identical binding republication refetches after an all-failed cycle`() =
+        runTest {
+            sessionPort.getStateFailure = CacRemoteException.Unreachable()
+            fixture.workingDiffPort.failure =
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            fixture.pullRequestPort.failure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner?.changes)
+
+            sessionPort.getStateFailure = null
+            fixture.workingDiffPort.failure = null
+            fixture.pullRequestPort.failure = null
+            seedDockData()
+            // Identical binding (same signature): only the cleared signature
+            // after the all-failed cycle lets this refetch.
+            coordinator.publishBanner(binding())
+            runCurrent()
+            runCurrent()
+
+            val banner = coordinator.uiState.value.banner
+            assertEquals("enc-1425-dock", banner?.branch)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), banner?.changes)
+            assertEquals(CacDockStepsUi(done = 2, total = 3), banner?.steps)
+        }
+
+    @Test
+    fun `dock fetch failures degrade silently and recover on the next refresh`() =
+        runTest {
+            sessionPort.getStateFailure = CacRemoteException.Unreachable()
+            fixture.workingDiffPort.failure =
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            fixture.pullRequestPort.failure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+
+            var banner = coordinator.uiState.value.banner
+            assertEquals(CacSessionPhaseUi.RUNNING, banner?.phase)
+            assertEquals(null, banner?.branch)
+            assertEquals(null, banner?.changes)
+            assertEquals(null, banner?.steps)
+            assertEquals(null, banner?.pullRequests)
+
+            sessionPort.getStateFailure = null
+            fixture.workingDiffPort.failure = null
+            fixture.pullRequestPort.failure = null
+            seedDockData()
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 7L))
+            runCurrent()
+            runCurrent()
+
+            banner = coordinator.uiState.value.banner
+            assertEquals("enc-1425-dock", banner?.branch)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), banner?.changes)
+            assertEquals(CacDockStepsUi(done = 2, total = 3), banner?.steps)
+            assertEquals(CacDockPullRequestsUi(total = 2, open = 1), banner?.pullRequests)
+        }
+
 }
 
 class CacSessionCoordinatorApprovalPromptTest {

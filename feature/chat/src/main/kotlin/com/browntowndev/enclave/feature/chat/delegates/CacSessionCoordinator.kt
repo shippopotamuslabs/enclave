@@ -1,16 +1,19 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
+import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
+import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
-import com.browntowndev.enclave.application.telemetry.NoopTelemetry
-import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
@@ -26,23 +29,36 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionState
+import com.browntowndev.enclave.domain.model.cac.CacSessionStateResult
+import com.browntowndev.enclave.domain.model.cac.CacTodoItem
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
+import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
+import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
-import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
-import com.browntowndev.enclave.feature.chat.handleChatFailure
-import com.browntowndev.enclave.feature.chat.handleGitHubBrowserOpenFailed
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
+import com.browntowndev.enclave.feature.chat.CacDockChangesUi
+import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
+import com.browntowndev.enclave.feature.chat.CacDockStepsUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
+import com.browntowndev.enclave.feature.chat.handleChatFailure
+import com.browntowndev.enclave.feature.chat.handleGitHubBrowserOpenFailed
 import com.browntowndev.enclave.feature.chat.isTerminalPhase
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,7 +87,7 @@ import kotlinx.coroutines.launch
 // ENC-1437 (TooManyFunctions, kept): facade over the CacSession* collaborators; ChatViewModel reaches one cohesive session surface here, extraction would scatter it.
 @Suppress("LargeClass", "TooManyFunctions")
 class CacSessionCoordinator
-    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 15 parameters is a distinct CAC use case and a holder would hide the injected graph.
+    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 18 parameters is a distinct CAC use case and a holder would hide the injected graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -86,6 +102,9 @@ class CacSessionCoordinator
         internal val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
+        private val getCacSessionStateUseCase: GetCacSessionStateUseCase,
+        private val fetchChatWorkingDiffUseCase: FetchChatWorkingDiffUseCase,
+        private val fetchChatSessionPullRequestsUseCase: FetchChatSessionPullRequestsUseCase,
         internal val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
         internal val errorHandler: ViewModelErrorHandler,
@@ -99,6 +118,26 @@ class CacSessionCoordinator
         private var settingsFlow: StateFlow<SettingsData>? = null
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
+
+        // Session dock counts (ENC-1425), keyed by (chatId, sessionId,
+        // branch). Presentation-only: the pure derivation stays the phase
+        // source and these counts merge into the published banner copy.
+        // The daemon folded state carries no branch, so the branch key is
+        // the preferred PR head branch once the PR list loads.
+        private var dockChatId: String? = null
+        private var dockSessionId: String? = null
+        private var dockBranch: String? = null
+        private var dockChanges: CacDockChangesUi? = null
+        private var dockSteps: CacDockStepsUi? = null
+        // Todos captured at the last branch change (ENC-1425 correction):
+        // while fetched todos still equal this snapshot they belong to the
+        // previous branch, so the Steps pill stays hidden. A differing set
+        // clears the snapshot and shows.
+        private var dockStepsSnapshot: List<CacTodoItem>? = null
+        private var dockPullRequests: CacDockPullRequestsUi? = null
+        private var dockSignature: CacDockSignature? = null
+        private var dockGeneration: Int = 0
+        private var dockJob: Job? = null
 
         internal val shared = CacSessionSharedState()
         internal val chooserJobs = CacSessionChooserJobs()
@@ -396,6 +435,7 @@ class CacSessionCoordinator
             if (!banner.phase.isTerminalPhase()) return
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
+            resetDock()
             _uiState.update { it.copy(banner = null) }
         }
 
@@ -429,10 +469,18 @@ class CacSessionCoordinator
         internal fun publishBanner(binding: CacChatBinding?) {
             syncPolling(binding)
             shared.lastBinding = binding
+            if (binding == null) {
+                resetDock()
+            } else if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) {
+                clearDockCounts()
+                dockChatId = binding.chatId
+                dockSessionId = binding.sessionId
+            }
             val (banner, nextDerivation) = deriveCacBanner(binding, shared.derivation)
             shared.derivation = nextDerivation
-            shared.lastDerivedBanner = banner
+            shared.lastDerivedBanner = banner?.withDockCountsFor(binding)
             applyVisibleBanner(binding)
+            if (binding != null) triggerDockRefresh(binding)
             // ENC-814: a session that just completed may have been the agent
             // setting up an environment. If the daemon now lists an
             // environment pending approval, surface the in-chat approval
@@ -453,6 +501,187 @@ class CacSessionCoordinator
                     isPendingStop = binding?.pendingStop == true && visibleBanner != null,
                 )
             }
+        }
+
+        private fun CacSessionBannerUi.withDockCountsFor(binding: CacChatBinding?): CacSessionBannerUi =
+            if (binding != null && dockChatId == binding.chatId && dockSessionId == binding.sessionId) {
+                copy(
+                    branch = dockBranch,
+                    changes = dockChanges,
+                    steps = dockSteps,
+                    pullRequests = dockPullRequests,
+                )
+            } else {
+                this
+            }
+
+        private fun clearDockCounts() {
+            dockBranch = null
+            dockChanges = null
+            dockSteps = null
+            dockStepsSnapshot = null
+            dockPullRequests = null
+        }
+
+        private fun resetDock() {
+            clearDockCounts()
+            dockChatId = null
+            dockSessionId = null
+            dockSignature = null
+            dockGeneration++
+            dockJob?.cancel()
+            dockJob = null
+        }
+
+        /**
+         * Dock refresh (ENC-1425): one fetch cycle per distinct binding
+         * signature (chat, session, updatedAt, phase). Progress polling
+         * refreshes the binding about every 15s while active, which drives
+         * the cadence; identical re-emissions dedupe here. Failures keep
+         * the last good counts and never surface in the dock.
+         */
+        private fun triggerDockRefresh(binding: CacChatBinding) {
+            if (_uiState.value.access != CacAccessUi.Live) return
+            val phase = shared.lastDerivedBanner?.phase ?: return
+            val signature =
+                CacDockSignature(
+                    chatId = binding.chatId,
+                    sessionId = binding.sessionId,
+                    updatedAtEpochMs = binding.updatedAtEpochMs,
+                    phase = phase,
+                )
+            if (signature == dockSignature) return
+            dockSignature = signature
+            val scope = coordinatorScope ?: return
+            val generation = dockGeneration
+            dockJob?.cancel()
+            dockJob = scope.launch { refreshDock(binding, generation, signature) }
+        }
+
+        private suspend fun refreshDock(
+            binding: CacChatBinding,
+            generation: Int,
+            signature: CacDockSignature,
+        ) {
+            val chatId = binding.chatId
+            val outcomes =
+                try {
+                    coroutineScope {
+                        val stateDeferred = async { getCacSessionStateUseCase(chatId) }
+                        val pullRequestsDeferred = async { fetchChatSessionPullRequestsUseCase(chatId) }
+                        val diffDeferred = async { fetchChatWorkingDiffUseCase(chatId) }
+                        CacDockOutcomes(
+                            state = stateDeferred.await(),
+                            pullRequests = pullRequestsDeferred.await(),
+                            diff = diffDeferred.await(),
+                        )
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    // Typed failures are values below; anything thrown here is
+                    // unexpected. Report it once through the existing
+                    // exceptional path and keep last-good counts on screen.
+                    actionRunner.reportExceptionalFailure(
+                        operationName = "chat.cac.dock.refresh",
+                        cause = error,
+                        devMessage = "Failed to refresh CAC session dock",
+                    )
+                    clearDockSignatureIfCurrent(signature, generation)
+                    return
+                }
+            if (generation != dockGeneration) return
+            if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) return
+            applyDockOutcomes(outcomes)
+            val anySuccess =
+                outcomes.state is CacSessionStateResult.Success ||
+                    outcomes.pullRequests is GitHubPrResult.Success ||
+                    outcomes.diff is CacWorkingDiffResult.Success
+            if (!anySuccess) clearDockSignatureIfCurrent(signature, generation)
+        }
+
+        private fun clearDockSignatureIfCurrent(
+            signature: CacDockSignature,
+            generation: Int,
+        ) {
+            if (generation == dockGeneration && dockSignature == signature) {
+                dockSignature = null
+            }
+        }
+
+        private fun applyDockOutcomes(outcomes: CacDockOutcomes) {
+            val state = (outcomes.state as? CacSessionStateResult.Success)?.value
+            val pullRequests = (outcomes.pullRequests as? GitHubPrResult.Success)?.value
+            val diff = (outcomes.diff as? CacWorkingDiffResult.Success)?.value
+
+            val preferred =
+                pullRequests?.firstOrNull { it.state == GitHubPullRequestState.OPEN }
+                    ?: pullRequests?.firstOrNull()
+            val newBranch = preferred?.headBranch?.takeIf { it.isNotBlank() }
+            // First discovery (no previous branch) is not a change: nothing
+            // stale renders yet, and the snapshot must not hide fresh steps.
+            val branchChanged = newBranch != null && dockBranch != null && newBranch != dockBranch
+            if (branchChanged) {
+                // Branch-scoped reset (ENC-1425): counts from the previous
+                // branch must not render against the new one. This cycle's
+                // fresh values below repopulate what loaded.
+                clearDockCounts()
+            }
+            if (pullRequests != null) {
+                // A successful empty list clears the branch label too; a
+                // failed fetch retains the last good branch.
+                dockBranch = newBranch
+                dockPullRequests =
+                    CacDockPullRequestsUi(
+                        total = pullRequests.size,
+                        open = pullRequests.count { it.state == GitHubPullRequestState.OPEN },
+                    )
+            }
+            if (state != null) {
+                applyDockSteps(state.todos, branchChanged)
+            }
+            if (diff != null) {
+                dockChanges =
+                    CacDockChangesUi(
+                        additions = diff.files.sumOf { it.additions },
+                        deletions = diff.files.sumOf { it.deletions },
+                    )
+            }
+            mergeDockIntoPublishedBanner()
+        }
+
+        private fun applyDockSteps(
+            todos: List<CacTodoItem>,
+            branchChanged: Boolean,
+        ) {
+            if (branchChanged) {
+                // Snapshot the set that arrived with the branch change: it
+                // is (or may still be) the previous branch's todos, so the
+                // pill stays hidden until a differing set is fetched.
+                dockStepsSnapshot = todos
+                dockSteps = null
+                return
+            }
+            val snapshot = dockStepsSnapshot
+            if (snapshot != null && todos == snapshot) {
+                dockSteps = null
+                return
+            }
+            dockStepsSnapshot = null
+            dockSteps =
+                if (todos.isEmpty()) {
+                    null
+                } else {
+                    CacDockStepsUi(done = todos.count { it.isDone }, total = todos.size)
+                }
+        }
+
+        private fun mergeDockIntoPublishedBanner() {
+            val binding = shared.lastBinding ?: return
+            val docked = shared.lastDerivedBanner?.withDockCountsFor(binding) ?: return
+            shared.lastDerivedBanner = docked
+            if (_uiState.value.access != CacAccessUi.Live) return
+            _uiState.update { state -> if (state.banner != null) state.copy(banner = docked) else state }
         }
 
         internal fun checkPendingEnvironmentApproval() {
@@ -486,3 +715,18 @@ class CacSessionCoordinator
             const val TAG = "CacSessionCoordinator"
         }
     }
+
+/** Typed outcomes of one concurrent dock fetch cycle (ENC-1425 correction). */
+private data class CacDockOutcomes(
+    val state: CacSessionStateResult<CacSessionState>,
+    val pullRequests: GitHubPrResult<List<GitHubPullRequest>>,
+    val diff: CacWorkingDiffResult<CacWorkingDiff>,
+)
+
+/** One dock fetch cycle identity (ENC-1425): re-emissions with the same signature dedupe. */
+private data class CacDockSignature(
+    val chatId: String,
+    val sessionId: String,
+    val updatedAtEpochMs: Long,
+    val phase: CacSessionPhaseUi,
+)
