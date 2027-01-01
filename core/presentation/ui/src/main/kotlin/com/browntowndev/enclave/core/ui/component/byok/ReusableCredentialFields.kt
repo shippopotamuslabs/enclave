@@ -20,7 +20,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): hoisted credential-field state/callback surface shared by BYOK forms
 @Suppress("LongParameterList")
 @Composable
 fun ApiKeyWithReuseSection(

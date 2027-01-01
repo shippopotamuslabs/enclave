@@ -39,7 +39,7 @@ const val CLOUD_STEER_FEED_OPERATION: String = "cloud.steer.feed"
  * [CancellationException] and guarding secondary failures in [onFailure]
  * (ENC-1288).
  */
-// ENC-1288 (LongParameterList, 6 params): cohesive bounded-outcome parameters for shared emit helper.
+// ENC-1432 (LongParameterList): shared emit helper: parameters are the bounded outcome fields every emit site observes
 @Suppress("LongParameterList")
 suspend fun Telemetry.emitFailureOutcomeSafely(
     operationName: String,
@@ -83,7 +83,7 @@ suspend fun Telemetry.emitSuccessOutcomeSafely(
     )
 }
 
-// ENC-1282 (LongParameterList, 7 params): shared internal emit implementation backing failure/success helpers.
+// ENC-1432 (LongParameterList): shared emit helper: parameters are the bounded outcome fields every emit site observes
 @Suppress("LongParameterList")
 private suspend fun Telemetry.emitOperationOutcomeSafely(
     operationName: String,

@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
  * visual change in either family; a dedicated spec role would only restate
  * the bridge slot.
  */
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): mirrors Material3 ModalBottomSheet sheet-content API
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

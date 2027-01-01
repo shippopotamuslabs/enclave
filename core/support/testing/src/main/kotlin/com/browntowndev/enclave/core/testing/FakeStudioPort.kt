@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * ownership semantics mirror the real repository (a second report while one is
  * active is rejected). Write calls are recorded for state-based assertions.
  */
+// ENC-1436 (TooManyFunctions): Test fake mirrors StudioPort method-for-method; splitting scatters the substituted surface.
 @Suppress("TooManyFunctions")
 class FakeStudioPort : StudioPort {
     val mediaState = MutableStateFlow<List<StudioMediaAsset>>(emptyList())

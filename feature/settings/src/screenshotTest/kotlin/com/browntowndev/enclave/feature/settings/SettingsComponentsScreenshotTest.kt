@@ -91,12 +91,15 @@ private fun SettingsAssignmentRowSample() {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SettingsAssignmentRow(
-                displayLabel = "General Chat",
-                presetName = "Gemma 3n",
-                providerName = "Local",
-                modelName = "gemma-3n-it.gguf",
-                isMultimodal = true,
-                modelTypeDescription = "Multimodal model",
+                labels =
+                    AssignmentRowLabels(
+                    displayLabel = "General Chat",
+                    presetName = "Gemma 3n",
+                    providerName = "Local",
+                    modelName = "gemma-3n-it.gguf",
+                    isMultimodal = true,
+                    modelTypeDescription = "Multimodal model",
+                    ),
                 onEditClick = {},
             )
             SettingsAssignmentRowSkeleton(
@@ -141,14 +144,17 @@ private fun SettingsModelCardSample() {
                     MockSettingsData.baseUiState.assignments.assignments
                         .take(3),
                 onEditAssignment = {},
-                isLoading = false,
-                shimmer =
+                loading =
+                    DefaultAssignmentLoading(
+                    isLoading = false,
+                    shimmer =
                     EnclaveShimmer(
                         progressState = remember { mutableStateOf(0f) },
                         baseColor = Color.LightGray,
                         highlightColor = Color.Gray,
                     ),
-                skeletonCount = 2,
+                    skeletonCount = 2,
+                    ),
             )
         }
     }

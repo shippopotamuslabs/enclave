@@ -13,7 +13,7 @@ import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1432 (LongParameterList): internal collaborator constructor: each parameter is a distinct port/use-case dependency
 @Suppress("LongParameterList")
 internal class InitializeModelsAssetPlanner(
     private val optionalPackDecisionPort: OptionalPackDecisionPort,
@@ -127,7 +127,7 @@ internal class InitializeModelsAssetPlanner(
      * (on CPU-routed tiers the SD15 catalog row resolves to the MNN zip, and queueing
      * the raw catalog QNN row alongside it would download both zips).
      */
-    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
     @Suppress("LongParameterList")
     internal fun filterUtilityAssets(
         utilityAssets: List<LocalModelAsset>,

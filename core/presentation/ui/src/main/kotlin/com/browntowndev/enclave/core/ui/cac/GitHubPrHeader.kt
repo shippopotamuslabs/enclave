@@ -22,9 +22,12 @@ fun GitHubPrHeader(
 ) {
     GitHubPrLoadPanel(
         state = state,
-        title = copy.title,
-        loading = copy.loading,
-        empty = copy.empty,
+        copy =
+            GitHubPrLoadCopy(
+                title = copy.title,
+                loading = copy.loading,
+                empty = copy.empty,
+            ),
         modifier = modifier,
     ) { content ->
         GitHubPrHeaderReady(content, copy)

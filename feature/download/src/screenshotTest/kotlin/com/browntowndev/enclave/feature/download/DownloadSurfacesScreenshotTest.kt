@@ -49,12 +49,15 @@ private fun DownloadSurfacesSample() {
         Column(modifier = Modifier.padding(16.dp)) {
             DownloadHeader(
                 status = DownloadStatusUi.DOWNLOADING,
-                progress = 0.65f,
-                postProcessProgress = null,
-                modelsComplete = 1,
-                modelsTotal = 3,
-                speedMBs = 12.4,
-                eta = "5 min",
+                progress =
+                    DownloadHeaderProgress(
+                        progress = 0.65f,
+                        postProcessProgress = null,
+                        speedMBs = 12.4,
+                        eta = "5 min",
+                    ),
+                models =
+                    DownloadModelCounts(complete = 1, total = 3,),
             )
             Spacer(modifier = Modifier.height(24.dp))
             ErrorBanner(

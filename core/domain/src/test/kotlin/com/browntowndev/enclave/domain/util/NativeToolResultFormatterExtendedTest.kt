@@ -47,12 +47,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 2000,
-                    estimatedUsedTokens = 1500,
-                    bufferTokens = 100,
-                    tokenCounter = DenseTokenCounter,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 2000,
+                        estimatedUsedTokens = 1500,
+                        bufferTokens = 100,
+                        tokenCounter = DenseTokenCounter,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -72,12 +74,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 1000,
-                    estimatedUsedTokens = 900,
-                    bufferTokens = 50,
-                    tokenCounter = DenseTokenCounter,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 1000,
+                        estimatedUsedTokens = 900,
+                        bufferTokens = 50,
+                        tokenCounter = DenseTokenCounter,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -100,12 +104,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 1000,
-                    estimatedUsedTokens = 100,
-                    bufferTokens = 100,
-                    tokenCounter = OneCharOneToken,
-                    modelId = null,
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 1000,
+                        estimatedUsedTokens = 100,
+                        bufferTokens = 100,
+                        tokenCounter = OneCharOneToken,
+                        modelId = null,
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -130,12 +136,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 1000,
-                    estimatedUsedTokens = 990,
-                    bufferTokens = 5,
-                    tokenCounter = DenseTokenCounter,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 1000,
+                        estimatedUsedTokens = 990,
+                        bufferTokens = 5,
+                        tokenCounter = DenseTokenCounter,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -158,12 +166,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 4096,
-                    estimatedUsedTokens = 100,
-                    bufferTokens = 100,
-                    tokenCounter = JTokkitTokenCounter,
-                    modelId = "gpt-4",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 4096,
+                        estimatedUsedTokens = 100,
+                        bufferTokens = 100,
+                        tokenCounter = JTokkitTokenCounter,
+                        modelId = "gpt-4",
+                    ),
                 )
 
             assertEquals(resultJson, truncated, "Short content should be preserved unchanged")
@@ -177,12 +187,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 2048,
-                    estimatedUsedTokens = 1800,
-                    bufferTokens = 100,
-                    tokenCounter = JTokkitTokenCounter,
-                    modelId = "gpt-4",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 2048,
+                        estimatedUsedTokens = 1800,
+                        bufferTokens = 100,
+                        tokenCounter = JTokkitTokenCounter,
+                        modelId = "gpt-4",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -209,12 +221,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 1000,
-                    estimatedUsedTokens = 950,
-                    bufferTokens = 100,
-                    tokenCounter = OneCharOneToken,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 1000,
+                        estimatedUsedTokens = 950,
+                        bufferTokens = 100,
+                        tokenCounter = OneCharOneToken,
+                        modelId = "test-model",
+                    ),
                 )
 
             assertEquals(
@@ -231,12 +245,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = invalidJson,
-                    contextWindowTokens = 4096,
-                    estimatedUsedTokens = 100,
-                    bufferTokens = 100,
-                    tokenCounter = OneCharOneToken,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = invalidJson,
+                        contextWindowTokens = 4096,
+                        estimatedUsedTokens = 100,
+                        bufferTokens = 100,
+                        tokenCounter = OneCharOneToken,
+                        modelId = "test-model",
+                    ),
                 )
 
             assertEquals(invalidJson, truncated, "Invalid JSON should pass through unchanged")
@@ -257,12 +273,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 1000,
-                    estimatedUsedTokens = 800,
-                    bufferTokens = 50,
-                    tokenCounter = OneCharOneToken,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 1000,
+                        estimatedUsedTokens = 800,
+                        bufferTokens = 50,
+                        tokenCounter = OneCharOneToken,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -280,12 +298,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 4096,
-                    estimatedUsedTokens = 100,
-                    bufferTokens = 100,
-                    tokenCounter = OneCharOneToken,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 4096,
+                        estimatedUsedTokens = 100,
+                        bufferTokens = 100,
+                        tokenCounter = OneCharOneToken,
+                        modelId = "test-model",
+                    ),
                 )
 
             assertEquals(resultJson, truncated, "Empty results array should pass through unchanged")
@@ -299,12 +319,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 500,
-                    estimatedUsedTokens = 400,
-                    bufferTokens = 50,
-                    tokenCounter = OneCharOneToken,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 500,
+                        estimatedUsedTokens = 400,
+                        bufferTokens = 50,
+                        tokenCounter = OneCharOneToken,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -324,12 +346,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 1000,
-                    estimatedUsedTokens = 100,
-                    bufferTokens = 100,
-                    tokenCounter = OneCharOneToken,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 1000,
+                        estimatedUsedTokens = 100,
+                        bufferTokens = 100,
+                        tokenCounter = OneCharOneToken,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -346,12 +370,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 4096,
-                    estimatedUsedTokens = 2000,
-                    bufferTokens = ContextWindowPlanner.LOCAL_TOOL_RESULT_BUFFER_TOKENS,
-                    tokenCounter = JTokkitTokenCounter,
-                    modelId = "local-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 4096,
+                        estimatedUsedTokens = 2000,
+                        bufferTokens = ContextWindowPlanner.LOCAL_TOOL_RESULT_BUFFER_TOKENS,
+                        tokenCounter = JTokkitTokenCounter,
+                        modelId = "local-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -382,12 +408,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 1000,
-                    estimatedUsedTokens = 800,
-                    bufferTokens = 50,
-                    tokenCounter = DenseTokenCounter,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 1000,
+                        estimatedUsedTokens = 800,
+                        bufferTokens = 50,
+                        tokenCounter = DenseTokenCounter,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -412,12 +440,14 @@ class NativeToolResultFormatterExtendedTest {
 
             val truncated =
                 NativeToolResultFormatter.truncateToolResult(
-                    resultJson = resultJson,
-                    contextWindowTokens = 4096,
-                    estimatedUsedTokens = 100,
-                    bufferTokens = 100,
-                    tokenCounter = OneCharOneToken,
-                    modelId = "test-model",
+                    NativeToolResultFormatter.TruncateInput(
+                        resultJson = resultJson,
+                        contextWindowTokens = 4096,
+                        estimatedUsedTokens = 100,
+                        bufferTokens = 100,
+                        tokenCounter = OneCharOneToken,
+                        modelId = "test-model",
+                    ),
                 )
 
             val payload = Json.parseToJsonElement(truncated).jsonObject

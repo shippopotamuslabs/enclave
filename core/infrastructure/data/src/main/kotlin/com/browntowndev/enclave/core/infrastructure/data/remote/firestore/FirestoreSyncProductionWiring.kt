@@ -176,7 +176,7 @@ internal class FirestoreBackedSyncSourceDocumentStore(
  * [EmbeddingRegenerationCoordinator] for message/document content changes — mirroring the
  * existing per-collection handler behavior.
  */
-// ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: local-store implementation assembled by production wiring from database, adapters, and sync-state collaborators.
 @Suppress("LongParameterList")
 internal class RoomFirestoreSyncLocalStore(
     private val database: EnclaveDatabase,
@@ -192,7 +192,7 @@ internal class RoomFirestoreSyncLocalStore(
     // decrypt the bytes for media that arrived as metadata-only (remote URL, no local file).
     private val mediaDownloadTrigger: () -> Unit = {},
 ) : FirestoreSyncLocalStore {
-    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1433: secondary constructor mirrors the primary constructor list with a FirebaseFirestore instance instead of a provider lambda.
     @Suppress("LongParameterList")
     constructor(
         database: EnclaveDatabase,

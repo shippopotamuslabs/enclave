@@ -25,9 +25,9 @@ import com.browntowndev.enclave.core.ui.component.UniversalVoiceTrailingAction
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): this class is the grouped dock-state holder itself (10 fields) consumed as one object by StudioDockBar; splitting it further would fragment the single state surface.
 @Suppress("LongParameterList")
-private class StudioDockState(
+internal data class StudioDockState(
     val prompt: String,
     val speechState: StudioSpeechStateUi,
     val mediaType: StudioMediaTypeUi,
@@ -40,38 +40,23 @@ private class StudioDockState(
     val isImageGenerationConfigured: Boolean,
 )
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): this class is the grouped dock-callbacks holder itself (8 fields, incl. the internal collapse/expand pair StudioInputDock supplies); splitting it further would fragment the single callbacks surface.
 @Suppress("LongParameterList")
-private class StudioDockCallbacks(
+internal data class StudioDockCallbacks(
     val onPromptChange: (String) -> Unit,
     val onReferenceImageClick: () -> Unit,
     val onClearReferenceImage: () -> Unit,
     val onMicClick: () -> Unit,
     val onGenerateClick: () -> Unit,
     val onNavigateToSettings: () -> Unit,
-    val onCollapse: () -> Unit,
-    val onExpandToggle: () -> Unit,
+    val onCollapse: () -> Unit = {},
+    val onExpandToggle: () -> Unit = {},
 )
 
 @Composable
-@Suppress("LongParameterList")
 internal fun StudioInputDock(
-    prompt: String,
-    speechState: StudioSpeechStateUi,
-    mediaType: StudioMediaTypeUi,
-    referenceImageUri: String?,
-    referenceMediaType: StudioMediaTypeUi?,
-    isGenerating: Boolean,
-    isContinualGenerationActive: Boolean,
-    hasImageEditModel: Boolean,
-    hasImageToVideoModel: Boolean,
-    isImageGenerationConfigured: Boolean,
-    onPromptChange: (String) -> Unit,
-    onReferenceImageClick: () -> Unit,
-    onClearReferenceImage: () -> Unit,
-    onMicClick: () -> Unit,
-    onGenerateClick: () -> Unit,
-    onNavigateToSettings: () -> Unit,
+    state: StudioDockState,
+    callbacks: StudioDockCallbacks,
     modifier: Modifier = Modifier,
 ) {
     var isExpanded by rememberSaveable { mutableStateOf(false) }
@@ -80,31 +65,12 @@ internal fun StudioInputDock(
         isExpanded = false
     }
 
-    val dockState =
-        StudioDockState(
-            prompt = prompt,
-            speechState = speechState,
-            mediaType = mediaType,
-            referenceImageUri = referenceImageUri,
-            referenceMediaType = referenceMediaType,
-            isGenerating = isGenerating,
-            isContinualGenerationActive = isContinualGenerationActive,
-            hasImageEditModel = hasImageEditModel,
-            hasImageToVideoModel = hasImageToVideoModel,
-            isImageGenerationConfigured = isImageGenerationConfigured,
-        )
     val dockCallbacks =
-        StudioDockCallbacks(
-            onPromptChange = onPromptChange,
-            onReferenceImageClick = onReferenceImageClick,
-            onClearReferenceImage = onClearReferenceImage,
-            onMicClick = onMicClick,
-            onGenerateClick = onGenerateClick,
-            onNavigateToSettings = onNavigateToSettings,
+        callbacks.copy(
             onCollapse = { isExpanded = false },
             onExpandToggle = { isExpanded = !isExpanded },
         )
-    StudioDockBar(modifier = modifier, isExpanded = isExpanded, state = dockState, callbacks = dockCallbacks)
+    StudioDockBar(modifier = modifier, isExpanded = isExpanded, state = state, callbacks = dockCallbacks)
 }
 
 @Composable
@@ -148,23 +114,24 @@ private fun studioDockInputContent(
     state: StudioDockState,
     isExpanded: Boolean,
     callbacks: StudioDockCallbacks,
-): @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit = {
-    if (state.isImageGenerationConfigured) {
-        StudioPromptField(
-            prompt = state.prompt,
-            speechState = state.speechState,
-            isExpanded = isExpanded,
-            onPromptChange = { callbacks.onPromptChange(it) },
-        )
-    } else {
-        Text(
-            text = STUDIO_IMAGE_UNCONFIGURED_DOCK_HINT,
-            style = EnclaveThemeAccessor.spec.typography.bodyLarge,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-        )
+): @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit =
+    {
+        if (state.isImageGenerationConfigured) {
+            StudioPromptField(
+                prompt = state.prompt,
+                speechState = state.speechState,
+                isExpanded = isExpanded,
+                onPromptChange = { callbacks.onPromptChange(it) },
+            )
+        } else {
+            Text(
+                text = STUDIO_IMAGE_UNCONFIGURED_DOCK_HINT,
+                style = EnclaveThemeAccessor.spec.typography.bodyLarge,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
     }
-}
 
 private fun studioDockActionContent(
     state: StudioDockState,
@@ -258,11 +225,12 @@ internal fun ReferenceImageAction(
             enabled = isEnabled,
             icon = if (hasReferenceImage) Icons.Default.Edit else Icons.Default.AddPhotoAlternate,
             contentDescription = "Reference image",
-            iconTint = if (isEnabled) {
-                EnclaveThemeAccessor.colors.accent
-            } else {
-                EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f)
-            },
+            iconTint =
+                if (isEnabled) {
+                    EnclaveThemeAccessor.colors.accent
+                } else {
+                    EnclaveThemeAccessor.colors.textPrimary.copy(alpha = 0.38f)
+                },
             withShadow = isEnabled,
         )
     }

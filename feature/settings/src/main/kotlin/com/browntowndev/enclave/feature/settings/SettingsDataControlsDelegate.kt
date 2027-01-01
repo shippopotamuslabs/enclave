@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 14 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1438 (TooManyFunctions): data-controls facade (sheet toggles, four delete request/confirm pairs, automatic-error-tracking change) called as one surface by SettingsViewModel; extracting the confirms would scatter the confirmation lifecycle it owns
 @Suppress("TooManyFunctions")
 internal class SettingsDataControlsDelegate
     @Inject

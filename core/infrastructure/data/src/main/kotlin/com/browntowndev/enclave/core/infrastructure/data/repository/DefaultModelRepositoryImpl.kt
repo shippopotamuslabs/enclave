@@ -24,7 +24,7 @@ import javax.inject.Singleton
 
 @Singleton
 class DefaultModelRepositoryImpl
-    // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(

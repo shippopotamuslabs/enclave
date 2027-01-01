@@ -40,9 +40,12 @@ private fun ConnectorsSample(state: GitHubSectionUiState, darkTheme: Boolean) {
                 isLoading = state == GitHubSectionUiState.Loading,
                 loadingText = "Loading your GitHub connection...",
                 query = "",
-                onQueryChange = {},
-                onEntryClick = {},
-                onNavigateBack = {},
+                callbacks =
+                    ConnectorsCallbacks(
+                    onQueryChange = {},
+                    onEntryClick = {},
+                    onNavigateBack = {},
+                    ),
             )
         }
     }

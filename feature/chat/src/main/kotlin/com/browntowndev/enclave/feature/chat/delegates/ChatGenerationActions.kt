@@ -168,11 +168,14 @@ class ChatGenerationActions(
                 )
             inferenceOrchestrator.sendMessage(
                 scope = scope,
-                input = input,
-                responseMode = responseMode,
-                selectedImageUris = selectedImageUris,
-                fileAttachments = fileAttachments,
-                initialChatId = callbacks.initialChatIdProvider(),
+                request =
+                    SendMessageRequest(
+                        input = input,
+                        responseMode = responseMode,
+                        selectedImageUris = selectedImageUris,
+                        fileAttachments = fileAttachments,
+                        initialChatId = callbacks.initialChatIdProvider(),
+                    ),
                 onInputCleared = {
                     speechInputCoordinator.clearUndoState()
                     chatInputCoordinator.clearInput()

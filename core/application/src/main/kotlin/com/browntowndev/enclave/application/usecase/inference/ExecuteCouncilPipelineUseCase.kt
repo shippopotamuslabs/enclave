@@ -21,6 +21,25 @@ private data class PipelineStepCall(
     val step: PipelineStep,
 )
 
+/** Inputs threading one council pipeline run (ENC-1432 grouping). */
+private data class CouncilPipelineRun(
+    val chatId: String,
+    val initialState: PipelineState,
+    val turnSession: TurnSession?,
+    val onStepProgress: suspend (step: PipelineStep, hasMoreSteps: Boolean) -> Unit,
+    val onThermalCheck: suspend () -> Unit,
+    val seatOverrides: Map<ModelType, ChatModelOverride>,
+)
+
+/** One completed council step notice (ENC-1432 grouping). */
+private data class StepCompletedNotice(
+    val chatId: String,
+    val result: String,
+    val currentStep: PipelineStep,
+    val modelType: ModelType,
+    val seatOverride: ChatModelOverride?,
+)
+
 /** Tooling/token/thermal inputs for one council pipeline step (ENC-936 grouping). */
 private class PipelineStepRuntime(
     val toolingEnabled: Boolean,
@@ -44,7 +63,7 @@ class ExecuteCouncilPipelineUseCase
         private val recordPipelineStateUseCase: RecordPipelineStateUseCase,
         private val clearPipelineStateUseCase: ClearPipelineStateUseCase,
     ) {
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-1432 (LongParameterList): public use-case contract: service callers pass chat, state, session, and callbacks by name
         @Suppress("LongParameterList")
         suspend operator fun invoke(
             chatId: String,
@@ -58,40 +77,30 @@ class ExecuteCouncilPipelineUseCase
             seatOverrides: Map<ModelType, ChatModelOverride> = emptyMap(),
         ): PipelineState =
             runCouncilPipelineLoop(
-                chatId = chatId,
-                initialState = initialState,
-                turnSession = turnSession,
-                onStepProgress = onStepProgress,
-                onThermalCheck = onThermalCheck,
-                seatOverrides = seatOverrides,
+                CouncilPipelineRun(
+                    chatId = chatId,
+                    initialState = initialState,
+                    turnSession = turnSession,
+                    onStepProgress = onStepProgress,
+                    onThermalCheck = onThermalCheck,
+                    seatOverrides = seatOverrides,
+                ),
             )
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
-        private suspend fun runCouncilPipelineLoop(
-            chatId: String,
-            initialState: PipelineState,
-            turnSession: TurnSession?,
-            onStepProgress: suspend (
-                step: PipelineStep,
-                hasMoreSteps: Boolean,
-            ) -> Unit,
-            onThermalCheck: suspend () -> Unit,
-            seatOverrides: Map<ModelType, ChatModelOverride>,
-        ): PipelineState {
-            var currentState = initialState
+        private suspend fun runCouncilPipelineLoop(run: CouncilPipelineRun): PipelineState {
+            var currentState = run.initialState
             var currentStep = currentState.currentStep
 
             @Suppress("LoopWithTooManyJumpStatements")
             while (true) {
                 val prompt =
-                    CouncilPipelinePromptBuilder.buildPromptForStep(currentState, activeModelProvider, seatOverrides)
+                    CouncilPipelinePromptBuilder.buildPromptForStep(currentState, activeModelProvider, run.seatOverrides)
                 val modelType = CouncilPipelineStepSupport.getModelTypeForStep(currentStep)
 
                 emitPipelineState(
-                    chatId = chatId,
+                    chatId = run.chatId,
                     state = MessageGenerationState.Processing(modelType),
-                    turnSession = turnSession,
+                    turnSession = run.turnSession,
                 )
 
                 val maxTokensOverride =
@@ -100,7 +109,7 @@ class ExecuteCouncilPipelineUseCase
                     executePipelineStepSafely(
                         call =
                             PipelineStepCall(
-                                chatId = chatId,
+                                chatId = run.chatId,
                                 prompt = prompt,
                                 step = currentStep,
                             ),
@@ -109,63 +118,59 @@ class ExecuteCouncilPipelineUseCase
                             PipelineStepRuntime(
                                 toolingEnabled = currentState.toolingEnabled,
                                 maxTokensOverride = maxTokensOverride,
-                                onThermalCheck = onThermalCheck,
+                                onThermalCheck = run.onThermalCheck,
                             ),
-                        turnSession = turnSession,
-                        seatOverride = seatOverrides[modelType],
+                        turnSession = run.turnSession,
+                        seatOverride = run.seatOverrides[modelType],
                     ) ?: return currentState
 
                 currentState = currentState.withStepOutput(currentStep, result)
-                recordPipelineStateUseCase(chatId, currentState)
+                recordPipelineStateUseCase(run.chatId, currentState)
 
                 emitStepCompleted(
-                    chatId = chatId,
-                    result = result,
-                    currentStep = currentStep,
-                    modelType = modelType,
-                    turnSession = turnSession,
-                    seatOverride = seatOverrides[modelType],
+                    StepCompletedNotice(
+                        chatId = run.chatId,
+                        result = result,
+                        currentStep = currentStep,
+                        modelType = modelType,
+                        seatOverride = run.seatOverrides[modelType],
+                    ),
+                    run.turnSession,
                 )
 
                 if (currentStep == PipelineStep.FINAL) {
                     emitPipelineState(
-                        chatId = chatId,
+                        chatId = run.chatId,
                         state = MessageGenerationState.Finished(modelType),
-                        turnSession = turnSession,
+                        turnSession = run.turnSession,
                     )
-                    clearPipelineStateUseCase(chatId)
+                    clearPipelineStateUseCase(run.chatId)
                     return currentState
                 }
 
                 currentState = currentState.withNextStep() ?: return currentState
                 currentStep = currentState.currentStep
-                onStepProgress(currentStep, currentStep.next() != null)
+                run.onStepProgress(currentStep, currentStep.next() != null)
             }
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private suspend fun emitStepCompleted(
-            chatId: String,
-            result: String,
-            currentStep: PipelineStep,
-            modelType: ModelType,
+            notice: StepCompletedNotice,
             turnSession: TurnSession?,
-            seatOverride: ChatModelOverride?,
         ) {
             emitPipelineState(
-                chatId = chatId,
+                chatId = notice.chatId,
                 state =
                     MessageGenerationState.StepCompleted(
-                        stepOutput = result,
+                        stepOutput = notice.result,
                         modelDisplayName =
-                            seatOverride?.displayName
+                            notice.seatOverride?.displayName
                                 ?: CouncilPipelineStepSupport.getModelDisplayNameForStep(
-                                    currentStep,
+                                    notice.currentStep,
                                     activeModelProvider,
                                 ),
-                        modelType = modelType,
-                        stepType = currentStep,
+                        modelType = notice.modelType,
+                        stepType = notice.currentStep,
                     ),
                 turnSession = turnSession,
             )

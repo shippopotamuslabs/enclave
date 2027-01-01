@@ -190,6 +190,7 @@ private fun defaultSettingsDataStore(): androidx.datastore.core.DataStore<androi
         scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
     ) { java.io.File.createTempFile("settings-", ".preferences_pb") }
 
+// ENC-1433: test fixture mirrors the FirestoreDataSource constructor parameter list with fake DAO defaults for tests.
 @Suppress("LongParameterList")
 internal fun createTestFirestoreDataSource(
     firestore: FirebaseFirestore,

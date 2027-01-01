@@ -32,7 +32,7 @@ class SearchToolsHostCoordinator(
     private val toolSearchResolver: ToolSearchResolverPort,
     private val embeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
 ) {
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1432 (LongParameterList): host tool surface: the host passes arguments and catalog by name
     @Suppress("LongParameterList")
     suspend fun executeFromArguments(
         argumentsJson: String,
@@ -80,7 +80,7 @@ class SearchToolsHostCoordinator(
     }
 
     companion object {
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
         @Suppress("LongParameterList")
         fun inputFrom(
             argumentsJson: String,

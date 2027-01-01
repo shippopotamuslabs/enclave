@@ -385,13 +385,14 @@ private fun EnabledModelsPickerSample() {
     // Picker body staged via the shared harness: a live modal sheet
     // records blank in the harness (see EnclaveStagedSheet).
     EnclaveStagedSheet {
-        EnabledProviderPickerContent(
-            labs = previewPickerModelsState.labs,
-            selectedLabs = previewPickerModelsState.selectedLabs,
-            onToggleLab = {},
-            onSelectAllLabs = {},
-            onDismiss = {},
-        )
+        EnabledProviderPickerContent(selection =
+                ProviderLabSelection(
+                labs = previewPickerModelsState.labs,
+                selectedLabs = previewPickerModelsState.selectedLabs,
+                onToggleLab = {},
+                onSelectAllLabs = {},
+                ),
+onDismiss = {})
     }
 }
 

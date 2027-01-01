@@ -60,17 +60,11 @@ import com.browntowndev.enclave.feature.chat.isTerminalPhase
  * ChatUiState. The identity row carries no tap action: no session-details
  * screen exists yet.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 fun CacSessionBanner(
     banner: CacSessionBannerUi?,
-    onStopClick: () -> Unit,
-    onDismiss: () -> Unit,
+    callbacks: CacSessionBannerCallbacks,
     modifier: Modifier = Modifier,
-    onDiffClick: () -> Unit = {},
-    onPrClick: () -> Unit = {},
-    onStepsClick: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         AnimatedVisibility(
@@ -91,14 +85,14 @@ fun CacSessionBanner(
                 ) {
                     CacDockIdentity(
                         banner = banner,
-                        onStopClick = onStopClick,
-                        onDismiss = onDismiss,
+                        onStopClick = callbacks.onStopClick,
+                        onDismiss = callbacks.onDismiss,
                     )
                     CacDockFlowRow(
                         banner = banner,
-                        onDiffClick = onDiffClick,
-                        onStepsClick = onStepsClick,
-                        onPrClick = onPrClick,
+                        onDiffClick = callbacks.onDiffClick,
+                        onStepsClick = callbacks.onStepsClick,
+                        onPrClick = callbacks.onPrClick,
                     )
                 }
             }

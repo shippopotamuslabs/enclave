@@ -11,6 +11,16 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+
+/** Start payload shared by both start entry points (ENC-1437 grouping). */
+data class ChatInferenceServiceStartRequest(
+    val prompt: String,
+    val userMessageId: MessageId,
+    val assistantMessageId: MessageId,
+    val chatId: ChatId,
+    val userHasImage: Boolean,
+)
+
 /**
  * Responsible only for starting/stopping the [ChatInferenceService] foreground service.
  * State observation is handled by [ChatInferenceServiceExecutor].
@@ -25,16 +35,15 @@ open class ChatInferenceServiceStarter
             private const val TAG = "ChatInferenceStarter"
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         open fun startService(
-            prompt: String,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-            userHasImage: Boolean,
+            request: ChatInferenceServiceStartRequest,
             modelType: ModelType,
         ) {
+            val prompt = request.prompt
+            val userMessageId = request.userMessageId
+            val assistantMessageId = request.assistantMessageId
+            val chatId = request.chatId
+            val userHasImage = request.userHasImage
             DebugLog.i(
                 TAG,
                 "startService requested chat=${chatId.value} " +
@@ -64,16 +73,15 @@ open class ChatInferenceServiceStarter
             )
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         open fun startServiceWithOverride(
-            prompt: String,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
-            chatId: ChatId,
-            userHasImage: Boolean,
+            request: ChatInferenceServiceStartRequest,
             modelOverride: ChatModelOverride,
         ) {
+            val prompt = request.prompt
+            val userMessageId = request.userMessageId
+            val assistantMessageId = request.assistantMessageId
+            val chatId = request.chatId
+            val userHasImage = request.userHasImage
             DebugLog.i(
                 TAG,
                 "startServiceWithOverride requested chat=${chatId.value} " +

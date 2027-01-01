@@ -10,14 +10,19 @@ import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveScaffold
 import com.browntowndev.enclave.feature.onboarding.steps.CompletionStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
+import com.browntowndev.enclave.feature.onboarding.steps.MediaStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStep
+import com.browntowndev.enclave.feature.onboarding.steps.PlanStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
+import com.browntowndev.enclave.feature.onboarding.steps.SignInStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeAgeGateStep
+import com.browntowndev.enclave.feature.onboarding.steps.WelcomeStepFooter
+import com.browntowndev.enclave.feature.onboarding.steps.WelcomeToggleStates
 
 private const val FULL_ONBOARDING_STEP_COUNT = 5
 private const val RESTORED_ONBOARDING_STEP_COUNT = 1
 
-// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun OnboardingScreen(
@@ -50,11 +55,15 @@ fun OnboardingScreen(
 
     val welcomeCallbacks =
         OnboardingWelcomeCallbacks(
-            onAgeConfirmedChange = onAgeConfirmedChange, onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
-            onTosReviewedChange = onTosReviewedChange, onTosAcceptedChange = onTosAcceptedChange,
-            onNextStep = onNextStep, onPreviousStep = onPreviousStep,
+            onAgeConfirmedChange = onAgeConfirmedChange,
+            onAutomaticErrorTrackingChange = onAutomaticErrorTrackingChange,
+            onTosReviewedChange = onTosReviewedChange,
+            onTosAcceptedChange = onTosAcceptedChange,
+            onNextStep = onNextStep,
+            onPreviousStep = onPreviousStep,
             onCompleteOnboarding = onCompleteOnboarding,
-            onSignInWithGoogle = onSignInWithGoogle, onContinueWithoutAccount = onContinueWithoutAccount,
+            onSignInWithGoogle = onSignInWithGoogle,
+            onContinueWithoutAccount = onContinueWithoutAccount,
             onSubscribeClick = onSubscribeClick,
             onRefreshEntitlement = onRefreshEntitlement,
         )
@@ -76,19 +85,20 @@ fun OnboardingScreen(
             userScrollEnabled = false,
         ) { page ->
             OnboardingPagerPage(
-                onboardingPagerPageArgs = OnboardingPagerPageArgs(
-                    page = page,
-                    uiState = uiState,
-                    welcomeCallbacks = welcomeCallbacks,
-                    ttsState = ttsState,
-                    mediaState = mediaState,
-                ),
+                onboardingPagerPageArgs =
+                    OnboardingPagerPageArgs(
+                        page = page,
+                        uiState = uiState,
+                        welcomeCallbacks = welcomeCallbacks,
+                        ttsState = ttsState,
+                        mediaState = mediaState,
+                    ),
             )
         }
     }
 }
 
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): OnboardingWelcomeCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 private class OnboardingWelcomeCallbacks(
     val onAgeConfirmedChange: (Boolean) -> Unit,
@@ -125,17 +135,24 @@ private data class OnboardingPagerPageArgs(
 )
 
 @Composable
-private fun OnboardingPagerPage(
-    onboardingPagerPageArgs: OnboardingPagerPageArgs,
-) {
+private fun OnboardingPagerPage(onboardingPagerPageArgs: OnboardingPagerPageArgs) {
     when (onboardingPagerPageArgs.uiState.flowMode) {
         OnboardingFlowModeUi.RESTORED ->
-            OnboardingWelcomePage(uiState =
-                onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks, restored = true)
+            OnboardingWelcomePage(
+                uiState =
+                    onboardingPagerPageArgs.uiState,
+                callbacks = onboardingPagerPageArgs.welcomeCallbacks,
+                restored = true,
+            )
         OnboardingFlowModeUi.FULL ->
             when (onboardingPagerPageArgs.page) {
-                0 -> OnboardingWelcomePage(uiState =
-                    onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks, restored = false)
+                0 ->
+                    OnboardingWelcomePage(
+                        uiState =
+                            onboardingPagerPageArgs.uiState,
+                        callbacks = onboardingPagerPageArgs.welcomeCallbacks,
+                        restored = false,
+                    )
                 OnboardingViewModel.SIGN_IN_STEP ->
                     OnboardingSignInPage(
                         uiState = onboardingPagerPageArgs.uiState,
@@ -153,8 +170,12 @@ private fun OnboardingPagerPage(
                         ttsState = onboardingPagerPageArgs.ttsState,
                         mediaState = onboardingPagerPageArgs.mediaState,
                     )
-                OnboardingViewModel.COMPLETION_STEP -> OnboardingCompletionPage(uiState =
-                    onboardingPagerPageArgs.uiState, callbacks = onboardingPagerPageArgs.welcomeCallbacks)
+                OnboardingViewModel.COMPLETION_STEP ->
+                    OnboardingCompletionPage(
+                        uiState =
+                            onboardingPagerPageArgs.uiState,
+                        callbacks = onboardingPagerPageArgs.welcomeCallbacks,
+                    )
             }
     }
 }
@@ -167,31 +188,43 @@ private fun OnboardingWelcomePage(
 ) {
     if (restored) {
         WelcomeAgeGateStep(
-            ageConfirmed = uiState.ageConfirmed,
-            onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
-            automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
-            onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
-            tosReviewed = uiState.tosReviewed,
-            onTosReviewedChange = callbacks.onTosReviewedChange,
-            tosAccepted = uiState.tosAccepted,
-            onTosAcceptedChange = callbacks.onTosAcceptedChange,
-            onNext = callbacks.onNextStep,
-            isSaving = uiState.isSaving,
-            saveError = uiState.saveError,
-            continueButtonText = "GET STARTED",
+            toggles =
+                WelcomeToggleStates(
+                    ageConfirmed = uiState.ageConfirmed,
+                    onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
+                    automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
+                    onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
+                    tosReviewed = uiState.tosReviewed,
+                    onTosReviewedChange = callbacks.onTosReviewedChange,
+                    tosAccepted = uiState.tosAccepted,
+                    onTosAcceptedChange = callbacks.onTosAcceptedChange,
+                ),
+            footer =
+                WelcomeStepFooter(
+                    onNext = callbacks.onNextStep,
+                    isSaving = uiState.isSaving,
+                    saveError = uiState.saveError,
+                    continueButtonText = "GET STARTED",
+                ),
             modifier = Modifier.fillMaxSize(),
         )
     } else {
         WelcomeAgeGateStep(
-            ageConfirmed = uiState.ageConfirmed,
-            onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
-            automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
-            onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
-            tosReviewed = uiState.tosReviewed,
-            onTosReviewedChange = callbacks.onTosReviewedChange,
-            tosAccepted = uiState.tosAccepted,
-            onTosAcceptedChange = callbacks.onTosAcceptedChange,
-            onNext = callbacks.onNextStep,
+            toggles =
+                WelcomeToggleStates(
+                    ageConfirmed = uiState.ageConfirmed,
+                    onAgeConfirmedChange = callbacks.onAgeConfirmedChange,
+                    automaticErrorTrackingEnabled = uiState.automaticErrorTrackingEnabled,
+                    onAutomaticErrorTrackingChange = callbacks.onAutomaticErrorTrackingChange,
+                    tosReviewed = uiState.tosReviewed,
+                    onTosReviewedChange = callbacks.onTosReviewedChange,
+                    tosAccepted = uiState.tosAccepted,
+                    onTosAcceptedChange = callbacks.onTosAcceptedChange,
+                ),
+            footer =
+                WelcomeStepFooter(
+                    onNext = callbacks.onNextStep,
+                ),
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -205,10 +238,13 @@ private fun OnboardingSignInPage(
     SignInStep(
         signInState = uiState.signInState,
         signInError = uiState.signInError,
-        onSignInClick = callbacks.onSignInWithGoogle,
-        onContinueWithoutAccount = callbacks.onContinueWithoutAccount,
-        onNext = callbacks.onNextStep,
-        onPrevious = callbacks.onPreviousStep,
+        callbacks =
+            SignInStepCallbacks(
+                onSignInClick = callbacks.onSignInWithGoogle,
+                onContinueWithoutAccount = callbacks.onContinueWithoutAccount,
+                onNext = callbacks.onNextStep,
+                onPrevious = callbacks.onPreviousStep,
+            ),
         modifier = Modifier.fillMaxSize(),
     )
 }
@@ -221,10 +257,13 @@ private fun OnboardingPlanPage(
     PlanStep(
         planState = uiState.planState,
         isRefreshingPlan = uiState.isRefreshingPlan,
-        onSubscribeClick = callbacks.onSubscribeClick,
-        onRefreshClick = callbacks.onRefreshEntitlement,
-        onNext = callbacks.onNextStep,
-        onPrevious = callbacks.onPreviousStep,
+        callbacks =
+            PlanStepCallbacks(
+                onSubscribeClick = callbacks.onSubscribeClick,
+                onRefreshClick = callbacks.onRefreshEntitlement,
+                onNext = callbacks.onNextStep,
+                onPrevious = callbacks.onPreviousStep,
+            ),
         modifier = Modifier.fillMaxSize(),
     )
 }
@@ -240,9 +279,12 @@ private fun OnboardingMediaPage(
         isTtsConfigured = uiState.isTtsConfigured,
         ttsState = ttsState,
         mediaState = mediaState,
-        onNext = welcomeCallbacks.onNextStep,
-        onPrevious = welcomeCallbacks.onPreviousStep,
-        onSkip = welcomeCallbacks.onNextStep,
+        callbacks =
+            MediaStepCallbacks(
+                onNext = welcomeCallbacks.onNextStep,
+                onPrevious = welcomeCallbacks.onPreviousStep,
+                onSkip = welcomeCallbacks.onNextStep,
+            ),
         modifier = Modifier.fillMaxSize(),
     )
 }

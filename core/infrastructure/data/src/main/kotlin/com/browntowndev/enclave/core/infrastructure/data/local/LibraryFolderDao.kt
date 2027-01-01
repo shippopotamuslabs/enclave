@@ -32,6 +32,7 @@ interface LibraryFolderDao {
         """,
     )
     // Room @Query upsert binds all table columns directly without introducing a wrapper type.
+    // ENC-1433: Room @Query named parameters mirror the updated table columns; grouping them would not bind to the SQL placeholders.
     @Suppress("LongParameterList")
     suspend fun upsertFolder(
         id: String,

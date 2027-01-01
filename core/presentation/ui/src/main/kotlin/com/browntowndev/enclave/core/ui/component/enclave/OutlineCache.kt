@@ -19,6 +19,14 @@ import androidx.compose.ui.unit.LayoutDirection
  * observation covers every read source; a second subscription would
  * replace the first (review F7).
  */
+internal data class OutlineRequest(
+    val density: Density,
+    val shape: Shape,
+    val size: Size,
+    val layoutDirection: LayoutDirection,
+    val extraReads: () -> Unit = {},
+)
+
 internal class OutlineCache {
     private var cachedShape: Shape? = null
     private var cachedSize: Size = Size.Unspecified
@@ -33,16 +41,15 @@ internal class OutlineCache {
         cachedOutline = null
     }
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     fun <T> outline(
         node: T,
-        density: Density,
-        shape: Shape,
-        size: Size,
-        layoutDirection: LayoutDirection,
-        extraReads: () -> Unit = {},
+        request: OutlineRequest,
     ): Outline where T : Modifier.Node, T : ObserverModifierNode {
+        val density = request.density
+        val shape = request.shape
+        val size = request.size
+        val layoutDirection = request.layoutDirection
+        val extraReads = request.extraReads
         val cached = cachedOutline
         val shapeMatches = cachedShape == shape
         val sizeMatches = cachedSize == size

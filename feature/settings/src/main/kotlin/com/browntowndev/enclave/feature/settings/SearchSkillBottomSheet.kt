@@ -25,15 +25,16 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCheckbox
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 @OptIn(ExperimentalMaterial3Api::class)
+// ENC-1438 (LongParameterList): hoists SettingsUiState plus dismiss/tab and Tavily/Exa/X enable-key-save callbacks from SettingsViewModel; grouping was rejected because the three provider sections share one dismiss/save flow and the sole SettingsSheets caller would unpack a 14-field holder
 @Suppress("LongParameterList")
 @Composable
 fun SearchSkillBottomSheet(
@@ -254,8 +255,7 @@ private fun SearchSkillTabContent(
     }
 }
 
-internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boolean =
-    webSearchOverrideActive(state)
+internal fun shouldShowProviderSwitchAlert(state: SearchSkillEditorUiState): Boolean = webSearchOverrideActive(state)
 
 internal data class WebSearchTabContentArgs(
     val searchState: SearchSkillEditorUiState,

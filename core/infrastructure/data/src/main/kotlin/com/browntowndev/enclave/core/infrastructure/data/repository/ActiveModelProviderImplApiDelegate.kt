@@ -34,18 +34,21 @@ internal class ActiveModelProviderImplApiDelegate(
         val credentials = apiCredentialsDao.getById(config.apiCredentialsId) ?: return null
         return buildApiConfiguration(
             id = config.id,
-            displayName =
-                delegate.decryptRequired(
-                    config.displayName,
-                    AadContext("ApiModelConfigurationEntity", "displayName", config.id.value).toBytes(),
-                    modelType,
-                ),
-            modelId = config.modelId,
-            systemPrompt =
-                delegate.decryptRequired(
-                    config.systemPrompt,
-                    AadContext("ApiModelConfigurationEntity", "systemPrompt", config.id.value).toBytes(),
-                    modelType,
+            display =
+                ActiveModelDisplayFields(
+                    displayName =
+                        delegate.decryptRequired(
+                            config.displayName,
+                            AadContext("ApiModelConfigurationEntity", "displayName", config.id.value).toBytes(),
+                            modelType,
+                        ),
+                    modelId = config.modelId,
+                    systemPrompt =
+                        delegate.decryptRequired(
+                            config.systemPrompt,
+                            AadContext("ApiModelConfigurationEntity", "systemPrompt", config.id.value).toBytes(),
+                            modelType,
+                        ),
                 ),
             config = config,
             credentials = credentials,
@@ -61,13 +64,9 @@ internal class ActiveModelProviderImplApiDelegate(
      * same way on both paths (non-null on the default path, where the
      * values therefore match the former direct reads exactly).
      */
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     fun buildApiConfiguration(
         id: ApiModelConfigurationId,
-        displayName: String,
-        modelId: String,
-        systemPrompt: String?,
+        display: ActiveModelDisplayFields,
         config: ApiModelConfigurationEntity?,
         credentials: ApiCredentialsEntity?,
     ): ActiveModelConfiguration {
@@ -75,9 +74,9 @@ internal class ActiveModelProviderImplApiDelegate(
         return ActiveModelConfiguration(
             id = id,
             isLocal = false,
-            name = displayName,
-            modelId = modelId,
-            systemPrompt = systemPrompt,
+            name = display.displayName,
+            modelId = display.modelId,
+            systemPrompt = display.systemPrompt,
             isMultimodal = config?.isMultimodal ?: false,
             reasoningEffort = apiOverrideReasoningEffort(config),
             temperature = config?.temperature,
@@ -157,9 +156,12 @@ internal class ActiveModelProviderImplApiDelegate(
         val credentials = config?.let { apiCredentialsDao.getById(it.apiCredentialsId) }
         return buildApiConfiguration(
             id = override.configId,
-            displayName = apiOverrideName(config = config, override = override),
-            modelId = config?.modelId ?: "",
-            systemPrompt = apiOverrideSystemPrompt(config = config, override = override),
+            display =
+                ActiveModelDisplayFields(
+                    displayName = apiOverrideName(config = config, override = override),
+                    modelId = config?.modelId ?: "",
+                    systemPrompt = apiOverrideSystemPrompt(config = config, override = override),
+                ),
             config = config,
             credentials = credentials,
         )

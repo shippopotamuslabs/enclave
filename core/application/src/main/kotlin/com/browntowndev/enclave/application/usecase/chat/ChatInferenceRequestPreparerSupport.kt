@@ -166,7 +166,7 @@ internal fun hasUntrustedContext(
     preRetrievalSources.isNotEmpty() ||
         userMessage?.content?.fileAttachments?.isNotEmpty() == true
 
-// ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
 @Suppress("LongParameterList")
 internal fun buildGenerationOptions(
     reasoningBudget: Int,

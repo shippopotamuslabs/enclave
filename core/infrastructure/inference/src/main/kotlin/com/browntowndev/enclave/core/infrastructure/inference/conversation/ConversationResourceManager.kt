@@ -10,6 +10,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
+/** Inputs for recreating engine/conversation resources (ENC-1434 grouping). */
+internal data class ResourceRecreationInput(
+    val modelPath: String,
+    val resolvedThinkingEnabled: Boolean,
+    val onLoadingStarted: suspend () -> Unit,
+    val requestContext: ConversationRequestContext,
+    val activeConfig: ActiveModelConfiguration,
+    val isMultimodal: Boolean,
+)
+
 internal class ConversationResourceManager(
     private val setupPlanner: ConversationSetupPlanner,
     private val cache: ConversationSignatureCache,
@@ -21,25 +31,23 @@ internal class ConversationResourceManager(
         private const val TAG = "ConversationManagerPort"
     }
 
-// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal suspend fun handleResourceRecreation(
-    engineChanged: Boolean,
-    conversationChanged: Boolean,
-    modelType: ModelType,
-    configId: LocalModelConfigurationId,
-    modelPath: String,
-    resolvedThinkingEnabled: Boolean,
-    onLoadingStarted: suspend () -> Unit,
-    requestId: Int,
-    requestCancellationEpoch: Int,
-    activeConfig: ActiveModelConfiguration,
-    isMultimodal: Boolean,
+    flags: ConversationChangeFlags,
+    modelRef: ConversationModelRef,
+    input: ResourceRecreationInput,
 ) {
+    val engineChanged = flags.engineChanged
+    val conversationChanged = flags.conversationChanged
+    val modelType = modelRef.modelType
+    val configId = modelRef.configId
+    val modelPath = input.modelPath
+    val resolvedThinkingEnabled = input.resolvedThinkingEnabled
+    val requestId = input.requestContext.requestId
+    val requestCancellationEpoch = input.requestContext.requestCancellationEpoch
     when {
         engineChanged -> {
             ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled before engine creation")
-            onLoadingStarted()
+            input.onLoadingStarted()
             DebugLog.d(
                 TAG,
                 "Recreating LiteRT engine for modelType=$modelType, modelPath=$modelPath " +
@@ -69,8 +77,8 @@ internal suspend fun handleResourceRecreation(
 
     factory.ensureEngineInitialized(
         modelPath = modelPath,
-        contextWindow = activeConfig.contextWindow ?: ConversationSignatureCache.DEFAULT_CONTEXT_WINDOW,
-        isMultimodal = isMultimodal,
+        contextWindow = input.activeConfig.contextWindow ?: ConversationSignatureCache.DEFAULT_CONTEXT_WINDOW,
+        isMultimodal = input.isMultimodal,
     )
 
     if (
@@ -87,20 +95,19 @@ internal suspend fun handleResourceRecreation(
     }
 }
 
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal suspend fun ensureConversationExists(
-    modelType: ModelType,
-    desiredSignature: ConversationSignature,
-    resolvedSystemPrompt: String,
-    targetSamplerConfig: SamplerConfig,
+    requestPlan: ConversationRequestPlan,
+    setupTarget: ConversationSetupTarget,
     options: GenerationOptions?,
-    modelPath: String,
-    contextWindow: Int,
-    requestId: Int,
-    requestCancellationEpoch: Int,
+    requestContext: ConversationRequestContext,
     engine: com.google.ai.edge.litertlm.Engine,
 ) {
+    val modelType = setupTarget.modelType
+    val desiredSignature = requestPlan.desiredSignature
+    val modelPath = setupTarget.modelPath
+    val contextWindow = setupTarget.contextWindow
+    val requestId = requestContext.requestId
+    val requestCancellationEpoch = requestContext.requestCancellationEpoch
     if (cache.conversation != null && cache.conversation?.isAlive == true) return
 
     cache.conversation?.close()
@@ -109,13 +116,10 @@ internal suspend fun ensureConversationExists(
 
     val conversationConfig =
         setupPlanner.buildSetupConversationConfig(
-            modelType = modelType,
-            resolvedSystemPrompt = resolvedSystemPrompt,
-            targetSamplerConfig = targetSamplerConfig,
+            requestPlan = requestPlan,
+            setupTarget = setupTarget,
             options = options,
-            modelPath = modelPath,
-            contextWindow = contextWindow,
-            requestId = requestId,
+            requestContext = requestContext,
         )
 
     ensureRequestActive(requestId, requestCancellationEpoch, "Cancelled during conversation setup")

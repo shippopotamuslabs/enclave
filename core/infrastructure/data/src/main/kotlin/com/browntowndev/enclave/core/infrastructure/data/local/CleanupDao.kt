@@ -9,6 +9,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 
 @Dao
+// ENC-1433: Room @Dao surface mirrors the entity queries EnclaveDatabase registers; splitting it would rewire database access with no behavior change.
 @Suppress("TooManyFunctions")
 interface CleanupDao {
     @Transaction

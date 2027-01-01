@@ -21,13 +21,9 @@ private val libraryDetailSampleActions =
     libraryDetailActions(
         asset = libraryDetailSampleAsset,
         hasImageToVideoModel = false,
-        onEdit = {},
-        onAnimate = {},
-        onQuickAnimate = {},
-        onSave = {},
-        onShare = {},
-        onMove = {},
-        onDelete = {},
+        studioActions = LibraryDetailStudioActions(onEdit = {}, onAnimate = {}, onQuickAnimate = {}),
+        fileActions =
+            LibraryDetailFileActions(onSave = {}, onShare = {}, onMove = {}, onDelete = {}),
     )
 
 @PreviewTest

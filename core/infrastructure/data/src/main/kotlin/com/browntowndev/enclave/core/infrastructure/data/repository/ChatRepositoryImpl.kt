@@ -41,9 +41,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+// ENC-1433: implements ChatPort in full; the function count mirrors that port surface while delegates own the internal logic.
 @Suppress("TooManyFunctions")
 class ChatRepositoryImpl
-    // ENC-943 (LongParameterList, 16 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(

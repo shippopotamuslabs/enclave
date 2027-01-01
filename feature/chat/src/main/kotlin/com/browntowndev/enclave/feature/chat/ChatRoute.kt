@@ -21,7 +21,7 @@ import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import com.browntowndev.enclave.feature.chat.stats.ChatStatsBottomSheet
 import com.browntowndev.enclave.feature.chat.stats.ResponseStatsBottomSheet
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): ChatRoute navigation/state hoisting surface wired by the nav graph and previews; a holder would scatter callbacks every caller must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,7 +128,7 @@ private fun ChatProviderAuthHost(
     )
 }
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): already-grouped nav-callback holder; its 9 navigation lambdas are the distinct destinations ChatRoute dispatches.
 @Suppress("LongParameterList")
 private class ChatRouteNavCallbacks(
     val onNavigateToHistory: () -> Unit,

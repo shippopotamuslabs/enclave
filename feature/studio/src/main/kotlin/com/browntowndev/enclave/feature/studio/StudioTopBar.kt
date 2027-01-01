@@ -21,7 +21,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): a single holder for its 7 callbacks would itself exceed the constructor threshold, and splitting selection/media-type/navigation holders would fragment one top-bar surface.
 @Suppress("LongParameterList")
 @Composable
 internal fun StudioTopBar(

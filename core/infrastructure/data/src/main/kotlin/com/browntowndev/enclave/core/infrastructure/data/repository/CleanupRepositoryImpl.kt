@@ -24,6 +24,7 @@ import javax.inject.Inject
 
 class CleanupRepositoryImpl
     // ENC-943: Hilt DI constructor; grouping would hide the injected graph.
+    // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(

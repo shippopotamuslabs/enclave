@@ -34,13 +34,15 @@ class ToolContextBudgetTest {
             // With 900 tokens used, we exceed the 850 threshold
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 1000,
-                    systemPromptTokens = 100,
-                    historyTokens = 600,
-                    transientToolResultTokens = 200,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 1000,
+                        systemPromptTokens = 100,
+                        historyTokens = 600,
+                        transientToolResultTokens = 200,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                    ),
                 )
             assertTrue(result.contextFull)
             assertEquals(900, result.totalTokens)
@@ -52,13 +54,15 @@ class ToolContextBudgetTest {
             // With only 500 tokens used in a 10000-token window, we're well below threshold
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 10000,
-                    systemPromptTokens = 100,
-                    historyTokens = 300,
-                    transientToolResultTokens = 100,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 10000,
+                        systemPromptTokens = 100,
+                        historyTokens = 300,
+                        transientToolResultTokens = 100,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                    ),
                 )
             assertFalse(result.contextFull)
             assertEquals(500, result.totalTokens)
@@ -70,13 +74,15 @@ class ToolContextBudgetTest {
             // threshold = 1000 * 0.85 = 850. With 950 total, context is full.
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 1000,
-                    systemPromptTokens = 100,
-                    historyTokens = 800, // already over threshold alone
-                    transientToolResultTokens = 50,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 1000,
+                        systemPromptTokens = 100,
+                        historyTokens = 800, // already over threshold alone
+                        transientToolResultTokens = 50,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                    ),
                 )
             assertTrue(result.contextFull)
             assertNotNull(result.truncateToTokens)
@@ -89,13 +95,15 @@ class ToolContextBudgetTest {
             // Even if not contextFull, if we're within buffer range, truncate
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 10000,
-                    systemPromptTokens = 5000,
-                    historyTokens = 3500,
-                    transientToolResultTokens = 200,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 10000,
+                        systemPromptTokens = 5000,
+                        historyTokens = 3500,
+                        transientToolResultTokens = 200,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                    ),
                 )
             // Not contextFull but close enough to need truncation
             assertNotNull(result.truncateToTokens)
@@ -107,13 +115,15 @@ class ToolContextBudgetTest {
             // With 100K context and only 500 tokens used, there's plenty of room
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 100000,
-                    systemPromptTokens = 100,
-                    historyTokens = 200,
-                    transientToolResultTokens = 50,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 100000,
+                        systemPromptTokens = 100,
+                        historyTokens = 200,
+                        transientToolResultTokens = 50,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                    ),
                 )
             assertFalse(result.contextFull)
             assertNull(result.truncateToTokens)
@@ -124,14 +134,16 @@ class ToolContextBudgetTest {
             val options = makeOptions(contextWindow = 1000, maxTokens = 100)
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 1000,
-                    systemPromptTokens = 100,
-                    historyTokens = 800,
-                    transientToolResultTokens = 50,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
-                    toolResultCount = 3,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 1000,
+                        systemPromptTokens = 100,
+                        historyTokens = 800,
+                        transientToolResultTokens = 50,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                        toolResultCount = 3,
+                    ),
                 )
             // Per-result budget should be availableTokens / 3
             assertNotNull(result.truncateToTokens)
@@ -144,13 +156,15 @@ class ToolContextBudgetTest {
             val options = makeOptions(contextWindow = 0, maxTokens = 0)
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 0,
-                    systemPromptTokens = 0,
-                    historyTokens = 0,
-                    transientToolResultTokens = 0,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 0,
+                        systemPromptTokens = 0,
+                        historyTokens = 0,
+                        transientToolResultTokens = 0,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                    ),
                 )
             // Zero tokens used and zero context window: threshold is 0, tokens is 0, so 0 > 0 is false
             assertFalse(result.contextFull)
@@ -163,14 +177,16 @@ class ToolContextBudgetTest {
             // Context is very full, leaving little room
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 500,
-                    systemPromptTokens = 50,
-                    historyTokens = 450, // well past 500 * 0.85 = 425 threshold
-                    transientToolResultTokens = 10,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
-                    toolResultCount = 1,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 500,
+                        systemPromptTokens = 50,
+                        historyTokens = 450, // well past 500 * 0.85 = 425 threshold
+                        transientToolResultTokens = 10,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                        toolResultCount = 1,
+                    ),
                 )
             assertTrue(result.contextFull)
             assertNotNull(result.truncateToTokens)
@@ -195,13 +211,15 @@ class ToolContextBudgetTest {
             // With only 50 tokens of context, even small history exceeds threshold
             val result =
                 ToolContextBudget.isApiContextExceeded(
-                    contextWindowTokens = 50,
-                    history = history,
-                    systemPrompt = "You are a helpful assistant.",
-                    currentPrompt = "Tell me about science.",
-                    toolResultPayloads = listOf("A very long tool result that contains lots of information"),
-                    options = options,
-                    modelId = modelId,
+                    ToolContextBudget.ApiContextInput(
+                        contextWindowTokens = 50,
+                        history = history,
+                        systemPrompt = "You are a helpful assistant.",
+                        currentPrompt = "Tell me about science.",
+                        toolResultPayloads = listOf("A very long tool result that contains lots of information"),
+                        options = options,
+                        modelId = modelId,
+                    ),
                 )
             assertTrue(result)
         }
@@ -212,13 +230,15 @@ class ToolContextBudgetTest {
             // Large context window, small history — well within threshold
             val result =
                 ToolContextBudget.isApiContextExceeded(
-                    contextWindowTokens = 100000,
-                    history = history,
-                    systemPrompt = "You are a helpful assistant.",
-                    currentPrompt = "Hi",
-                    toolResultPayloads = emptyList(),
-                    options = options,
-                    modelId = modelId,
+                    ToolContextBudget.ApiContextInput(
+                        contextWindowTokens = 100000,
+                        history = history,
+                        systemPrompt = "You are a helpful assistant.",
+                        currentPrompt = "Hi",
+                        toolResultPayloads = emptyList(),
+                        options = options,
+                        modelId = modelId,
+                    ),
                 )
             assertFalse(result)
         }
@@ -230,25 +250,29 @@ class ToolContextBudgetTest {
             // Small history without tool results — within threshold
             val withoutResults =
                 ToolContextBudget.isApiContextExceeded(
-                    contextWindowTokens = 4096,
-                    history = history,
-                    systemPrompt = null,
-                    currentPrompt = "Search",
-                    toolResultPayloads = emptyList(),
-                    options = largeOptions,
-                    modelId = modelId,
+                    ToolContextBudget.ApiContextInput(
+                        contextWindowTokens = 4096,
+                        history = history,
+                        systemPrompt = null,
+                        currentPrompt = "Search",
+                        toolResultPayloads = emptyList(),
+                        options = largeOptions,
+                        modelId = modelId,
+                    ),
                 )
             // Same context with many large tool results — should exceed threshold
             val largeResults = (1..200).map { "This is tool result number $it with lots of detailed content about various topics" }
             val withResults =
                 ToolContextBudget.isApiContextExceeded(
-                    contextWindowTokens = 4096,
-                    history = history,
-                    systemPrompt = null,
-                    currentPrompt = "Search",
-                    toolResultPayloads = largeResults,
-                    options = largeOptions,
-                    modelId = modelId,
+                    ToolContextBudget.ApiContextInput(
+                        contextWindowTokens = 4096,
+                        history = history,
+                        systemPrompt = null,
+                        currentPrompt = "Search",
+                        toolResultPayloads = largeResults,
+                        options = largeOptions,
+                        modelId = modelId,
+                    ),
                 )
             assertFalse(withoutResults)
             assertTrue(withResults)
@@ -264,14 +288,16 @@ class ToolContextBudgetTest {
             val options = makeOptions(contextWindow = 4096, maxTokens = 1024)
             val budget =
                 ToolContextBudget.apiTruncationBudget(
-                    contextWindowTokens = null,
-                    history = emptyList(),
-                    systemPrompt = null,
-                    currentPrompt = "test",
-                    toolResultPayloads = emptyList(),
-                    toolResultCount = 1,
-                    options = options,
-                    modelId = modelId,
+                    ToolContextBudget.ApiTruncationInput(
+                        contextWindowTokens = null,
+                        history = emptyList(),
+                        systemPrompt = null,
+                        currentPrompt = "test",
+                        toolResultPayloads = emptyList(),
+                        toolResultCount = 1,
+                        options = options,
+                        modelId = modelId,
+                    ),
                 )
             assertNull(budget)
         }
@@ -281,14 +307,16 @@ class ToolContextBudgetTest {
             val options = makeOptions(contextWindow = 4096, maxTokens = 1024)
             val budget =
                 ToolContextBudget.apiTruncationBudget(
-                    contextWindowTokens = 4096,
-                    history = emptyList(),
-                    systemPrompt = "You are helpful.",
-                    currentPrompt = "Search",
-                    toolResultPayloads = emptyList(),
-                    toolResultCount = 3,
-                    options = options,
-                    modelId = modelId,
+                    ToolContextBudget.ApiTruncationInput(
+                        contextWindowTokens = 4096,
+                        history = emptyList(),
+                        systemPrompt = "You are helpful.",
+                        currentPrompt = "Search",
+                        toolResultPayloads = emptyList(),
+                        toolResultCount = 3,
+                        options = options,
+                        modelId = modelId,
+                    ),
                 )
             assertNotNull(budget)
             // Budget should be (usablePromptTokens - usedTokens) / 3
@@ -304,14 +332,16 @@ class ToolContextBudgetTest {
                 }
             val budget =
                 ToolContextBudget.apiTruncationBudget(
-                    contextWindowTokens = 500,
-                    history = history,
-                    systemPrompt = "You are a very helpful assistant.",
-                    currentPrompt = "Search",
-                    toolResultPayloads = emptyList(),
-                    toolResultCount = 1,
-                    options = options,
-                    modelId = modelId,
+                    ToolContextBudget.ApiTruncationInput(
+                        contextWindowTokens = 500,
+                        history = history,
+                        systemPrompt = "You are a very helpful assistant.",
+                        currentPrompt = "Search",
+                        toolResultPayloads = emptyList(),
+                        toolResultCount = 1,
+                        options = options,
+                        modelId = modelId,
+                    ),
                 )
             assertNotNull(budget)
             // Should still return at least 100 (minimum per-result)
@@ -323,14 +353,16 @@ class ToolContextBudgetTest {
             val options = makeOptions(contextWindow = 100, maxTokens = 50)
             val budget =
                 ToolContextBudget.apiTruncationBudget(
-                    contextWindowTokens = 100,
-                    history = listOf(ChatMessage(Role.USER, "A".repeat(200))),
-                    systemPrompt = null,
-                    currentPrompt = "test",
-                    toolResultPayloads = emptyList(),
-                    toolResultCount = 1,
-                    options = options,
-                    modelId = modelId,
+                    ToolContextBudget.ApiTruncationInput(
+                        contextWindowTokens = 100,
+                        history = listOf(ChatMessage(Role.USER, "A".repeat(200))),
+                        systemPrompt = null,
+                        currentPrompt = "test",
+                        toolResultPayloads = emptyList(),
+                        toolResultCount = 1,
+                        options = options,
+                        modelId = modelId,
+                    ),
                 )
             assertNotNull(budget)
             assertTrue(budget!! >= 100)
@@ -407,13 +439,15 @@ class ToolContextBudgetTest {
             val options = makeOptions(contextWindow = 4096, maxTokens = 1024)
             val result =
                 ToolContextBudget.evaluate(
-                    contextWindowTokens = 4096,
-                    systemPromptTokens = 0,
-                    historyTokens = 0,
-                    transientToolResultTokens = 0,
-                    options = options,
-                    modelId = modelId,
-                    tokenCounter = tokenCounter,
+                    ToolContextBudget.EvaluationInput(
+                        contextWindowTokens = 4096,
+                        systemPromptTokens = 0,
+                        historyTokens = 0,
+                        transientToolResultTokens = 0,
+                        options = options,
+                        modelId = modelId,
+                        tokenCounter = tokenCounter,
+                    ),
                 )
             assertFalse(result.contextFull)
             assertEquals(0, result.totalTokens)
@@ -443,4 +477,3 @@ class ToolContextBudgetTest {
         }
     }
 }
-

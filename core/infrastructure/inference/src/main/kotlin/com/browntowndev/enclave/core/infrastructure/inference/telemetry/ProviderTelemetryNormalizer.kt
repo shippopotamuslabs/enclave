@@ -101,6 +101,7 @@ class ProviderTelemetryNormalizer
             )
         }
 
+        // ENC-1434 (LongParameterList): telemetry record mirroring the normalized generation attributes passed by its callers.
         @Suppress("LongParameterList")
         fun normalizeLocalGeneration(
             rowId: String,

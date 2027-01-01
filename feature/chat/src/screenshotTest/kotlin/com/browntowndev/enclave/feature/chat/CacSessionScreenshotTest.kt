@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
+import com.browntowndev.enclave.feature.chat.components.CacSessionBannerCallbacks
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserContent
 
 /**
@@ -403,8 +404,7 @@ private fun CacDockSample(banner: CacSessionBannerUi) {
     Column(modifier = Modifier.width(400.dp)) {
         CacSessionBanner(
             banner = banner,
-            onStopClick = {},
-            onDismiss = {},
+            callbacks = CacSessionBannerCallbacks(onStopClick = {}, onDismiss = {}),
         )
     }
 }

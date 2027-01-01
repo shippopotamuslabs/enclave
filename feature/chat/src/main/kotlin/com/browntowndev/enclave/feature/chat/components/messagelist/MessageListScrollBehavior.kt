@@ -14,6 +14,29 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
 
+private fun MessageListScrollToLatestEffectArgs.resolveScrollAction(
+    initialScrollDone: Boolean,
+    lastScrolledUserMessageId: String?,
+    lastScrolledQueuedSteerId: String?,
+): MessageListProgrammaticScrollAction =
+    resolveMessageListProgrammaticScrollAction(
+        messageInputs =
+            MessageListScrollInputs(
+                initialScrollDone = initialScrollDone,
+                messagesNotEmpty = messagesNotEmpty,
+                latestUserMessageId = latestUserMessageId,
+                lastScrolledUserMessageId = lastScrolledUserMessageId,
+                latestUserMessageIndex = latestUserMessageIndex,
+                messageCount = messageCount,
+            ),
+        queuedSteerInputs =
+            QueuedSteerScrollInputs(
+                queuedSteerCount = queuedSteerCount,
+                lastQueuedSteerId = lastQueuedSteerId,
+                lastScrolledQueuedSteerId = lastScrolledQueuedSteerId,
+            ),
+    )
+
 @Composable
 internal fun MessageListScrollToLatestEffect(
     messageListScrollToLatestEffectArgs: MessageListScrollToLatestEffectArgs,
@@ -50,15 +73,9 @@ internal fun MessageListScrollToLatestEffect(
     ) {
         when (
             val action =
-                resolveMessageListProgrammaticScrollAction(
+                messageListScrollToLatestEffectArgs.resolveScrollAction(
                     initialScrollDone = initialScrollDone,
-                    messagesNotEmpty = messageListScrollToLatestEffectArgs.messagesNotEmpty,
-                    latestUserMessageId = messageListScrollToLatestEffectArgs.latestUserMessageId,
                     lastScrolledUserMessageId = lastScrolledUserMessageId,
-                    latestUserMessageIndex = messageListScrollToLatestEffectArgs.latestUserMessageIndex,
-                    messageCount = messageListScrollToLatestEffectArgs.messageCount,
-                    queuedSteerCount = messageListScrollToLatestEffectArgs.queuedSteerCount,
-                    lastQueuedSteerId = messageListScrollToLatestEffectArgs.lastQueuedSteerId,
                     lastScrolledQueuedSteerId = lastScrolledQueuedSteerId,
                 )
         ) {

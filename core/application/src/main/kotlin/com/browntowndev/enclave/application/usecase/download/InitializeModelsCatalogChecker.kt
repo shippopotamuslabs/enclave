@@ -16,7 +16,7 @@ import com.browntowndev.enclave.application.port.repository.ModelConfigFetcherPo
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.usecase.modelconfig.PruneStaleLocalModelsUseCase
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1432 (LongParameterList): internal collaborator constructor: each parameter is a distinct port/use-case dependency
 @Suppress("LongParameterList")
 internal class InitializeModelsCatalogChecker(
     private val modelConfigFetcher: ModelConfigFetcherPort,

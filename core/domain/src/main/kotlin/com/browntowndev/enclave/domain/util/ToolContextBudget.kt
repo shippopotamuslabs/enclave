@@ -40,28 +40,30 @@ object ToolContextBudget {
      * @param thresholdRatio Context pressure ratio (default [ContextWindowPlanner.TOOL_RESULT_THRESHOLD_RATIO]).
      * @return [Evaluation] with context-full status, total tokens, and optional per-result truncation budget.
      */
-    // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun evaluate(
-        contextWindowTokens: Int,
-        systemPromptTokens: Int,
-        historyTokens: Int,
-        transientToolResultTokens: Int,
-        options: GenerationOptions,
-        modelId: String?,
-        tokenCounter: TokenCounter = JTokkitTokenCounter,
-        toolResultCount: Int = 1,
-        thresholdRatio: Double = ContextWindowPlanner.TOOL_RESULT_THRESHOLD_RATIO,
-    ): Evaluation {
+
+    /** Inputs for [evaluate]: context window, used-token counts, generation options, and token counter. */
+    data class EvaluationInput(
+        val contextWindowTokens: Int,
+        val systemPromptTokens: Int,
+        val historyTokens: Int,
+        val transientToolResultTokens: Int,
+        val options: GenerationOptions,
+        val modelId: String?,
+        val tokenCounter: TokenCounter = JTokkitTokenCounter,
+        val toolResultCount: Int = 1,
+        val thresholdRatio: Double = ContextWindowPlanner.TOOL_RESULT_THRESHOLD_RATIO,
+    )
+
+    fun evaluate(input: EvaluationInput): Evaluation {
         val budget =
             ContextWindowPlanner.budgetFor(
-                contextWindowTokens = contextWindowTokens,
-                options = options,
-                modelId = modelId,
-                tokenCounter = tokenCounter,
-                thresholdRatio = thresholdRatio,
+                contextWindowTokens = input.contextWindowTokens,
+                options = input.options,
+                modelId = input.modelId,
+                tokenCounter = input.tokenCounter,
+                thresholdRatio = input.thresholdRatio,
             )
-        val estimatedUsedTokens = systemPromptTokens + historyTokens + transientToolResultTokens
+        val estimatedUsedTokens = input.systemPromptTokens + input.historyTokens + input.transientToolResultTokens
         val contextFull = estimatedUsedTokens > budget.thresholdTokens
 
         val truncateToTokens =
@@ -72,7 +74,7 @@ object ToolContextBudget {
                 val availableTokens =
                     (budget.usablePromptTokens - estimatedUsedTokens)
                         .coerceAtLeast(0)
-                maxOf(100, availableTokens / toolResultCount.coerceAtLeast(1))
+                maxOf(100, availableTokens / input.toolResultCount.coerceAtLeast(1))
             } else {
                 null
             }
@@ -95,24 +97,7 @@ object ToolContextBudget {
      * @param tokenCounter Token counter implementation.
      * @return Estimated total prompt tokens.
      */
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun estimateApiPromptTokens(
-        history: List<ChatMessage>,
-        systemPrompt: String?,
-        currentPrompt: String,
-        toolResultPayloads: List<String>,
-        modelId: String?,
-        tokenCounter: TokenCounter = JTokkitTokenCounter,
-    ): Int =
-        ContextWindowPlanner.estimatePromptTokens(
-            history = history,
-            systemPrompt = systemPrompt,
-            currentPrompt = currentPrompt,
-            toolResultPayloads = toolResultPayloads,
-            modelId = modelId,
-            tokenCounter = tokenCounter,
-        )
+    fun estimateApiPromptTokens(input: ContextWindowPlanner.PromptEstimateInput): Int = ContextWindowPlanner.estimatePromptTokens(input)
 
     /**
      * Evaluates whether an API model's context is exceeded and whether mid-loop
@@ -128,34 +113,38 @@ object ToolContextBudget {
      * @param tokenCounter Token counter implementation.
      * @return True if the context window threshold is exceeded.
      */
-    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun isApiContextExceeded(
-        contextWindowTokens: Int,
-        history: List<ChatMessage>,
-        systemPrompt: String?,
-        currentPrompt: String,
-        toolResultPayloads: List<String>,
-        options: GenerationOptions,
-        modelId: String?,
-        tokenCounter: TokenCounter = JTokkitTokenCounter,
-    ): Boolean {
+
+    /** Inputs for [isApiContextExceeded]: context window, prompt pieces, generation options, and token counter. */
+    data class ApiContextInput(
+        val contextWindowTokens: Int,
+        val history: List<ChatMessage>,
+        val systemPrompt: String?,
+        val currentPrompt: String,
+        val toolResultPayloads: List<String>,
+        val options: GenerationOptions,
+        val modelId: String?,
+        val tokenCounter: TokenCounter = JTokkitTokenCounter,
+    )
+
+    fun isApiContextExceeded(input: ApiContextInput): Boolean {
         val budget =
             ContextWindowPlanner.budgetFor(
-                contextWindowTokens = contextWindowTokens,
-                options = options,
-                modelId = modelId,
-                tokenCounter = tokenCounter,
+                contextWindowTokens = input.contextWindowTokens,
+                options = input.options,
+                modelId = input.modelId,
+                tokenCounter = input.tokenCounter,
                 thresholdRatio = ContextWindowPlanner.TOOL_RESULT_THRESHOLD_RATIO,
             )
         val totalTokens =
             estimateApiPromptTokens(
-                history = history,
-                systemPrompt = systemPrompt,
-                currentPrompt = currentPrompt,
-                toolResultPayloads = toolResultPayloads,
-                modelId = modelId,
-                tokenCounter = tokenCounter,
+                ContextWindowPlanner.PromptEstimateInput(
+                    history = input.history,
+                    systemPrompt = input.systemPrompt,
+                    currentPrompt = input.currentPrompt,
+                    toolResultPayloads = input.toolResultPayloads,
+                    modelId = input.modelId,
+                    tokenCounter = input.tokenCounter,
+                ),
             )
         return ContextWindowPlanner.shouldCompact(totalTokens, budget)
     }
@@ -174,39 +163,43 @@ object ToolContextBudget {
      * @param tokenCounter Token counter implementation.
      * @return Available tokens per result, or null if context window is unknown.
      */
-    // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun apiTruncationBudget(
-        contextWindowTokens: Int?,
-        history: List<ChatMessage>,
-        systemPrompt: String?,
-        currentPrompt: String,
-        toolResultPayloads: List<String>,
-        toolResultCount: Int,
-        options: GenerationOptions,
-        modelId: String?,
-        tokenCounter: TokenCounter = JTokkitTokenCounter,
-    ): Int? {
-        if (contextWindowTokens == null) return null
+
+    /** Inputs for [apiTruncationBudget]: context window, prompt pieces, result count, generation options, and token counter. */
+    data class ApiTruncationInput(
+        val contextWindowTokens: Int?,
+        val history: List<ChatMessage>,
+        val systemPrompt: String?,
+        val currentPrompt: String,
+        val toolResultPayloads: List<String>,
+        val toolResultCount: Int,
+        val options: GenerationOptions,
+        val modelId: String?,
+        val tokenCounter: TokenCounter = JTokkitTokenCounter,
+    )
+
+    fun apiTruncationBudget(input: ApiTruncationInput): Int? {
+        if (input.contextWindowTokens == null) return null
         val budget =
             ContextWindowPlanner.budgetFor(
-                contextWindowTokens = contextWindowTokens,
-                options = options,
-                modelId = modelId,
-                tokenCounter = tokenCounter,
+                contextWindowTokens = input.contextWindowTokens,
+                options = input.options,
+                modelId = input.modelId,
+                tokenCounter = input.tokenCounter,
                 thresholdRatio = ContextWindowPlanner.TOOL_RESULT_THRESHOLD_RATIO,
             )
         val usedTokens =
             estimateApiPromptTokens(
-                history = history,
-                systemPrompt = systemPrompt,
-                currentPrompt = currentPrompt,
-                toolResultPayloads = toolResultPayloads,
-                modelId = modelId,
-                tokenCounter = tokenCounter,
+                ContextWindowPlanner.PromptEstimateInput(
+                    history = input.history,
+                    systemPrompt = input.systemPrompt,
+                    currentPrompt = input.currentPrompt,
+                    toolResultPayloads = input.toolResultPayloads,
+                    modelId = input.modelId,
+                    tokenCounter = input.tokenCounter,
+                ),
             )
         val availableTokens = (budget.usablePromptTokens - usedTokens).coerceAtLeast(0)
-        return maxOf(100, availableTokens / toolResultCount.coerceAtLeast(1))
+        return maxOf(100, availableTokens / input.toolResultCount.coerceAtLeast(1))
     }
 
     /**

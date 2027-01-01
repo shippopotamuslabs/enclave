@@ -13,12 +13,15 @@ fun ProvidedModelDetailHealthyTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelHealthyState,
-            onNavigateBack = {},
-            onRoutingChange = {},
-            onShowProvidersSheet = {},
-            onSelectPreferredProvider = {},
-            onDismissProvidersSheet = {},
-            onSave = {},
+            callbacks =
+                ProvidedModelConfigureCallbacks(
+                onNavigateBack = {},
+                onRoutingChange = {},
+                onShowProvidersSheet = {},
+                onSelectPreferredProvider = {},
+                onDismissProvidersSheet = {},
+                onSave = {},
+                ),
         )
     }
 }
@@ -30,12 +33,15 @@ fun ProvidedModelDetailHealthyTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelHealthyState,
-            onNavigateBack = {},
-            onRoutingChange = {},
-            onShowProvidersSheet = {},
-            onSelectPreferredProvider = {},
-            onDismissProvidersSheet = {},
-            onSave = {},
+            callbacks =
+                ProvidedModelConfigureCallbacks(
+                onNavigateBack = {},
+                onRoutingChange = {},
+                onShowProvidersSheet = {},
+                onSelectPreferredProvider = {},
+                onDismissProvidersSheet = {},
+                onSave = {},
+                ),
         )
     }
 }
@@ -47,12 +53,15 @@ fun ProvidedModelDetailNotFoundTonalLightPreview() {
     EnclaveTheme(darkTheme = false) {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelNotFoundState,
-            onNavigateBack = {},
-            onRoutingChange = {},
-            onShowProvidersSheet = {},
-            onSelectPreferredProvider = {},
-            onDismissProvidersSheet = {},
-            onSave = {},
+            callbacks =
+                ProvidedModelConfigureCallbacks(
+                onNavigateBack = {},
+                onRoutingChange = {},
+                onShowProvidersSheet = {},
+                onSelectPreferredProvider = {},
+                onDismissProvidersSheet = {},
+                onSave = {},
+                ),
         )
     }
 }
@@ -64,12 +73,15 @@ fun ProvidedModelDetailNotFoundTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelNotFoundState,
-            onNavigateBack = {},
-            onRoutingChange = {},
-            onShowProvidersSheet = {},
-            onSelectPreferredProvider = {},
-            onDismissProvidersSheet = {},
-            onSave = {},
+            callbacks =
+                ProvidedModelConfigureCallbacks(
+                onNavigateBack = {},
+                onRoutingChange = {},
+                onShowProvidersSheet = {},
+                onSelectPreferredProvider = {},
+                onDismissProvidersSheet = {},
+                onSave = {},
+                ),
         )
     }
 }

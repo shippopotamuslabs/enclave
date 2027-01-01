@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.Flow
  * Transaction management is delegated to the use case layer to keep
  * this interface agnostic of transaction lifecycle.
  */
+// ENC-1432 (TooManyFunctions): port contract: the method set is the interface surface external implementers mirror
 @Suppress("TooManyFunctions")
 interface ChatPort {
     /**
@@ -195,6 +196,7 @@ interface ChatPort {
         sources: List<WebSearchSource>,
     )
 
+    // ENC-1432 (LongParameterList): port contract: parameters are the call contract external implementers mirror
     @Suppress("LongParameterList")
     suspend fun persistAllMessageData(
         messageId: MessageId,

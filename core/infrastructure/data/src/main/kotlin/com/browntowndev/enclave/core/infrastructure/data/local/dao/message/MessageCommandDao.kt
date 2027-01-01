@@ -13,6 +13,7 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.PipelineStep
 
 @Dao
+// ENC-1433: Room @Dao surface mirrors the entity queries EnclaveDatabase registers; splitting it would rewire database access with no behavior change.
 @Suppress("TooManyFunctions")
 interface MessageCommandDao {
     @Query(
@@ -166,7 +167,7 @@ interface MessageCommandDao {
         WHERE id = :id
     """,
     )
-    // ENC-943 (LongParameterList, 6 params): Contract surface: parameters are the port/DAO call contract.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1433: Room @Query named parameters mirror the updated table columns; grouping them would not bind to the SQL placeholders.
     @Suppress("LongParameterList")
     suspend fun updateMessageMedia(
         id: MessageId,

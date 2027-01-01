@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.feature.chat.delegates.SendMessageRequest
+
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.repository.SettingsData
@@ -533,11 +535,14 @@ class InferenceOrchestratorSteerTest {
         launch {
             harness.orchestrator.sendMessage(
                 scope = this,
-                input = input,
-                responseMode = ChatResponseMode.Default,
-                selectedImageUris = images,
-                fileAttachments = emptyList(),
-                initialChatId = null,
+                request =
+                    SendMessageRequest(
+                        input = input,
+                        responseMode = ChatResponseMode.Default,
+                        selectedImageUris = images,
+                        fileAttachments = emptyList(),
+                        initialChatId = null,
+                    ),
                 onInputCleared = onCleared,
             )
         }

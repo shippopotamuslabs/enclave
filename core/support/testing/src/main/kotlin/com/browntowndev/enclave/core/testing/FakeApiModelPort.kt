@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** In-memory [ApiModelPort] fake (ENC-17). */
-// ENC-943 (TooManyFunctions, 15 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1436 (TooManyFunctions): Test fake mirrors ApiModelPort method-for-method; splitting scatters the substituted surface.
 @Suppress("TooManyFunctions")
 class FakeApiModelPort : ApiModelPort {
     private val credentialsFlow = MutableStateFlow<List<ApiCredentials>>(emptyList())

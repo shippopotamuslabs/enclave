@@ -8,40 +8,38 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChevronCard
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSectionHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSelectionCard
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DefaultAssignmentsCard(
     title: String,
     assignments: List<DefaultModelAssignmentUi>,
     onEditAssignment: (ModelTypeUi) -> Unit,
-    isLoading: Boolean,
-    shimmer: EnclaveShimmer,
-    skeletonCount: Int,
+    loading: DefaultAssignmentLoading,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4)) {
         EnclaveSectionHeader(text = title)
-        if (isLoading) {
-            repeat(skeletonCount) {
-                SettingsAssignmentRowSkeleton(shimmer = shimmer)
+        if (loading.isLoading) {
+            repeat(loading.skeletonCount) {
+                SettingsAssignmentRowSkeleton(shimmer = loading.shimmer)
             }
         } else {
             assignments.forEach { assignment ->
                 val rowDisplay = assignment.assignmentRowDisplay
                 SettingsAssignmentRow(
-                    displayLabel = assignment.displayLabel,
-                    presetName = rowDisplay.presetName,
-                    providerName = rowDisplay.providerName,
-                    modelName = rowDisplay.modelName,
-                    isMultimodal = assignment.isMultimodal,
-                    modelTypeDescription = assignment.modelType.toDomain().description,
+                    labels =
+                        AssignmentRowLabels(
+                            displayLabel = assignment.displayLabel,
+                            presetName = rowDisplay.presetName,
+                            providerName = rowDisplay.providerName,
+                            modelName = rowDisplay.modelName,
+                            isMultimodal = assignment.isMultimodal,
+                            modelTypeDescription = assignment.modelType.toDomain().description,
+                        ),
                     onEditClick = { onEditAssignment(assignment.modelType) },
                 )
             }

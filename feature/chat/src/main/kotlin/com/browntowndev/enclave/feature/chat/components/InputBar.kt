@@ -38,8 +38,8 @@ import com.browntowndev.enclave.feature.chat.isActiveVoiceInput
 import com.browntowndev.enclave.feature.chat.toSpeechState
 
 @OptIn(ExperimentalMaterial3Api::class)
-// ENC-943 (LongParameterList, 26 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-943 (UnusedParameter): selectedMode/onModeChange are accepted for call-site compatibility and ignored by this composable variant; grouping rejected: extraction would scatter this cohesive declaration.
+// ENC-1437 (LongParameterList, kept): InputBar hoisted input/attachment/mode surface used by ChatScreen and previews; sub-holders already group its internals, the top-level contract stays explicit.
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun InputBar(
@@ -127,11 +127,13 @@ fun InputBar(
             focusRequester = focusRequester,
             attachmentAction = attachmentAction,
             steerEditState =
-                steerEditBarStateOrNull(
-                    steerEdit = steerEdit, position = steerEditPosition, total = steerEditTotal,
-                    onTextChange = onSteerEditTextChange, onSave = onSaveSteerEdit,
-                    onCancel = onCancelSteerEdit, onRemove = onRemoveSteerFromQueue,
-                ),
+                steerEdit?.let { edit ->
+                    SteerEditBarState(
+                        edit = edit, position = steerEditPosition, total = steerEditTotal,
+                        onTextChange = onSteerEditTextChange, onSave = onSaveSteerEdit,
+                        onCancel = onCancelSteerEdit, onRemove = onRemoveSteerFromQueue,
+                    )
+                },
         ),
         modifier = modifier,
     )
@@ -168,7 +170,7 @@ private data class InputBarControlState(
     val isLiveVoiceEnabled: Boolean,
 )
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): already-grouped InputBar callback holder; splitting its 8 lambdas into sub-bundles would scatter the single InputBar construction site.
 @Suppress("LongParameterList")
 private class InputBarCallbacks(
     val onInputChange: (String) -> Unit,

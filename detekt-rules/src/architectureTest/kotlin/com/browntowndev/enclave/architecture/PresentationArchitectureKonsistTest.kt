@@ -638,7 +638,7 @@ class PresentationArchitectureKonsistTest {
                 // Single Chat screen + its ChatNavGraph host/shared wrappers
                 "com.browntowndev.enclave.feature.chat.ChatViewModel" to
                     setOf(
-                        "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/ChatNavGraph.kt:HostedChatRoute(ChatNavActions,()->Unit,String?,(String)->Unit,()->Unit,ChatViewModel)",
+                        "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/ChatNavGraph.kt:HostedChatRoute(ChatNavActions,()->Unit,HostedChatRouteState,ChatViewModel)",
                         "app/src/main/kotlin/com/browntowndev/enclave/presentation/navigation/ChatNavGraph.kt:SharedChatRoute(String?,ChatNavActions,Boolean)",
                         "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatRoute.kt:ChatRoute(()->Unit,(message:String,actionLabel:String?,onActionClick:(()->Unit)?)->Unit,()->Unit,(ids:List<String>,uris:List<String>,types:List<String>,prompts:List<String>)->Unit,(String)->Unit,()->Unit,()->Unit,(String)->Unit,(String)->Unit,(String)->Unit,String?,(String)->Unit,()->Unit,ChatViewModel)",
                     ),

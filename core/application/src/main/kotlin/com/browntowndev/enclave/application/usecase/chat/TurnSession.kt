@@ -113,7 +113,7 @@ class TurnSessionFactory
  * Dropped events are observable, never silent: they are recorded in
  * [droppedEventsSnapshot] and reported to `onDropped`.
  */
-// ENC-943 (TooManyFunctions): Session contract: the method set is the surface drivers call.; grouping rejected: the contract surface cannot shrink without changing the driver API.
+// ENC-1432 (TooManyFunctions): session contract: the method set is the surface service and foreground drivers call
 @Suppress("TooManyFunctions")
 class TurnSession internal constructor(
     val key: ActiveChatTurnKey,

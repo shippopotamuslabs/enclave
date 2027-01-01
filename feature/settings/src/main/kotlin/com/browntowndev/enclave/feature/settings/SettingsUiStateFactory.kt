@@ -19,14 +19,14 @@ import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
-import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
-import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.LocalModelId
-import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
+import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
@@ -338,7 +338,7 @@ class SettingsUiStateFactory
          * gets an inert default here, once, instead of per-destination fake
          * flows at each call site.
          */
-        // ENC-943 (LongParameterList, 25 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-1438 (LongParameterList): destination assembly inputs (persisted/api/tts/liveVoice/media asset flows, default models, auth, transient states, enabled-models slices); grouping would recreate this same input set at the sole SettingsUiStateProvider call site
         @Suppress("LongParameterList")
         internal fun observeDestinationUiState(
             persistedSettings: Flow<SettingsData>,

@@ -63,10 +63,10 @@ import javax.inject.Inject
 
 /** Realtime voice controller (ENC-525 classification): session/persistence/capture/playback/tool access runs behind use cases (ENC-651). */
 // ENC-943 (LargeClass, 381 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
-// ENC-943 (TooManyFunctions, 26 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1437 (TooManyFunctions, kept): realtime voice session surface (start/stop/capture/playback/tools) over use-case delegates; extraction would scatter one voice session lifecycle.
 @Suppress("LargeClass", "TooManyFunctions")
 class LiveVoiceCoordinator
-    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each parameter is a distinct voice port/use case and a holder would hide the injected graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(

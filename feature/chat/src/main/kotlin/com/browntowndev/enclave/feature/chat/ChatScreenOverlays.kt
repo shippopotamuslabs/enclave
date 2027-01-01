@@ -15,7 +15,7 @@ import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomS
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
 
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): ChatOverlays hoisted surface mirrors ChatScreen's kept contract and forwards each sheet callback once.
 @Suppress("LongParameterList")
 @Composable
 internal fun ChatOverlays(

@@ -16,7 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 18 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1433: key-vault surface of save/get/has/delete plus pending-sync claim helpers for cloud sync; callers reach it as one singleton.
 @Suppress("TooManyFunctions")
 // ENC-780: sanctioned per the rule's contract record - singleton's default syncScope is a long-lived SupervisorJob scope
 // owned by the manager (callers may inject a different scope in tests).

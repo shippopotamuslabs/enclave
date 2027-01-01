@@ -25,7 +25,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * does not pass [outlined]; the outlined variant is exercised by the
  * surface screenshot goldens.
  */
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): mirrors Surface color/border/shape/shadow contract for the shared panel primitive
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveSurface(

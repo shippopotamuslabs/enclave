@@ -10,6 +10,8 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeAgeGateStep
+import com.browntowndev.enclave.feature.onboarding.steps.WelcomeStepFooter
+import com.browntowndev.enclave.feature.onboarding.steps.WelcomeToggleStates
 
 /**
  * Both-family goldens for the migrated welcome age-gate step (ENC-420):
@@ -43,17 +45,23 @@ private fun OnboardingWelcomeSample() {
                 .background(EnclaveThemeAccessor.colors.surfaceBase),
     ) {
         WelcomeAgeGateStep(
-            ageConfirmed = false,
-            onAgeConfirmedChange = {},
-            automaticErrorTrackingEnabled = true,
-            onAutomaticErrorTrackingChange = {},
-            tosReviewed = false,
-            onTosReviewedChange = {},
-            tosAccepted = false,
-            onTosAcceptedChange = {},
-            onNext = {},
-            isSaving = false,
-            saveError = "Could not save your preferences. Try again.",
+            toggles =
+                WelcomeToggleStates(
+                ageConfirmed = false,
+                onAgeConfirmedChange = {},
+                automaticErrorTrackingEnabled = true,
+                onAutomaticErrorTrackingChange = {},
+                tosReviewed = false,
+                onTosReviewedChange = {},
+                tosAccepted = false,
+                onTosAcceptedChange = {},
+                ),
+            footer =
+                WelcomeStepFooter(
+                onNext = {},
+                isSaving = false,
+                saveError = "Could not save your preferences. Try again.",
+                ),
         )
     }
 }

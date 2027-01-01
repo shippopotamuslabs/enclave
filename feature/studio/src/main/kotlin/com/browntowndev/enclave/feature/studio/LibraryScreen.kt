@@ -32,7 +32,7 @@ fun LibraryRoute(
     )
 }
 
-// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): public library screen bound by the navigation graph and preview scenes; its 14 params are the distinct album/media-selection callbacks the destination contract threads in.
 @Suppress("LongParameterList")
 @Composable
 fun LibraryScreen(

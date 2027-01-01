@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  * one-shot moderation events, and renders the pure [StudioScreen] with
  * state + one [StudioActions] contract.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): navigation route entry point; its 7 params are the nav-host callbacks plus StudioRouteArguments and the hiltViewModel default the graph registration binds.
 @Suppress("LongParameterList")
 @Composable
 fun StudioRoute(

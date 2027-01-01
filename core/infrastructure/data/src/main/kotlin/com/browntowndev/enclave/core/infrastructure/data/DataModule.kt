@@ -57,6 +57,7 @@ private val Context.studioActiveGenerationDataStore: DataStore<Preferences> by p
 
 @Module
 @InstallIn(SingletonComponent::class)
+// ENC-1433: Hilt module; each function is a required @Provides/@Binds registration in the singleton graph, not added logic.
 @Suppress("TooManyFunctions")
 object DataModule {
     @Provides

@@ -39,19 +39,26 @@ import okhttp3.Response
  * [ProvidedProxyInferenceServiceBase] (ENC-942); this client keeps only
  * its envelope, log line, messages, and its code-only HTTP-error mapping.
  */
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Vaulted-model identity for one BYOK proxy service (ENC-1434 grouping). */
+internal data class ByokProxyIdentity(
+    val vaultCredentialId: String,
+    val provider: ApiProvider,
+    val modelId: String,
+    val modelType: ModelType,
+)
+
 internal class ByokProxyInferenceServiceImpl(
-    private val vaultCredentialId: String,
-    private val provider: ApiProvider,
-    private val modelId: String,
-    private val modelType: ModelType,
+    identity: ByokProxyIdentity,
     tokenPort: ProvidedInferenceTokenPort,
     endpointPort: ProvidedEndpointsPort,
     telemetry: Telemetry,
     okHttpClient: OkHttpClient = OkHttpClient(),
     private val providerBaseUrl: String? = null,
 ) : ProvidedProxyInferenceServiceBase(tokenPort, endpointPort, okHttpClient, telemetry) {
+    private val vaultCredentialId = identity.vaultCredentialId
+    private val provider = identity.provider
+    private val modelId = identity.modelId
+    private val modelType = identity.modelType
     override val logTag: String get() = TAG
 
     override val unsupportedSendPromptName: String get() = "ByokProxyInferenceServiceImpl"

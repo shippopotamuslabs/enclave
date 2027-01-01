@@ -10,7 +10,7 @@ import javax.inject.Inject
 class ApplyApiModelMetadataDefaultsUseCase
     @Inject
     constructor() {
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-1432 (LongParameterList): public use-case contract: callers pass provider and current model fields by name
         @Suppress("LongParameterList")
         operator fun invoke(
             provider: ApiProvider?,

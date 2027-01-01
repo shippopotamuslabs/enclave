@@ -23,9 +23,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import javax.inject.Inject
 
-// ENC-778: Hilt holder aggregating every preferences use case in one constructor;
-// splitting it would redesign the Settings DI graph, so the parameter count is
-// accepted on this declaration instead of a file-level suppression.
+// ENC-1432 (LongParameterList): Hilt holder aggregating the preferences use cases in one constructor
 @Suppress("LongParameterList")
 class SettingsPreferencesUseCasesImpl
     @Inject
@@ -58,7 +56,7 @@ class SettingsPreferencesUseCasesImpl
     ) : SettingsPreferencesUseCases
 
 class SettingsLocalModelUseCasesImpl
-    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -88,7 +86,7 @@ class SettingsApiProviderUseCasesImpl
     ) : SettingsApiProviderUseCases
 
 class SettingsAssignmentUseCasesImpl
-    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -201,7 +199,7 @@ object EmptySettingsLiveVoiceUseCases : SettingsLiveVoiceUseCases {
 }
 
 class SettingsUseCasesImpl
-    // ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -217,7 +215,7 @@ class SettingsUseCasesImpl
         override val memories: SettingsMemoriesUseCases,
         override val dataControls: SettingsDataControlsUseCases,
     ) : SettingsUseCases {
-        // ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        // ENC-1432 (LongParameterList): internal collaborator constructor: each parameter is a distinct port/use-case dependency
         @Suppress("LongParameterList")
         constructor(
             preferences: SettingsPreferencesUseCases,

@@ -22,6 +22,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.ProfileFindingsEn
 import com.browntowndev.enclave.core.infrastructure.data.local.TtsProviderEntity
 import com.browntowndev.enclave.core.infrastructure.data.local.WebSearchSourceEntity
 
+// ENC-1433: per-entity encrypt/decrypt overload facade; each overload delegates to the part delegates so DAO call sites keep one entry point.
 @Suppress("TooManyFunctions")
 object SensitiveEntityFieldEncryptors {
     private val part1Delegate = SensitiveEntityFieldEncryptorsDelegate1()

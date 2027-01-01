@@ -12,6 +12,15 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+
+/** Optional start extras (ENC-1437 grouping): resume state, turn ids, and seat overrides. */
+data class InferenceServiceStartExtras(
+    val stateJson: String? = null,
+    val userMessageId: String? = null,
+    val assistantMessageId: String? = null,
+    val seatOverrides: Map<ModelType, ChatModelOverride> = emptyMap(),
+)
+
 /**
  * Handles starting and stopping the InferenceService with proper intents.
  * Used by PipelineExecutorPort to control the foreground service.
@@ -30,18 +39,16 @@ open class InferenceServiceStarter
          * @param stateJson Optional serialized pipeline state for resuming
          * @return Intent ready for startForegroundService()
          */
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun createStartIntent(
             chatId: String,
             userMessage: String,
-            stateJson: String? = null,
-            userMessageId: String? = null,
-            assistantMessageId: String? = null,
-            seatOverrides: Map<ModelType, ChatModelOverride> =
-                emptyMap(),
+            extras: InferenceServiceStartExtras = InferenceServiceStartExtras(),
         ): Intent =
             Intent(context, InferenceService::class.java).apply {
+                val stateJson = extras.stateJson
+                val userMessageId = extras.userMessageId
+                val assistantMessageId = extras.assistantMessageId
+                val seatOverrides = extras.seatOverrides
                 action = InferenceService.ACTION_START
                 putExtra(InferenceService.EXTRA_CHAT_ID, chatId)
                 putExtra(InferenceService.EXTRA_USER_MESSAGE, userMessage)
@@ -84,25 +91,16 @@ open class InferenceServiceStarter
          * @param stateJson Optional serialized pipeline state for resuming
          * @throws SecurityException if foreground service permission not granted
          */
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         open fun startService(
             chatId: String,
             userMessage: String,
-            stateJson: String? = null,
-            userMessageId: String? = null,
-            assistantMessageId: String? = null,
-            seatOverrides: Map<ModelType, ChatModelOverride> =
-                emptyMap(),
+            extras: InferenceServiceStartExtras = InferenceServiceStartExtras(),
         ) {
             val intent =
                 createStartIntent(
                     chatId = chatId,
                     userMessage = userMessage,
-                    stateJson = stateJson,
-                    userMessageId = userMessageId,
-                    assistantMessageId = assistantMessageId,
-                    seatOverrides = seatOverrides,
+                    extras = extras,
                 )
             context.startForegroundService(intent)
         }

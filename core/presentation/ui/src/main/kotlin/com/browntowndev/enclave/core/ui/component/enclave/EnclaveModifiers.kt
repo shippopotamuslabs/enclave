@@ -152,7 +152,7 @@ internal fun resolveSurfaceBorder(
  * in [EnclaveBorderRenderer] (a delegating node cannot chain multiple
  * draw delegates safely).
  */
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1435 (LongParameterList): Modifier surface-styling contract mirroring Surface params (background/border/shadow/shape)
 @Suppress("LongParameterList")
 fun Modifier.enclaveSurface(
     backgroundColor: Color,
@@ -214,7 +214,7 @@ fun Modifier.enclaveMenuSurface(): Modifier =
  * not at surface fan-out; migrating it in this change would exceed the
  * diff budget already spent on [enclaveSurface].
  */
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1435 (LongParameterList): Modifier edge-styling contract mirroring Surface params (border/corners/edges)
 @Suppress("LongParameterList")
 @Composable
 fun Modifier.enclaveSurfaceEdges(

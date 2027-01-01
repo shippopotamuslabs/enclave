@@ -59,8 +59,7 @@ import javax.inject.Singleton
  * failures become typed soft failures ([CacToolSoftFailure]) the model can
  * react to, including a configuration cleared after the tools were disclosed.
  */
-// ENC-1354 (LongParameterList, 7 params): Hilt DI constructor; the tracing
-// clock/telemetry pair joins five cohesive port dependencies.
+// ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
 @Suppress("LongParameterList")
 @Singleton
 class CacCodingToolExecutor

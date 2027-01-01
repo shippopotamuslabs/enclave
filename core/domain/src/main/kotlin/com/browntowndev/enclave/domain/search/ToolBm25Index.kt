@@ -9,18 +9,30 @@ import kotlin.math.ln
 /**
  * Pure Kotlin BM25 index over tokenized [ToolSearchDocument] rows.
  */
-// ENC-943 (LongParameterList, 10 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
-@Suppress("LongParameterList")
 class ToolBm25Index private constructor(
-    private val documents: List<ToolSearchDocument>,
-    private val tokenizedDocs: List<List<String>>,
-    private val termFreqs: List<Map<String, Int>>,
-    private val documentFrequencies: Map<String, Int>,
-    private val k1: Double,
-    private val b: Double,
-    private val avgDocLength: Double,
-    private val docCount: Int,
+    private val state: IndexState,
 ) {
+    /** Precomputed index tables and BM25 tuning constants for one built index. */
+    private data class IndexState(
+        val documents: List<ToolSearchDocument>,
+        val tokenizedDocs: List<List<String>>,
+        val termFreqs: List<Map<String, Int>>,
+        val documentFrequencies: Map<String, Int>,
+        val k1: Double,
+        val b: Double,
+        val avgDocLength: Double,
+        val docCount: Int,
+    )
+
+    private val documents: List<ToolSearchDocument> get() = state.documents
+    private val tokenizedDocs: List<List<String>> get() = state.tokenizedDocs
+    private val termFreqs: List<Map<String, Int>> get() = state.termFreqs
+    private val documentFrequencies: Map<String, Int> get() = state.documentFrequencies
+    private val k1: Double get() = state.k1
+    private val b: Double get() = state.b
+    private val avgDocLength: Double get() = state.avgDocLength
+    private val docCount: Int get() = state.docCount
+
     fun search(
         query: String,
         limit: Int,
@@ -104,14 +116,16 @@ class ToolBm25Index private constructor(
                 }
             }
             return ToolBm25Index(
-                documents = documents,
-                tokenizedDocs = tokenized,
-                termFreqs = termFreqs,
-                documentFrequencies = documentFrequencies,
-                k1 = k1,
-                b = b,
-                avgDocLength = avgLength.coerceAtLeast(1.0),
-                docCount = documents.size.coerceAtLeast(1),
+                IndexState(
+                    documents = documents,
+                    tokenizedDocs = tokenized,
+                    termFreqs = termFreqs,
+                    documentFrequencies = documentFrequencies,
+                    k1 = k1,
+                    b = b,
+                    avgDocLength = avgLength.coerceAtLeast(1.0),
+                    docCount = documents.size.coerceAtLeast(1),
+                ),
             )
         }
     }

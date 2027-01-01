@@ -18,32 +18,24 @@ import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
+import com.browntowndev.enclave.feature.chat.TtsPlaybackState
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheet
+import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheetArgs
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallsBottomSheet
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.components.messagelist.liveThinkingTextForSheet
 
-@Suppress("LongParameterList")
+
 @Composable
 internal fun AssistantResponseFinalMessage(
     message: ChatMessage,
-    contentText: String,
-    isStreaming: Boolean,
     isPreview: Boolean,
-    hasTtsProviderAssigned: Boolean,
-    isPlayingTts: Boolean,
-    isLoadingTts: Boolean,
-    isPausedTts: Boolean,
-    onOpenToolCallsSheet: (TranscriptSegmentUi.ToolCallsRow) -> Unit,
+    ttsPlayback: TtsPlaybackState,
     trailingStatusIndicator: @Composable (() -> Unit)?,
-    onPlayAudio: (String) -> Unit,
-    onPauseAudio: () -> Unit,
-    onArtifactCardClick: (String, ArtifactCardUiModel) -> Unit,
-    onNavigateToStudio: (ids: List<String>, uris: List<String>, types: List<String>, prompts: List<String>) -> Unit,
-    onShareClick: (String) -> Unit,
-    onStatsClick: (String) -> Unit = {},
-    onShowSources: () -> Unit,
+    callbacks: AssistantResponseCallbacks,
 ) {
+    val contentText = message.content.text
+    val isStreaming = assistantResponseIsStreaming(message = message, isPreview = isPreview)
     val openThinkingSheet = rememberTranscriptThinkingSheetOpener(message = message, isPreview = isPreview)
 
     AssistantResponseTranscript(
@@ -51,7 +43,7 @@ internal fun AssistantResponseFinalMessage(
         contentText = contentText,
         isStreaming = isStreaming,
         isPreview = isPreview,
-        onOpenToolCallsSheet = onOpenToolCallsSheet,
+        onOpenToolCallsSheet = callbacks.onOpenToolCallsSheet,
         trailingStatusIndicator = trailingStatusIndicator,
         onOpenThinkingSheet = openThinkingSheet,
     )
@@ -59,10 +51,10 @@ internal fun AssistantResponseFinalMessage(
     FinalMessageArtifactsSection(
         artifacts = message.content.artifacts,
         messageId = message.id,
-        onArtifactCardClick = onArtifactCardClick,
+        onArtifactCardClick = callbacks.onArtifactCardClick,
     )
 
-    FinalMessageMediaSection(message = message, onNavigateToStudio = onNavigateToStudio)
+    FinalMessageMediaSection(message = message, onNavigateToStudio = callbacks.onNavigateToStudio)
 
     val isComplete = assistantResponseIsComplete(message = message, isPreview = isPreview)
 
@@ -70,15 +62,8 @@ internal fun AssistantResponseFinalMessage(
         message = message,
         contentText = contentText,
         isComplete = isComplete,
-        hasTtsProviderAssigned = hasTtsProviderAssigned,
-        isPlayingTts = isPlayingTts,
-        isLoadingTts = isLoadingTts,
-        isPausedTts = isPausedTts,
-        onPlayAudio = onPlayAudio,
-        onPauseAudio = onPauseAudio,
-        onShareClick = onShareClick,
-        onStatsClick = onStatsClick,
-        onShowSources = onShowSources,
+        ttsPlayback = ttsPlayback,
+        callbacks = callbacks,
     )
 }
 
@@ -101,12 +86,15 @@ private fun rememberTranscriptThinkingSheetOpener(
         }
     if (transcriptSheetVisible) {
         ThinkingDetailsBottomSheet(
-            isVisible = transcriptSheetVisible,
-            thinkingDurationSeconds = transcriptSheetDurationSeconds,
-            thinkingRaw = liveThinkingTextForOpenSheet,
-            elapsedSeconds = transcriptSheetElapsedSeconds,
-            isStreaming = transcriptSheetStreaming,
-            onDismiss = { transcriptSheetVisible = false },
+            args =
+                ThinkingDetailsBottomSheetArgs(
+                    isVisible = transcriptSheetVisible,
+                    thinkingDurationSeconds = transcriptSheetDurationSeconds,
+                    thinkingRaw = liveThinkingTextForOpenSheet,
+                    elapsedSeconds = transcriptSheetElapsedSeconds,
+                    isStreaming = transcriptSheetStreaming,
+                    onDismiss = { transcriptSheetVisible = false },
+                ),
             isPreview = isPreview,
         )
     }

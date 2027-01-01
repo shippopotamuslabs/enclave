@@ -47,24 +47,28 @@ internal object LocalToolResultPolicy {
 
         val resultJson =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = rawResultJson,
-                contextWindowTokens = contextWindowTokens,
-                estimatedUsedTokens = estimatedUsedTokens,
-                bufferTokens = ContextWindowPlanner.LOCAL_TOOL_RESULT_BUFFER_TOKENS,
-                tokenCounter = tokenCounter,
-                modelId = modelId,
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = rawResultJson,
+                    contextWindowTokens = contextWindowTokens,
+                    estimatedUsedTokens = estimatedUsedTokens,
+                    bufferTokens = ContextWindowPlanner.LOCAL_TOOL_RESULT_BUFFER_TOKENS,
+                    tokenCounter = tokenCounter,
+                    modelId = modelId,
+                ),
             )
         val hasErrorPayload = resultJsonLooksSoftFailure(resultJson)
 
         val evaluation =
             ToolContextBudget.evaluate(
-                contextWindowTokens = contextWindowTokens,
-                systemPromptTokens = systemPromptTokens,
-                historyTokens = historyTokens,
-                transientToolResultTokens = transientToolResultTokens,
-                options = GenerationOptions(reasoningBudget = 0),
-                modelId = modelId,
-                tokenCounter = tokenCounter,
+                ToolContextBudget.EvaluationInput(
+                    contextWindowTokens = contextWindowTokens,
+                    systemPromptTokens = systemPromptTokens,
+                    historyTokens = historyTokens,
+                    transientToolResultTokens = transientToolResultTokens,
+                    options = GenerationOptions(reasoningBudget = 0),
+                    modelId = modelId,
+                    tokenCounter = tokenCounter,
+                ),
             )
 
         val finalResult =

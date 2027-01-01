@@ -42,7 +42,7 @@ data class QueuedSteer(
     val held: Boolean,
 )
 
-// ENC-1232/ENC-1355 (TooManyFunctions): Cohesive queue steer surface; rollbackConsumed and consumeById are the by-id counterparts of consumeAtBoundary.; grouping rejected: splitting would scatter the queue phase transitions.
+// ENC-1432 (TooManyFunctions): cohesive queue steer surface: rollbackConsumed and consumeById are the by-id phase transitions
 @Suppress("TooManyFunctions")
 internal class TurnSteering(
     private val steerPort: TurnSteerPort,

@@ -35,14 +35,20 @@ internal fun CacSessionPullRequestListDto.toDomain(expectedSessionId: String): L
 internal fun CacSessionPullRequestSummaryDto.toListItem(repo: String): GitHubPullRequest {
     val lifecycle = lifecycleState(state, merged)
     return toSessionPullRequest(
-        repo = repo,
-        number = number,
-        title = title,
-        state = lifecycle,
-        author = author,
-        baseRef = baseRef,
-        headRef = headRef,
-        mergeability = mergeability(lifecycle, isDraft(state, draft)),
+        identity =
+            SessionPullRequestIdentity(
+                repo = repo,
+                number = number,
+                title = title,
+                state = lifecycle,
+                author = author,
+            ),
+        refs =
+            SessionPullRequestRefs(
+                baseRef = baseRef,
+                headRef = headRef,
+                mergeability = mergeability(lifecycle, isDraft(state, draft)),
+            ),
     )
 }
 
@@ -57,22 +63,28 @@ internal fun CacSessionPullRequestDetailDto.toDomain(
     return GitHubSessionPullRequestDetail(
         pullRequest =
             toSessionPullRequest(
-                repo = repo,
-                number = number,
-                title = title,
-                state = lifecycle,
-                author = author,
-                baseRef = baseRef,
-                headRef = headRef,
-                body = body,
-                mergeability =
-                    mergeability(
-                        lifecycle = lifecycle,
-                        draft = isDraft(state, draft),
-                        mergeable = mergeable,
-                        mergeBlockReason = mergeBlockReason,
+                identity =
+                    SessionPullRequestIdentity(
+                        repo = repo,
+                        number = number,
+                        title = title,
+                        state = lifecycle,
+                        author = author,
                     ),
-                files = prFiles,
+                refs =
+                    SessionPullRequestRefs(
+                        baseRef = baseRef,
+                        headRef = headRef,
+                        body = body,
+                        mergeability =
+                            mergeability(
+                                lifecycle = lifecycle,
+                                draft = isDraft(state, draft),
+                                mergeable = mergeable,
+                                mergeBlockReason = mergeBlockReason,
+                            ),
+                        files = prFiles,
+                    ),
             ),
         diffs = diffs,
         checksAndReview =

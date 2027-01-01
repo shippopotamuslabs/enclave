@@ -227,9 +227,13 @@ internal class ChatMessageProjector {
                 id = nextNoticeId++,
                 kind = kind,
                 retryText = latestUserMessage?.content?.text,
-                targetMessageId = if (hasPartialOutput) messageId.value else latestUserMessage?.id?.value,
-                isPartialStream = hasPartialOutput,
-                correlationId = snapshot.failureCorrelationId,
+                context =
+                    ChatNoticeContext(
+                        targetMessageId =
+                            if (hasPartialOutput) messageId.value else latestUserMessage?.id?.value,
+                        isPartialStream = hasPartialOutput,
+                        correlationId = snapshot.failureCorrelationId,
+                    ),
             ),
         )
     }

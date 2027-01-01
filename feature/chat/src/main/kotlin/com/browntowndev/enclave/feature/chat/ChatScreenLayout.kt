@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPack
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
 import com.browntowndev.enclave.feature.chat.components.CacEnvironmentApprovalPrompt
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
+import com.browntowndev.enclave.feature.chat.components.CacSessionBannerCallbacks
 import com.browntowndev.enclave.feature.chat.components.InputBar
 import com.browntowndev.enclave.feature.chat.components.ShieldOverlay
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
@@ -196,11 +197,14 @@ internal fun ChatInputDock(
         }
         CacSessionBanner(
             banner = chatInputDockArgs.uiState.cacSession.banner,
-            onStopClick = chatInputDockArgs.cacSessionActions.onSessionStopClick,
-            onDismiss = chatInputDockArgs.cacSessionActions.onSessionBannerDismiss,
-            onDiffClick = chatInputDockArgs.cacSessionActions.onWorkingDiffClick,
-            onPrClick = chatInputDockArgs.cacSessionActions.onPullRequestClick,
-            onStepsClick = chatInputDockArgs.cacSessionActions.onStepsClick,
+            callbacks =
+                CacSessionBannerCallbacks(
+                    onStopClick = chatInputDockArgs.cacSessionActions.onSessionStopClick,
+                    onDismiss = chatInputDockArgs.cacSessionActions.onSessionBannerDismiss,
+                    onDiffClick = chatInputDockArgs.cacSessionActions.onWorkingDiffClick,
+                    onPrClick = chatInputDockArgs.cacSessionActions.onPullRequestClick,
+                    onStepsClick = chatInputDockArgs.cacSessionActions.onStepsClick,
+                ),
         )
         InputBar(
             modifier = Modifier.fillMaxWidth(),

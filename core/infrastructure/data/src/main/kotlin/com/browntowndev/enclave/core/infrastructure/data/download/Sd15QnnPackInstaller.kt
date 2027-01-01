@@ -5,9 +5,7 @@ import com.browntowndev.enclave.application.port.download.QnnPackInstallProgress
 import com.browntowndev.enclave.application.port.download.QnnPackInstallerPort
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.domain.model.download.JuggernautXlQnnPackCatalog
 import com.browntowndev.enclave.domain.model.download.Sd15QnnPackCatalog
-import com.browntowndev.enclave.domain.model.download.SdxlQnnPackCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -44,7 +42,6 @@ class Sd15QnnPackInstaller
                             delegate.installQnnPack(
                                 metadata = metadata,
                                 packSubdir = LocalImageGenerationPaths.SD15_CPU_SUBDIR,
-                                variantLookup = Sd15QnnPackCatalog::findBySha256,
                                 label = "SD15 CPU",
                                 progressListener = progressListener,
                                 artifactsPresent = LocalImageGenerationPaths::hasMnnArtifacts,
@@ -53,7 +50,6 @@ class Sd15QnnPackInstaller
                             delegate.installQnnPack(
                                 metadata = metadata,
                                 packSubdir = LocalImageGenerationPaths.SD15_QNN_SUBDIR,
-                                variantLookup = Sd15QnnPackCatalog::findBySha256,
                                 label = "SD15",
                                 progressListener = progressListener,
                                 artifactsPresent = LocalImageGenerationPaths::hasSd15QnnArtifacts,
@@ -64,7 +60,6 @@ class Sd15QnnPackInstaller
                         delegate.installQnnPack(
                             metadata = metadata,
                             packSubdir = LocalImageGenerationPaths.SDXL_QNN_SUBDIR,
-                            variantLookup = SdxlQnnPackCatalog::findBySha256,
                             label = "SDXL",
                             progressListener = progressListener,
                             artifactsPresent = LocalImageGenerationPaths::hasSdxlQnnArtifacts,
@@ -73,7 +68,6 @@ class Sd15QnnPackInstaller
                         delegate.installQnnPack(
                             metadata = metadata,
                             packSubdir = LocalImageGenerationPaths.JUGGERNAUT_XL_QNN_SUBDIR,
-                            variantLookup = JuggernautXlQnnPackCatalog::findBySha256,
                             label = "Juggernaut XL",
                             progressListener = progressListener,
                             artifactsPresent = LocalImageGenerationPaths::hasJuggernautImageEditArtifacts,

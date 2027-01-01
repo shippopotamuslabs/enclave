@@ -6,11 +6,11 @@ package com.browntowndev.enclave.feature.onboarding.steps
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,27 +18,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelParameterSupportUi
-import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallbacks
-import com.browntowndev.enclave.core.ui.component.byok.OpenRouterEndpointsUiState
 import com.browntowndev.enclave.feature.onboarding.ModelChoice
-import androidx.compose.runtime.saveable.rememberSaveable
 
 internal data class ModelChoiceCardArgs(
     val choice: ModelChoice,
@@ -73,7 +66,9 @@ internal fun ModelChoiceCard(args: ModelChoiceCardArgs) {
     ) {
         Text(
             text = args.title,
-            style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            style =
+                EnclaveThemeAccessor.spec.typography.titleMedium
+                    .copy(fontWeight = FontWeight.Bold),
             color =
                 if (isSelected) {
                     EnclaveThemeAccessor.colors.accent
@@ -101,29 +96,16 @@ private fun modelChoiceCanContinue(
         else -> false
     }
 
-// ENC-1413 (LongParameterList, 21 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 9 params): selectedModelChoice/selectedProvider, the ConfigureStepState and ConfigureStepCallbacks holders, selection/navigation callbacks, and modifier; the configure sub-surface is already grouped and the remaining params are the selection surface preview callers pass directly.
 @Suppress("LongParameterList")
 @Composable
-fun ModelChoiceStep(
+internal fun ModelChoiceStep(
     selectedModelChoice: ModelChoice,
     selectedProvider: ApiProviderUi?,
-    apiModelAssetDraft: ApiModelAssetUi,
-    apiModelPresetDraft: ApiModelConfigUi,
-    apiModelDiscovery: ApiModelDiscoveryUiState,
-    apiModelParameterSupport: ApiModelParameterSupportUi,
-    connectionTestStatus: ApiConnectionTestStatus,
-    apiKey: String,
-    discoveryError: String?,
-    openRouterEndpointsState: OpenRouterEndpointsUiState,
-    isOpenRouterProvidersSheetOpen: Boolean,
+    configureState: ConfigureStepState,
     onModelChoiceSelected: (ModelChoice) -> Unit,
     onProviderSelected: (ApiProviderUi) -> Unit,
-    onApiKeyChanged: (String) -> Unit,
-    onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,
-    onApiModelConfigFieldChange: (ApiModelConfigUi) -> Unit,
-    onTestApiProviderConnection: () -> Unit,
-    discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
+    configureCallbacks: ConfigureStepCallbacks,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
     modifier: Modifier = Modifier,
@@ -134,23 +116,12 @@ fun ModelChoiceStep(
 
     if (showConfigureStep && selectedProvider != null) {
         ApiProviderConfigureStep(
-            asset = apiModelAssetDraft,
-            preset = apiModelPresetDraft,
-            parameterSupport = apiModelParameterSupport,
-            discovery = apiModelDiscovery,
-            connectionTestStatus = connectionTestStatus,
-            apiKey = apiKey,
-            discoveryError = discoveryError,
-            openRouterEndpointsState = openRouterEndpointsState,
-            isOpenRouterProvidersSheetOpen = isOpenRouterProvidersSheetOpen,
-            discoveryCallbacks = discoveryCallbacks,
-            onAssetChange = onApiModelAssetFieldChange,
-            onApiKeyChange = onApiKeyChanged,
-            onConfigChange = onApiModelConfigFieldChange,
-            onTestConnection = onTestApiProviderConnection,
-            onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
-            onConfirm = { showConfigureStep = false },
-            onBack = { showConfigureStep = false },
+            state = configureState,
+            callbacks =
+                configureCallbacks.copy(
+                    onConfirm = { showConfigureStep = false },
+                    onBack = { showConfigureStep = false },
+                ),
             modifier = modifier,
         )
         return
@@ -158,10 +129,10 @@ fun ModelChoiceStep(
 
     val isConfigured =
         apiProviderConfigureConfirmEnabled(
-            asset = apiModelAssetDraft,
-            preset = apiModelPresetDraft,
-            parameterSupport = apiModelParameterSupport,
-            apiKey = apiKey,
+            asset = configureState.asset,
+            preset = configureState.preset,
+            parameterSupport = configureState.parameterSupport,
+            apiKey = configureState.apiKey,
         )
 
     val canContinue = modelChoiceCanContinue(selectedModelChoice, selectedProvider)
@@ -170,12 +141,19 @@ fun ModelChoiceStep(
         ModelChoiceMainColumnArgs(
             modifier,
             ModelChoiceScrollableContentArgs(
-                scrollState, selectedModelChoice, onModelChoiceSelected,
+                scrollState,
+                selectedModelChoice,
+                onModelChoiceSelected,
                 ApiProviderConfigurationSectionArgs(
-                    selectedModelChoice, selectedProvider, isConfigured, borderColor, onProviderSelected,
+                    selectedModelChoice,
+                    selectedProvider,
+                    isConfigured,
+                    borderColor,
+                    onProviderSelected,
                 ) { showConfigureStep = true },
             ),
-            canContinue, onPrevious,
+            canContinue,
+            onPrevious,
         ) {
             if (selectedModelChoice == ModelChoice.API && !isConfigured) showConfigureStep = true else onNext()
         },
@@ -217,9 +195,7 @@ internal data class ModelChoiceScrollableContentArgs(
 )
 
 @Composable
-private fun androidx.compose.foundation.layout.ColumnScope.ModelChoiceScrollableContent(
-    args: ModelChoiceScrollableContentArgs,
-) {
+private fun androidx.compose.foundation.layout.ColumnScope.ModelChoiceScrollableContent(args: ModelChoiceScrollableContentArgs) {
     Column(
         modifier =
             Modifier

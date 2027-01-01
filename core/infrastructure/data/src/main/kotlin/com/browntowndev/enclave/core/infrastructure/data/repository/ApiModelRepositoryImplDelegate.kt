@@ -10,6 +10,12 @@ import com.browntowndev.enclave.core.infrastructure.data.sync.CloudSyncTrigger
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 
+internal class CredentialStorageData(
+    val storedBaseUrl: String,
+    val credentialAlias: String,
+    val encryptedKeyPayload: ByteArray?,
+)
+
 internal class ApiModelRepositoryImplDelegate(
     private val syncTrigger: CloudSyncTrigger,
     private val apiCredentialsDao: ApiCredentialsDao,
@@ -44,26 +50,20 @@ internal class ApiModelRepositoryImplDelegate(
             existingEntity?.encryptedApiKey
         }
 
-    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     suspend fun persistCredentialEntity(
         credentials: ApiCredentials,
         persistedId: ApiCredentialsId,
         existingEntity: ApiCredentialsEntity?,
-        storedBaseUrl: String,
-        credentialAlias: String,
-        encryptedKeyPayload: ByteArray?,
+        storage: CredentialStorageData,
         now: Long,
     ) {
         if (credentials.id.value.isEmpty()) {
-            apiCredentialsDao.releaseDeletedIdentityLocks(credentialAlias = credentialAlias)
+            apiCredentialsDao.releaseDeletedIdentityLocks(credentialAlias = storage.credentialAlias)
             val entity =
                 buildCredentialEntity(
                     credentials = credentials,
                     entityId = persistedId,
-                    storedBaseUrl = storedBaseUrl,
-                    credentialAlias = credentialAlias,
-                    encryptedKeyPayload = encryptedKeyPayload,
+                    storage = storage,
                     createdAt = now,
                     now = now,
                 )
@@ -73,9 +73,7 @@ internal class ApiModelRepositoryImplDelegate(
                 buildCredentialEntity(
                     credentials = credentials,
                     entityId = credentials.id,
-                    storedBaseUrl = storedBaseUrl,
-                    credentialAlias = credentialAlias,
-                    encryptedKeyPayload = encryptedKeyPayload,
+                    storage = storage,
                     createdAt = existingEntity?.createdAt ?: now,
                     now = now,
                 )
@@ -83,14 +81,10 @@ internal class ApiModelRepositoryImplDelegate(
         }
     }
 
-    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     fun buildCredentialEntity(
         credentials: ApiCredentials,
         entityId: ApiCredentialsId,
-        storedBaseUrl: String,
-        credentialAlias: String,
-        encryptedKeyPayload: ByteArray?,
+        storage: CredentialStorageData,
         createdAt: Long,
         now: Long,
     ): ApiCredentialsEntity =
@@ -99,9 +93,9 @@ internal class ApiModelRepositoryImplDelegate(
                 id = entityId,
                 displayName = credentials.displayName,
                 provider = credentials.provider,
-                baseUrl = storedBaseUrl,
-                credentialAlias = credentialAlias,
-                encryptedApiKey = encryptedKeyPayload,
+                baseUrl = storage.storedBaseUrl,
+                credentialAlias = storage.credentialAlias,
+                encryptedApiKey = storage.encryptedKeyPayload,
                 createdAt = createdAt,
                 updatedAt = now,
                 pendingSync = 1,

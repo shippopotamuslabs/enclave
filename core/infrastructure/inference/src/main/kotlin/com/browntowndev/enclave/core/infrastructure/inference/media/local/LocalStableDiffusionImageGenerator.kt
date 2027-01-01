@@ -51,7 +51,7 @@ data class LocalStableDiffusionGenerationResult(
  * Vulkan / stable-diffusion.cpp is not used.
  */
 open class LocalStableDiffusionImageGenerator
-    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1434 (LongParameterList): Hilt @Inject constructor; each parameter is a distinct port in the provision graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(

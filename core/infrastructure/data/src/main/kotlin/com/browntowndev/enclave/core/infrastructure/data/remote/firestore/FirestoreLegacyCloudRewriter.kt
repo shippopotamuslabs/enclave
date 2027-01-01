@@ -60,7 +60,7 @@ private const val HASH_KEY_SUFFIX: String = "ContentHashSha3Hex"
  * outcomes, and the doc stays legacy for the next startup run.
  */
 @Singleton
-// ENC-943 (LongParameterList, 8 params): Hilt DI constructor: distinct ports plus telemetry/clock for bounded per-doc outcomes; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
 @Suppress("LongParameterList")
 class FirestoreLegacyCloudRewriter
     @Inject

@@ -18,12 +18,15 @@ class MessageListScrollPolicyTest {
     fun `initial open scrolls to latest user turn without animation`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = false,
-                messagesNotEmpty = true,
-                latestUserMessageId = userId,
-                lastScrolledUserMessageId = null,
-                latestUserMessageIndex = 3,
-                messageCount = 5,
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = false,
+                        messagesNotEmpty = true,
+                        latestUserMessageId = userId,
+                        lastScrolledUserMessageId = null,
+                        latestUserMessageIndex = 3,
+                        messageCount = 5,
+                    ),
             )
 
         assertEquals(
@@ -36,12 +39,15 @@ class MessageListScrollPolicyTest {
     fun `new user message scrolls to user row with animation`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = true,
-                messagesNotEmpty = true,
-                latestUserMessageId = otherUserId,
-                lastScrolledUserMessageId = userId,
-                latestUserMessageIndex = 5,
-                messageCount = 7,
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = true,
+                        messagesNotEmpty = true,
+                        latestUserMessageId = otherUserId,
+                        lastScrolledUserMessageId = userId,
+                        latestUserMessageIndex = 5,
+                        messageCount = 7,
+                    ),
             )
 
         assertEquals(
@@ -54,12 +60,15 @@ class MessageListScrollPolicyTest {
     fun `streaming token updates do not trigger programmatic scroll`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = true,
-                messagesNotEmpty = true,
-                latestUserMessageId = userId,
-                lastScrolledUserMessageId = userId,
-                latestUserMessageIndex = 3,
-                messageCount = 5,
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = true,
+                        messagesNotEmpty = true,
+                        latestUserMessageId = userId,
+                        lastScrolledUserMessageId = userId,
+                        latestUserMessageIndex = 3,
+                        messageCount = 5,
+                    ),
             )
 
         assertEquals(MessageListProgrammaticScrollAction.None, action)
@@ -69,12 +78,15 @@ class MessageListScrollPolicyTest {
     fun `assistant completion does not trigger programmatic scroll`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = true,
-                messagesNotEmpty = true,
-                latestUserMessageId = userId,
-                lastScrolledUserMessageId = userId,
-                latestUserMessageIndex = 3,
-                messageCount = 5,
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = true,
+                        messagesNotEmpty = true,
+                        latestUserMessageId = userId,
+                        lastScrolledUserMessageId = userId,
+                        latestUserMessageIndex = 3,
+                        messageCount = 5,
+                    ),
             )
 
         assertEquals(MessageListProgrammaticScrollAction.None, action)
@@ -139,12 +151,15 @@ class MessageListScrollPolicyTest {
     fun `empty messages do not trigger programmatic scroll`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = false,
-                messagesNotEmpty = false,
-                latestUserMessageId = null,
-                lastScrolledUserMessageId = null,
-                latestUserMessageIndex = -1,
-                messageCount = 0,
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = false,
+                        messagesNotEmpty = false,
+                        latestUserMessageId = null,
+                        lastScrolledUserMessageId = null,
+                        latestUserMessageIndex = -1,
+                        messageCount = 0,
+                    ),
             )
 
         assertEquals(MessageListProgrammaticScrollAction.None, action)
@@ -237,15 +252,21 @@ class MessageListScrollPolicyTest {
     fun `new queued steer scrolls to the last queued bubble with animation`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = true,
-                messagesNotEmpty = true,
-                latestUserMessageId = userId,
-                lastScrolledUserMessageId = userId,
-                latestUserMessageIndex = 3,
-                messageCount = 5,
-                queuedSteerCount = 2,
-                lastQueuedSteerId = "queued-2",
-                lastScrolledQueuedSteerId = "queued-1",
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = true,
+                        messagesNotEmpty = true,
+                        latestUserMessageId = userId,
+                        lastScrolledUserMessageId = userId,
+                        latestUserMessageIndex = 3,
+                        messageCount = 5,
+                    ),
+                queuedSteerInputs =
+                    QueuedSteerScrollInputs(
+                        queuedSteerCount = 2,
+                        lastQueuedSteerId = "queued-2",
+                        lastScrolledQueuedSteerId = "queued-1",
+                    ),
             )
 
         assertEquals(
@@ -258,15 +279,21 @@ class MessageListScrollPolicyTest {
     fun `already scrolled queued steer does not trigger programmatic scroll`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = true,
-                messagesNotEmpty = true,
-                latestUserMessageId = userId,
-                lastScrolledUserMessageId = userId,
-                latestUserMessageIndex = 3,
-                messageCount = 5,
-                queuedSteerCount = 1,
-                lastQueuedSteerId = "queued-1",
-                lastScrolledQueuedSteerId = "queued-1",
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = true,
+                        messagesNotEmpty = true,
+                        latestUserMessageId = userId,
+                        lastScrolledUserMessageId = userId,
+                        latestUserMessageIndex = 3,
+                        messageCount = 5,
+                    ),
+                queuedSteerInputs =
+                    QueuedSteerScrollInputs(
+                        queuedSteerCount = 1,
+                        lastQueuedSteerId = "queued-1",
+                        lastScrolledQueuedSteerId = "queued-1",
+                    ),
             )
 
         assertEquals(MessageListProgrammaticScrollAction.None, action)
@@ -284,15 +311,21 @@ class MessageListScrollPolicyTest {
     fun `initial open with queued steers scrolls to the last queued bubble without animation`() {
         val action =
             resolveMessageListProgrammaticScrollAction(
-                initialScrollDone = false,
-                messagesNotEmpty = true,
-                latestUserMessageId = userId,
-                lastScrolledUserMessageId = null,
-                latestUserMessageIndex = 3,
-                messageCount = 5,
-                queuedSteerCount = 2,
-                lastQueuedSteerId = "queued-2",
-                lastScrolledQueuedSteerId = null,
+                messageInputs =
+                    MessageListScrollInputs(
+                        initialScrollDone = false,
+                        messagesNotEmpty = true,
+                        latestUserMessageId = userId,
+                        lastScrolledUserMessageId = null,
+                        latestUserMessageIndex = 3,
+                        messageCount = 5,
+                    ),
+                queuedSteerInputs =
+                    QueuedSteerScrollInputs(
+                        queuedSteerCount = 2,
+                        lastQueuedSteerId = "queued-2",
+                        lastScrolledQueuedSteerId = null,
+                    ),
             )
 
         assertEquals(

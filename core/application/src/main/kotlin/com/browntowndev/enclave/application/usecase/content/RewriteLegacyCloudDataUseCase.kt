@@ -56,7 +56,7 @@ const val LEGACY_REWRITE_MAX_BLOBS_PER_RUN: Int = 1_000
  * [LEGACY_REWRITE_OPERATION] name and never block startup or sync;
  * undecryptable legacy items stay legacy and retry next startup.
  */
-// ENC-943 (LongParameterList, 11 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
 @Suppress("LongParameterList")
 class RewriteLegacyCloudDataUseCase
     @Inject

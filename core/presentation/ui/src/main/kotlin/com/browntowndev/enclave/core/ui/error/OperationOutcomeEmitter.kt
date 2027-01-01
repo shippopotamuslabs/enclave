@@ -18,6 +18,16 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
+private data class BuildOutcomeFields(
+    val operationName: String,
+    val errorType: OperationErrorType?,
+    val startedMs: Long?,
+    val correlationId: String?,
+    val timestampMs: Long,
+    val exceptionClass: TelemetryExceptionClass? = null,
+    val exceptionMessage: TelemetryExceptionMessage? = null,
+)
+
 /**
  * The single direct emit path for operation outcomes (ENC-1168):
  * builds the outcome, emits it exactly once, and degrades to a
@@ -40,7 +50,7 @@ class OperationOutcomeEmitter
      * [errorType] (ENC-1283); free-form error messages are not stored on
      * [OperationOutcome].
      */
-    // ENC-1168 (LongParameterList, 7 params): each parameter is a distinct outcome/warning field of the emit contract; grouping rejected: a request holder would reintroduce the deleted indirection.
+    // ENC-1435 (LongParameterList): public emit contract; each param is a distinct outcome/warning field and callers span chat/settings modules
     @Suppress("LongParameterList")
     suspend fun emitFailure(
         tag: String,
@@ -73,13 +83,16 @@ class OperationOutcomeEmitter
         val outcome =
             buildOutcome(
                 kind = OperationOutcomeKind.FAILURE,
-                operationName = operationName,
-                errorType = errorType,
-                startedMs = startedMs,
-                correlationId = correlationId,
-                timestampMs = timestampMs ?: clock.currentTimeMillis(),
-                exceptionClass = exceptionClass,
-                exceptionMessage = exceptionMessage,
+                fields =
+                    BuildOutcomeFields(
+                        operationName = operationName,
+                        errorType = errorType,
+                        startedMs = startedMs,
+                        correlationId = correlationId,
+                        timestampMs = timestampMs ?: clock.currentTimeMillis(),
+                        exceptionClass = exceptionClass,
+                        exceptionMessage = exceptionMessage,
+                    ),
             )
         emit(outcome, tag, warningPrefix)
     }
@@ -98,36 +111,32 @@ class OperationOutcomeEmitter
         val outcome =
             buildOutcome(
                 kind = OperationOutcomeKind.SUCCESS,
-                operationName = operationName,
-                errorType = null,
-                startedMs = startedMs,
-                correlationId = correlationId,
+                fields =
+                    BuildOutcomeFields(
+                        operationName = operationName,
+                        errorType = null,
+                        startedMs = startedMs,
+                        correlationId = correlationId,
+                        timestampMs = clock.currentTimeMillis(),
+                    ),
             )
         emit(outcome, tag, warningPrefix)
     }
 
-    // ENC-1168 (LongParameterList, 6 params): each parameter is a distinct outcome/warning field of the emit contract; grouping rejected: a request holder would reintroduce the deleted indirection.
-    @Suppress("LongParameterList")
     private fun buildOutcome(
         kind: OperationOutcomeKind,
-        operationName: String,
-        errorType: OperationErrorType?,
-        startedMs: Long?,
-        correlationId: String?,
-        timestampMs: Long = clock.currentTimeMillis(),
-        exceptionClass: TelemetryExceptionClass? = null,
-        exceptionMessage: TelemetryExceptionMessage? = null,
+        fields: BuildOutcomeFields,
     ): OperationOutcome =
         OperationOutcome(
             eventId = TelemetryEventId(UUID.randomUUID().toString()),
-            timestampMs = timestampMs,
-            operationName = OperationName(operationName),
+            timestampMs = fields.timestampMs,
+            operationName = OperationName(fields.operationName),
             outcome = kind,
-            errorType = errorType,
-            latencyMs = startedMs?.let { (timestampMs - it).coerceAtLeast(0L) },
-            correlationId = correlationId?.let(::CorrelationId),
-            exceptionClass = exceptionClass,
-            exceptionMessage = exceptionMessage,
+            errorType = fields.errorType,
+            latencyMs = fields.startedMs?.let { (fields.timestampMs - it).coerceAtLeast(0L) },
+            correlationId = fields.correlationId?.let(::CorrelationId),
+            exceptionClass = fields.exceptionClass,
+            exceptionMessage = fields.exceptionMessage,
         )
 
     private suspend fun emit(

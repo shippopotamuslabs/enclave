@@ -478,6 +478,7 @@ open class JniLlamaEngine
 
         private external fun nativeClearKvCache()
 
+        // ENC-1434 (LongParameterList): mirrors nativeStartCompletion's flat JNI parameter list.
         @Suppress("LongParameterList")
         internal open fun startCompletion(
             roles: Array<String>,
@@ -527,6 +528,7 @@ open class JniLlamaEngine
             nativeUnloadModel()
         }
 
+        // ENC-1434 (LongParameterList): external JNI entry; the flat signature must match the native implementation.
         @Suppress("LongParameterList")
         private external fun nativeStartCompletion(
             roles: Array<String>,

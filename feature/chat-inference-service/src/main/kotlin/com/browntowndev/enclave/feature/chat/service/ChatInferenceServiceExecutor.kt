@@ -55,11 +55,14 @@ open class ChatInferenceServiceExecutor
                         "starting ChatInferenceService chat=${chatId.value} assistantMessageId=${assistantMessageId.value}",
                     )
                     serviceStarter.startService(
-                        prompt = prompt,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        userHasImage = userHasImage,
+                        request =
+                            ChatInferenceServiceStartRequest(
+                                prompt = prompt,
+                                userMessageId = userMessageId,
+                                assistantMessageId = assistantMessageId,
+                                chatId = chatId,
+                                userHasImage = userHasImage,
+                            ),
                         modelType = modelType,
                     )
                     DebugLog.i(
@@ -106,11 +109,14 @@ open class ChatInferenceServiceExecutor
                             "assistantMessageId=${assistantMessageId.value}",
                     )
                     serviceStarter.startServiceWithOverride(
-                        prompt = prompt,
-                        userMessageId = userMessageId,
-                        assistantMessageId = assistantMessageId,
-                        chatId = chatId,
-                        userHasImage = userHasImage,
+                        request =
+                            ChatInferenceServiceStartRequest(
+                                prompt = prompt,
+                                userMessageId = userMessageId,
+                                assistantMessageId = assistantMessageId,
+                                chatId = chatId,
+                                userHasImage = userHasImage,
+                            ),
                         modelOverride = modelOverride,
                     )
                     DebugLog.i(

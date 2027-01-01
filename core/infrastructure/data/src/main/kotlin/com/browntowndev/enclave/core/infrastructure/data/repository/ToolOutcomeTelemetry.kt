@@ -13,7 +13,7 @@ import com.browntowndev.enclave.domain.util.suspendRunCatching
 import com.browntowndev.enclave.domain.util.telemetry.TelemetryPiiScrubber
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: parameters are the ToolOutcome telemetry fields emitted as one event; every tool executor passes them at the emission site.
 @Suppress("LongParameterList")
 internal suspend fun Telemetry?.emitToolExecutionOutcome(
     startedAtMs: Long,

@@ -53,7 +53,7 @@ internal fun sanitizeTelemetryProvider(
     }
 }
 
-// ENC-943 (LongParameterList, 12 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1434 (LongParameterList): telemetry record mirroring the OTEL outcome attributes; a holder would need the same suppression.
 @Suppress("LongParameterList")
 internal suspend fun Telemetry.emitInferenceExecutionOutcome(
     startedAtMs: Long,

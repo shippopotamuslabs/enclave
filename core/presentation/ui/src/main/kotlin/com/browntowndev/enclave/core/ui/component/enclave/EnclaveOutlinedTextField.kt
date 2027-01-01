@@ -38,6 +38,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * `minLines > maxLines` is clamped so `effectiveMaxLines >= effectiveMinLines`;
  * Material never receives `minLines > maxLines`.
  */
+// ENC-1435 (LongParameterList): mirrors Material3 OutlinedTextField contract (value/onValueChange/label/supporting text)
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveOutlinedTextField(

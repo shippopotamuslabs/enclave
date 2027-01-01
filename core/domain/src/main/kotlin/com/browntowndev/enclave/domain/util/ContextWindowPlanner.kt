@@ -86,31 +86,32 @@ object ContextWindowPlanner {
         )
     }
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun estimatePromptTokens(
-        history: List<ChatMessage>,
-        systemPrompt: String?,
-        currentPrompt: String,
-        toolResultPayloads: List<String> = emptyList(),
-        modelId: String? = null,
-        tokenCounter: TokenCounter = JTokkitTokenCounter,
-    ): Int {
+    /** Prompt pieces for [estimatePromptTokens]: history, system and current prompts, tool results, and the token counter. */
+    data class PromptEstimateInput(
+        val history: List<ChatMessage>,
+        val systemPrompt: String?,
+        val currentPrompt: String,
+        val toolResultPayloads: List<String> = emptyList(),
+        val modelId: String? = null,
+        val tokenCounter: TokenCounter = JTokkitTokenCounter,
+    )
+
+    fun estimatePromptTokens(input: PromptEstimateInput): Int {
         val systemTokens =
-            systemPrompt
+            input.systemPrompt
                 .orEmpty()
                 .takeIf(String::isNotBlank)
-                ?.let { tokenCounter.countTokens(it, modelId) }
+                ?.let { input.tokenCounter.countTokens(it, input.modelId) }
                 ?: 0
-        val historyTokens = history.sumOf { tokenCounter.countTokens(it.content, modelId) }
+        val historyTokens = input.history.sumOf { input.tokenCounter.countTokens(it.content, input.modelId) }
         val currentPromptTokens =
-            currentPrompt
+            input.currentPrompt
                 .takeIf(String::isNotBlank)
-                ?.let { tokenCounter.countTokens(it, modelId) }
+                ?.let { input.tokenCounter.countTokens(it, input.modelId) }
                 ?: 0
         val toolResultTokens =
-            toolResultPayloads.sumOf {
-                tokenCounter.countTokens(it, modelId) + TOOL_CALL_OVERHEAD_TOKENS
+            input.toolResultPayloads.sumOf {
+                input.tokenCounter.countTokens(it, input.modelId) + TOOL_CALL_OVERHEAD_TOKENS
             }
 
         return systemTokens + historyTokens + currentPromptTokens + toolResultTokens

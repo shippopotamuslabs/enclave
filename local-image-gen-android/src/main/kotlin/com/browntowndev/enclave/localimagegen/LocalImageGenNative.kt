@@ -30,7 +30,7 @@ internal object LocalImageGenNative {
 
     external fun nativeProbeMnn(): Int
 
-    // ENC-943 (LongParameterList, 14 params): JNI external signature mirrors the native generation interface.; grouping rejected: the signature mirrors the native interface.
+    // ENC-1431: JNI external signature mirrors the native C generation interface; grouping would change the JNI ABI.
     @Suppress("LongParameterList")
     external fun nativeGenerateQnn(
         modelDir: String,
@@ -49,7 +49,7 @@ internal object LocalImageGenNative {
         memoryPolicy: Int,
     ): Int
 
-    // ENC-943 (LongParameterList, 14 params): JNI external signature mirrors the native generation interface.; grouping rejected: the signature mirrors the native interface.
+    // ENC-1431: JNI external signature mirrors the native C generation interface; grouping would change the JNI ABI.
     @Suppress("LongParameterList")
     external fun nativeGenerateMnn(
         modelDir: String,

@@ -45,7 +45,7 @@ import javax.inject.Inject
  *    emitted (a service-start failure), never the service-owned turn.
  */
 open class GenerateChatResponseUseCase
-    // ENC-943 (LongParameterList, 14 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -79,7 +79,7 @@ open class GenerateChatResponseUseCase
                 pipelineExecutor = pipelineExecutor,
             )
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-1432 (LongParameterList): public use-case contract: callers pass prompt, ids, mode, and background flag by name
         @Suppress("LongParameterList")
         open operator fun invoke(
             prompt: String,
@@ -109,9 +109,9 @@ open class GenerateChatResponseUseCase
                     )
 
                 if (isSessionOwned(mode, backgroundInferenceEnabled)) {
-                    collectSessionTurn(baseFlow, mode, chatId, userMessageId, assistantMessageId)
+                    collectSessionTurn(baseFlow, mode, TurnIds(chatId, userMessageId, assistantMessageId))
                 } else {
-                    collectHandoffTurn(baseFlow, mode, backgroundInferenceEnabled, chatId, userMessageId, assistantMessageId)
+                    collectHandoffTurn(baseFlow, mode, backgroundInferenceEnabled, TurnIds(chatId, userMessageId, assistantMessageId))
                 }
             }.buffer(FLOW_BUFFER_SIZE).flowOn(defaultDispatcher)
 
@@ -120,21 +120,17 @@ open class GenerateChatResponseUseCase
             backgroundInferenceEnabled: Boolean,
         ): Boolean = !backgroundInferenceEnabled && mode != Mode.COUNCIL
 
-        // ENC-943 (LongParameterList, 5 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private suspend fun FlowCollector<AccumulatedMessages>.collectSessionTurn(
             baseFlow: Flow<MessageGenerationState>,
             mode: Mode,
-            chatId: ChatId,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
+            ids: TurnIds,
         ) {
-            val key = ActiveChatTurnKey(chatId, assistantMessageId)
+            val key = ActiveChatTurnKey(ids.chatId, ids.assistantMessageId)
             val session =
                 turnSessionFactory.start(
                     mode = mode,
                     key = key,
-                    userMessageId = userMessageId,
+                    userMessageId = ids.userMessageId,
                     primaryModelType = ModelType.DEFAULT,
                 )
             // Invariant: after execute settles, a changed final snapshot is
@@ -164,22 +160,18 @@ open class GenerateChatResponseUseCase
         // terminal state here means the handoff itself failed (e.g. rejected
         // service start), so that terminal row persists below. Council turns
         // never persist here.
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private suspend fun FlowCollector<AccumulatedMessages>.collectHandoffTurn(
             baseFlow: Flow<MessageGenerationState>,
             mode: Mode,
             backgroundInferenceEnabled: Boolean,
-            chatId: ChatId,
-            userMessageId: MessageId,
-            assistantMessageId: MessageId,
+            ids: TurnIds,
         ) {
             val accumulatorManager =
                 ChatGenerationAccumulatorManager(
                     mode = mode,
-                    chatId = chatId,
-                    userMessageId = userMessageId,
-                    defaultAssistantMessageId = assistantMessageId,
+                    chatId = ids.chatId,
+                    userMessageId = ids.userMessageId,
+                    defaultAssistantMessageId = ids.assistantMessageId,
                     chatRepository = chatRepository,
                     clock = clock,
                 )
@@ -201,9 +193,7 @@ open class GenerateChatResponseUseCase
                         persistHandoffTerminal(
                             accumulatorManager = accumulatorManager,
                             flags = flags,
-                            userMessageId = userMessageId,
-                            chatId = chatId,
-                            assistantMessageId = assistantMessageId,
+                            ids = ids,
                         )
                     }
                 if (!backgroundInferenceEnabled) {
@@ -213,20 +203,16 @@ open class GenerateChatResponseUseCase
             }
         }
 
-        // ENC-943 (LongParameterList, 5 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private suspend fun persistHandoffTerminal(
             accumulatorManager: ChatGenerationAccumulatorManager,
             flags: TurnProgressFlags,
-            userMessageId: MessageId,
-            chatId: ChatId,
-            assistantMessageId: MessageId,
+            ids: TurnIds,
         ): AccumulatedMessages? {
             if (!flags.terminalSeen) return null
             // The whole finalize runs NonCancellable: collector cancellation
             // must not skip the reconcile, persist, embedding, or tracker clear.
             return withContext(NonCancellable + ioDispatcher) {
-                val activeTurnKey = ActiveChatTurnKey(chatId, assistantMessageId)
+                val activeTurnKey = ActiveChatTurnKey(ids.chatId, ids.assistantMessageId)
                 // Artifacts/media attach out-of-band via the snapshot port, so
                 // the local accumulator may not have them; reconcile degrades
                 // on ordinary failure (Error propagates).
@@ -241,7 +227,7 @@ open class GenerateChatResponseUseCase
                         .exceptionOrNull()
                 when {
                     persistenceError == null -> {
-                        saveUserEmbeddingIfPresent(userMessageId)
+                        saveUserEmbeddingIfPresent(ids.userMessageId)
                         extractedUrlTracker.clear()
                         null
                     }
@@ -293,6 +279,13 @@ open class GenerateChatResponseUseCase
                 }
             }
         }
+
+        /** Chat and message ids threaded through one generated turn. */
+        private data class TurnIds(
+            val chatId: ChatId,
+            val userMessageId: MessageId,
+            val assistantMessageId: MessageId,
+        )
 
         /** Terminal/finished progress observed while streaming a handoff turn. */
         private class TurnProgressFlags {

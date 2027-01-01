@@ -61,7 +61,7 @@ import com.browntowndev.enclave.core.ui.theme.rememberGlassHazeState
  * hand-rolled input-bar recipe did. In shaped mode the inner box wraps
  * the inset and padding, so glass still covers those strips.
  */
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's chrome variant surface.; grouping rejected: a holder would scatter the variant surface callers must unpack.
+// ENC-1435 (LongParameterList): bottom-bar chrome variant surface (colors/padding/shape/insets/content slot)
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveBottomBarChrome(

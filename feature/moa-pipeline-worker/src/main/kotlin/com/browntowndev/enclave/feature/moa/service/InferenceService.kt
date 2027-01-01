@@ -47,7 +47,7 @@ import javax.inject.Inject
  * 3. Emits progress via [InferenceEventBus] for real-time UI updates
  * 4. Handles cancellation via notification action
  */
-// ENC-943 (TooManyFunctions, 19 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1437 (TooManyFunctions, kept): Android Service lifecycle surface (onStartCommand/onDestroy/foreground handling) is the OS entry point; extraction would scatter one service lifecycle.
 @Suppress("TooManyFunctions")
 @AndroidEntryPoint
 class InferenceService : Service() {
@@ -67,6 +67,12 @@ class InferenceService : Service() {
         private const val THERMAL_SHUTDOWN_HEADROOM_THRESHOLD = 0.95f
         private const val THERMAL_CHECK_INTERVAL_MS = 1_000L
     }
+
+    /** Turn message ids (ENC-1437 grouping): the user/assistant pair a pipeline job settles. */
+    private data class PipelineTurnMessageIds(
+        val userMessageId: String?,
+        val assistantMessageId: String?,
+    )
 
     private val notificationManager: android.app.NotificationManager
         get() = getSystemService(android.app.NotificationManager::class.java)
@@ -149,8 +155,11 @@ class InferenceService : Service() {
             chatId = chatId,
             serviceStartId = serviceStartId,
             initialStep = state.currentStep,
-            userMessageId = intent.getStringExtra(EXTRA_USER_MESSAGE_ID),
-            assistantMessageId = intent.getStringExtra(EXTRA_ASSISTANT_MESSAGE_ID),
+            turnIds =
+                PipelineTurnMessageIds(
+                    userMessageId = intent.getStringExtra(EXTRA_USER_MESSAGE_ID),
+                    assistantMessageId = intent.getStringExtra(EXTRA_ASSISTANT_MESSAGE_ID),
+                ),
         ) { session ->
             executePipeline(chatId, state, session, seatOverrides)
         }
@@ -191,21 +200,21 @@ class InferenceService : Service() {
             chatId = chatId,
             serviceStartId = serviceStartId,
             initialStep = savedState.currentStep,
-            userMessageId = intent.getStringExtra(EXTRA_USER_MESSAGE_ID),
-            assistantMessageId = intent.getStringExtra(EXTRA_ASSISTANT_MESSAGE_ID),
+            turnIds =
+                PipelineTurnMessageIds(
+                    userMessageId = intent.getStringExtra(EXTRA_USER_MESSAGE_ID),
+                    assistantMessageId = intent.getStringExtra(EXTRA_ASSISTANT_MESSAGE_ID),
+                ),
         ) { session ->
             executePipeline(chatId, savedState, session)
         }
     }
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     private fun launchPipelineJob(
         chatId: String,
         serviceStartId: Int,
         initialStep: PipelineStep,
-        userMessageId: String?,
-        assistantMessageId: String?,
+        turnIds: PipelineTurnMessageIds,
         block: suspend (TurnSession?) -> Unit,
     ) {
         currentJob?.cancel()
@@ -213,7 +222,7 @@ class InferenceService : Service() {
         isRunning = true
         currentChatId = chatId
 
-        val turnSession = startPipelineSession(chatId, userMessageId, assistantMessageId, initialStep)
+        val turnSession = startPipelineSession(chatId, turnIds.userMessageId, turnIds.assistantMessageId, initialStep)
 
         val pipelineJob =
             serviceScope.launch {

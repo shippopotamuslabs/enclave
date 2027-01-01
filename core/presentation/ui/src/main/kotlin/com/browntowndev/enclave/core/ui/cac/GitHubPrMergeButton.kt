@@ -20,9 +20,12 @@ fun GitHubPrMergeButton(
 ) {
     GitHubPrLoadPanel(
         state = state,
-        title = copy.title,
-        loading = copy.loading,
-        empty = copy.empty,
+        copy =
+            GitHubPrLoadCopy(
+                title = copy.title,
+                loading = copy.loading,
+                empty = copy.empty,
+            ),
         modifier = modifier,
     ) { content ->
         GitHubPrMergeReady(content, copy, actions)

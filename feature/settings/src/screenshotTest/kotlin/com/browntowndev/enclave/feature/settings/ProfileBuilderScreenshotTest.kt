@@ -175,14 +175,17 @@ private fun ProfileBuilderSample(step: Int) {
                         "Sample profile text for the review step. " +
                             "Interests include long walks and strong opinions about type systems.",
                 ),
-            onBack = {},
-            onModelSelected = {},
-            onFilesSelected = { _, _ -> },
-            onProceedFromFiles = {},
-            onStartAnalysis = {},
-            onProfileEdited = {},
-            onSaveProfile = {},
-            onGoToStep = {},
+            callbacks =
+                ProfileBuilderScreenCallbacks(
+                onBack = {},
+                onModelSelected = {},
+                onFilesSelected = { _, _ -> },
+                onProceedFromFiles = {},
+                onStartAnalysis = {},
+                onProfileEdited = {},
+                onSaveProfile = {},
+                onGoToStep = {},
+                ),
         )
     }
 }

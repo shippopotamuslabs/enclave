@@ -26,20 +26,24 @@ private fun PreviewDownloadError() {
             ) {
                 DownloadHeader(
                     status = DownloadStatusUi.ERROR,
-                    progress = 0.35f,
-                    postProcessProgress = null,
-                    modelsComplete = 0,
-                    modelsTotal = 3,
-                    speedMBs = null,
-                    eta = null,
+                    progress =
+                        DownloadHeaderProgress(
+                            progress = 0.35f,
+                            postProcessProgress = null,
+                            speedMBs = null,
+                            eta = null,
+                        ),
+                    models =
+                        DownloadModelCounts(complete = 0, total = 3),
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
-                    fileProgressListArgs = FileProgressListArgs(
-                        files = fakeFilesMixedStates,
-                        downloadStatus = DownloadStatusUi.DOWNLOADING,
-                        postProcessProgress = null,
-                    ),
+                    fileProgressListArgs =
+                        FileProgressListArgs(
+                            files = fakeFilesMixedStates,
+                            downloadStatus = DownloadStatusUi.DOWNLOADING,
+                            postProcessProgress = null,
+                        ),
                     modifier = Modifier.weight(1f),
                 )
                 ErrorBanner(
@@ -65,20 +69,24 @@ private fun PreviewDownloadComplete() {
             ) {
                 DownloadHeader(
                     status = DownloadStatusUi.READY,
-                    progress = 1f,
-                    postProcessProgress = 1f,
-                    modelsComplete = 3,
-                    modelsTotal = 3,
-                    speedMBs = null,
-                    eta = null,
+                    progress =
+                        DownloadHeaderProgress(
+                            progress = 1f,
+                            postProcessProgress = 1f,
+                            speedMBs = null,
+                            eta = null,
+                        ),
+                    models =
+                        DownloadModelCounts(complete = 3, total = 3),
                 )
                 Spacer(modifier = Modifier.height(24.dp))
                 FileProgressList(
-                    fileProgressListArgs = FileProgressListArgs(
-                        files = fakeFilesAllComplete,
-                        downloadStatus = DownloadStatusUi.READY,
-                        postProcessProgress = 1f,
-                    ),
+                    fileProgressListArgs =
+                        FileProgressListArgs(
+                            files = fakeFilesAllComplete,
+                            downloadStatus = DownloadStatusUi.READY,
+                            postProcessProgress = 1f,
+                        ),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -100,12 +108,15 @@ private fun PreviewDownloadLongETA() {
             ) {
                 DownloadHeader(
                     status = DownloadStatusUi.DOWNLOADING,
-                    progress = 0.15f,
-                    postProcessProgress = null,
-                    modelsComplete = 0,
-                    modelsTotal = 5,
-                    speedMBs = 2.3,
-                    eta = "1.8 hours",
+                    progress =
+                        DownloadHeaderProgress(
+                            progress = 0.15f,
+                            postProcessProgress = null,
+                            speedMBs = 2.3,
+                            eta = "1.8 hours",
+                        ),
+                    models =
+                        DownloadModelCounts(complete = 0, total = 5),
                 )
             }
         }

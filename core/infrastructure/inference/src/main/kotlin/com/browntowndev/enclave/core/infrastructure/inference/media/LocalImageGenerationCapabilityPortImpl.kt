@@ -3,13 +3,13 @@ package com.browntowndev.enclave.core.infrastructure.inference.media
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
+import com.browntowndev.enclave.core.infrastructure.inference.media.local.SnapdragonDeviceClassifier
+import com.browntowndev.enclave.domain.model.device.SnapdragonTier
 import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendKind
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilityPolicy
-import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
-import com.browntowndev.enclave.domain.model.device.SnapdragonTier
-import com.browntowndev.enclave.core.infrastructure.inference.media.local.SnapdragonDeviceClassifier
 import com.browntowndev.enclave.localimagegen.NativeLocalImageGenRuntime
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -48,12 +48,14 @@ class LocalImageGenerationCapabilityPortImpl
             // the sink, preserving the historical diagnostic order.
             return LocalImageGenerationCapabilityPolicy
                 .resolve(
-                    snapdragonTier = tier,
-                    npuAvailable = npuAvailable,
-                    totalMemoryBytes = totalMem,
-                    isArm64 = arm64,
-                    mnnProbeResult = mnnProbe,
-                    diagnosticsSink = { diagnostics += it },
+                    LocalImageGenerationCapabilityPolicy.ResolveInput(
+                        snapdragonTier = tier,
+                        npuAvailable = npuAvailable,
+                        totalMemoryBytes = totalMem,
+                        isArm64 = arm64,
+                        mnnProbeResult = mnnProbe,
+                        diagnosticsSink = { diagnostics += it },
+                    ),
                 ).copy(diagnostics = diagnostics)
         }
 

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
+import com.browntowndev.enclave.feature.chat.TtsPlaybackState
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
@@ -40,15 +41,24 @@ class AssistantResponseActionRowTelemetryTest {
                     message = message,
                     contentText = message.content.text,
                     isComplete = true,
-                    hasTtsProviderAssigned = false,
-                    isPlayingTts = false,
-                    isLoadingTts = false,
-                    isPausedTts = false,
-                    onPlayAudio = {},
-                    onPauseAudio = {},
-                    onShareClick = {},
-                    onShowSources = {},
-                    onStatsClick = { clickCount.incrementAndGet() },
+                    ttsPlayback =
+                        TtsPlaybackState(
+                            hasTtsProviderAssigned = false,
+                            isPlayingTts = false,
+                            isLoadingTts = false,
+                            isPausedTts = false,
+                        ),
+                    callbacks =
+                        AssistantResponseCallbacks(
+                            onPlayAudio = {},
+                            onPauseAudio = {},
+                            onArtifactCardClick = { _, _ -> },
+                            onNavigateToStudio = { _, _, _, _ -> },
+                            onShareClick = {},
+                            onShowSources = {},
+                            onStatsClick = { clickCount.incrementAndGet() },
+                            onOpenToolCallsSheet = {},
+                        ),
                 )
             }
         }

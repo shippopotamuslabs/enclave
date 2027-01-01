@@ -1,4 +1,4 @@
-// ENC-1232/ENC-1355 (TooManyFunctions): Cohesive TurnSession steer extension surface; rollbackFoldedSteer is the fold-failure counterpart of consumePendingAtBoundary, and the queue operations are their by-id counterparts.; grouping rejected: splitting would scatter the session steer API.
+// ENC-1432 (TooManyFunctions): cohesive TurnSession steer extensions: rollbackFoldedSteer pairs with consumePendingAtBoundary
 @file:Suppress("TooManyFunctions")
 
 package com.browntowndev.enclave.application.usecase.chat

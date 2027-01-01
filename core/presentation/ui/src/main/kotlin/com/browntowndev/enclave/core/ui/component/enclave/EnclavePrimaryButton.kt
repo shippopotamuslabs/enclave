@@ -39,6 +39,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  */
 // ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-1062 (UnusedParameter): withShadow retained for call-site compatibility; the Tonal filled treatment draws no shadow, so the Material wrapper ignores it.
+// ENC-1435 (LongParameterList): Material3 Button parity (text/onClick/enabled/colors) shared by both icon variants
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclavePrimaryButton(
@@ -54,12 +55,15 @@ fun EnclavePrimaryButton(
     modifier: Modifier = Modifier,
 ) {
     EnclavePrimaryButtonSurface(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        backgroundColor = backgroundColor,
-        contentColor = contentColor,
-        disabledContentColor = disabledContentColor,
+        params =
+            EnclavePrimaryButtonSurfaceParams(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                backgroundColor = backgroundColor,
+                contentColor = contentColor,
+                disabledContentColor = disabledContentColor,
+            ),
     ) {
         if (icon != null) {
             Icon(
@@ -86,6 +90,7 @@ fun EnclavePrimaryButton(
  */
 // ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-1062 (UnusedParameter): withShadow retained for call-site compatibility; the Tonal filled treatment draws no shadow, so the Material wrapper ignores it.
+// ENC-1435 (LongParameterList): Material3 Button parity (text/onClick/enabled/colors) shared by both icon variants
 @Suppress("LongParameterList", "UnusedParameter")
 @Composable
 fun EnclavePrimaryButton(
@@ -101,12 +106,15 @@ fun EnclavePrimaryButton(
     modifier: Modifier = Modifier,
 ) {
     EnclavePrimaryButtonSurface(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
-        backgroundColor = backgroundColor,
-        contentColor = contentColor,
-        disabledContentColor = disabledContentColor,
+        params =
+            EnclavePrimaryButtonSurfaceParams(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                backgroundColor = backgroundColor,
+                contentColor = contentColor,
+                disabledContentColor = disabledContentColor,
+            ),
     ) {
         Icon(
             painter = painter,
@@ -127,31 +135,32 @@ fun EnclavePrimaryButton(
 internal const val PRIMARY_BUTTON_DISABLED_CONTAINER_ALPHA = 0.38f
 internal const val PRIMARY_BUTTON_DISABLED_CONTENT_ALPHA = 0.72f
 
-// ENC-943 (LongParameterList, 7 params): shared Material contract for both icon variants.; grouping rejected: a holder would scatter the contract both variants must unpack.
-@Suppress("LongParameterList")
+private data class EnclavePrimaryButtonSurfaceParams(
+    val onClick: () -> Unit,
+    val modifier: Modifier,
+    val enabled: Boolean,
+    val backgroundColor: Color,
+    val contentColor: Color,
+    val disabledContentColor: Color,
+)
+
 @Composable
 private fun EnclavePrimaryButtonSurface(
-    onClick: () -> Unit,
-    modifier: Modifier,
-    enabled: Boolean,
-    backgroundColor: Color,
-    contentColor: Color,
-    disabledContentColor: Color =
-        EnclaveThemeAccessor.colors.textPrimary.copy(alpha = PRIMARY_BUTTON_DISABLED_CONTENT_ALPHA),
+    params: EnclavePrimaryButtonSurfaceParams,
     content: @Composable RowScope.() -> Unit,
 ) {
     Button(
-        onClick = onClick,
+        onClick = params.onClick,
         modifier =
-            modifier
+            params.modifier
                 .fillMaxWidth()
                 .heightIn(min = 52.dp),
-        enabled = enabled,
+        enabled = params.enabled,
         shape = EnclaveThemeAccessor.shapes.pillShape,
         colors =
             ButtonDefaults.buttonColors(
-                containerColor = backgroundColor,
-                contentColor = contentColor,
+                containerColor = params.backgroundColor,
+                contentColor = params.contentColor,
                 // ENC-1167: disabled reads as a faded accent button, not flat
                 // gray. The container keeps the accent at 0.38 alpha, but the
                 // label uses the opposite-polarity ink (textPrimary, the
@@ -160,8 +169,8 @@ private fun EnclavePrimaryButtonSurface(
                 // #BABBCB on #36386B (5.71:1), above the 3:1 floor. The old
                 // onPrimary-at-0.62 pair reached only 1.50:1 in both modes.
                 disabledContainerColor =
-                    backgroundColor.copy(alpha = PRIMARY_BUTTON_DISABLED_CONTAINER_ALPHA),
-                disabledContentColor = disabledContentColor,
+                    params.backgroundColor.copy(alpha = PRIMARY_BUTTON_DISABLED_CONTAINER_ALPHA),
+                disabledContentColor = params.disabledContentColor,
             ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         content = content,

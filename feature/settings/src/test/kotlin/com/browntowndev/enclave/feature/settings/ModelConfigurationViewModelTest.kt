@@ -2,19 +2,17 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.UserProfile
+import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.download.ObserveDownloadWorkUseCase
 import com.browntowndev.enclave.application.usecase.settings.*
 import com.browntowndev.enclave.application.usecase.settings.SettingsMemoriesUseCasesImpl
+import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
-import com.browntowndev.enclave.core.testing.FakeApiModelCatalogPort
 import com.browntowndev.enclave.core.testing.FakeLiveProvidedCatalogPort
-import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
-import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
-import com.browntowndev.enclave.domain.model.config.MediaTask
-import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
+import com.browntowndev.enclave.core.testing.FakeProvidedMediaEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeSetDefaultModelUseCase
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.testing.download.FakeDownloadWorkObserverPort
@@ -35,6 +33,8 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelId
 import com.browntowndev.enclave.domain.model.config.LocalModelMetadata
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
+import com.browntowndev.enclave.domain.model.config.MediaTask
+import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelFileFormat
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -117,7 +117,9 @@ class ModelConfigurationViewModelTest {
     private val loginWithGoogleUseCase = FakeLoginWithGoogleUseCase()
     private val logoutUseCase = FakeLogoutUseCase()
     private val getAuthStateUseCase = FakeGetAuthStateUseCase()
-    private val memoriesRepository = com.browntowndev.enclave.core.testing.FakeMemoriesPort()
+    private val memoriesRepository =
+        com.browntowndev.enclave.core.testing
+            .FakeMemoriesPort()
     private val apiModelAssetUiMapper = ApiModelAssetUiMapper()
     private val reassignmentOptionUiMapper = ReassignmentOptionUiMapper()
     private val errorHandler = FakeViewModelErrorHandler()
@@ -179,7 +181,13 @@ class ModelConfigurationViewModelTest {
         val updateShowSearchProviderSwitchAlertUseCase = FakeUpdateShowSearchProviderSwitchAlertUseCase()
         val observeActiveUtilityModelsUseCase = FakeObserveActiveUtilityModelsUseCase()
         val dataControlsUseCases = FakeSettingsDataControlsUseCases()
-        val enabledModelsPair = enabledModelsTestPair(enabledModelsPort, enabledModelsDefaultPort, providedMediaEnabledModelsPort = mediaEnabledModelsPort, providedMediaCatalogPort = mediaCatalogPort)
+        val enabledModelsPair =
+            enabledModelsTestPair(
+                enabledModelsPort,
+                enabledModelsDefaultPort,
+                providedMediaEnabledModelsPort = mediaEnabledModelsPort,
+                providedMediaCatalogPort = mediaCatalogPort,
+            )
         mediaCatalogPort.modelsResult =
             ApiModelCatalogResult(
                 models =
@@ -366,31 +374,42 @@ class ModelConfigurationViewModelTest {
     private fun defaultMediaPickerUseCase() =
         com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase(
             apiModelCatalogPort = mediaCatalogPort,
-            mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(),
+            mediaProviderRepository =
+                com.browntowndev.enclave.core.testing
+                    .FakeMediaProviderPort(),
             providedMediaEnabledModelsPort = mediaEnabledModelsPort,
-            byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
-            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
-                com.browntowndev.enclave.core.testing.TestClock(),
-            ),
+            byokFalMediaEnabledModelsPort =
+                com.browntowndev.enclave.core.testing
+                    .FakeByokFalMediaEnabledModelsPort(),
+            backoff =
+                com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                    com.browntowndev.enclave.core.testing
+                        .TestClock(),
+                ),
         )
 
     /** Per-credential Fal catalog for ENC-1315 picker tests. */
     private fun mediaPickerUseCase(
         modelsByCredential: Map<String, List<DiscoveredApiModel>>,
         presets: List<com.browntowndev.enclave.domain.model.config.MediaProviderAsset>,
-    ) =
-        com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase(
-            apiModelCatalogPort =
-                FakeApiModelCatalogPort().apply {
-                    falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
-                },
-            mediaProviderRepository = com.browntowndev.enclave.core.testing.FakeMediaProviderPort(presets),
-            providedMediaEnabledModelsPort = mediaEnabledModelsPort,
-            byokFalMediaEnabledModelsPort = com.browntowndev.enclave.core.testing.FakeByokFalMediaEnabledModelsPort(),
-            backoff = com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
-                com.browntowndev.enclave.core.testing.TestClock(),
+    ) = com.browntowndev.enclave.application.usecase.media.ObserveEnabledMediaPickerModelsUseCase(
+        apiModelCatalogPort =
+            FakeApiModelCatalogPort().apply {
+                falPageHandler = { call -> ApiModelCatalogResult(modelsByCredential[call.credential].orEmpty()) }
+            },
+        mediaProviderRepository =
+            com.browntowndev.enclave.core.testing
+                .FakeMediaProviderPort(presets),
+        providedMediaEnabledModelsPort = mediaEnabledModelsPort,
+        byokFalMediaEnabledModelsPort =
+            com.browntowndev.enclave.core.testing
+                .FakeByokFalMediaEnabledModelsPort(),
+        backoff =
+            com.browntowndev.enclave.application.usecase.media.FalCatalogRateLimitBackoff(
+                com.browntowndev.enclave.core.testing
+                    .TestClock(),
             ),
-        )
+    )
 
     private fun falPresetRow(
         id: String,
@@ -445,7 +464,10 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             val pickerAssets = latest?.assignments?.mediaPickerAssets.orEmpty()
-            assertTrue(pickerAssets.any { it.modelName == "fal-ai/flux/schnell" && it.credentialAlias == vaultAlias }, pickerAssets.toString())
+            assertTrue(
+                pickerAssets.any { it.modelName == "fal-ai/flux/schnell" && it.credentialAlias == vaultAlias },
+                pickerAssets.toString(),
+            )
             assertTrue(pickerAssets.any { it.modelName == "fal-ai/flux/dev" && it.credentialAlias.isBlank() }, pickerAssets.toString())
             collectJob.cancel()
         }
@@ -561,14 +583,15 @@ class ModelConfigurationViewModelTest {
             advanceUntilIdle()
 
             assertTrue(
-                viewModel.uiState.value.localModelsSheet.models.any { it.metadataId == "gemma" },
+                viewModel.uiState.value.localModelsSheet.models
+                    .any { it.metadataId == "gemma" },
             )
         }
 
     @Test
     fun `toggling a model off seeds the baseline and updates enabled count`() =
         runTest {
-            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+            viewModel.enabledModelToggleHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
@@ -576,8 +599,17 @@ class ModelConfigurationViewModelTest {
             // unseeded-enabled OpenRouter BYOK row + 2 unseeded media rows (ENC-1158).
             assertEquals(8, section.enabledCount)
             assertEquals(9, section.totalCount)
-            assertTrue(section.cloud.models.single { it.id == "openai/gpt-5" }.isEnabled.not())
-            assertTrue(section.cloud.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
+            assertTrue(
+                section.cloud.models
+                    .single { it.id == "openai/gpt-5" }
+                    .isEnabled
+                    .not(),
+            )
+            assertTrue(
+                section.cloud.models
+                    .single { it.id == "anthropic/claude-sonnet-4.5" }
+                    .isEnabled,
+            )
         }
 
     @Test
@@ -586,8 +618,15 @@ class ModelConfigurationViewModelTest {
             seedBlockedGpt5Assignment()
 
             val section = viewModel.uiState.value.enabledModels
-            assertTrue(section.cloud.models.single { it.id == "openai/gpt-5" }.isEnabled)
-            assertTrue((section.blockedMessage as? EnabledModelsBlockedReason.ToggleBlocked)?.message?.contains("Default") == true, "was ${section.blockedMessage}")
+            assertTrue(
+                section.cloud.models
+                    .single { it.id == "openai/gpt-5" }
+                    .isEnabled,
+            )
+            assertTrue(
+                (section.blockedMessage as? EnabledModelsBlockedReason.ToggleBlocked)?.message?.contains("Default") == true,
+                "was ${section.blockedMessage}",
+            )
         }
 
     @Test
@@ -595,7 +634,7 @@ class ModelConfigurationViewModelTest {
         runTest {
             enabledModelsPort.failure = RuntimeException("storage boom")
 
-            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+            viewModel.enabledModelToggleHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
             advanceUntilIdle()
 
             val request = errorHandler.handledRequests.single()
@@ -603,7 +642,11 @@ class ModelConfigurationViewModelTest {
             assertEquals("Failed to update enabled model", request.userMessage)
             val section = viewModel.uiState.value.enabledModels
             assertEquals(9, section.enabledCount)
-            assertTrue(section.cloud.models.single { it.id == "openai/gpt-5" }.isEnabled)
+            assertTrue(
+                section.cloud.models
+                    .single { it.id == "openai/gpt-5" }
+                    .isEnabled,
+            )
             assertEquals(null, section.blockedMessage)
         }
 
@@ -624,7 +667,7 @@ class ModelConfigurationViewModelTest {
             ),
         )
         advanceUntilIdle()
-        viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
+        viewModel.enabledModelToggleHandlers.onToggleEnabledModel(modelId = "openai/gpt-5", enabled = false)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.enabledModels.blockedMessage != null)
     }
@@ -658,7 +701,7 @@ class ModelConfigurationViewModelTest {
             assertEquals(2, before.media.rows.enabledCount)
             assertEquals(EnabledModelsCatalogStatusUi.LOADED, before.media.catalogStatus)
 
-            viewModel.enabledModelsHandlers.onToggleProvidedMediaModelEnabled(
+            viewModel.enabledModelToggleHandlers.onToggleProvidedMediaModelEnabled(
                 modelId = "fal-ai/flux/schnell",
                 enabled = false,
             )
@@ -666,8 +709,16 @@ class ModelConfigurationViewModelTest {
 
             val after = viewModel.uiState.value.enabledModels
             assertEquals(1, after.media.rows.enabledCount)
-            assertFalse(after.media.rows.models.single { it.id == "fal-ai/flux/schnell" }.isEnabled)
-            assertTrue(after.media.rows.models.single { it.id == "fal-ai/flux/dev" }.isEnabled)
+            assertFalse(
+                after.media.rows.models
+                    .single { it.id == "fal-ai/flux/schnell" }
+                    .isEnabled,
+            )
+            assertTrue(
+                after.media.rows.models
+                    .single { it.id == "fal-ai/flux/dev" }
+                    .isEnabled,
+            )
         }
 
     @Test
@@ -680,7 +731,7 @@ class ModelConfigurationViewModelTest {
                     message = "offline",
                 )
 
-            viewModel.enabledModelsHandlers.onRetryProvidedMediaCatalog()
+            viewModel.enabledMediaSearchHandlers.onRetryProvidedMediaCatalog()
             advanceUntilIdle()
 
             assertEquals(
@@ -689,7 +740,7 @@ class ModelConfigurationViewModelTest {
             )
 
             mediaCatalogPort.fetchModelsFailure = null
-            viewModel.enabledModelsHandlers.onRetryProvidedMediaCatalog()
+            viewModel.enabledMediaSearchHandlers.onRetryProvidedMediaCatalog()
             advanceUntilIdle()
 
             assertEquals(
@@ -704,12 +755,16 @@ class ModelConfigurationViewModelTest {
         runTest {
             seedBlockedGpt5Assignment()
 
-            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
+            viewModel.enabledModelToggleHandlers.onToggleEnabledModel(modelId = "anthropic/claude-sonnet-4.5", enabled = true)
             advanceUntilIdle()
 
             val section = viewModel.uiState.value.enabledModels
             assertEquals(null, section.blockedMessage)
-            assertTrue(section.cloud.models.single { it.id == "anthropic/claude-sonnet-4.5" }.isEnabled)
+            assertTrue(
+                section.cloud.models
+                    .single { it.id == "anthropic/claude-sonnet-4.5" }
+                    .isEnabled,
+            )
         }
 
     @Test
@@ -756,7 +811,10 @@ class ModelConfigurationViewModelTest {
             viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = false)
             advanceUntilIdle()
             assertEquals(emptySet<String>(), viewModel.uiState.value.enabledModels.selectedLabs)
-            assertTrue(viewModel.uiState.value.enabledModels.cloud.models.isEmpty())
+            assertTrue(
+                viewModel.uiState.value.enabledModels.cloud.models
+                    .isEmpty(),
+            )
 
             viewModel.enabledModelsHandlers.onEnabledModelsSelectAllLabs(labs = labs, selectAll = true)
             advanceUntilIdle()
@@ -836,7 +894,7 @@ class ModelConfigurationViewModelTest {
     @Test
     fun `blank model id toggle shows invalid model message`() =
         runTest {
-            viewModel.enabledModelsHandlers.onToggleEnabledModel(modelId = "", enabled = true)
+            viewModel.enabledModelToggleHandlers.onToggleEnabledModel(modelId = "", enabled = true)
             advanceUntilIdle()
 
             assertEquals(
@@ -886,7 +944,8 @@ class ModelConfigurationViewModelTest {
             )
             assertEquals(
                 ENABLED_MODELS_REFRESH_FAILED_MESSAGE,
-                viewModel.uiState.value.enabledModels.blockedMessage?.displayText,
+                viewModel.uiState.value.enabledModels.blockedMessage
+                    ?.displayText,
             )
             assertTrue(errorHandler.handledRequests.isEmpty())
         }

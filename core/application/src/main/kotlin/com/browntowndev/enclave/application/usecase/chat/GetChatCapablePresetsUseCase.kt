@@ -29,7 +29,7 @@ data class ChatCapablePresets(
 )
 
 open class GetChatCapablePresetsUseCase
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
     @Suppress("LongParameterList")
     @Inject
     constructor(

@@ -1,4 +1,4 @@
-// ENC-1355 (TooManyFunctions): Cohesive registry steer surface; observeQueue is the queue observation for the chat.; grouping rejected: splitting would scatter the registry steer extensions.
+// ENC-1432 (TooManyFunctions): cohesive registry steer surface: observeQueue is the queue observation for the chat
 @file:Suppress("TooManyFunctions")
 
 package com.browntowndev.enclave.application.usecase.chat

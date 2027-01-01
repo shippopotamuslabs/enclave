@@ -43,13 +43,19 @@ internal class SettingsSearchSkillKeyHandler(
     ) {
         launchBlankSearchKeyChange(
             scope = scope,
-            currentKey = currentTavilyApiKey,
-            searchSkillState = searchSkillState,
-            persistedSettings = persistedSettings,
+            slot =
+                SearchKeySlot(
+                    currentKey = currentTavilyApiKey,
+                    searchSkillState = searchSkillState,
+                    persistedSettings = persistedSettings,
+                    keyPresent = { it.tavilyKeyPresent },
+                ),
+            errorContext =
+                SearchKeyErrorContext(
+                    handlerTag = "settings.search.tavilyKey.change",
+                    devMessage = "Failed to update Tavily API key",
+                ),
             key = key,
-            handlerTag = "settings.search.tavilyKey.change",
-            devMessage = "Failed to update Tavily API key",
-            keyPresent = { it.tavilyKeyPresent },
         )
     }
 
@@ -94,13 +100,19 @@ internal class SettingsSearchSkillKeyHandler(
     ) {
         launchBlankSearchKeyChange(
             scope = scope,
-            currentKey = currentExaApiKey,
-            searchSkillState = searchSkillState,
-            persistedSettings = persistedSettings,
+            slot =
+                SearchKeySlot(
+                    currentKey = currentExaApiKey,
+                    searchSkillState = searchSkillState,
+                    persistedSettings = persistedSettings,
+                    keyPresent = { it.exaKeyPresent },
+                ),
+            errorContext =
+                SearchKeyErrorContext(
+                    handlerTag = "settings.search.exaKey.change",
+                    devMessage = "Failed to update Exa API key",
+                ),
             key = key,
-            handlerTag = "settings.search.exaKey.change",
-            devMessage = "Failed to update Exa API key",
-            keyPresent = { it.exaKeyPresent },
         )
     }
 
@@ -134,34 +146,40 @@ internal class SettingsSearchSkillKeyHandler(
         }
     }
 
-    // ENC-1060 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
+    private data class SearchKeySlot(
+        val currentKey: MutableStateFlow<String>,
+        val searchSkillState: MutableStateFlow<SearchSkillTransientState>,
+        val persistedSettings: Flow<SettingsData>,
+        val keyPresent: (SettingsData) -> Boolean,
+    )
+
+    private data class SearchKeyErrorContext(
+        val handlerTag: String,
+        val devMessage: String,
+    )
+
     private fun launchBlankSearchKeyChange(
         scope: CoroutineScope,
-        currentKey: MutableStateFlow<String>,
-        searchSkillState: MutableStateFlow<SearchSkillTransientState>,
-        persistedSettings: Flow<SettingsData>,
+        slot: SearchKeySlot,
         key: String,
-        handlerTag: String,
-        devMessage: String,
-        keyPresent: (SettingsData) -> Boolean,
+        errorContext: SearchKeyErrorContext,
     ) {
-        currentKey.value = key
+        slot.currentKey.value = key
         if (key.isBlank()) {
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
-                    handlerTag,
-                    devMessage,
+                    errorContext.handlerTag,
+                    errorContext.devMessage,
                     "",
                 ),
             ) {
-                val persisted = persistedSettings.first()
-                val latestKey = currentKey.value
+                val persisted = slot.persistedSettings.first()
+                val latestKey = slot.currentKey.value
                 if (latestKey.isBlank()) {
                     applyBlankSearchKeyChange(
-                        currentKey = currentKey,
-                        searchSkillState = searchSkillState,
-                        keyPresent = keyPresent(persisted),
+                        currentKey = slot.currentKey,
+                        searchSkillState = slot.searchSkillState,
+                        keyPresent = slot.keyPresent(persisted),
                         key = latestKey,
                     )
                 }

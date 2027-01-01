@@ -26,17 +26,24 @@ private data class LoopErrorResult(
     val message: String,
 )
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+class ProfileAgentLoopConfig(
+    val configId: ApiModelConfigurationId,
+    val systemPrompt: String,
+    val tools: List<ToolDefinition>,
+    val passName: String,
+    val requireRecordFinding: Boolean = true,
+)
+
 class ProfileAgentLoop(
     private val inferencePort: ProfileAnalysisInferencePort,
-    private val configId: ApiModelConfigurationId,
-    private val systemPrompt: String,
-    private val tools: List<ToolDefinition>,
+    private val config: ProfileAgentLoopConfig,
     private val toolExecutor: ToolExecutorPort,
-    private val passName: String,
-    private val requireRecordFinding: Boolean = true,
 ) {
+    private val configId: ApiModelConfigurationId get() = config.configId
+    private val systemPrompt: String get() = config.systemPrompt
+    private val tools: List<ToolDefinition> get() = config.tools
+    private val passName: String get() = config.passName
+    private val requireRecordFinding: Boolean get() = config.requireRecordFinding
     suspend fun run(messages: MutableList<AgentLoopMessage>) {
         var steps = 0
         var recordFindingCalled = false

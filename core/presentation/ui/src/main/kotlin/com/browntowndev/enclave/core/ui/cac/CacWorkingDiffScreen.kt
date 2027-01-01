@@ -102,9 +102,12 @@ private fun WorkingDiffStatusPanel(
 ) {
     GitHubPrLoadPanel(
         state = load,
-        title = copy.title,
-        loading = copy.loading,
-        empty = copy.clean,
+        copy =
+            GitHubPrLoadCopy(
+                title = copy.title,
+                loading = copy.loading,
+                empty = copy.clean,
+            ),
         ready = ready,
     )
 }

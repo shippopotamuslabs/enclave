@@ -22,6 +22,7 @@ import com.browntowndev.enclave.feature.chat.components.EngineLoadingIndicator
 import com.browntowndev.enclave.feature.chat.components.GeneratingIndicator
 import com.browntowndev.enclave.feature.chat.components.ProcessingIndicator
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheet
+import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ThinkingDetailsBottomSheetArgs
 import com.browntowndev.enclave.feature.chat.components.thinkingindicator.ThinkingIndicator
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
@@ -134,13 +135,19 @@ internal fun MessageListItemIndicators(
 
     if (isThinkingSheetVisible && (messageListItemIndicatorsArgs.indicatorState != null)) {
         ThinkingDetailsBottomSheet(
-            isVisible = true,
-            thinkingRaw =
-                liveThinkingTextForSheet(messageListItemIndicatorsArgs.transcriptSegments, messageListItemIndicatorsArgs.indicatorState),
-            thinkingDurationSeconds = indicatorThinkingDurationForSheet(messageListItemIndicatorsArgs.indicatorState),
-            elapsedSeconds = elapsedSeconds,
-            isStreaming = isIndicatorStreaming(messageListItemIndicatorsArgs.indicatorState),
-            onDismiss = { isThinkingSheetVisible = false },
+            args =
+                ThinkingDetailsBottomSheetArgs(
+                    isVisible = true,
+                    thinkingRaw =
+                        liveThinkingTextForSheet(
+                            messageListItemIndicatorsArgs.transcriptSegments,
+                            messageListItemIndicatorsArgs.indicatorState,
+                        ),
+                    thinkingDurationSeconds = indicatorThinkingDurationForSheet(messageListItemIndicatorsArgs.indicatorState),
+                    elapsedSeconds = elapsedSeconds,
+                    isStreaming = isIndicatorStreaming(messageListItemIndicatorsArgs.indicatorState),
+                    onDismiss = { isThinkingSheetVisible = false },
+                ),
             isPreview = messageListItemIndicatorsArgs.isPreview,
         )
     }

@@ -19,7 +19,7 @@ internal class DirectChatTurnDelegate(
     private val historyRehydrator: ChatHistoryRehydrator,
     private val messageRepository: MessagePort,
 ) {
-    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
     @Suppress("LongParameterList")
     internal fun generateWithService(
         prompt: String,

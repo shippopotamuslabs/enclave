@@ -53,7 +53,7 @@ private fun reasoningLabel(
         effortUi.displayName
     }
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): hoisted BYOK section state/callback surface shared by settings configure screens
 @Suppress("LongParameterList")
 @Composable
 fun PresetModelAndVisionSection(

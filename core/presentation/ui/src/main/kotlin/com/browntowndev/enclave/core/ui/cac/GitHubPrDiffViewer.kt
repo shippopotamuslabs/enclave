@@ -30,9 +30,12 @@ fun GitHubPrDiffViewer(
 ) {
     GitHubPrLoadPanel(
         state = state.readyOrEmpty(),
-        title = copy.title,
-        loading = copy.loading,
-        empty = copy.empty,
+        copy =
+            GitHubPrLoadCopy(
+                title = copy.title,
+                loading = copy.loading,
+                empty = copy.empty,
+            ),
         modifier = modifier,
     ) { files ->
         GitHubPrDiffFiles(files, copy, actions)

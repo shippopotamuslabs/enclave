@@ -59,7 +59,7 @@ import kotlinx.coroutines.withContext
  * Resolves the correct inference service (Llama, LiteRT) dynamically
  * based on the active model's file extension at inference time.
  */
-// ENC-943 (LongParameterList, 36 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-1434 (LongParameterList): Hilt @Inject constructor; each parameter is a distinct port in the provision graph.
 @Suppress("LongParameterList")
 class InferenceFactoryImpl
     @Inject

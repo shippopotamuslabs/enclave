@@ -92,7 +92,7 @@ fun repoPickerAllowsSubmit(
  * [leadingIcon] is shown before each Ready row, and [footer] renders after
  * Ready rows (callers hosting their own prompt/continue chrome there).
  */
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): public Compose picker surface (state/actions/copy holders plus section/footer slots)
 @Suppress("LongParameterList")
 @Composable
 fun GitHubRepoPicker(

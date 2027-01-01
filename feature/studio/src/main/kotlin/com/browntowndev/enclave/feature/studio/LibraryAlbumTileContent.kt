@@ -73,62 +73,70 @@ private fun AlbumMediaTileVisual(
 
         item.mediaType == AlbumMediaTypeUi.VIDEO -> {
             AlbumMeasuredAsyncImage(
-                model = previewUri,
-                fallbackModel = item.localUri,
-                contentDescription = item.prompt,
-                itemId = item.id,
+                args =
+                    AlbumMeasuredImageArgs(
+                        model = previewUri,
+                        fallbackModel = item.localUri,
+                        contentDescription = item.prompt,
+                        itemId = item.id,
+                        tileShape = tileShape,
+                    ),
                 onMediaItemMeasured = onMediaItemMeasured,
-                tileShape = tileShape,
             )
         }
 
         else -> {
             AlbumMeasuredAsyncImage(
-                model = previewUri ?: item.localUri,
-                fallbackModel = item.localUri,
-                contentDescription = null,
-                itemId = item.id,
+                args =
+                    AlbumMeasuredImageArgs(
+                        model = previewUri ?: item.localUri,
+                        fallbackModel = item.localUri,
+                        contentDescription = null,
+                        itemId = item.id,
+                        tileShape = tileShape,
+                    ),
                 onMediaItemMeasured = onMediaItemMeasured,
-                tileShape = tileShape,
             )
         }
     }
 }
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+private data class AlbumMeasuredImageArgs(
+    val model: Any?,
+    val fallbackModel: Any?,
+    val contentDescription: String?,
+    val itemId: String,
+    val tileShape: androidx.compose.ui.graphics.Shape,
+)
+
 @Composable
 private fun AlbumMeasuredAsyncImage(
-    model: Any?,
-    fallbackModel: Any?,
-    contentDescription: String?,
-    itemId: String,
+    args: AlbumMeasuredImageArgs,
     onMediaItemMeasured: (String, Float) -> Unit,
-    tileShape: androidx.compose.ui.graphics.Shape,
 ) {
     fun measure(state: AsyncImagePainter.State) {
         if (state is AsyncImagePainter.State.Success) {
             val size = state.painter.intrinsicSize
             if (size.width > 0 && size.height > 0) {
-                onMediaItemMeasured(itemId, size.width / size.height)
+                onMediaItemMeasured(args.itemId, size.width / size.height)
             }
         }
     }
     // A missing/corrupt preview asset falls back to the primary file instead
     // of leaving a blank tile that never measures.
     SubcomposeAsyncImage(
-        model = model,
-        contentDescription = contentDescription,
+        model = args.model,
+        contentDescription = args.contentDescription,
         modifier =
             Modifier
                 .fillMaxSize()
-                .clip(tileShape),
+                .clip(args.tileShape),
         contentScale = ContentScale.Crop,
         onSuccess = { state -> measure(state) },
         error = {
             AsyncImage(
-                model = fallbackModel,
-                contentDescription = contentDescription,
+                model = args.fallbackModel,
+                contentDescription = args.contentDescription,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
                 onState = { state -> measure(state) },

@@ -59,10 +59,16 @@ class SettingsSearchDelegateTest {
                 scope = this,
                 searchSkillEditorState = editor,
                 transientSearchSkillState = transient,
-                currentTavilyApiKey = MutableStateFlow(""),
-                currentExaApiKey = MutableStateFlow(""),
-                isSignedIn = true,
-                onSuccess = {},
+                keyFlows =
+                    SearchSkillKeyFlows(
+                        currentTavilyApiKey = MutableStateFlow(""),
+                        currentExaApiKey = MutableStateFlow(""),
+                    ),
+                callbacks =
+                    SearchSkillSaveCallbacks(
+                        isSignedIn = true,
+                        onSuccess = {},
+                    ),
             )
 
             advanceUntilIdle()
@@ -87,10 +93,16 @@ class SettingsSearchDelegateTest {
                 scope = this,
                 searchSkillEditorState = editor,
                 transientSearchSkillState = transient,
-                currentTavilyApiKey = MutableStateFlow(""),
-                currentExaApiKey = MutableStateFlow(""),
-                isSignedIn = true,
-                onSuccess = { saved = true },
+                keyFlows =
+                    SearchSkillKeyFlows(
+                        currentTavilyApiKey = MutableStateFlow(""),
+                        currentExaApiKey = MutableStateFlow(""),
+                    ),
+                callbacks =
+                    SearchSkillSaveCallbacks(
+                        isSignedIn = true,
+                        onSuccess = { saved = true },
+                    ),
             )
 
             advanceUntilIdle()
@@ -116,10 +128,16 @@ class SettingsSearchDelegateTest {
                 scope = this,
                 searchSkillEditorState = editor,
                 transientSearchSkillState = transient,
-                currentTavilyApiKey = MutableStateFlow(""),
-                currentExaApiKey = MutableStateFlow(""),
-                isSignedIn = true,
-                onSuccess = { saved = true },
+                keyFlows =
+                    SearchSkillKeyFlows(
+                        currentTavilyApiKey = MutableStateFlow(""),
+                        currentExaApiKey = MutableStateFlow(""),
+                    ),
+                callbacks =
+                    SearchSkillSaveCallbacks(
+                        isSignedIn = true,
+                        onSuccess = { saved = true },
+                    ),
             )
 
             advanceUntilIdle()
@@ -145,10 +163,16 @@ class SettingsSearchDelegateTest {
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
                 searchSkillEditorState = editor,
                 transientSearchSkillState = transient,
-                currentTavilyApiKey = MutableStateFlow(""),
-                currentExaApiKey = MutableStateFlow(""),
-                isSignedIn = false,
-                onSuccess = { saved = true },
+                keyFlows =
+                    SearchSkillKeyFlows(
+                        currentTavilyApiKey = MutableStateFlow(""),
+                        currentExaApiKey = MutableStateFlow(""),
+                    ),
+                callbacks =
+                    SearchSkillSaveCallbacks(
+                        isSignedIn = false,
+                        onSuccess = { saved = true },
+                    ),
             )
 
             assertEquals(
@@ -171,8 +195,11 @@ class SettingsSearchDelegateTest {
                 xSearchEditorState = editor,
                 transientXSearchState = transient,
                 currentXApiKey = MutableStateFlow(""),
-                isSignedIn = true,
-                onSuccess = { saved = true },
+                callbacks =
+                    XSearchSaveCallbacks(
+                        isSignedIn = true,
+                        onSuccess = { saved = true },
+                    ),
             )
 
             advanceUntilIdle()
@@ -193,8 +220,11 @@ class SettingsSearchDelegateTest {
                 xSearchEditorState = editor,
                 transientXSearchState = transient,
                 currentXApiKey = MutableStateFlow(""),
-                isSignedIn = false,
-                onSuccess = { saved = true },
+                callbacks =
+                    XSearchSaveCallbacks(
+                        isSignedIn = false,
+                        onSuccess = { saved = true },
+                    ),
             )
 
             assertEquals(
@@ -222,10 +252,16 @@ class SettingsSearchDelegateTest {
                 scope = this,
                 searchSkillEditorState = editor,
                 transientSearchSkillState = transient,
-                currentTavilyApiKey = MutableStateFlow("tvly-secret-key"),
-                currentExaApiKey = MutableStateFlow(""),
-                isSignedIn = true,
-                onSuccess = { saved = true },
+                keyFlows =
+                    SearchSkillKeyFlows(
+                        currentTavilyApiKey = MutableStateFlow("tvly-secret-key"),
+                        currentExaApiKey = MutableStateFlow(""),
+                    ),
+                callbacks =
+                    SearchSkillSaveCallbacks(
+                        isSignedIn = true,
+                        onSuccess = { saved = true },
+                    ),
             )
 
             advanceUntilIdle()
@@ -251,8 +287,11 @@ class SettingsSearchDelegateTest {
                 xSearchEditorState = editor,
                 transientXSearchState = transient,
                 currentXApiKey = MutableStateFlow("x-secret-key"),
-                isSignedIn = true,
-                onSuccess = { saved = true },
+                callbacks =
+                    XSearchSaveCallbacks(
+                        isSignedIn = true,
+                        onSuccess = { saved = true },
+                    ),
             )
 
             advanceUntilIdle()
@@ -348,8 +387,11 @@ class SettingsSearchDelegateTest {
                 persistedSettings = MutableStateFlow(SettingsData(xSearchEnabled = true)),
                 transientXSearchState = transient,
                 currentXApiKey = MutableStateFlow(""),
-                isSignedInProvider = { true },
-                onSuccess = { saved = true },
+                callbacks =
+                    XSearchPersistedSaveCallbacks(
+                        isSignedInProvider = { true },
+                        onSuccess = { saved = true },
+                    ),
             )
             advanceUntilIdle()
 
@@ -374,8 +416,11 @@ class SettingsSearchDelegateTest {
                     },
                 transientXSearchState = transient,
                 currentXApiKey = MutableStateFlow(""),
-                isSignedInProvider = { signedIn },
-                onSuccess = { saved = true },
+                callbacks =
+                    XSearchPersistedSaveCallbacks(
+                        isSignedInProvider = { signedIn },
+                        onSuccess = { saved = true },
+                    ),
             )
             advanceUntilIdle()
 
@@ -391,8 +436,11 @@ class SettingsSearchDelegateTest {
                 persistedSettings = flow { throw IllegalStateException("prefs boom") },
                 transientXSearchState = MutableStateFlow(XSearchTransientState(enabled = true)),
                 currentXApiKey = MutableStateFlow(""),
-                isSignedInProvider = { true },
-                onSuccess = {},
+                callbacks =
+                    XSearchPersistedSaveCallbacks(
+                        isSignedInProvider = { true },
+                        onSuccess = {},
+                    ),
             )
             advanceUntilIdle()
 

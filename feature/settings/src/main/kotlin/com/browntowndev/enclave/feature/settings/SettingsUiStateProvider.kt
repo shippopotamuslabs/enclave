@@ -21,7 +21,7 @@ import javax.inject.Inject
 
 private const val STATE_SHARING_TIMEOUT_MS = 5_000L
 
-// ENC-1060 (LongParameterList, 14 params): Cohesive input contract for settings-screen state assembly.; grouping rejected: splitting the source list would scatter the one uiState path this type owns.
+// ENC-1438 (LongParameterList, 14 params): Cohesive input contract for settings-screen state assembly.; grouping rejected: splitting the source list would scatter the one uiState path this type owns.
 @Suppress("LongParameterList")
 internal class SettingsUiStateProvider
     @Inject
@@ -110,13 +110,14 @@ internal class SettingsUiStateProvider
                 syncIndexingStatus = observeEmbeddingProgress.syncIndexingStatus,
                 syncRetryRequired = transientState.syncRetryRequired,
                 isGoogleSignInInFlight = transientState.isGoogleSignInInFlight,
-                accountSwitchWipe = combine(
-                    transientState.pendingAccountSwitchWipe,
-                    transientState.isAccountSwitchWipeRunning,
-                    transientState.accountSwitchWipeLocalDataMayBeDeleted,
-                ) { pendingWipe, wipeRunning, wipeMayBeDeleted ->
-                    AccountSwitchWipeState(pendingWipe, wipeRunning, wipeMayBeDeleted)
-                },
+                accountSwitchWipe =
+                    combine(
+                        transientState.pendingAccountSwitchWipe,
+                        transientState.isAccountSwitchWipeRunning,
+                        transientState.accountSwitchWipeLocalDataMayBeDeleted,
+                    ) { pendingWipe, wipeRunning, wipeMayBeDeleted ->
+                        AccountSwitchWipeState(pendingWipe, wipeRunning, wipeMayBeDeleted)
+                    },
                 usageSpendSummary = usageSpendSummaryFlow,
                 providedMonthlyUsageResult = providedMonthlyUsageFlow,
                 modelPackRows = modelPackRowsFlow,

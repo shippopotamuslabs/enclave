@@ -2,7 +2,6 @@ package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.application.usecase.share.ImportSharedChatUseCase
 import com.browntowndev.enclave.application.usecase.share.ShareChatUseCase
-import com.browntowndev.enclave.application.usecase.share.ShareFailureException
 import com.browntowndev.enclave.application.usecase.share.ShareFailureKind
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -10,8 +9,6 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.share.ShareOption
 import com.browntowndev.enclave.domain.model.share.SharedChat
-import com.browntowndev.enclave.feature.chat.chatFailureErrorType
-import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.feature.chat.ShareState
 import com.browntowndev.enclave.feature.chat.ShareUiEvent
 import com.browntowndev.enclave.feature.chat.mapping.ShareErrorCopyMapper
@@ -28,8 +25,6 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pure presentation controller (ENC-525 classification): share/import flows run entirely behind ShareChatUseCase/ImportSharedChatUseCase. */
-// ENC-943 (TooManyFunctions, 11 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-@Suppress("TooManyFunctions")
 class ChatShareCoordinator
     @Inject
     constructor(
@@ -43,6 +38,11 @@ class ChatShareCoordinator
 
         private val _shareState = MutableStateFlow<ShareState>(ShareState.Idle)
         val shareState: StateFlow<ShareState> = _shareState.asStateFlow()
+
+        private val failureReporter =
+            ChatShareFailureReporter(errorHandler) { copy ->
+                _shareState.value = ShareState.Error(copy)
+            }
 
         private val _shareUiEvents = Channel<ShareUiEvent>(Channel.BUFFERED)
         val shareUiEvents: Flow<ShareUiEvent> = _shareUiEvents.receiveAsFlow()
@@ -110,7 +110,7 @@ class ChatShareCoordinator
                         _shareState.value = ShareState.Success(sharedChat.shareUrl)
                         _shareUiEvents.trySend(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
                     }.onFailure { error ->
-                        reportShareFailure(error, operationName = "chat.share.create")
+                        failureReporter.report(error, operationName = "chat.share.create")
                     }
             }
         }
@@ -135,7 +135,7 @@ class ChatShareCoordinator
                         _shareState.value = ShareState.Success(sharedChat.shareUrl)
                         _shareUiEvents.trySend(ShareUiEvent.OpenShareSheet(sharedChat.shareUrl))
                     }.onFailure { error ->
-                        reportShareFailure(error, operationName = "chat.share.create")
+                        failureReporter.report(error, operationName = "chat.share.create")
                     }
             }
         }
@@ -160,7 +160,7 @@ class ChatShareCoordinator
                         if (!isStaleLoad(generation)) applyLoadedSharedChat(sharedChat)
                     }.onFailure { error ->
                         if (!isStaleLoad(generation)) {
-                            reportShareFailure(error, operationName = "chat.share.load")
+                            failureReporter.report(error, operationName = "chat.share.load")
                         }
                     }
             }
@@ -243,25 +243,4 @@ class ChatShareCoordinator
             _shareState.value = ShareState.Idle
         }
 
-        /**
-         * Maps the typed share failure to presentation copy (ENC-275), records
-         * it once as an expected failure at the shell handler, and shows the
-         * same copy in the share sheet error state.
-         */
-        private fun reportShareFailure(
-            error: Throwable,
-            operationName: String,
-        ) {
-            val kind =
-                (error as? ShareFailureException)?.kind ?: ShareFailureKind.GENERIC
-            val copy = ShareErrorCopyMapper.userMessageFor(kind)
-            errorHandler.handleChatFailure(
-                operationName = operationName,
-                userMessage = copy,
-                cause = error.cause ?: error,
-                devMessage = null,
-                errorType = chatFailureErrorType(error),
-            )
-            _shareState.value = ShareState.Error(copy)
-        }
     }

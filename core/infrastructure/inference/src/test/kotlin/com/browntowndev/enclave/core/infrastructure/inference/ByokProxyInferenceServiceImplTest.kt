@@ -54,10 +54,13 @@ class ByokProxyInferenceServiceImplTest {
                     .build()
             }
         return ByokProxyInferenceServiceImpl(
-            vaultCredentialId = "cred-42",
-            provider = provider,
-            modelId = "gpt-5",
-            modelType = ModelType.MAIN,
+            identity =
+                ByokProxyIdentity(
+                    vaultCredentialId = "cred-42",
+                    provider = provider,
+                    modelId = "gpt-5",
+                    modelType = ModelType.MAIN,
+                ),
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(),
             telemetry = FakeTelemetry(),
@@ -147,10 +150,13 @@ class ByokProxyInferenceServiceImplTest {
 
         val custom =
             ByokProxyInferenceServiceImpl(
-                vaultCredentialId = "cred-42",
-                provider = ApiProvider.OPENROUTER,
-                modelId = "nvidia/nemotron-3.5-lightning:free",
-                modelType = ModelType.DEFAULT,
+                identity =
+                    ByokProxyIdentity(
+                        vaultCredentialId = "cred-42",
+                        provider = ApiProvider.OPENROUTER,
+                        modelId = "nvidia/nemotron-3.5-lightning:free",
+                        modelType = ModelType.DEFAULT,
+                    ),
                 tokenPort = FakeProvidedInferenceTokenPort("tok"),
                 endpointPort = FakeProvidedEndpointsPort(),
                 telemetry = FakeTelemetry(),

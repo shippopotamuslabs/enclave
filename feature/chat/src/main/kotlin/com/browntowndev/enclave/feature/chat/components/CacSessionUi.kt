@@ -31,7 +31,7 @@ private fun RefreshChooserOnResume(onResume: () -> Unit) {
     }
 }
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): chooser bottom-sheet hoisting surface forwarded to CacSessionChooserContent; grouping would scatter the distinct environment/repo-picker steps.
 @Suppress("LongParameterList")
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable

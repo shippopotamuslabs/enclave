@@ -44,6 +44,7 @@ private const val ASSIGNMENT_STATE_SHARING_TIMEOUT_MS = 5_000L
  * its transient flow lives in [AssignmentStateHolder], shared with
  * [SettingsViewModel] for the assembled enabled-models slice.
  */
+
 /**
  * Observe-style use cases for this destination, bundled so the Hilt
  * constructor stays under the parameter limit (ENC-897).
@@ -126,9 +127,7 @@ internal class ModelConfigurationViewModel
          * change. Non-picker slots and a closed dialog emit no rows.
          */
         @OptIn(ExperimentalCoroutinesApi::class)
-        private fun mediaPickerAssetsFlow(
-            useCases: SettingsUseCases,
-        ): Flow<List<MediaProviderAssetUi>> =
+        private fun mediaPickerAssetsFlow(useCases: SettingsUseCases): Flow<List<MediaProviderAssetUi>> =
             combine(
                 assignmentHolder.assignmentsState,
                 useCases.assignments.getDefaultModels(),
@@ -207,6 +206,20 @@ internal class ModelConfigurationViewModel
                 enabledModelsTransient = assignmentHolder.enabledModelsTransient,
                 assignmentsDelegate = assignmentsDelegate,
             )
+
+        val enabledModelToggleHandlers =
+            EnabledModelToggleHandlers(
+                scope = viewModelScope,
+                enabledModelsTransient = assignmentHolder.enabledModelsTransient,
+                assignmentsDelegate = assignmentsDelegate,
+            )
+
+        val enabledMediaSearchHandlers =
+            EnabledMediaSearchHandlers(
+                scope = viewModelScope,
+                enabledModelsTransient = assignmentHolder.enabledModelsTransient,
+                assignmentsDelegate = assignmentsDelegate,
+            )
     }
 
 /**
@@ -215,15 +228,12 @@ internal class ModelConfigurationViewModel
  * off [ModelConfigurationViewModel] so the ViewModel stays under the
  * TooManyFunctions threshold with plain functions only.
  */
-// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
-@Suppress("TooManyFunctions")
 internal class EnabledModelsHandlers(
     private val scope: CoroutineScope,
     private val enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
     private val assignmentsDelegate: SettingsAssignmentsDelegate,
 ) {
-    fun onEnabledModelsEntered() =
-        assignmentsDelegate.onEnabledModelsEntered(enabledModelsTransient)
+    fun onEnabledModelsEntered() = assignmentsDelegate.onEnabledModelsEntered(enabledModelsTransient)
 
     fun onEnabledModelsSourceTabChange(sourceTab: EnabledModelsSourceTabUi) =
         assignmentsDelegate.onEnabledModelsSourceTabChange(enabledModelsTransient, sourceTab)
@@ -250,63 +260,7 @@ internal class EnabledModelsHandlers(
     fun onEnabledModelsEnabledOnlyChange(enabledOnly: Boolean) =
         assignmentsDelegate.onEnabledModelsEnabledOnlyChange(enabledModelsTransient, enabledOnly)
 
-    fun onToggleEnabledModel(
-        modelId: String,
-        enabled: Boolean,
-    ) = assignmentsDelegate.onToggleEnabledModel(
-        scope,
-        enabledModelsTransient,
-        modelId,
-        enabled,
-    )
+    fun onRetryEnabledModelsCatalog() = assignmentsDelegate.onRetryEnabledModelsCatalog(scope, enabledModelsTransient)
 
-    fun onToggleByokModelEnabled(
-        configId: String,
-        enabled: Boolean,
-    ) = assignmentsDelegate.onToggleByokModelEnabled(
-        scope,
-        enabledModelsTransient,
-        configId,
-        enabled,
-    )
-
-    fun onToggleLocalModelEnabled(
-        configId: String,
-        enabled: Boolean,
-    ) = assignmentsDelegate.onToggleLocalModelEnabled(
-        scope,
-        enabledModelsTransient,
-        configId,
-        enabled,
-    )
-
-    fun onToggleProvidedMediaModelEnabled(
-        modelId: String,
-        enabled: Boolean,
-    ) = assignmentsDelegate.onToggleProvidedMediaModelEnabled(
-        scope,
-        enabledModelsTransient,
-        modelId,
-        enabled,
-    )
-
-    fun onRetryProvidedMediaCatalog() =
-        assignmentsDelegate.onRetryProvidedMediaCatalog(scope, enabledModelsTransient)
-
-    fun onMediaSearchQueryChange(query: String) =
-        assignmentsDelegate.onMediaSearchQueryChange(enabledModelsTransient, query)
-
-    fun onMediaSearchCategoryChange(category: String?) =
-        assignmentsDelegate.onMediaSearchCategoryChange(enabledModelsTransient, category)
-
-    fun onMediaSearchStatusFilterChange(statusFilter: String) =
-        assignmentsDelegate.onMediaSearchStatusFilterChange(enabledModelsTransient, statusFilter)
-
-    fun onMediaSearchSubmit() = assignmentsDelegate.onMediaSearchSubmit(scope, enabledModelsTransient)
-
-    fun onRetryEnabledModelsCatalog() =
-        assignmentsDelegate.onRetryEnabledModelsCatalog(scope, enabledModelsTransient)
-
-    fun onRefreshEnabledModelsCatalog() =
-        assignmentsDelegate.onRefreshEnabledModelsCatalog(scope, enabledModelsTransient)
+    fun onRefreshEnabledModelsCatalog() = assignmentsDelegate.onRefreshEnabledModelsCatalog(scope, enabledModelsTransient)
 }

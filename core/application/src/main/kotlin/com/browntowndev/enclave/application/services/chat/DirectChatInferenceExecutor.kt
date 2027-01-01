@@ -51,6 +51,7 @@ import kotlinx.coroutines.flow.flowOn
 import java.util.concurrent.CancellationException
 import javax.inject.Inject
 
+// ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
 @Suppress("LongParameterList")
 /**
  * Executes single-model inference directly in the caller's coroutine scope.

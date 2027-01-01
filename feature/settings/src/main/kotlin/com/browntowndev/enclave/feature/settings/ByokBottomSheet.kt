@@ -36,7 +36,7 @@ private sealed interface ByokSheetView {
     ) : ByokSheetView
 }
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,38 +169,41 @@ private fun ByokConfigBranch(
 ) {
     ByokConfigListView(
         asset = state.asset,
-        onDismiss = callbacks.onDismiss,
-        onBack = { callbacks.onSelectApiModelAsset(null) },
-        onEditAsset = {
-            callbacks.hideAndNavigate {
-                callbacks.onSelectApiModelConfig(null)
-                callbacks.onNavigateToByokConfigure()
-            }
-        },
-        onRequestDeleteAsset = { asset ->
-            callbacks.onRequestDeleteTarget(ByokDeleteTarget.Asset.fromUiAsset(asset))
-        },
-        onEditConfig = { config ->
-            callbacks.hideAndNavigate {
-                callbacks.onSelectApiModelConfig(config)
-                callbacks.onNavigateToByokConfigure()
-            }
-        },
-        onRequestDeleteConfig = { config ->
-            callbacks.onRequestDeleteTarget(ByokDeleteTarget.Config(config.id, config.displayName))
-        },
-        onAddConfig = {
-            callbacks.hideAndNavigate {
-                callbacks.onSelectApiModelConfig(
-                    freshApiPresetDraft(
-                        state.asset.provider
-                            .toDomain()
-                            .toAssignmentUi(),
-                    ),
-                )
-                callbacks.onNavigateToByokConfigure()
-            }
-        },
+        callbacks =
+            ByokConfigListCallbacks(
+                onDismiss = callbacks.onDismiss,
+                onBack = { callbacks.onSelectApiModelAsset(null) },
+                onEditAsset = {
+                    callbacks.hideAndNavigate {
+                        callbacks.onSelectApiModelConfig(null)
+                        callbacks.onNavigateToByokConfigure()
+                    }
+                },
+                onRequestDeleteAsset = { asset ->
+                    callbacks.onRequestDeleteTarget(ByokDeleteTarget.Asset.fromUiAsset(asset))
+                },
+                onEditConfig = { config ->
+                    callbacks.hideAndNavigate {
+                        callbacks.onSelectApiModelConfig(config)
+                        callbacks.onNavigateToByokConfigure()
+                    }
+                },
+                onRequestDeleteConfig = { config ->
+                    callbacks.onRequestDeleteTarget(ByokDeleteTarget.Config(config.id, config.displayName))
+                },
+                onAddConfig = {
+                    callbacks.hideAndNavigate {
+                        callbacks.onSelectApiModelConfig(
+                            freshApiPresetDraft(
+                                state.asset.provider
+                                    .toDomain()
+                                    .toAssignmentUi(),
+                            ),
+                        )
+                        callbacks.onNavigateToByokConfigure()
+                    }
+                },
+            ),
     )
 }
 
@@ -211,24 +214,27 @@ private fun ByokAssetBranch(
 ) {
     ByokAssetListView(
         apiModels = uiState.apiProvidersSheet.assets,
-        onDismiss = callbacks.onDismiss,
-        onSelectAsset = { asset -> callbacks.onSelectApiModelAsset(asset) },
-        onEditAsset = { asset ->
-            callbacks.hideAndNavigate {
-                callbacks.onSelectApiModelAsset(asset)
-                callbacks.onSelectApiModelConfig(null)
-                callbacks.onNavigateToByokConfigure()
-            }
-        },
-        onRequestDeleteAsset = { asset ->
-            callbacks.onRequestDeleteTarget(ByokDeleteTarget.Asset.fromUiAsset(asset))
-        },
-        onAddAsset = {
-            callbacks.hideAndNavigate {
-                callbacks.onStartCreateApiModelAsset()
-                callbacks.onNavigateToByokConfigure()
-            }
-        },
+        callbacks =
+            ByokAssetListCallbacks(
+                onDismiss = callbacks.onDismiss,
+                onSelectAsset = { asset -> callbacks.onSelectApiModelAsset(asset) },
+                onEditAsset = { asset ->
+                    callbacks.hideAndNavigate {
+                        callbacks.onSelectApiModelAsset(asset)
+                        callbacks.onSelectApiModelConfig(null)
+                        callbacks.onNavigateToByokConfigure()
+                    }
+                },
+                onRequestDeleteAsset = { asset ->
+                    callbacks.onRequestDeleteTarget(ByokDeleteTarget.Asset.fromUiAsset(asset))
+                },
+                onAddAsset = {
+                    callbacks.hideAndNavigate {
+                        callbacks.onStartCreateApiModelAsset()
+                        callbacks.onNavigateToByokConfigure()
+                    }
+                },
+            ),
     )
 }
 

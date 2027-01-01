@@ -12,15 +12,11 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveApiKeyField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveToggleRow
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 fun SearchSkillConfigurationForm(
     state: SearchSkillEditorUiState,
     apiKey: String,
-    onEnabledChange: (Boolean) -> Unit,
-    onApiKeyChange: (String) -> Unit,
-    onClearSavedKey: () -> Unit,
+    callbacks: SearchSkillFormCallbacks,
     isSignedIn: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -31,7 +27,7 @@ fun SearchSkillConfigurationForm(
             title = "Enable Web Search",
             subtitle = "Supported models can call the Tavily-backed search skill when this is on.",
             checked = state.enabled && isToggleActionable,
-            onCheckedChange = onEnabledChange,
+            onCheckedChange = callbacks.onEnabledChange,
             enabled = isToggleActionable,
             modifier = Modifier.padding(top = 16.dp),
         )
@@ -39,9 +35,9 @@ fun SearchSkillConfigurationForm(
         EnclaveApiKeyField(
             label = "Tavily API Key",
             value = apiKey,
-            onValueChange = onApiKeyChange,
+            onValueChange = callbacks.onApiKeyChange,
             keyPresent = state.tavilyKeyPresent,
-            onClearKey = onClearSavedKey,
+            onClearKey = callbacks.onClearSavedKey,
             hintWhenEmpty = "Sign in to enable web search, or save a Tavily key to use your own.",
             modifier = Modifier.fillMaxWidth(),
         )

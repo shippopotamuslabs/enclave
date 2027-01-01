@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.feature.chat.delegates.SendMessageRequest
+
 import androidx.lifecycle.SavedStateHandle
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
@@ -74,11 +76,14 @@ class InferenceOrchestratorSendResponseModeTest {
             launch {
                 orchestrator.sendMessage(
                     scope = this,
-                    input = "Hi",
-                    responseMode = responseMode,
-                    selectedImageUris = emptyList(),
-                    fileAttachments = emptyList(),
-                    initialChatId = null,
+                    request =
+                        SendMessageRequest(
+                            input = "Hi",
+                            responseMode = responseMode,
+                            selectedImageUris = emptyList(),
+                            fileAttachments = emptyList(),
+                            initialChatId = null,
+                        ),
                     onInputCleared = {},
                 )
             }
@@ -99,11 +104,14 @@ class InferenceOrchestratorSendResponseModeTest {
             launch {
                 orchestrator.sendMessage(
                     scope = this,
-                    input = "Hi",
-                    responseMode = ChatResponseMode.Default,
-                    selectedImageUris = emptyList(),
-                    fileAttachments = emptyList(),
-                    initialChatId = null,
+                    request =
+                        SendMessageRequest(
+                            input = "Hi",
+                            responseMode = ChatResponseMode.Default,
+                            selectedImageUris = emptyList(),
+                            fileAttachments = emptyList(),
+                            initialChatId = null,
+                        ),
                     onInputCleared = {},
                 )
             }

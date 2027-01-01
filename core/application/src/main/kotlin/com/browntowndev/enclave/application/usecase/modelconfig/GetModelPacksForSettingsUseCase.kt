@@ -1,25 +1,26 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
-import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
-import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
-import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
-import com.browntowndev.enclave.domain.model.download.ModelPack
-import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
-import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
-import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
-import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
-import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.domain.model.download.resolveOptionalPackSettingsState
-import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
+import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
+import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
+import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
+import com.browntowndev.enclave.domain.model.download.ModelPack
+import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.OptionalPackSettingsInput
+import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackSettingsState
+import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import javax.inject.Inject
 
 data class ModelPackSettingsRow(
@@ -38,7 +39,7 @@ data class ModelPackSettingsRow(
 )
 
 open class GetModelPacksForSettingsUseCase
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1432 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -74,31 +75,33 @@ open class GetModelPacksForSettingsUseCase
             val presentUtilityTypes =
                 utilityModelRepository.getAllActive().mapTo(mutableSetOf()) { it.utilityType }
 
-            return packs.map { pack ->
-                buildModelPackSettingsRow(
-                    pack = pack,
-                    catalog = catalog,
-                    capabilities = capabilities,
+            val inputs =
+                PackRowInputs(
                     decisions = decisions,
                     failedShas = failedShas,
                     presentUtilityTypes = presentUtilityTypes,
                     softDeletedDiffusionShas = softDeletedDiffusionShas,
                     sd15CpuFallbackActive = sd15CpuFallbackActive,
                 )
+            return packs.map { pack ->
+                buildModelPackSettingsRow(pack, catalog, capabilities, inputs)
             }
         }
 
-        // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
+        /** Catalog-state inputs shared by every pack row in one pass (ENC-1432 grouping). */
+        private data class PackRowInputs(
+            val decisions: Map<String, OptionalPackDecision>,
+            val failedShas: Set<String>,
+            val presentUtilityTypes: Set<UtilityType>,
+            val softDeletedDiffusionShas: Set<String>,
+            val sd15CpuFallbackActive: Boolean,
+        )
+
         private suspend fun buildModelPackSettingsRow(
             pack: ModelPack,
             catalog: ParsedModelCatalog?,
             capabilities: LocalImageGenerationCapabilities,
-            decisions: Map<String, OptionalPackDecision>,
-            failedShas: Set<String>,
-            presentUtilityTypes: Set<UtilityType>,
-            softDeletedDiffusionShas: Set<String>,
-            sd15CpuFallbackActive: Boolean,
+            inputs: PackRowInputs,
         ): ModelPackSettingsRow {
             val completeness =
                 if (catalog != null) {
@@ -107,18 +110,20 @@ open class GetModelPacksForSettingsUseCase
                     modelPackVerifier.verifyPack(pack, capabilities)
                 } ?: incompleteCompleteness(pack)
             val diffusionSoftDeleted =
-                pack.diffusionMemberSha256()?.let { it in softDeletedDiffusionShas } ?: false
+                pack.diffusionMemberSha256()?.let { it in inputs.softDeletedDiffusionShas } ?: false
             val areUtilityRegistryEntriesAbsent =
-                pack.areUtilityRegistryEntriesAbsent { it in presentUtilityTypes }
+                pack.areUtilityRegistryEntriesAbsent { it in inputs.presentUtilityTypes }
             val (isEligible, disabledReason) = packEligibility(pack.packId, capabilities)
             val settingsState =
                 resolveOptionalPackSettingsState(
-                    decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN,
-                    isComplete = completeness.isComplete,
-                    isDiffusionSoftDeleted = diffusionSoftDeleted,
-                    areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
-                    hasFailedDownload = pack.hasMemberShaIn(failedShas),
-                    isEligible = isEligible,
+                    OptionalPackSettingsInput(
+                        decision = inputs.decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN,
+                        isComplete = completeness.isComplete,
+                        isDiffusionSoftDeleted = diffusionSoftDeleted,
+                        areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
+                        hasFailedDownload = pack.hasMemberShaIn(inputs.failedShas),
+                        isEligible = isEligible,
+                    ),
                 )
             val displayPack =
                 if (pack.packId == LocalImagePackIds.SD15) {
@@ -126,7 +131,7 @@ open class GetModelPacksForSettingsUseCase
                         displayName =
                             LocalImageGenerationBackendLabels.sd15DeviceAware(
                                 pack.displayName,
-                                sd15CpuFallbackActive,
+                                inputs.sd15CpuFallbackActive,
                             ),
                     )
                 } else {
@@ -140,7 +145,7 @@ open class GetModelPacksForSettingsUseCase
                 showDownloadAction = settingsState.showDownloadAction,
                 disabledReason = disabledReason,
                 isEligible = isEligible,
-                sd15CpuFallbackActive = sd15CpuFallbackActive,
+                sd15CpuFallbackActive = inputs.sd15CpuFallbackActive,
                 status = settingsState.status,
             )
         }

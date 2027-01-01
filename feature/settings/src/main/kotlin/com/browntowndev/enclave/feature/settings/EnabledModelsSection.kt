@@ -1,4 +1,4 @@
-// ENC-943 (TooManyFunctions, 11 functions): Enabled Models section surface; grouping rejected: extracting would scatter this cohesive section surface across files callers must reach through.
+// ENC-1438 (TooManyFunctions): Enabled Models section file holds the tab lists, the shared section builder, the sheets host, and status views over EnabledModelsUiState; splitting was rejected as it would scatter one LazyColumn surface reached through EnabledModelsList
 @file:Suppress("TooManyFunctions")
 
 package com.browntowndev.enclave.feature.settings
@@ -58,8 +58,7 @@ private enum class EnabledModelsActiveSheet {
 }
 
 // Cloud/Media refresh failures must not render on BYOK or Local surfaces; only toggle blocks show there.
-internal fun EnabledModelsBlockedReason?.toggleBlockedMessage(): String? =
-    (this as? EnabledModelsBlockedReason.ToggleBlocked)?.message
+internal fun EnabledModelsBlockedReason?.toggleBlockedMessage(): String? = (this as? EnabledModelsBlockedReason.ToggleBlocked)?.message
 
 internal fun enabledModelsEmptyText(
     state: EnabledModelsUiState,
@@ -145,10 +144,13 @@ internal fun EnabledModelsList(
     EnabledModelsSheets(
         state = state,
         activeSheet = activeSheet,
-        onLabToggle = actions.onLabToggle,
-        onSelectAllLabs = actions.onSelectAllLabs,
-        onSortSelection = actions.onSortSelection,
-        onDismiss = { activeSheet = null },
+        actions =
+            EnabledModelsSheetActions(
+                onLabToggle = actions.onLabToggle,
+                onSelectAllLabs = actions.onSelectAllLabs,
+                onSortSelection = actions.onSortSelection,
+                onDismiss = { activeSheet = null },
+            ),
     )
     val sourceTabs = EnabledModelsSourceTabUi.entries
     Column(
@@ -243,19 +245,25 @@ private fun LazyListScope.cloudTabItems(
         )
     }
     modelSection(
-        keyPrefix = "cloud-enabled-",
-        title = "Enabled",
-        count = state.cloud.enabledCount,
-        caption = ENABLED_MODELS_PINNED_CAPTION,
+        header =
+            EnabledModelsSectionHeader(
+                keyPrefix = "cloud-enabled-",
+                title = "Enabled",
+                count = state.cloud.enabledCount,
+                caption = ENABLED_MODELS_PINNED_CAPTION,
+                emptyText = "No enabled models yet.",
+            ),
         models = state.cloud.enabledModels,
         onToggle = actions.onToggleEnabledModel,
         onOpenModel = actions.onOpenProvidedModel,
-        emptyText = "No enabled models yet.",
     )
     modelSection(
-        keyPrefix = "cloud-trending-",
-        title = "Trending",
-        caption = ENABLED_MODELS_TRENDING_CLOUD_CAPTION,
+        header =
+            EnabledModelsSectionHeader(
+                keyPrefix = "cloud-trending-",
+                title = "Trending",
+                caption = ENABLED_MODELS_TRENDING_CLOUD_CAPTION,
+            ),
         models = state.cloud.trendingModels,
         onToggle = actions.onToggleEnabledModel,
         onOpenModel = actions.onOpenProvidedModel,
@@ -322,17 +330,23 @@ private fun LazyListScope.mediaTabItems(
         )
     }
     modelSection(
-        keyPrefix = "media-enabled-",
-        title = "Enabled",
-        caption = ENABLED_MODELS_PINNED_CAPTION,
+        header =
+            EnabledModelsSectionHeader(
+                keyPrefix = "media-enabled-",
+                title = "Enabled",
+                caption = ENABLED_MODELS_PINNED_CAPTION,
+                emptyText = "No enabled models yet.",
+            ),
         models = state.media.rows.enabledModels,
         onToggle = actions.onToggleProvidedMediaModelEnabled,
-        emptyText = "No enabled models yet.",
     )
     modelSection(
-        keyPrefix = "media-trending-",
-        title = "Trending",
-        caption = ENABLED_MODELS_TRENDING_MEDIA_CAPTION,
+        header =
+            EnabledModelsSectionHeader(
+                keyPrefix = "media-trending-",
+                title = "Trending",
+                caption = ENABLED_MODELS_TRENDING_MEDIA_CAPTION,
+            ),
         models = state.media.rows.trendingModels,
         onToggle = actions.onToggleProvidedMediaModelEnabled,
     )
@@ -340,7 +354,8 @@ private fun LazyListScope.mediaTabItems(
         EnabledModelsCountSectionHeader(
             title = "Search",
             count =
-                state.media.search.results.size.takeIf { state.media.search.status == MediaSearchStatusUi.LOADED },
+                state.media.search.results.size
+                    .takeIf { state.media.search.status == MediaSearchStatusUi.LOADED },
         )
     }
     item(key = "media-search-controls") {
@@ -463,13 +478,16 @@ private fun LazyListScope.sourcePinnedItems(
         }
     }
     modelSection(
-        keyPrefix = "${keyPrefix}pinned-",
-        title = "Enabled",
-        count = section.enabledCount,
-        caption = ENABLED_MODELS_PINNED_CAPTION,
+        header =
+            EnabledModelsSectionHeader(
+                keyPrefix = "${keyPrefix}pinned-",
+                title = "Enabled",
+                count = section.enabledCount,
+                caption = ENABLED_MODELS_PINNED_CAPTION,
+                emptyText = "No enabled models yet.",
+            ),
         models = section.enabledModels,
         onToggle = onToggle,
-        emptyText = "No enabled models yet.",
     )
 }
 
@@ -509,13 +527,16 @@ private fun LazyListScope.localOnlyTabItems(
         }
     }
     modelSection(
-        keyPrefix = "local-only-enabled-",
-        title = "Enabled",
-        count = state.local.enabledCount,
-        caption = ENABLED_MODELS_PINNED_CAPTION,
+        header =
+            EnabledModelsSectionHeader(
+                keyPrefix = "local-only-enabled-",
+                title = "Enabled",
+                count = state.local.enabledCount,
+                caption = ENABLED_MODELS_PINNED_CAPTION,
+                emptyText = "No enabled models yet.",
+            ),
         models = state.local.enabledModels,
         onToggle = onToggleLocalModelEnabled,
-        emptyText = "No enabled models yet.",
     )
     item(key = "enabled-models-local-header") {
         EnabledModelsCountSectionHeader(title = "Local", count = state.local.totalCount)
@@ -577,36 +598,39 @@ private fun LazyListScope.sourceTabSearchAndSortItems(
     }
 }
 
-// ENC-943 (LongParameterList, 8 params): Pinned and trending sections share this one header-and-rows surface.
-@Suppress("LongParameterList")
+/** Header identity and copy for one Enabled Models list section (ENC-1438 grouping). */
+private data class EnabledModelsSectionHeader(
+    val keyPrefix: String,
+    val title: String,
+    val count: Int? = null,
+    val caption: String? = null,
+    val emptyText: String? = null,
+)
+
 private fun LazyListScope.modelSection(
-    keyPrefix: String,
-    title: String,
-    count: Int? = null,
-    caption: String? = null,
+    header: EnabledModelsSectionHeader,
     models: List<EnabledModelUi>,
     onToggle: (String, Boolean) -> Unit,
     onOpenModel: ((String) -> Unit)? = null,
-    emptyText: String? = null,
 ) {
-    if (models.isEmpty() && emptyText == null) return
-    item(key = "${keyPrefix}header") {
+    if (models.isEmpty() && header.emptyText == null) return
+    item(key = "${header.keyPrefix}header") {
         EnabledModelsCountSectionHeader(
-            title = title,
-            count = count ?: models.size,
-            caption = caption,
+            title = header.title,
+            count = header.count ?: models.size,
+            caption = header.caption,
         )
     }
     if (models.isEmpty()) {
-        item(key = "${keyPrefix}empty") {
+        item(key = "${header.keyPrefix}empty") {
             Text(
-                text = emptyText.orEmpty(),
+                text = header.emptyText.orEmpty(),
                 style = EnclaveThemeAccessor.spec.typography.bodySmall,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
         }
     } else {
-        items(items = models, key = { model -> "$keyPrefix${model.id}" }) { model ->
+        items(items = models, key = { model -> "${header.keyPrefix}${model.id}" }) { model ->
             EnabledModelRow(
                 model = model,
                 onCheckedChange = { enabled -> onToggle(model.id, enabled) },
@@ -678,36 +702,41 @@ private fun EnabledOnlyChip(
     )
 }
 
+/** Lab/sort selection callbacks plus dismiss for the Enabled Models sheets (ENC-1438 grouping). */
+private data class EnabledModelsSheetActions(
+    val onLabToggle: (String) -> Unit,
+    val onSelectAllLabs: (Boolean) -> Unit,
+    val onSortSelection: (EnabledModelsSortOptionUi) -> Unit,
+    val onDismiss: () -> Unit,
+)
 
-// ENC-943: Compose hoisting surface for the modal provider picker and sort sheets.
-@Suppress("LongParameterList")
 @Composable
 private fun EnabledModelsSheets(
     state: EnabledModelsUiState,
     activeSheet: EnabledModelsActiveSheet?,
-    onLabToggle: (String) -> Unit,
-    onSelectAllLabs: (Boolean) -> Unit,
-    onSortSelection: (EnabledModelsSortOptionUi) -> Unit,
-    onDismiss: () -> Unit,
+    actions: EnabledModelsSheetActions,
 ) {
     EnabledProviderPickerIfVisible(
         show = activeSheet == EnabledModelsActiveSheet.PROVIDER,
-        labs = state.labs,
-        selectedLabs = state.selectedLabs,
-        onToggleLab = onLabToggle,
-        onSelectAllLabs = onSelectAllLabs,
-        onDismiss = onDismiss,
+        selection =
+            ProviderLabSelection(
+                labs = state.labs,
+                selectedLabs = state.selectedLabs,
+                onToggleLab = actions.onLabToggle,
+                onSelectAllLabs = actions.onSelectAllLabs,
+            ),
+        onDismiss = actions.onDismiss,
     )
     EnabledModelsSortIfVisible(
         show = activeSheet == EnabledModelsActiveSheet.SORT,
         sortOption = state.sortOption,
         sourceTab = state.sourceTab,
         onOptionSelected = { option ->
-            onSortSelection(option)
+            actions.onSortSelection(option)
             // Picking a new field dismisses; flipping the same field stays open.
-            if (option.sort != state.sortOption.sort) onDismiss()
+            if (option.sort != state.sortOption.sort) actions.onDismiss()
         },
-        onDismiss = onDismiss,
+        onDismiss = actions.onDismiss,
     )
 }
 

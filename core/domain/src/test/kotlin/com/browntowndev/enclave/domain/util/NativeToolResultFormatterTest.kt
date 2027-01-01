@@ -57,10 +57,12 @@ class NativeToolResultFormatterTest {
         // 1000 tokens context, 800 tokens used, 100 buffer = 100 available = 400 chars
         val truncated =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 1000,
-                estimatedUsedTokens = 800,
-                bufferTokens = 100,
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = resultJson,
+                    contextWindowTokens = 1000,
+                    estimatedUsedTokens = 800,
+                    bufferTokens = 100,
+                ),
             )
 
         val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -90,10 +92,12 @@ class NativeToolResultFormatterTest {
         // 500 tokens context, 400 used, 50 buffer = 50 available = 200 chars
         val truncated =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 500,
-                estimatedUsedTokens = 400,
-                bufferTokens = 50,
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = resultJson,
+                    contextWindowTokens = 500,
+                    estimatedUsedTokens = 400,
+                    bufferTokens = 50,
+                ),
             )
 
         val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -111,10 +115,12 @@ class NativeToolResultFormatterTest {
         // 1000 context, 950 used, 100 buffer = -50 available
         val truncated =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 1000,
-                estimatedUsedTokens = 950,
-                bufferTokens = 100,
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = resultJson,
+                    contextWindowTokens = 1000,
+                    estimatedUsedTokens = 950,
+                    bufferTokens = 100,
+                ),
             )
 
         assertEquals("""{"error": "cannot read page, context window too full"}""", truncated)
@@ -138,10 +144,12 @@ class NativeToolResultFormatterTest {
         // Our maxCharsPerResult uses maxOf(100, ...) so it should be 100 chars.
         val truncated =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 500,
-                estimatedUsedTokens = 400,
-                bufferTokens = 50,
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = resultJson,
+                    contextWindowTokens = 500,
+                    estimatedUsedTokens = 400,
+                    bufferTokens = 50,
+                ),
             )
 
         val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -161,9 +169,11 @@ class NativeToolResultFormatterTest {
         // 2000 context, 0 used, 1000 buffer = 1000 tokens = 4000 chars
         val truncated =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 2000,
-                estimatedUsedTokens = 0,
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = resultJson,
+                    contextWindowTokens = 2000,
+                    estimatedUsedTokens = 0,
+                ),
             )
 
         val payload = Json.parseToJsonElement(truncated).jsonObject
@@ -178,10 +188,12 @@ class NativeToolResultFormatterTest {
         // 1000 tokens context, 800 used, 100 buffer = 100 available = 400 chars budget.
         val truncated =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = invalidJson,
-                contextWindowTokens = 1000,
-                estimatedUsedTokens = 800,
-                bufferTokens = 100,
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = invalidJson,
+                    contextWindowTokens = 1000,
+                    estimatedUsedTokens = 800,
+                    bufferTokens = 100,
+                ),
             )
 
         assertTrue(truncated.length <= 400 + "... (truncated for context)".length)
@@ -203,12 +215,14 @@ class NativeToolResultFormatterTest {
         // 1000 tokens context, 800 used, 100 buffer = 100 available = 400 chars budget.
         val truncated =
             NativeToolResultFormatter.truncateToolResult(
-                resultJson = resultJson,
-                contextWindowTokens = 1000,
-                estimatedUsedTokens = 800,
-                bufferTokens = 100,
-                tokenCounter = failingCounter,
-                modelId = "test-model",
+                NativeToolResultFormatter.TruncateInput(
+                    resultJson = resultJson,
+                    contextWindowTokens = 1000,
+                    estimatedUsedTokens = 800,
+                    bufferTokens = 100,
+                    tokenCounter = failingCounter,
+                    modelId = "test-model",
+                ),
             )
 
         assertTrue(truncated.length <= 400 + "... (truncated for context)".length)

@@ -26,7 +26,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
  * disabled — with the optional label below. The whole column (tile and
  * label) fires [onClick].
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): media-overlay action button contract (icon/onClick/colors)
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveMediaActionButton(

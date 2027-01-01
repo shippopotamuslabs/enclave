@@ -15,7 +15,7 @@ import com.browntowndev.enclave.domain.model.download.ModelFileName
 import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelRegistry
 import kotlinx.coroutines.CancellationException
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1432 (LongParameterList): internal collaborator constructor: each parameter is a distinct port/use-case dependency
 @Suppress("LongParameterList")
 internal class FinalizeDownloadAssetSyncer(
     private val syncLocalModelRegistryUseCase: SyncLocalModelRegistryUseCase,

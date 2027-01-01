@@ -49,7 +49,7 @@ import com.browntowndev.enclave.domain.model.inference.TtsVoices
  * optional base URL, voice picker, and use-as-default. Hosts own chrome,
  * save enablement, and persistence.
  */
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): hoisted BYOK form state/callback surface shared by settings configure screens
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

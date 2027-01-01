@@ -17,7 +17,7 @@ interface PipelineExecutorPort {
      * @param userMessage The user's input text
      * @return Flow of MessageGenerationState for UI updates
      */
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1432 (LongParameterList): port contract: parameters are the call contract external implementers mirror
     @Suppress("LongParameterList")
     fun executePipeline(
         chatId: String,

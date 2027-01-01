@@ -35,18 +35,18 @@ private val INTERNET_DEPENDENT_TOOL_NAMES =
         ToolDefinition.X_TOOL_NAME_SET +
         ToolDefinition.CODING_TOOL_NAME_SET
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal class RustLoopToolDispatch(
-    private val toolExecutor: ToolExecutorPort,
-    private val provider: String,
-    private val modelType: ModelType,
-    private val toolActivationRegistry: ToolSessionActivationRegistry,
-    private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
-    private val deviceEnvironmentRepository: com.browntowndev.enclave.application.port.repository.DeviceEnvironmentPort,
-    private val agentLoopPort: AgentLoopPort,
-    private val cacCodingToolGate: CacCodingToolGate,
+    core: RustLoopToolCore,
+    services: RustLoopToolServices,
 ) {
+    private val toolExecutor = core.toolExecutor
+    private val provider = core.provider
+    private val modelType = core.modelType
+    private val toolActivationRegistry = core.toolActivationRegistry
+    private val searchToolsHostCoordinator = services.searchToolsHostCoordinator
+    private val deviceEnvironmentRepository = services.deviceEnvironmentRepository
+    private val agentLoopPort = services.agentLoopPort
+    private val cacCodingToolGate = services.cacCodingToolGate
 internal suspend fun codingGateResult(
     call: AgentToolCall,
     options: GenerationOptions,

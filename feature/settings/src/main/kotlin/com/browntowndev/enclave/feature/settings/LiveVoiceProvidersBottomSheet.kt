@@ -30,37 +30,31 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiveVoiceProvidersBottomSheet(
     uiState: SettingsUiState,
-    onDismiss: () -> Unit,
-    onNavigateToLiveVoiceConfigure: () -> Unit,
-    onStartCreateLiveVoiceProviderAsset: () -> Unit,
-    onSelectLiveVoiceProviderAsset: (LiveVoiceProviderAssetUi?) -> Unit,
-    onDeleteLiveVoiceProviderAsset: (String) -> Unit,
+    callbacks: LiveVoiceProviderSheetCallbacks,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteTarget by remember { mutableStateOf<LiveVoiceProviderAssetUi?>(null) }
 
-    val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
+    val hideAndNavigate = rememberHideAndNavigate(sheetState, callbacks.onDismiss)
 
     EnclaveModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = callbacks.onDismiss,
         sheetState = sheetState,
     ) {
         LiveVoiceProvidersSheetContent(
             assets = uiState.liveVoiceProvidersSheet.assets,
-            onDismiss = onDismiss,
+            onDismiss = callbacks.onDismiss,
             onSelectAsset = { asset ->
-                onSelectLiveVoiceProviderAsset(asset)
-                hideAndNavigate(onNavigateToLiveVoiceConfigure)
+                callbacks.onSelectLiveVoiceProviderAsset(asset)
+                hideAndNavigate(callbacks.onNavigateToLiveVoiceConfigure)
             },
             onAddAsset = {
-                onStartCreateLiveVoiceProviderAsset()
-                hideAndNavigate(onNavigateToLiveVoiceConfigure)
+                callbacks.onStartCreateLiveVoiceProviderAsset()
+                hideAndNavigate(callbacks.onNavigateToLiveVoiceConfigure)
             },
             onDeleteAssetRequest = { asset -> pendingDeleteTarget = asset },
         )
@@ -71,7 +65,7 @@ fun LiveVoiceProvidersBottomSheet(
                 message = "Delete ${asset.displayName}? This Live Voice provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteLiveVoiceProviderAsset(asset.id)
+                    callbacks.onDeleteLiveVoiceProviderAsset(asset.id)
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },
@@ -144,11 +138,14 @@ fun PreviewLiveVoiceProvidersBottomSheet() {
     EnclaveTheme {
         LiveVoiceProvidersBottomSheet(
             uiState = MockSettingsData.baseUiState,
-            onDismiss = {},
-            onNavigateToLiveVoiceConfigure = {},
-            onStartCreateLiveVoiceProviderAsset = {},
-            onSelectLiveVoiceProviderAsset = {},
-            onDeleteLiveVoiceProviderAsset = {},
+            callbacks =
+                LiveVoiceProviderSheetCallbacks(
+                    onDismiss = {},
+                    onNavigateToLiveVoiceConfigure = {},
+                    onStartCreateLiveVoiceProviderAsset = {},
+                    onSelectLiveVoiceProviderAsset = {},
+                    onDeleteLiveVoiceProviderAsset = {},
+                ),
         )
     }
 }

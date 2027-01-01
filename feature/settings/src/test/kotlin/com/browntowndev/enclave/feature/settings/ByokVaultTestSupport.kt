@@ -17,7 +17,6 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
@@ -50,8 +49,11 @@ internal interface ByokVaultTestSupport {
             scope = scope,
             apiState = apiState,
             currentApiKey = MutableStateFlow(apiKey),
-            onSuccess = { _, _ -> result.succeeded = true },
-            onShowSnackbar = { result.snackbar = it },
+            callbacks =
+                VaultSaveCallbacks(
+                    onSuccess = { _, _ -> result.succeeded = true },
+                    onShowSnackbar = { result.snackbar = it },
+                ),
             isSignedIn = isSignedIn,
         )
         return result

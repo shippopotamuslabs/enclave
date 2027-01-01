@@ -3,7 +3,7 @@ package com.browntowndev.enclave.domain.model.inference
 import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.config.MediaTask
 
-@Suppress("TooManyFunctions")
+// DeepSeek classification lives in DeepSeekModelPolicy and xAI classification in XaiModelPolicy (ENC-1431).
 object ApiProviderModelPolicy {
     fun supportsModelDiscovery(provider: ApiProvider): Boolean =
         provider == ApiProvider.OPENAI ||
@@ -14,59 +14,6 @@ object ApiProviderModelPolicy {
             provider == ApiProvider.FAL ||
             provider == ApiProvider.ZAI ||
             provider == ApiProvider.DEEPSEEK
-
-    fun isDeepSeekReasonerModel(modelId: String): Boolean =
-        normalizeDeepSeekModelId(modelId) == "deepseek-reasoner"
-
-    fun isDeepSeekChatModel(modelId: String): Boolean =
-        normalizeDeepSeekModelId(modelId) == "deepseek-chat"
-
-    fun isDeepSeekV4FamilyModel(modelId: String): Boolean =
-        normalizeDeepSeekModelId(modelId).startsWith("deepseek-v4")
-
-    fun isDeepSeekDirectReasoningEngaged(
-        modelId: String,
-        reasoningBudget: Int,
-    ): Boolean = isDeepSeekV4FamilyModel(modelId) && reasoningBudget > 0
-
-    fun supportsDeepSeekClientTools(modelId: String): Boolean =
-        !isDeepSeekReasonerModel(modelId)
-
-    fun shouldStripReasoningContentOnAssistantReplay(modelId: String): Boolean =
-        isDeepSeekReasonerModel(modelId)
-
-    fun shouldReplayExactReasoningContentOnToolTurns(
-        modelId: String,
-        reasoningBudget: Int,
-    ): Boolean = isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget)
-
-    fun deepSeekReasoningEffortForApi(effort: ApiReasoningEffort): String =
-        when (effort) {
-            ApiReasoningEffort.XHIGH -> "max"
-            ApiReasoningEffort.LOW,
-            ApiReasoningEffort.MEDIUM,
-            ApiReasoningEffort.HIGH,
-            -> "high"
-            ApiReasoningEffort.NONE -> "high"
-        }
-
-    fun isXaiMultiAgentModel(modelId: String): Boolean = modelId.matchesXaiMultiAgent()
-
-    fun isXaiGrok420ReasoningModel(modelId: String): Boolean = modelId.matchesXaiGrok420Reasoning()
-
-    fun isXaiGrok4ReasoningFamily(modelId: String): Boolean = modelId.matchesXaiGrok4ReasoningFamily()
-
-    fun isXaiGrok4NonReasoningFamily(modelId: String): Boolean = modelId.matchesXaiGrok4NonReasoningFamily()
-
-    fun isXaiGrok3MiniModel(modelId: String): Boolean = modelId.matchesXaiGrok3Mini()
-
-    fun isXaiGrok3Model(modelId: String): Boolean = modelId.matchesXaiGrok3()
-
-    fun isXaiReasoningModel(modelId: String): Boolean = modelId.matchesXaiReasoningModel()
-
-    fun isXaiGrok420Family(modelId: String): Boolean = modelId.matchesXaiGrok420Family()
-
-    fun isXaiChatReasoningContentModel(modelId: String): Boolean = modelId.matchesXaiChatReasoningContentModel()
 
     fun isOpenAiReasoningModel(modelId: String): Boolean {
         val normalized = modelId.substringAfterLast('/')
@@ -92,7 +39,7 @@ object ApiProviderModelPolicy {
         val reasoningPolicy = reasoningPolicy(provider = provider, modelId = modelId)
         return when (provider) {
             ApiProvider.DEEPSEEK ->
-                deepSeekParameterSupport(
+                DeepSeekModelPolicy.parameterSupport(
                     reasoningPolicy = reasoningPolicy,
                     modelId = modelId,
                     reasoningBudget = reasoningBudget,
@@ -102,57 +49,16 @@ object ApiProviderModelPolicy {
             ApiProvider.GOOGLE -> googleParameterSupport(reasoningPolicy = reasoningPolicy)
             ApiProvider.OPENAI if isOpenAiReasoningModel(modelId) ->
                 openAiReasoningParameterSupport(reasoningPolicy = reasoningPolicy)
-            ApiProvider.XAI -> xaiParameterSupport(reasoningPolicy = reasoningPolicy, modelId = modelId)
+            ApiProvider.XAI -> XaiModelPolicy.parameterSupport(reasoningPolicy = reasoningPolicy, modelId = modelId)
             else -> ApiModelParameterSupport(reasoningPolicy = reasoningPolicy)
         }
-    }
-
-    private fun deepSeekParameterSupport(
-        reasoningPolicy: ApiReasoningPolicy,
-        modelId: String,
-        reasoningBudget: Int,
-    ): ApiModelParameterSupport {
-        val hideSampling =
-            isDeepSeekReasonerModel(modelId) ||
-                isDeepSeekDirectReasoningEngaged(modelId, reasoningBudget)
-        return ApiModelParameterSupport(
-            reasoningPolicy = reasoningPolicy,
-            supportsTemperature = !hideSampling,
-            supportsTopP = !hideSampling,
-            supportsReasoningEffort = false,
-            supportsMaxTokens = true,
-        )
-    }
-
-    private fun xaiParameterSupport(
-        reasoningPolicy: ApiReasoningPolicy,
-        modelId: String,
-    ): ApiModelParameterSupport {
-        // xAI only accepts user-controlled reasoning effort on the grok-3-mini, grok-4.3, and multi-agent families.
-        val reasoningEffortSupported =
-            when {
-                isXaiGrok3MiniModel(modelId) -> true
-                isXaiMultiAgentModel(modelId) -> true
-                modelId.startsWith("grok-4.3") -> true
-                else -> false
-            }
-
-        return ApiModelParameterSupport(
-            reasoningPolicy = reasoningPolicy,
-            supportsMaxTokens = !isXaiMultiAgentModel(modelId) && !isXaiGrok420Family(modelId) && !modelId.startsWith("grok-4.3"),
-            supportsTopK = false,
-            supportsMinP = false,
-            supportsFrequencyPenalty = !isXaiReasoningModel(modelId),
-            supportsPresencePenalty = !isXaiReasoningModel(modelId),
-            supportsReasoningEffort = reasoningEffortSupported,
-        )
     }
 
     fun reasoningPolicy(
         provider: ApiProvider,
         modelId: String,
     ): ApiReasoningPolicy =
-        if (provider == ApiProvider.XAI && isXaiMultiAgentModel(modelId)) {
+        if (provider == ApiProvider.XAI && XaiModelPolicy.isXaiMultiAgentModel(modelId)) {
             ApiReasoningPolicy(
                 controlStyle = ApiReasoningControlStyle.XAI_MULTI_AGENT,
                 supportedEfforts = xaiMultiAgentEfforts,
@@ -178,8 +84,7 @@ object ApiProviderModelPolicy {
             )
         }
 
-    fun isGoogleTtsModelCandidate(modelId: String): Boolean =
-        modelId.endsWith("-tts") || modelId.endsWith("-tts-preview")
+    fun isGoogleTtsModelCandidate(modelId: String): Boolean = modelId.endsWith("-tts") || modelId.endsWith("-tts-preview")
 
     /**
      * Provider-level TTS candidacy for a single model id: Google matches the
@@ -204,8 +109,7 @@ object ApiProviderModelPolicy {
     fun filterTtsModels(
         models: List<DiscoveredApiModel>,
         provider: ApiProvider,
-    ): List<DiscoveredApiModel> =
-        models.filter { model -> isTtsModelCandidate(provider, model.id, model.isAudioGenerationCapable) }
+    ): List<DiscoveredApiModel> = models.filter { model -> isTtsModelCandidate(provider, model.id, model.isAudioGenerationCapable) }
 
     /**
      * Media-discovery candidacy shared by Settings and onboarding: the
@@ -240,5 +144,4 @@ object ApiProviderModelPolicy {
         } else {
             models + detail
         }
-
 }

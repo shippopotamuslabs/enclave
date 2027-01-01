@@ -24,6 +24,7 @@ import javax.inject.Singleton
 @Singleton
 class LibraryFolderRepositoryImpl
     // Hilt DI constructor: each parameter is a distinct DAO/port dependency.
+    // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(

@@ -75,7 +75,7 @@ class SensitivePersistenceSelfHealer
             val readRepairs: MutableList<SensitiveRoomReadRepair>?,
         )
 
-        // Public API preserves existing named parameters alongside legacy fallback list.
+        // ENC-1433: public API preserves named parameters alongside the legacy fallback list for LibraryLegacyAadRegistry callers.
         @Suppress("LongParameterList")
         fun decryptForReadWithLegacyFallback(
             ref: SensitiveFieldRef,
