@@ -115,6 +115,13 @@ private data class CacSessionDockState(
         )
 }
 
+/** Coordinator-owned callbacks the dock controller needs without holding shared state. */
+internal class CacSessionDockHooks(
+    val bindingProvider: () -> CacChatBinding?,
+    val derivedBannerProvider: () -> CacSessionBannerUi?,
+    val onDockedBanner: (CacSessionBannerUi) -> Unit,
+)
+
 /**
  * Session dock owned by [CacSessionCoordinator] (ENC-1425/ENC-1445): the
  * three-source fetch, branch reset, snapshot rule, and count derivation for
@@ -127,7 +134,7 @@ private data class CacSessionDockState(
  */
 internal class CacSessionDockController(
     private val uiState: MutableStateFlow<CacSessionUiState>,
-    private val shared: CacSessionSharedState,
+    private val hooks: CacSessionDockHooks,
     private val getCacSessionStateUseCase: GetCacSessionStateUseCase,
     private val fetchChatWorkingDiffUseCase: FetchChatWorkingDiffUseCase,
     private val fetchChatSessionPullRequestsUseCase: FetchChatSessionPullRequestsUseCase,
@@ -135,6 +142,12 @@ internal class CacSessionDockController(
 ) {
     private var dockState = CacSessionDockState()
     private var dockJob: Job? = null
+    private var boundScope: CoroutineScope? = null
+
+    /** Binds the long-lived scope once at coordinator start; refreshes launch on it. */
+    fun bindScope(scope: CoroutineScope) {
+        boundScope = scope
+    }
 
     /** Retained PR rows for the PRs pill tap (ENC-1428); null means never loaded. */
     val prRows: List<CacPrRowUi>?
@@ -181,11 +194,11 @@ internal class CacSessionDockController(
 
     /** Dock-sheet open (ENC-1426/1427/1428): clears the dedupe signature, then refreshes. */
     fun forceRefresh(
-        scope: CoroutineScope?,
         binding: CacChatBinding?,
+        phase: CacSessionPhaseUi?,
     ) {
         dockState = dockState.copy(signature = null)
-        binding?.let { triggerRefresh(scope, it) }
+        binding?.let { triggerRefresh(it, phase) }
     }
 
     /**
@@ -196,11 +209,11 @@ internal class CacSessionDockController(
      * the last good counts and never surface in the dock.
      */
     fun triggerRefresh(
-        scope: CoroutineScope?,
         binding: CacChatBinding,
+        phase: CacSessionPhaseUi?,
     ) {
         if (uiState.value.access != CacAccessUi.Live) return
-        val phase = shared.lastDerivedBanner?.phase ?: return
+        if (phase == null) return
         val signature =
             CacDockSignature(
                 chatId = binding.chatId,
@@ -209,8 +222,11 @@ internal class CacSessionDockController(
                 phase = phase,
             )
         if (signature == dockState.signature) return
+        // The signature is recorded before the bound-scope check on purpose:
+        // this order intentionally matches pre-refactor behavior, where a
+        // null scope consumed the signature without launching a fetch.
         dockState = dockState.copy(signature = signature)
-        val launchScope = scope ?: return
+        val launchScope = boundScope ?: return
         val generation = dockState.generation
         dockJob?.cancel()
         dockJob = launchScope.launch { refreshDock(binding, generation, signature) }
@@ -279,40 +295,70 @@ internal class CacSessionDockController(
         // First discovery (no previous branch) is not a change: nothing
         // stale renders yet, and the snapshot must not hide fresh steps.
         val branchChanged = newBranch != null && dockState.branch != null && newBranch != dockState.branch
-        if (branchChanged) {
-            // Branch-scoped reset (ENC-1425): counts from the previous
-            // branch must not render against the new one. This cycle's
-            // fresh values below repopulate what loaded.
-            dockState = dockState.clearedCounts()
-        }
+
+        // Compute the next values in locals and assign dockState exactly
+        // once. A branch change starts from the cleared holder (ENC-1425):
+        // counts from the previous branch must not render against the new
+        // one, and this cycle's fresh values below repopulate what loaded.
+        val base = if (branchChanged) dockState.clearedCounts() else dockState
+        var nextBranch = base.branch
+        var nextChangeRows = base.changeRows
+        var nextStepsSnapshot = base.stepsSnapshot
+        var nextStepsSnapshotPending = base.stepsSnapshotPending
+        var nextStepRows = base.stepRows
+        var nextPullRequests = base.pullRequests
+        var nextPrRows = base.prRows
         if (branchChanged && state == null) {
             // The state fetch failed this cycle, so no snapshot could be
             // captured: flag the next successful apply to snapshot its
             // set instead of showing the previous branch's todos.
-            dockState = dockState.copy(stepsSnapshotPending = true)
+            nextStepsSnapshotPending = true
         }
         if (pullRequests != null) {
             // A successful empty list clears the branch label too; a
             // failed fetch retains the last good branch and rows.
-            dockState =
-                dockState.copy(
-                    branch = newBranch,
-                    pullRequests =
-                        CacDockPullRequestsUi(
-                            total = pullRequests.size,
-                            open = pullRequests.count { it.state == GitHubPullRequestState.OPEN },
-                        ),
-                    prRows = pullRequests.map { it.toPrRowUi() },
+            nextBranch = newBranch
+            nextPullRequests =
+                CacDockPullRequestsUi(
+                    total = pullRequests.size,
+                    open = pullRequests.count { it.state == GitHubPullRequestState.OPEN },
                 )
+            nextPrRows = pullRequests.map { it.toPrRowUi() }
         }
         if (state != null) {
-            applyDockSteps(state.todos, branchChanged)
+            val todos = state.todos
+            if (branchChanged || nextStepsSnapshotPending) {
+                // Snapshot the set that arrived with (or first succeeds) the
+                // branch change: it is (or may still be) the previous
+                // branch's todos, so pill and rows stay hidden until a
+                // differing set is fetched. Counts derive from the rows.
+                nextStepsSnapshotPending = false
+                nextStepsSnapshot = todos
+                nextStepRows = emptyList()
+            } else if (nextStepsSnapshot != null && todos == nextStepsSnapshot) {
+                nextStepRows = emptyList()
+            } else {
+                nextStepsSnapshot = null
+                nextStepRows = todos.map { it.toStepRowUi() }
+            }
         }
         if (diff != null) {
-            dockState = dockState.copy(changeRows = diff.files.map { it.toChangeRowUi() })
+            nextChangeRows = diff.files.map { it.toChangeRowUi() }
         }
+
+        dockState =
+            dockState.copy(
+                branch = nextBranch,
+                changeRows = nextChangeRows,
+                stepsSnapshot = nextStepsSnapshot,
+                stepsSnapshotPending = nextStepsSnapshotPending,
+                stepRows = nextStepRows,
+                pullRequests = nextPullRequests,
+                prRows = nextPrRows,
+            )
         publishDockOutcome()
     }
+
 
     /**
      * Single dock publish (ENC-1426 correction): the docked banner and
@@ -323,11 +369,11 @@ internal class CacSessionDockController(
      */
     private fun publishDockOutcome() {
         val docked =
-            shared.lastBinding?.let { binding ->
-                shared.lastDerivedBanner?.let { withDockCounts(it, binding) }
+            hooks.bindingProvider()?.let { binding ->
+                hooks.derivedBannerProvider()?.let { withDockCounts(it, binding) }
             }
         if (docked != null) {
-            shared.lastDerivedBanner = docked
+            hooks.onDockedBanner(docked)
         }
         uiState.update { state ->
             var next =
@@ -347,34 +393,6 @@ internal class CacSessionDockController(
         }
     }
 
-    private fun applyDockSteps(
-        todos: List<CacTodoItem>,
-        branchChanged: Boolean,
-    ) {
-        if (branchChanged || dockState.stepsSnapshotPending) {
-            // Snapshot the set that arrived with (or first succeeds) the
-            // branch change: it is (or may still be) the previous
-            // branch's todos, so pill and rows stay hidden until a
-            // differing set is fetched. Counts derive from the rows.
-            dockState =
-                dockState.copy(
-                    stepsSnapshotPending = false,
-                    stepsSnapshot = todos,
-                    stepRows = emptyList(),
-                )
-            return
-        }
-        val snapshot = dockState.stepsSnapshot
-        if (snapshot != null && todos == snapshot) {
-            dockState = dockState.copy(stepRows = emptyList())
-            return
-        }
-        dockState =
-            dockState.copy(
-                stepsSnapshot = null,
-                stepRows = todos.map { it.toStepRowUi() },
-            )
-    }
 }
 
 /** Full dock-sheet reset (ENC-1428): every sheet hidden with no retained rows. */

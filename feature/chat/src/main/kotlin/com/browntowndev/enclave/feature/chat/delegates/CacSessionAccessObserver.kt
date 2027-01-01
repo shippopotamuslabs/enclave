@@ -16,9 +16,6 @@ import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
-import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
-import com.browntowndev.enclave.feature.chat.CacPrSheetUiState
-import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import com.browntowndev.enclave.feature.chat.toUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -141,12 +138,9 @@ internal class CacSessionAccessObserver(
                 chooser = null,
                 pendingStartConfirm = null,
                 pendingEnvironmentApproval = null,
-                stepsSheet = CacStepsSheetUiState(),
-                changesSheet = CacChangesSheetUiState(),
-                prSheet = CacPrSheetUiState(),
                 isStarting = false,
                 isPendingStop = false,
-            )
+            ).resetCacSheets()
         }
         if (chatId != null) launchIdleChatCheck(scope, chatId)
     }

@@ -145,7 +145,12 @@ class CacSessionCoordinator
         private val dockController =
             CacSessionDockController(
                 uiState = _uiState,
-                shared = shared,
+                hooks =
+                    CacSessionDockHooks(
+                        bindingProvider = { shared.lastBinding },
+                        derivedBannerProvider = { shared.lastDerivedBanner },
+                        onDockedBanner = { shared.lastDerivedBanner = it },
+                    ),
                 getCacSessionStateUseCase = getCacSessionStateUseCase,
                 fetchChatWorkingDiffUseCase = fetchChatWorkingDiffUseCase,
                 fetchChatSessionPullRequestsUseCase = fetchChatSessionPullRequestsUseCase,
@@ -160,6 +165,7 @@ class CacSessionCoordinator
             if (started) return
             started = true
             coordinatorScope = scope
+            dockController.bindScope(scope)
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
             accessObserver.observeEntitlementAccess(scope)
@@ -447,7 +453,7 @@ class CacSessionCoordinator
         ) {
             if (!guard) return
             _uiState.update(update)
-            dockController.forceRefresh(coordinatorScope, shared.lastBinding)
+            dockController.forceRefresh(shared.lastBinding, shared.lastDerivedBanner?.phase)
         }
 
         /** Changes sheet dismissed (ENC-1427): hides only; retained rows serve the next open. */
@@ -546,7 +552,7 @@ class CacSessionCoordinator
             shared.derivation = nextDerivation
             shared.lastDerivedBanner = banner?.let { dockController.withDockCounts(it, binding) }
             applyVisibleBanner(binding)
-            if (binding != null) dockController.triggerRefresh(coordinatorScope, binding)
+            if (binding != null) dockController.triggerRefresh(binding, shared.lastDerivedBanner?.phase)
             // ENC-814: a session that just completed may have been the agent
             // setting up an environment. If the daemon now lists an
             // environment pending approval, surface the in-chat approval
