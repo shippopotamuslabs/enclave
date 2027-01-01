@@ -30,8 +30,8 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 fun GitHubPrHeader(
     state: GitHubPrLoadUi<GitHubPrHeaderContentUi>,
     copy: GitHubPrHeaderCopy,
-    modifier: Modifier = Modifier,
     actions: GitHubPrHeaderActions = GitHubPrHeaderActions(),
+    modifier: Modifier = Modifier,
 ) {
     GitHubPrLoadPanel(
         state = state,

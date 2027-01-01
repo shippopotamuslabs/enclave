@@ -56,7 +56,10 @@ private fun NavGraphBuilder.chatDestination(actions: ChatNavActions) {
                 ?.getString(ChatNavArgs.CHAT_ID)
                 ?.let { chatIdValue -> ChatId(chatIdValue) }
         val chatViewModel = hiltViewModel<ChatViewModel>()
-        OpenPrSheetResultEffect(backStackEntry.savedStateHandle, chatViewModel)
+        OpenPrSheetResultEffect(
+            savedStateHandle = backStackEntry.savedStateHandle,
+            onOpenPrSheet = { chatViewModel.onPrSheetOpenRequested() },
+        )
         HostedChatRoute(
             actions = actions,
             onNewChat = actions.onNewChatFromChat,
@@ -126,7 +129,7 @@ private fun NavGraphBuilder.sharedChatDestination(
 @Composable
 private fun OpenPrSheetResultEffect(
     savedStateHandle: SavedStateHandle,
-    chatViewModel: ChatViewModel,
+    onOpenPrSheet: () -> Unit,
 ) {
     val openPrSheet by savedStateHandle
         .getStateFlow<Boolean?>(Routes.OPEN_PR_SHEET_RESULT, null)
@@ -134,7 +137,7 @@ private fun OpenPrSheetResultEffect(
     LaunchedEffect(openPrSheet) {
         if (openPrSheet == true) {
             savedStateHandle[Routes.OPEN_PR_SHEET_RESULT] = null
-            chatViewModel.onPrSheetOpenRequested()
+            onOpenPrSheet()
         }
     }
 }
