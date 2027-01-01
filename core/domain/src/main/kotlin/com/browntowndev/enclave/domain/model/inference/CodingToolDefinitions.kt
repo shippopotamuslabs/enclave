@@ -14,6 +14,8 @@ internal object CodingToolDefinitions {
                     "run commands, or edit files in a remote workspace or repository project. " +
                     "The session is managed by the host for this chat; never supply a session id. " +
                     "Optional environment and project select the sandbox; omit them to use the user's configured defaults. " +
+                    "For a brand-new project with no repo and no published environment, omit both values to start " +
+                    "in the default workspace and bootstrap there; never invent an environment name. " +
                     "For deliverable files of any type (PDF, Word, Excel, slides, data, HTML), confirm a curated " +
                     "environment is published and place finished deliverables in the session outbox named in the " +
                     "start result so they return to the Library. " +
@@ -47,7 +49,9 @@ internal object CodingToolDefinitions {
                     "environment's published status and version, plus the configured default environment and " +
                     "default project. Use to answer which coding environments or projects are available, and " +
                     "where a coding session would run, before starting one. A project may be an owner/repo " +
-                    "slug passed directly to start_coding_session. Read-only: works before any coding " +
+                    "slug passed directly to start_coding_session. If no published environment or known project " +
+                    "fits new work, omit environment and project to start in the default workspace instead of " +
+                    "inventing a name. Read-only: works before any coding " +
                     "session exists; no session is required or created.",
             parametersClass = ListCodingEnvironmentsParams::class,
             displayName = "Listing coding environments...",
