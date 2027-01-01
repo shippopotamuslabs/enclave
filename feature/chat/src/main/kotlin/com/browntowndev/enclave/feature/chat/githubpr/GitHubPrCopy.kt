@@ -3,19 +3,18 @@ package com.browntowndev.enclave.feature.chat.githubpr
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListCopy
+import com.browntowndev.enclave.core.ui.cac.GitHubPrFileDiffListCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileStatusUi
 import com.browntowndev.enclave.feature.chat.R
 
-/** Shared file-list copy for the pull-request viewer and the working-diff screen. */
+/** Shared unified file-diff list copy for the pull-request viewer and the working-diff screen (ENC-1427). */
 @Composable
-internal fun gitHubPrFileListCopy(empty: String): GitHubPrFileListCopy {
+internal fun gitHubPrFileDiffListCopy(empty: String): GitHubPrFileDiffListCopy {
     val resources = LocalResources.current
-    return GitHubPrFileListCopy(
-        title = stringResource(R.string.cac_working_diff_files),
+    return GitHubPrFileDiffListCopy(
         loading = stringResource(R.string.cac_working_diff_loading),
         empty = empty,
+        truncated = stringResource(R.string.cac_working_diff_file_truncated),
         statusLabel = { status ->
             resources.getString(
                 when (status) {
@@ -29,21 +28,6 @@ internal fun gitHubPrFileListCopy(empty: String): GitHubPrFileListCopy {
                 },
             )
         },
-        countsLine = { additions, deletions ->
-            resources.getString(R.string.cac_working_diff_counts, additions, deletions)
-        },
         renamedLine = { previous -> resources.getString(R.string.cac_working_diff_renamed, previous) },
     )
 }
-
-/** Shared diff copy for the pull-request viewer and the working-diff screen. */
-@Composable
-internal fun gitHubPrDiffCopy(empty: String): GitHubPrDiffCopy =
-    GitHubPrDiffCopy(
-        title = stringResource(R.string.cac_working_diff_diff),
-        loading = stringResource(R.string.cac_working_diff_loading),
-        empty = empty,
-        expandAction = stringResource(R.string.cac_working_diff_expand),
-        collapseAction = stringResource(R.string.cac_working_diff_collapse),
-        truncated = stringResource(R.string.cac_working_diff_file_truncated),
-    )

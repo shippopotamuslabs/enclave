@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.component.dialog.EnclaveAlertDialog
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomSheet
+import com.browntowndev.enclave.feature.chat.components.CacChangesBottomSheet
 import com.browntowndev.enclave.feature.chat.components.CacStepsBottomSheet
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
@@ -64,7 +65,7 @@ internal fun ChatOverlays(
         )
     }
 
-    CacStepsSheetIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
+    CacSheetsIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
 
     CouncilSeatOverlays(
         uiState = uiState, onDismissCouncilSeatPicker = onDismissCouncilSeatPicker,
@@ -100,6 +101,29 @@ internal fun ChatOverlays(
             state = uiState.liveVoiceState,
             onEnd = onEndLiveVoice,
             onToggleMute = onToggleLiveVoiceMute,
+        )
+    }
+}
+
+@Composable
+internal fun CacSheetsIfVisible(
+    uiState: ChatUiState,
+    cacSessionActions: CacSessionActions,
+) {
+    CacStepsSheetIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
+    CacChangesSheetIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
+}
+
+@Composable
+internal fun CacChangesSheetIfVisible(
+    uiState: ChatUiState,
+    cacSessionActions: CacSessionActions,
+) {
+    uiState.cacSession.changesSheet.takeIf { it.visible }?.let { changes ->
+        CacChangesBottomSheet(
+            changes = changes,
+            onDismiss = cacSessionActions.onChangesSheetDismiss,
+            onFileClick = cacSessionActions.onChangesSheetFileClick,
         )
     }
 }

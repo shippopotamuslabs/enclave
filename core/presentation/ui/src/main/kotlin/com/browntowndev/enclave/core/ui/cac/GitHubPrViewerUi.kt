@@ -9,8 +9,7 @@ data class GitHubPrViewerContentUi(
     val checks: GitHubPrChecksContentUi,
     val review: GitHubPrReviewContentUi,
     val merge: GitHubPrMergeContentUi,
-    val files: List<GitHubPrFileUi>,
-    val diffs: List<GitHubPrFileDiffUi>,
+    val rows: List<GitHubPrFileDiffRowUi>,
     val truncated: Boolean,
     val bodyTruncated: Boolean,
 )
@@ -26,13 +25,11 @@ data class GitHubPrViewerCopy(
     val checks: GitHubPrChecksCopy,
     val review: GitHubPrReviewCopy,
     val merge: GitHubPrMergeCopy,
-    val files: GitHubPrFileListCopy,
-    val diffs: GitHubPrDiffCopy,
+    val diffList: GitHubPrFileDiffListCopy,
 )
 
 @Immutable
 data class GitHubPrViewerActions(
     val merge: GitHubPrMergeActions = GitHubPrMergeActions(),
-    val files: GitHubPrFileListActions = GitHubPrFileListActions(),
-    val diffs: GitHubPrDiffActions = GitHubPrDiffActions(),
+    val diffList: GitHubPrFileDiffListActions = GitHubPrFileDiffListActions(),
 )

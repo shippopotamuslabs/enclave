@@ -589,6 +589,7 @@ data class CacSessionUiState(
     val providerAuthCard: ProviderAuthCardUiState? = null,
     val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
     val stepsSheet: CacStepsSheetUiState = CacStepsSheetUiState(),
+    val changesSheet: CacChangesSheetUiState = CacChangesSheetUiState(),
     val access: CacAccessUi = CacAccessUi.Hidden,
 ) {
     val isConfigured: Boolean
@@ -674,6 +675,44 @@ data class CacStepsSheetUiState(
 
     val total: Int
         get() = rows.size
+}
+
+/** Presentation status of one changes-sheet row (ENC-1427): derived once in the coordinator. */
+enum class CacChangeStatusUi {
+    ADDED,
+    REMOVED,
+    MODIFIED,
+    RENAMED,
+}
+
+/** One changes-sheet row (ENC-1427): presentation fields only; no domain type reaches the sheet. */
+@Immutable
+data class CacChangeRowUi(
+    val path: String,
+    val fileName: String,
+    val directory: String? = null,
+    val status: CacChangeStatusUi,
+    val additions: Int,
+    val deletions: Int,
+)
+
+/**
+ * Changes bottom-sheet state (ENC-1427): owned by CacSessionCoordinator;
+ * rows and totals come from the same fetch as the dock Changes pill.
+ * [clean] is true only after a successful empty diff.
+ */
+@Immutable
+data class CacChangesSheetUiState(
+    val visible: Boolean = false,
+    val branch: String? = null,
+    val rows: List<CacChangeRowUi> = emptyList(),
+    val clean: Boolean = false,
+) {
+    val additions: Int
+        get() = rows.sumOf { it.additions }
+
+    val deletions: Int
+        get() = rows.sumOf { it.deletions }
 }
 
 /** One environment row in the chooser and Setup list (ENC-1130/ENC-1132): presentation fields only. */
@@ -797,7 +836,9 @@ data class CacSessionActions(
     val onRemoteSessionClick: () -> Unit = {},
     val onSessionStopClick: () -> Unit = {},
     val onSessionBannerDismiss: () -> Unit = {},
-    val onWorkingDiffClick: () -> Unit = {},
+    val onChangesClick: () -> Unit = {},
+    val onChangesSheetDismiss: () -> Unit = {},
+    val onChangesSheetFileClick: () -> Unit = {},
     val onPullRequestClick: () -> Unit = {},
     val onStepsClick: () -> Unit = {},
     val onStepsSheetDismiss: () -> Unit = {},

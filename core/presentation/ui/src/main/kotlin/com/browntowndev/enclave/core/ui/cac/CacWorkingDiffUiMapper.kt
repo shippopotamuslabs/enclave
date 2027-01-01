@@ -6,9 +6,8 @@ import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFileStatus
 import com.browntowndev.enclave.domain.model.cac.DiffHunk
 import com.browntowndev.enclave.domain.model.cac.DiffLine
 import com.browntowndev.enclave.domain.model.cac.DiffLineKind
-import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
 
-/** Maps a daemon working diff onto Slice 2 file-list and diff-viewer models. */
+/** Maps a daemon working diff onto unified file-diff rows (ENC-1427). */
 fun CacWorkingDiff.toLoadUi(expandedPaths: Set<String> = emptySet()): CacWorkingDiffLoadUi =
     if (clean) {
         CacWorkingDiffLoadUi.Clean(baseSha)
@@ -16,15 +15,18 @@ fun CacWorkingDiff.toLoadUi(expandedPaths: Set<String> = emptySet()): CacWorking
         CacWorkingDiffLoadUi.Ready(
             baseSha = baseSha,
             truncated = truncated,
-            files = files.map { it.toFileUi() },
-            diffs = files.map { it.toDiffUi(expanded = it.path in expandedPaths) },
+            rows = files.map { it.toRowUi(expanded = it.path in expandedPaths) },
         )
     }
 
-fun CacWorkingDiffFile.toFileUi(): GitHubPrFileUi {
+/** Maps one working-diff file onto its unified row (ENC-1427). */
+fun CacWorkingDiffFile.toRowUi(expanded: Boolean = false): GitHubPrFileDiffRowUi {
     val renamedFrom = oldPath?.takeIf { it != path }
-    return GitHubPrFileUi(
+    return GitHubPrFileDiffRowUi(
         path = path,
+        fileName = fileNameOf(path),
+        directory = directoryOf(path),
+        previousPath = renamedFrom,
         status =
             if (renamedFrom != null) {
                 GitHubPrFileStatusUi.Renamed
@@ -37,16 +39,11 @@ fun CacWorkingDiffFile.toFileUi(): GitHubPrFileUi {
             },
         additions = additions,
         deletions = deletions,
-        previousPath = renamedFrom,
+        expanded = expanded,
+        truncated = truncated,
+        hunks = displayHunks().map { it.toUi() },
     )
 }
-
-fun CacWorkingDiffFile.toDiffUi(expanded: Boolean = false): GitHubPrFileDiffUi =
-    GitHubFileDiff(
-        path = path,
-        hunks = displayHunks(),
-        truncated = truncated,
-    ).toUi().copy(expanded = expanded)
 
 private fun CacWorkingDiffFile.displayHunks(): List<DiffHunk> =
     when {

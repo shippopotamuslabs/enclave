@@ -5,8 +5,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckRunUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksOverallUi
-import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffCopy
-import com.browntowndev.enclave.core.ui.cac.GitHubPrFileListCopy
+import com.browntowndev.enclave.core.ui.cac.GitHubPrFileDiffListCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrHeaderCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
@@ -106,11 +105,11 @@ internal val mergeCopy =
         },
     )
 
-internal val gitHubPrFileListCopy =
-    GitHubPrFileListCopy(
-        title = "Files",
-        loading = "Loading files",
-        empty = "No files changed",
+internal val gitHubPrFileDiffListCopy =
+    GitHubPrFileDiffListCopy(
+        loading = "Loading diff",
+        empty = "No diff to show",
+        truncated = "This diff is truncated",
         statusLabel = { status ->
             when (status) {
                 GitHubPrFileStatusUi.Added -> "Added"
@@ -122,16 +121,5 @@ internal val gitHubPrFileListCopy =
                 GitHubPrFileStatusUi.Unchanged -> "Unchanged"
             }
         },
-        countsLine = { additions, deletions -> "+$additions -$deletions" },
         renamedLine = { previous -> "Renamed from $previous" },
-    )
-
-internal val gitHubPrDiffCopy =
-    GitHubPrDiffCopy(
-        title = "Diff",
-        loading = "Loading diff",
-        empty = "No diff to show",
-        expandAction = "Show diff",
-        collapseAction = "Hide diff",
-        truncated = "This diff is truncated",
     )

@@ -90,7 +90,7 @@ fun CacSessionBanner(
                     )
                     CacDockFlowRow(
                         banner = banner,
-                        onDiffClick = callbacks.onDiffClick,
+                        onChangesClick = callbacks.onChangesClick,
                         onStepsClick = callbacks.onStepsClick,
                         onPrClick = callbacks.onPrClick,
                     )
@@ -358,7 +358,7 @@ private fun CacDockPrsPill(
 @Composable
 private fun CacDockFlowRow(
     banner: CacSessionBannerUi,
-    onDiffClick: () -> Unit,
+    onChangesClick: () -> Unit,
     onStepsClick: () -> Unit,
     onPrClick: () -> Unit,
 ) {
@@ -393,7 +393,7 @@ private fun CacDockFlowRow(
             )
         }
         if (changes != null) {
-            CacDockChangesPill(changes = changes, onClick = onDiffClick)
+            CacDockChangesPill(changes = changes, onClick = onChangesClick)
         }
         if (steps != null) {
             CacDockStepsPill(steps = steps, onClick = onStepsClick)

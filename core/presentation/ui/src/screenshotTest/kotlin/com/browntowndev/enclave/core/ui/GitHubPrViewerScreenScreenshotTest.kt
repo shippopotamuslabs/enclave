@@ -25,8 +25,7 @@ private val viewerCopy =
         checks = checksCopy,
         review = reviewCopy,
         merge = mergeCopy,
-        files = gitHubPrFileListCopy,
-        diffs = gitHubPrDiffCopy,
+        diffList = gitHubPrFileDiffListCopy,
     )
 
 private val populatedState =

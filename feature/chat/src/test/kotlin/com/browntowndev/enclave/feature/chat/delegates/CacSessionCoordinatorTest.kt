@@ -20,6 +20,9 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
+import com.browntowndev.enclave.feature.chat.CacChangeRowUi
+import com.browntowndev.enclave.feature.chat.CacChangeStatusUi
+import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
 import com.browntowndev.enclave.feature.chat.CacDockStepsUi
@@ -1905,6 +1908,308 @@ class CacSessionCoordinatorTest {
             assertEquals(listOf("new-branch-step"), sheet.rows.map { it.text })
             assertEquals(banner?.steps?.done, sheet.done)
             assertEquals(banner?.steps?.total, sheet.total)
+        }
+
+    // Changes sheet (ENC-1427): rows ride the same dock fetch as the pill
+    // counts and follow the same branch scoping.
+    @Test
+    fun `changes sheet opens with rows mapped from the dock diff`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), coordinator.uiState.value.banner?.changes)
+
+            coordinator.onChangesClick()
+
+            val sheet = coordinator.uiState.value.changesSheet
+            assertEquals(true, sheet.visible)
+            assertEquals("enc-1425-dock", sheet.branch)
+            assertEquals(false, sheet.clean)
+            assertEquals(
+                listOf(
+                    CacChangeRowUi(
+                        path = "README.md",
+                        fileName = "README.md",
+                        directory = null,
+                        status = CacChangeStatusUi.MODIFIED,
+                        additions = 3,
+                        deletions = 1,
+                    ),
+                    CacChangeRowUi(
+                        path = "New.kt",
+                        fileName = "New.kt",
+                        directory = null,
+                        status = CacChangeStatusUi.ADDED,
+                        additions = 2,
+                        deletions = 1,
+                    ),
+                ),
+                sheet.rows,
+            )
+            assertEquals(5, sheet.additions)
+            assertEquals(2, sheet.deletions)
+        }
+
+    @Test
+    fun `changes sheet rows derive directory and rename status`() =
+        runTest {
+            seedDockData()
+            fixture.workingDiffPort.seed(
+                CacWorkingDiff(
+                    sessionId = "session-1",
+                    baseRef = "main",
+                    baseSha = "a".repeat(40),
+                    headSha = "b".repeat(40),
+                    truncated = false,
+                    fileMaxBytes = 65536,
+                    totalMaxBytes = 524288,
+                    files =
+                        listOf(
+                            CacWorkingDiffFile(
+                                path = "core/data/cac/CacThing.kt",
+                                oldPath = null,
+                                status = CacWorkingDiffFileStatus.MODIFIED,
+                                additions = 4,
+                                deletions = 2,
+                                binary = false,
+                                unifiedDiff = "",
+                                hunks = emptyList(),
+                                truncated = false,
+                            ),
+                            CacWorkingDiffFile(
+                                path = "feature/chat/NewName.kt",
+                                oldPath = "feature/chat/OldName.kt",
+                                status = CacWorkingDiffFileStatus.MODIFIED,
+                                additions = 1,
+                                deletions = 1,
+                                binary = false,
+                                unifiedDiff = "",
+                                hunks = emptyList(),
+                                truncated = false,
+                            ),
+                            CacWorkingDiffFile(
+                                path = "gone.kt",
+                                oldPath = null,
+                                status = CacWorkingDiffFileStatus.DELETED,
+                                additions = 0,
+                                deletions = 7,
+                                binary = false,
+                                unifiedDiff = "",
+                                hunks = emptyList(),
+                                truncated = false,
+                            ),
+                        ),
+                ),
+            )
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+
+            coordinator.onChangesClick()
+
+            val rows = coordinator.uiState.value.changesSheet.rows
+            assertEquals("CacThing.kt", rows[0].fileName)
+            assertEquals("core/data/cac", rows[0].directory)
+            assertEquals(CacChangeStatusUi.MODIFIED, rows[0].status)
+            assertEquals(CacChangeStatusUi.RENAMED, rows[1].status)
+            assertEquals("feature/chat", rows[1].directory)
+            assertEquals(CacChangeStatusUi.REMOVED, rows[2].status)
+        }
+
+    @Test
+    fun `changes sheet dismiss hides and retains rows for the next open`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+
+            coordinator.onChangesClick()
+            assertEquals(true, coordinator.uiState.value.changesSheet.visible)
+
+            coordinator.onChangesSheetDismiss()
+
+            val sheet = coordinator.uiState.value.changesSheet
+            assertEquals(false, sheet.visible)
+            assertEquals(listOf("README.md", "New.kt"), sheet.rows.map { it.fileName })
+
+            coordinator.onChangesClick()
+            assertEquals(true, coordinator.uiState.value.changesSheet.visible)
+            assertEquals(2, coordinator.uiState.value.changesSheet.rows.size)
+        }
+
+    @Test
+    fun `changes sheet file click hides the sheet`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onChangesClick()
+            assertEquals(true, coordinator.uiState.value.changesSheet.visible)
+
+            coordinator.onChangesSheetFileClick()
+
+            assertEquals(false, coordinator.uiState.value.changesSheet.visible)
+            assertEquals(2, coordinator.uiState.value.changesSheet.rows.size)
+        }
+
+    @Test
+    fun `changes sheet open without a changes pill is a no-op`() =
+        runTest {
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            coordinator.onChangesClick()
+
+            assertEquals(CacChangesSheetUiState(), coordinator.uiState.value.changesSheet)
+        }
+
+    @Test
+    fun `changes sheet opening triggers a fresh dock fetch`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            val fetchesBefore = sessionPort.calls.count { it == "getState:session-1" }
+
+            coordinator.onChangesClick()
+            runCurrent()
+
+            assertTrue(sessionPort.calls.count { it == "getState:session-1" } > fetchesBefore)
+            assertEquals(true, coordinator.uiState.value.changesSheet.visible)
+        }
+
+    @Test
+    fun `changes sheet resets on chat switch`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onChangesClick()
+            assertEquals(true, coordinator.uiState.value.changesSheet.visible)
+
+            chatIdFlow.value = "chat-2"
+            runCurrent()
+
+            assertEquals(CacChangesSheetUiState(), coordinator.uiState.value.changesSheet)
+        }
+
+    @Test
+    fun `changes sheet keeps last rows when the diff fetch fails`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onChangesClick()
+
+            fixture.workingDiffPort.failure =
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 11L))
+            runCurrent()
+            runCurrent()
+
+            val sheet = coordinator.uiState.value.changesSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(listOf("README.md", "New.kt"), sheet.rows.map { it.fileName })
+            assertEquals(false, sheet.clean)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), coordinator.uiState.value.banner?.changes)
+        }
+
+    @Test
+    fun `changes sheet clean success replaces rows and shows the zero pill`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onChangesClick()
+            assertEquals(2, coordinator.uiState.value.changesSheet.rows.size)
+
+            fixture.workingDiffPort.seed(
+                CacWorkingDiff(
+                    sessionId = "session-1",
+                    baseRef = "main",
+                    baseSha = "a".repeat(40),
+                    headSha = "a".repeat(40),
+                    truncated = false,
+                    fileMaxBytes = 65536,
+                    totalMaxBytes = 524288,
+                    files = emptyList(),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 12L))
+            runCurrent()
+            runCurrent()
+
+            val sheet = coordinator.uiState.value.changesSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(true, sheet.clean)
+            assertEquals(emptyList<CacChangeRowUi>(), sheet.rows)
+            assertEquals(CacDockChangesUi(additions = 0, deletions = 0), coordinator.uiState.value.banner?.changes)
+        }
+
+    @Test
+    fun `changes sheet rows clear on branch change until a fresh diff loads`() =
+        runTest {
+            seedDockData(branch = "branch-a")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onChangesClick()
+            assertEquals(2, coordinator.uiState.value.changesSheet.rows.size)
+
+            fixture.pullRequestPort.seed(
+                "session-1",
+                GitHubPrFixtures.mergeReadyPullRequest.copy(
+                    ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 42),
+                    state = GitHubPullRequestState.OPEN,
+                    headBranch = "branch-b",
+                ),
+            )
+            fixture.workingDiffPort.failure =
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 42L))
+            runCurrent()
+            runCurrent()
+
+            var sheet = coordinator.uiState.value.changesSheet
+            assertEquals("branch-b", coordinator.uiState.value.banner?.branch)
+            assertEquals(null, coordinator.uiState.value.banner?.changes)
+            assertEquals(emptyList<CacChangeRowUi>(), sheet.rows)
+            assertEquals(false, sheet.clean)
+
+            fixture.workingDiffPort.failure = null
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 43L))
+            runCurrent()
+            runCurrent()
+
+            sheet = coordinator.uiState.value.changesSheet
+            assertEquals(listOf("README.md", "New.kt"), sheet.rows.map { it.fileName })
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), coordinator.uiState.value.banner?.changes)
         }
 
 }

@@ -13,7 +13,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckRunUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksOverallUi
-import com.browntowndev.enclave.core.ui.cac.GitHubPrDiffActions
+import com.browntowndev.enclave.core.ui.cac.GitHubPrFileDiffListActions
 import com.browntowndev.enclave.core.ui.cac.GitHubPrHeaderCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
@@ -62,7 +62,7 @@ fun GitHubPrViewerRoute(
             actions =
                 GitHubPrViewerActions(
                     merge = GitHubPrMergeActions(onMerge = viewModel::onMerge),
-                    diffs = GitHubPrDiffActions(onToggleExpanded = viewModel::onToggleExpanded),
+                    diffList = GitHubPrFileDiffListActions(onToggleExpanded = viewModel::onToggleExpanded),
                 ),
             onBackClick = onNavigateBack,
         )
@@ -82,8 +82,7 @@ private fun gitHubPrViewerCopy(): GitHubPrViewerCopy {
         checks = checksCopy(resources),
         review = reviewCopy(resources),
         merge = mergeCopy(resources),
-        files = gitHubPrFileListCopy(stringResource(R.string.cac_github_pr_files_empty)),
-        diffs = gitHubPrDiffCopy(stringResource(R.string.cac_github_pr_diff_empty)),
+        diffList = gitHubPrFileDiffListCopy(stringResource(R.string.cac_github_pr_diff_empty)),
     )
 }
 

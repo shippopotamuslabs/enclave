@@ -130,7 +130,7 @@ class GitHubPrViewerViewModelTest {
             viewModel.onMerge()
             advanceUntilIdle()
             val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
-            val collapsed = ready.content.diffs.first { it.path == path }
+            val collapsed = ready.content.rows.first { it.path == path }
             assertFalse(collapsed.expanded)
         }
 

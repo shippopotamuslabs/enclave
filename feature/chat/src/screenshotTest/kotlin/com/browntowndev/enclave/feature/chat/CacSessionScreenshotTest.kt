@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
+import com.browntowndev.enclave.feature.chat.components.CacChangesSheetContent
 import com.browntowndev.enclave.feature.chat.components.CacSessionBannerCallbacks
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserContent
 import com.browntowndev.enclave.feature.chat.components.CacStepsSheetContent
@@ -469,6 +470,60 @@ fun CacStepsSheetEmptyTonalLightPreview() {
 fun CacStepsSheetEmptyTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacStepsSheetEmptySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChangesSheetShort Tonal Light", showBackground = true)
+@Composable
+fun CacChangesSheetShortTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChangesSheetShortSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChangesSheetShort Tonal Dark", showBackground = true)
+@Composable
+fun CacChangesSheetShortTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChangesSheetShortSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChangesSheetLong Tonal Light", showBackground = true)
+@Composable
+fun CacChangesSheetLongTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChangesSheetLongSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChangesSheetLong Tonal Dark", showBackground = true)
+@Composable
+fun CacChangesSheetLongTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChangesSheetLongSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerCompleteInSitu Tonal Light", showBackground = true)
+@Composable
+fun CacBannerCompleteInSituTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        CacBannerCompleteInSituSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacBannerCompleteInSitu Tonal Dark", showBackground = true)
+@Composable
+fun CacBannerCompleteInSituTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        CacBannerCompleteInSituSample()
     }
 }
 
@@ -969,4 +1024,117 @@ private fun CacStepsSheetSingleSample() {
 @Composable
 private fun CacStepsSheetEmptySample() {
     CacStepsSheetSample(rows = emptyList())
+}
+
+@Composable
+private fun CacBannerCompleteInSituSample() {
+    ChatScreenSample(
+        uiState =
+            chatScreenSampleState(
+                isReadOnly = false,
+                secondMessageText = "Show me the session dock",
+            ).copy(
+                cacSession =
+                    CacSessionUiState(
+                        banner =
+                            CacSessionBannerUi(
+                                phase = CacSessionPhaseUi.COMPLETE,
+                                environment = "cac-live-test",
+                                project = "shippopotamuslabs/enclave",
+                                branch = "enc-1032-gateway",
+                                changes = CacDockChangesUi(additions = 91, deletions = 103),
+                                steps = CacDockStepsUi(done = 13, total = 13),
+                                pullRequests = CacDockPullRequestsUi(total = 6, open = 0),
+                            ),
+                        access = CacAccessUi.Live,
+                    ),
+            ),
+        useHost = true,
+    )
+}
+
+@Composable
+private fun CacChangesSheetSample(rows: List<CacChangeRowUi>) {
+    EnclaveStagedSheet {
+        CacChangesSheetContent(
+            changes =
+                CacChangesSheetUiState(
+                    visible = true,
+                    branch = "enc-1032-gateway",
+                    rows = rows,
+                    clean = rows.isEmpty(),
+                ),
+        )
+    }
+}
+
+@Composable
+private fun CacChangesSheetShortSample() {
+    CacChangesSheetSample(
+        rows =
+            listOf(
+                CacChangeRowUi(
+                    path = "core/infrastructure/data/cac/CacEndpointResolver.kt",
+                    fileName = "CacEndpointResolver.kt",
+                    directory = "core/infrastructure/data/cac",
+                    status = CacChangeStatusUi.MODIFIED,
+                    additions = 20,
+                    deletions = 72,
+                ),
+                CacChangeRowUi(
+                    path = "README.md",
+                    fileName = "README.md",
+                    directory = null,
+                    status = CacChangeStatusUi.MODIFIED,
+                    additions = 3,
+                    deletions = 1,
+                ),
+                CacChangeRowUi(
+                    path = "app/src/debug/DebugCacOverrideModule.kt",
+                    fileName = "DebugCacOverrideModule.kt",
+                    directory = "app/src/debug",
+                    status = CacChangeStatusUi.ADDED,
+                    additions = 19,
+                    deletions = 0,
+                ),
+            ),
+    )
+}
+
+private fun changeRow(
+    fileName: String,
+    additions: Int,
+    deletions: Int,
+): CacChangeRowUi =
+    CacChangeRowUi(
+        path = fileName,
+        fileName = fileName,
+        directory = null,
+        status = CacChangeStatusUi.MODIFIED,
+        additions = additions,
+        deletions = deletions,
+    )
+
+@Composable
+private fun CacChangesSheetLongSample() {
+    val named =
+        listOf(
+            changeRow("build.gradle.kts", additions = 28, deletions = 0),
+            changeRow("CacConnectionTesterPortImpl.kt", additions = 20, deletions = 9),
+            changeRow("CacDaemonOverrideProvider.kt", additions = 13, deletions = 0),
+            changeRow("CacEffectiveEndpointPort.kt", additions = 10, deletions = 13),
+            changeRow("CacEndpointResolver.kt", additions = 8, deletions = 21),
+            changeRow("ListCacEnvironmentsUseCaseTest.kt", additions = 6, deletions = 11),
+            changeRow("DebugCacOverrideModule.kt", additions = 4, deletions = 0),
+            changeRow("CacSettingsScreen.kt", additions = 0, deletions = 18),
+            changeRow("CacConfigViewModel.kt", additions = 0, deletions = 9),
+            changeRow("CacDaemonUrlStore.kt", additions = 1, deletions = 6),
+            changeRow("GatewayEndpointProvider.kt", additions = 5, deletions = 1),
+            changeRow("CacAuthInterceptor.kt", additions = 3, deletions = 2),
+            changeRow("EnclaveAppModule.kt", additions = 2, deletions = 2),
+            changeRow("CacSessionBanner.kt", additions = 4, deletions = 3),
+            changeRow("WorkingDiffViewModel.kt", additions = 2, deletions = 1),
+        )
+    val filler = (16..29).map { index -> changeRow("FeatureFile$index.kt", additions = 0, deletions = 0) }
+    CacChangesSheetSample(rows = named + filler)
 }

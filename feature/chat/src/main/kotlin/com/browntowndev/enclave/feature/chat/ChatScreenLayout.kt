@@ -201,7 +201,7 @@ internal fun ChatInputDock(
                 CacSessionBannerCallbacks(
                     onStopClick = chatInputDockArgs.cacSessionActions.onSessionStopClick,
                     onDismiss = chatInputDockArgs.cacSessionActions.onSessionBannerDismiss,
-                    onDiffClick = chatInputDockArgs.cacSessionActions.onWorkingDiffClick,
+                    onChangesClick = chatInputDockArgs.cacSessionActions.onChangesClick,
                     onPrClick = chatInputDockArgs.cacSessionActions.onPullRequestClick,
                     onStepsClick = chatInputDockArgs.cacSessionActions.onStepsClick,
                 ),
