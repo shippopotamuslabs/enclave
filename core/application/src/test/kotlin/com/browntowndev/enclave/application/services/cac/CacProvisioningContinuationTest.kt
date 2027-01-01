@@ -60,6 +60,7 @@ class CacProvisioningContinuationTest {
                         ingestArtifacts = testIngestArtifactsUseCase(),
                         messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
                     ),
+                    emptyEditContextUseCase(),
                     pollIntervalMs = 10L,
                     pollTimeoutMs = 50L,
                 ) { TEST_NOW }
@@ -105,6 +106,14 @@ class CacProvisioningContinuationTest {
             assertTrue(result is CacToolOutcome.CommandCompleted, result.toString())
             assertEquals(1, sessionPort.calls.count { it == "createSession" }, sessionPort.calls.toString())
         }
+
+    private fun emptyEditContextUseCase() =
+        com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase(
+            com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
+                com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+            ),
+            com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
+        )
 
     private companion object {
         const val TEST_NOW = 1_000L
