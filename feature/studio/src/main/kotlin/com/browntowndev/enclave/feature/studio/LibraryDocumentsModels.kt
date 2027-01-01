@@ -49,8 +49,7 @@ data class LibraryFolderUi(
  * Documents segment display state (ENC-1086). A regular class with a manual
  * copy so the segment state never rides the data-class UiState lint path.
  */
-// ENC-943 (LongParameterList, 10 params): segment state surface; grouping rejected: one state object feeds the whole segment tree.
-// ENC-943 (LongParameterList, 10 params): manual copy mirrors the constructor surface.
+// ENC-1439 keep (LongParameterList): the 10 fields are the documents segment state tree itself; grouping them would nest state inside state for no reuse.
 @Suppress("LongParameterList")
 @Immutable
 class LibraryDocumentsUiState(
@@ -65,6 +64,7 @@ class LibraryDocumentsUiState(
     val selectedIds: Set<String> = emptySet(),
     val isLoading: Boolean = true,
 ) {
+    // ENC-1439 keep (LongParameterList): manual copy mirrors the 10-field constructor because this class deliberately avoids the data-class UiState lint path (see class doc).
     @Suppress("LongParameterList")
     fun copy(
         folders: List<LibraryFolderUi> = this.folders,

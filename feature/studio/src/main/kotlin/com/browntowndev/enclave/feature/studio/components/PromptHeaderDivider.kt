@@ -38,7 +38,6 @@ import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
 
 private val PromptHeaderVerticalPadding = 10.dp
 
-
 @Composable
 private fun promptHeaderSurfaceModifier(
     omitTopBorder: Boolean,
@@ -118,7 +117,7 @@ private fun RowScope.PromptHeaderTextBox(
     }
 }
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): public component whose isExpanded/onExpandedChange pair is the standard controlled-state Compose API; grouping the layout flags would obscure its 4 call sites including screenshot tests.
 @Suppress("LongParameterList")
 @Composable
 fun PromptHeaderDivider(
@@ -148,7 +147,8 @@ fun PromptHeaderDivider(
                 .zIndex(1f)
                 .fillMaxWidth()
                 .enclaveGlassEffect(glass.topBar)
-                .then(surfaceModifier).animateContentSize()
+                .then(surfaceModifier)
+                .animateContentSize()
                 .then(if (!expanded) Modifier.clickable { updateExpanded(true) } else Modifier),
     ) {
         Row(

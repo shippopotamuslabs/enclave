@@ -22,13 +22,9 @@ class LibraryDetailActionsTest {
                 createdAt = 1L,
             ),
         hasImageToVideoModel = hasImageToVideoModel,
-        onEdit = {},
-        onAnimate = {},
-        onQuickAnimate = {},
-        onSave = {},
-        onShare = {},
-        onMove = {},
-        onDelete = {},
+        studioActions = LibraryDetailStudioActions(onEdit = {}, onAnimate = {}, onQuickAnimate = {}),
+        fileActions =
+            LibraryDetailFileActions(onSave = {}, onShare = {}, onMove = {}, onDelete = {}),
     )
 
     @Test

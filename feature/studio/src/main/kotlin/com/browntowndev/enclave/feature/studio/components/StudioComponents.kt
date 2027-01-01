@@ -20,6 +20,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveNavRow
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.studio.ModelPickerPane
+import com.browntowndev.enclave.feature.studio.ModelPickerPaneCallbacks
 import com.browntowndev.enclave.feature.studio.StudioGenerationSettingsUi
 import com.browntowndev.enclave.feature.studio.StudioMediaTypeUi
 import com.browntowndev.enclave.feature.studio.StudioModelOptionUi
@@ -27,18 +28,13 @@ import com.browntowndev.enclave.feature.studio.StudioSheetView
 import com.browntowndev.enclave.feature.studio.StudioTemplateUi
 import com.browntowndev.enclave.feature.studio.StudioUiState
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 fun SettingRow(
-    label: String,
-    subLabel: String = "",
-    stacked: Boolean = false,
-    controlFullWidth: Boolean = false,
+    config: SettingRowConfig,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val useStacked = stacked || controlFullWidth
+    val useStacked = config.stacked || config.controlFullWidth
     val layoutModifier =
         modifier
             .fillMaxWidth()
@@ -50,10 +46,10 @@ fun SettingRow(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column {
-                Text(text = label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
-                if (subLabel.isNotEmpty()) {
+                Text(text = config.label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
+                if (config.subLabel.isNotEmpty()) {
                     Text(
-                        text = subLabel,
+                        text = config.subLabel,
                         style = EnclaveThemeAccessor.spec.typography.bodySmall,
                         color = EnclaveThemeAccessor.colors.textMuted,
                     )
@@ -74,10 +70,10 @@ fun SettingRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f, fill = false)) {
-                Text(text = label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
-                if (subLabel.isNotEmpty()) {
+                Text(text = config.label, style = EnclaveThemeAccessor.spec.typography.titleMedium)
+                if (config.subLabel.isNotEmpty()) {
                     Text(
-                        text = subLabel,
+                        text = config.subLabel,
                         style = EnclaveThemeAccessor.spec.typography.bodySmall,
                         color = EnclaveThemeAccessor.colors.textMuted,
                     )
@@ -91,7 +87,7 @@ fun SettingRow(
     }
 }
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): a single holder for its 9 callbacks would itself exceed the constructor threshold, and splitting settings vs model-picker callbacks would fragment the one sheet contract StudioScreen threads in.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,7 +124,7 @@ fun StudioOptionsBottomSheet(
     }
 }
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): a single holder for its 9 callbacks would itself exceed the constructor threshold, and splitting settings vs model-picker callbacks would fragment the one sheet contract StudioScreen threads in.
 @Suppress("LongParameterList")
 @Composable
 fun StudioOptionsSheetContent(
@@ -195,9 +191,12 @@ fun StudioOptionsSheetContent(
                         assets = state.modelPickerAssets,
                         selectedId = state.selectedModelIdInPicker,
                         modelTypeLabel = state.resolvedModelTypeLabel,
-                        onStageSelection = onStageModelSelection,
-                        onConfirm = onConfirmModelSelection,
-                        onCancel = onCancelModelPicker,
+                        callbacks =
+                            ModelPickerPaneCallbacks(
+                                onStageSelection = onStageModelSelection,
+                                onConfirm = onConfirmModelSelection,
+                                onCancel = onCancelModelPicker,
+                            ),
                     )
             }
         }

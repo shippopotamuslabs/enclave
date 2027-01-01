@@ -258,8 +258,11 @@ private fun VideoSettingsSection(
                 }
             if (durationOptions.isNotEmpty()) {
                 SettingRow(
-                    label = "Duration",
-                    controlFullWidth = true,
+                    config =
+                        SettingRowConfig(
+                            label = "Duration",
+                            controlFullWidth = true,
+                        ),
                 ) {
                     VideoDurationControl(
                         settings = settings,
@@ -274,8 +277,11 @@ private fun VideoSettingsSection(
             }
             if (caps.supportedVideoResolutions.isNotEmpty()) {
                 SettingRow(
-                    label = "Resolution",
-                    controlFullWidth = true,
+                    config =
+                        SettingRowConfig(
+                            label = "Resolution",
+                            controlFullWidth = true,
+                        ),
                 ) {
                     EnclaveSegmentedControl(
                         options = caps.supportedVideoResolutions,
@@ -349,9 +355,12 @@ private fun ImageQualitySetting(
     val qualityOptions = caps.supportedImageQualities.map { it.displayName }
     if (qualityOptions.isNotEmpty()) {
         SettingRow(
-            label = "Quality",
-            subLabel = "Speed for faster generations; Quality for higher fidelity.",
-            controlFullWidth = true,
+            config =
+                SettingRowConfig(
+                    label = "Quality",
+                    subLabel = "Speed for faster generations; Quality for higher fidelity.",
+                    controlFullWidth = true,
+                ),
         ) {
             EnclaveSegmentedControl(
                 options = qualityOptions,
@@ -380,8 +389,11 @@ private fun ImageResolutionSetting(
     val resolutionOptions = caps.supportedImageResolutions
     if (resolutionOptions.isNotEmpty()) {
         SettingRow(
-            label = "Resolution",
-            controlFullWidth = true,
+            config =
+                SettingRowConfig(
+                    label = "Resolution",
+                    controlFullWidth = true,
+                ),
         ) {
             val selectedResolution =
                 settings.imageResolution?.takeIf { it in resolutionOptions }
@@ -411,8 +423,11 @@ private fun ImageStepsSetting(
             (settings.diffusionSteps ?: caps.defaultImageStep ?: caps.supportedImageSteps.first())
                 .toString()
         SettingRow(
-            label = "Diffusion Steps",
-            controlFullWidth = true,
+            config =
+                SettingRowConfig(
+                    label = "Diffusion Steps",
+                    controlFullWidth = true,
+                ),
         ) {
             EnclaveSegmentedControl(
                 options = stepOptions,

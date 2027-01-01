@@ -78,22 +78,28 @@ class StudioUnconfiguredEmptyStateTest {
                             )
                         StudioEmptyStateScene.UNCONFIGURED_INPUT_DOCK ->
                             StudioInputDock(
-                                prompt = "",
-                                speechState = StudioSpeechStateUi.Idle,
-                                mediaType = StudioMediaTypeUi.IMAGE,
-                                referenceImageUri = null,
-                                referenceMediaType = null,
-                                isGenerating = false,
-                                isContinualGenerationActive = false,
-                                hasImageEditModel = false,
-                                hasImageToVideoModel = false,
-                                isImageGenerationConfigured = false,
-                                onPromptChange = {},
-                                onReferenceImageClick = {},
-                                onClearReferenceImage = {},
-                                onMicClick = {},
-                                onGenerateClick = {},
-                                onNavigateToSettings = { dockSettingsOpened = true },
+                                state =
+                                    StudioDockState(
+                                        prompt = "",
+                                        speechState = StudioSpeechStateUi.Idle,
+                                        mediaType = StudioMediaTypeUi.IMAGE,
+                                        referenceImageUri = null,
+                                        referenceMediaType = null,
+                                        isGenerating = false,
+                                        isContinualGenerationActive = false,
+                                        hasImageEditModel = false,
+                                        hasImageToVideoModel = false,
+                                        isImageGenerationConfigured = false,
+                                    ),
+                                callbacks =
+                                    StudioDockCallbacks(
+                                        onPromptChange = {},
+                                        onReferenceImageClick = {},
+                                        onClearReferenceImage = {},
+                                        onMicClick = {},
+                                        onGenerateClick = {},
+                                        onNavigateToSettings = { dockSettingsOpened = true },
+                                    ),
                             )
                         StudioEmptyStateScene.UNCONFIGURED_POPULATED_GALLERY ->
                             StudioGalleryPane(

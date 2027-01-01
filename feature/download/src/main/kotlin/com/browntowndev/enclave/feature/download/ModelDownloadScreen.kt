@@ -139,13 +139,16 @@ internal fun DownloadScreenContent(
                 status = uiState.status,
                 wifiOnly = uiState.wifiOnly,
                 canContinue = uiState.canContinue,
-                onPause = onPause,
-                onResume = onResume,
-                onCancel = onCancel,
-                onRetry = onRetry,
                 onWifiOnlyChange = onWifiOnlyChange,
-                onDownloadOnMobileData = onDownloadOnMobileData,
-                onContinue = onContinue,
+                callbacks =
+                    DownloadControlCallbacks(
+                        onPause = onPause,
+                        onResume = onResume,
+                        onCancel = onCancel,
+                        onRetry = onRetry,
+                        onDownloadOnMobileData = onDownloadOnMobileData,
+                        onContinue = onContinue,
+                    ),
             )
         },
     ) { chrome ->
@@ -187,25 +190,32 @@ private fun androidx.compose.foundation.layout.ColumnScope.DownloadScreenColumnC
     // Header
     DownloadHeader(
         status = downloadScreenColumnContentArgs.uiState.status,
-        progress = downloadScreenColumnContentArgs.uiState.overallProgress,
-        postProcessProgress = downloadScreenColumnContentArgs.uiState.postProcessProgress,
-        modelsComplete = downloadScreenColumnContentArgs.uiState.modelsComplete,
-        modelsTotal = downloadScreenColumnContentArgs.uiState.modelsTotal,
-        speedMBs = downloadScreenColumnContentArgs.uiState.currentSpeedMBs,
-        eta = downloadScreenColumnContentArgs.uiState.estimatedTimeRemaining,
+        progress =
+            DownloadHeaderProgress(
+                progress = downloadScreenColumnContentArgs.uiState.overallProgress,
+                postProcessProgress = downloadScreenColumnContentArgs.uiState.postProcessProgress,
+                speedMBs = downloadScreenColumnContentArgs.uiState.currentSpeedMBs,
+                eta = downloadScreenColumnContentArgs.uiState.estimatedTimeRemaining,
+            ),
+        models =
+            DownloadModelCounts(
+                complete = downloadScreenColumnContentArgs.uiState.modelsComplete,
+                total = downloadScreenColumnContentArgs.uiState.modelsTotal,
+            ),
     )
     Spacer(modifier = Modifier.height(24.dp))
     // Essentials & optional packs list
     FileProgressList(
-        fileProgressListArgs = FileProgressListArgs(
-            files = downloadScreenColumnContentArgs.uiState.files,
-            optionalPacks = downloadScreenColumnContentArgs.uiState.optionalPacks,
-            downloadStatus = downloadScreenColumnContentArgs.uiState.status,
-            postProcessProgress = downloadScreenColumnContentArgs.uiState.postProcessProgress,
-            onDownloadOptionalPack = downloadScreenColumnContentArgs.onDownloadOptionalPack,
-            onRetryOptionalPack = downloadScreenColumnContentArgs.onRetryOptionalPack,
-            onSkipOptionalPack = downloadScreenColumnContentArgs.onSkipOptionalPack,
-        ),
+        fileProgressListArgs =
+            FileProgressListArgs(
+                files = downloadScreenColumnContentArgs.uiState.files,
+                optionalPacks = downloadScreenColumnContentArgs.uiState.optionalPacks,
+                downloadStatus = downloadScreenColumnContentArgs.uiState.status,
+                postProcessProgress = downloadScreenColumnContentArgs.uiState.postProcessProgress,
+                onDownloadOptionalPack = downloadScreenColumnContentArgs.onDownloadOptionalPack,
+                onRetryOptionalPack = downloadScreenColumnContentArgs.onRetryOptionalPack,
+                onSkipOptionalPack = downloadScreenColumnContentArgs.onSkipOptionalPack,
+            ),
         modifier = Modifier.weight(1f),
     )
     Spacer(modifier = Modifier.height(16.dp))

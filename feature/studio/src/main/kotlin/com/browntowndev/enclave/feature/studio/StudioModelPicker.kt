@@ -66,16 +66,19 @@ enum class StudioSheetView {
     ModelPicker,
 }
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+/** Callbacks for [ModelPickerPane] (ENC-1439 grouping). */
+data class ModelPickerPaneCallbacks(
+    val onStageSelection: (StudioModelOptionUi) -> Unit,
+    val onConfirm: () -> Unit,
+    val onCancel: () -> Unit,
+)
+
 @Composable
 fun ModelPickerPane(
     assets: StudioCapablePresetsUi,
     selectedId: String?,
     modelTypeLabel: String?,
-    onStageSelection: (StudioModelOptionUi) -> Unit,
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
+    callbacks: ModelPickerPaneCallbacks,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -91,19 +94,19 @@ fun ModelPickerPane(
                 title = "On-Device",
                 options = assets.localAssets,
                 selectedId = selectedId,
-                onStageSelection = onStageSelection,
+                onStageSelection = callbacks.onStageSelection,
             )
             ModelPickerSection(
                 title = "API",
                 options = assets.apiAssets,
                 selectedId = selectedId,
-                onStageSelection = onStageSelection,
+                onStageSelection = callbacks.onStageSelection,
             )
             ModelPickerSection(
                 title = "Providers",
                 options = assets.mediaAssets,
                 selectedId = selectedId,
-                onStageSelection = onStageSelection,
+                onStageSelection = callbacks.onStageSelection,
             )
         }
 
@@ -113,12 +116,12 @@ fun ModelPickerPane(
         ) {
             EnclaveSecondaryButton(
                 text = "Cancel",
-                onClick = onCancel,
+                onClick = callbacks.onCancel,
                 modifier = Modifier.weight(1f),
             )
             EnclavePrimaryButton(
                 text = "Confirm",
-                onClick = onConfirm,
+                onClick = callbacks.onConfirm,
                 enabled = selectedId != null,
                 modifier = Modifier.weight(1f),
             )

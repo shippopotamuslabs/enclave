@@ -16,6 +16,7 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.feature.studio.MediaRehydrateRequest
 import com.browntowndev.enclave.feature.studio.VideoGenerationState
 import com.browntowndev.enclave.feature.studio.test.FakeStudioGenerationDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -116,8 +117,7 @@ class StudioMediaActionsCoordinatorTest {
 
             coordinator.onEditMedia(
                 prompt = promptCoordinator,
-                assetId = "perm-1",
-                fromUserAction = true,
+                request = MediaRehydrateRequest(assetId = "perm-1", fromUserAction = true),
             )
             advanceUntilIdle()
 

@@ -45,19 +45,27 @@ private fun downloadHeaderProgress(
         progress
     }
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+/** Download progress values shown by [DownloadHeader] (ENC-1439 grouping). */
+internal data class DownloadHeaderProgress(
+    val progress: Float,
+    val postProcessProgress: Float?,
+    val speedMBs: Double?,
+    val eta: String?,
+)
+
+/** Downloaded-models counts shown by [DownloadHeader] (ENC-1439 grouping). */
+internal data class DownloadModelCounts(
+    val complete: Int,
+    val total: Int,
+)
+
 @Composable
 internal fun DownloadHeader(
     status: DownloadStatusUi,
-    progress: Float,
-    postProcessProgress: Float?,
-    modelsComplete: Int,
-    modelsTotal: Int,
-    speedMBs: Double?,
-    eta: String?,
+    progress: DownloadHeaderProgress,
+    models: DownloadModelCounts,
 ) {
-    val headerProgress = downloadHeaderProgress(status, progress, postProcessProgress)
+    val headerProgress = downloadHeaderProgress(status, progress.progress, progress.postProcessProgress)
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -95,7 +103,7 @@ internal fun DownloadHeader(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "$modelsComplete of $modelsTotal models",
+                text = "${models.complete} of ${models.total} models",
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 color = EnclaveThemeAccessor.colors.textMuted,
             )
@@ -108,7 +116,7 @@ internal fun DownloadHeader(
             )
         }
 
-        DownloadHeaderSpeedRow(status = status, speedMBs = speedMBs, eta = eta)
+        DownloadHeaderSpeedRow(status = status, speedMBs = progress.speedMBs, eta = progress.eta)
     }
 }
 
