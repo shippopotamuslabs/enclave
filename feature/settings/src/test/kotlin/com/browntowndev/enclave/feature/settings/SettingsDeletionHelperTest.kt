@@ -46,8 +46,11 @@ class SettingsDeletionHelperTest {
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ModelPack("pack-1"),
-                failureMessage = "Failed to delete model",
-                userMessage = "Failed to delete",
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete model",
+                        userMessage = "Failed to delete",
+                    ),
             )
             advanceUntilIdle()
 
@@ -72,8 +75,11 @@ class SettingsDeletionHelperTest {
                 scope = this,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ModelPack("pack-1"),
-                failureMessage = "Failed to delete model",
-                userMessage = "Failed to delete",
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete model",
+                        userMessage = "Failed to delete",
+                    ),
             )
             advanceUntilIdle()
 

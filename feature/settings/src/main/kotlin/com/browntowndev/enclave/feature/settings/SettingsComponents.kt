@@ -65,16 +65,18 @@ internal fun SettingsProviderCard(
     }
 }
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+internal data class AssignmentRowLabels(
+    val displayLabel: String,
+    val presetName: String,
+    val providerName: String?,
+    val modelName: String?,
+    val isMultimodal: Boolean,
+    val modelTypeDescription: String,
+)
+
 @Composable
 internal fun SettingsAssignmentRow(
-    displayLabel: String,
-    presetName: String,
-    providerName: String?,
-    modelName: String?,
-    isMultimodal: Boolean,
-    modelTypeDescription: String,
+    labels: AssignmentRowLabels,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -93,12 +95,12 @@ internal fun SettingsAssignmentRow(
         AssignmentRowLabelColumn(
             assignmentRowLabelColumnArgs =
                 AssignmentRowLabelColumnArgs(
-                    displayLabel = displayLabel,
-                    presetName = presetName,
-                    providerName = providerName,
-                    modelName = modelName,
-                    isMultimodal = isMultimodal,
-                    modelTypeDescription = modelTypeDescription,
+                    displayLabel = labels.displayLabel,
+                    presetName = labels.presetName,
+                    providerName = labels.providerName,
+                    modelName = labels.modelName,
+                    isMultimodal = labels.isMultimodal,
+                    modelTypeDescription = labels.modelTypeDescription,
                 ),
         )
         EnclaveIconButton(

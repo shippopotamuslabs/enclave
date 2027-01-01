@@ -5,7 +5,6 @@ import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
-import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
@@ -16,6 +15,7 @@ import com.browntowndev.enclave.core.ui.component.byok.withClearedProviderFilter
 import com.browntowndev.enclave.core.ui.component.byok.withProviderFilterToggled
 import com.browntowndev.enclave.core.ui.component.byok.withSearchQuery
 import com.browntowndev.enclave.core.ui.component.byok.withSortOption
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.mediaModelTypesFor
@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.update
  * task enrichment with catalog merge, discovery filter callbacks, and the
  * deferred save on completion (including use-as-default assignment).
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): constructor takes scope/state flow plus discover-models, provider-detail, save-media-provider, and set-default-model use cases and the error handler; each is a distinct port wired at the ViewModel provision site
 @Suppress("LongParameterList")
 internal class OnboardingMediaCoordinator(
     private val scope: CoroutineScope,
@@ -142,7 +142,10 @@ internal class OnboardingMediaCoordinator(
                 baseUrl = draft.baseUrl,
                 credentialAlias =
                     draft.credentialAlias.takeIf { it.isNotBlank() }
-                        ?: draft.provider.toDomain().name.lowercase(),
+                        ?: draft.provider
+                            .toDomain()
+                            .name
+                            .lowercase(),
             )
         val mediaId =
             saveMediaProviderUseCase(asset, state.mediaApiKey.takeIf { it.isNotBlank() })
@@ -151,7 +154,9 @@ internal class OnboardingMediaCoordinator(
             modelTypes.forEach { modelType ->
                 setDefaultModelUseCase(
                     modelType = modelType,
-                    target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Media(mediaId),
+                    target =
+                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                            .Media(mediaId),
                 ).failureOrNull()?.let { throw it }
             }
         }

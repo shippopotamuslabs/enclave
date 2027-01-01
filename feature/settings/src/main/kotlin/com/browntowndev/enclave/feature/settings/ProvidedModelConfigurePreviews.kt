@@ -102,12 +102,15 @@ private fun PreviewProvidedModelHealthy() {
     EnclaveTheme {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelHealthyState,
-            onNavigateBack = {},
-            onRoutingChange = {},
-            onShowProvidersSheet = {},
-            onSelectPreferredProvider = {},
-            onDismissProvidersSheet = {},
-            onSave = {},
+            callbacks =
+                ProvidedModelConfigureCallbacks(
+                    onNavigateBack = {},
+                    onRoutingChange = {},
+                    onShowProvidersSheet = {},
+                    onSelectPreferredProvider = {},
+                    onDismissProvidersSheet = {},
+                    onSave = {},
+                ),
         )
     }
 }
@@ -129,12 +132,15 @@ private fun PreviewProvidedModelDown() {
     EnclaveTheme {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelDownState,
-            onNavigateBack = {},
-            onRoutingChange = {},
-            onShowProvidersSheet = {},
-            onSelectPreferredProvider = {},
-            onDismissProvidersSheet = {},
-            onSave = {},
+            callbacks =
+                ProvidedModelConfigureCallbacks(
+                    onNavigateBack = {},
+                    onRoutingChange = {},
+                    onShowProvidersSheet = {},
+                    onSelectPreferredProvider = {},
+                    onDismissProvidersSheet = {},
+                    onSave = {},
+                ),
         )
     }
 }
@@ -150,12 +156,15 @@ private fun PreviewProvidedModelNotFound() {
     EnclaveTheme {
         ProvidedModelConfigureScreen(
             uiState = previewProvidedModelNotFoundState,
-            onNavigateBack = {},
-            onRoutingChange = {},
-            onShowProvidersSheet = {},
-            onSelectPreferredProvider = {},
-            onDismissProvidersSheet = {},
-            onSave = {},
+            callbacks =
+                ProvidedModelConfigureCallbacks(
+                    onNavigateBack = {},
+                    onRoutingChange = {},
+                    onShowProvidersSheet = {},
+                    onSelectPreferredProvider = {},
+                    onDismissProvidersSheet = {},
+                    onSave = {},
+                ),
         )
     }
 }

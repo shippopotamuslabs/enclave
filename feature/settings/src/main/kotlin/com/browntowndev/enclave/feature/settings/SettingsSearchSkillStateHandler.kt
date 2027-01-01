@@ -16,6 +16,13 @@ import kotlinx.coroutines.launch
  * owns transient enabled/provider edits, the switch-alert preference,
  * and the persisted-settings save entry point that feeds that save.
  */
+
+/** Lazy signed-in check plus success callback for one persisted search-skill save (ENC-1438 grouping). */
+internal data class SearchSkillPersistedSaveCallbacks(
+    val isSignedInProvider: () -> Boolean,
+    val onSuccess: () -> Unit,
+)
+
 internal class SettingsSearchSkillStateHandler(
     private val preferencesUseCases: SettingsPreferencesUseCases,
     private val errorHandler: ViewModelErrorHandler,
@@ -58,16 +65,12 @@ internal class SettingsSearchSkillStateHandler(
         }
     }
 
-    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     fun onSaveSearchSkillSettings(
         scope: CoroutineScope,
         persistedSettings: Flow<SettingsData>,
         transientSearchSkillState: MutableStateFlow<SearchSkillTransientState>,
-        currentTavilyApiKey: MutableStateFlow<String>,
-        currentExaApiKey: MutableStateFlow<String>,
-        isSignedInProvider: () -> Boolean,
-        onSuccess: () -> Unit,
+        keyFlows: SearchSkillKeyFlows,
+        callbacks: SearchSkillPersistedSaveCallbacks,
     ) {
         scope.launch(
             errorHandler.settingsCoroutineExceptionHandler(
@@ -77,20 +80,20 @@ internal class SettingsSearchSkillStateHandler(
             ),
         ) {
             val persisted = persistedSettings.first()
-            val isSignedIn = isSignedInProvider()
+            val isSignedIn = callbacks.isSignedInProvider()
             saveSearchSkillSettings(
                 scope,
                 buildSearchSkillEditorState(
                     persisted,
                     transientSearchSkillState.value,
-                    currentTavilyApiKey.value,
-                    currentExaApiKey.value,
+                    keyFlows.currentTavilyApiKey.value,
+                    keyFlows.currentExaApiKey.value,
                 ),
                 transientSearchSkillState,
-                currentTavilyApiKey,
-                currentExaApiKey,
+                keyFlows.currentTavilyApiKey,
+                keyFlows.currentExaApiKey,
                 isSignedIn,
-                onSuccess,
+                callbacks.onSuccess,
             )
         }
     }

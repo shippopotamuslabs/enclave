@@ -122,9 +122,12 @@ internal fun ConnectorsRoute(
         isLoading = gitHubState == GitHubSectionUiState.Loading,
         loadingText = "Loading your GitHub connection...",
         query = query,
-        onQueryChange = { query = it },
-        onEntryClick = { entry -> onNavigateToDestination(entry.destination) },
-        onNavigateBack = onNavigateBack,
+        callbacks =
+            ConnectorsCallbacks(
+                onQueryChange = { query = it },
+                onEntryClick = { entry -> onNavigateToDestination(entry.destination) },
+                onNavigateBack = onNavigateBack,
+            ),
     )
 }
 
@@ -186,23 +189,25 @@ private fun RefreshOnResume(onResume: () -> Unit) {
     }
 }
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+internal data class ConnectorsCallbacks(
+    val onQueryChange: (String) -> Unit,
+    val onEntryClick: (ConnectorEntry) -> Unit,
+    val onNavigateBack: () -> Unit,
+)
+
 @Composable
 internal fun ConnectorsScreen(
     entries: List<ConnectorEntry>,
     isLoading: Boolean,
     loadingText: String,
     query: String,
-    onQueryChange: (String) -> Unit,
-    onEntryClick: (ConnectorEntry) -> Unit,
-    onNavigateBack: () -> Unit,
+    callbacks: ConnectorsCallbacks,
 ) {
     val sections = connectorSections(entries, query)
     EnclaveTabScaffold(
         horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
         overlayTopBar = true,
-        topBar = { EnclaveBackScreenHeader(title = "Connectors", onBackClick = onNavigateBack) },
+        topBar = { EnclaveBackScreenHeader(title = "Connectors", onBackClick = callbacks.onNavigateBack) },
     ) { chrome ->
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
@@ -212,7 +217,7 @@ internal fun ConnectorsScreen(
             item {
                 EnclaveSearchField(
                     value = query,
-                    onValueChange = onQueryChange,
+                    onValueChange = callbacks.onQueryChange,
                     placeholder = "Search connectors",
                     modifier = Modifier.testTag("connectors_search"),
                 )
@@ -227,7 +232,7 @@ internal fun ConnectorsScreen(
                     EnclaveSectionHeader(text = section.title)
                 }
                 items(section.entries, key = { it.id }, contentType = { "connector_entry" }) { entry ->
-                    ConnectorRow(entry = entry, onClick = { onEntryClick(entry) })
+                    ConnectorRow(entry = entry, onClick = { callbacks.onEntryClick(entry) })
                 }
             }
         }

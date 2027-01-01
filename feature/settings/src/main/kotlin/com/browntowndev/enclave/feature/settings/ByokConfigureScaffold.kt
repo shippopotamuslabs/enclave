@@ -3,7 +3,6 @@ package com.browntowndev.enclave.feature.settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
@@ -65,9 +64,12 @@ private fun ByokConfigureBody(
             SearchSkillConfigurationForm(
                 state = uiState.searchSkillEditor,
                 apiKey = searchApiKey,
-                onEnabledChange = callbacks.onSearchEnabledChange,
-                onApiKeyChange = callbacks.onSearchApiKeyChange,
-                onClearSavedKey = callbacks.onClearSearchApiKey,
+                callbacks =
+                    SearchSkillFormCallbacks(
+                        onEnabledChange = callbacks.onSearchEnabledChange,
+                        onApiKeyChange = callbacks.onSearchApiKeyChange,
+                        onClearSavedKey = callbacks.onClearSearchApiKey,
+                    ),
                 isSignedIn = uiState.home.auth is AuthStateUi.Authenticated,
             )
         selectedConfig != null ->

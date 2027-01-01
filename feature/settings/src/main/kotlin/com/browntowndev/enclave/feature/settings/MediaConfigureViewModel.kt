@@ -81,15 +81,17 @@ internal class MediaConfigureViewModel
                 initialValue = SettingsUiState(),
             )
 
-        fun onFetchMediaModels() =
-            apiProvidersDelegate.onFetchMediaModels(viewModelScope, mediaHolder.mediaState, byokState.currentApiKey)
+        fun onFetchMediaModels() = apiProvidersDelegate.onFetchMediaModels(viewModelScope, mediaHolder.mediaState, byokState.currentApiKey)
 
         fun onMediaAssetFieldChange(asset: MediaProviderAssetUi) =
             apiProvidersDelegate.onMediaAssetFieldChange(
-                viewModelScope,
-                mediaHolder.mediaState,
-                byokState.apiState,
-                byokState.currentApiKey,
+                session =
+                    MediaProviderEditingSession(
+                        scope = viewModelScope,
+                        mediaState = mediaHolder.mediaState,
+                        apiState = byokState.apiState,
+                        currentApiKey = byokState.currentApiKey,
+                    ),
                 assignmentsUseCases = assignmentsUseCases,
                 asset = asset,
             )
@@ -120,10 +122,12 @@ internal class MediaConfigureViewModel
             ) {
                 val reusableCredential =
                     findReusableCredentialMatch(
-                        apiAssets = apiModelAssetsFlow,
-                        mediaAssets = mediaProviderAssetsFlow,
-                        ttsAssets = ttsProviderAssetsFlow,
-                        liveVoiceAssets = liveVoiceProviderAssetsFlow,
+                        CredentialAssetFlows(
+                            apiAssets = apiModelAssetsFlow,
+                            mediaAssets = mediaProviderAssetsFlow,
+                            ttsAssets = ttsProviderAssetsFlow,
+                            liveVoiceAssets = liveVoiceProviderAssetsFlow,
+                        ),
                         provider = provider,
                         credentialAlias = credentialAlias,
                         excludeMediaProviderId = excludeMediaProviderId,

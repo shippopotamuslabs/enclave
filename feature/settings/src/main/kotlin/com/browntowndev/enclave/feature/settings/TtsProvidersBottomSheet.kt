@@ -30,38 +30,32 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TtsProvidersBottomSheet(
     uiState: SettingsUiState,
-    onDismiss: () -> Unit,
-    onNavigateToTtsConfigure: () -> Unit,
-    onStartCreateTtsProviderAsset: () -> Unit,
-    onSelectTtsProviderAsset: (TtsProviderAssetUi?) -> Unit,
-    onDeleteTtsProviderAsset: (String) -> Unit,
+    callbacks: TtsProviderSheetCallbacks,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
+    val hideAndNavigate = rememberHideAndNavigate(sheetState, callbacks.onDismiss)
 
     EnclaveModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = callbacks.onDismiss,
         sheetState = sheetState,
     ) {
         TtsProvidersSheetContent(
             assets = uiState.ttsProvidersSheet.assets,
-            onDismiss = onDismiss,
+            onDismiss = callbacks.onDismiss,
             onSelectAsset = { asset ->
-                onSelectTtsProviderAsset(asset)
-                hideAndNavigate(onNavigateToTtsConfigure)
+                callbacks.onSelectTtsProviderAsset(asset)
+                hideAndNavigate(callbacks.onNavigateToTtsConfigure)
             },
             onAddProvider = {
-                onStartCreateTtsProviderAsset()
-                hideAndNavigate(onNavigateToTtsConfigure)
+                callbacks.onStartCreateTtsProviderAsset()
+                hideAndNavigate(callbacks.onNavigateToTtsConfigure)
             },
-            onDeleteAsset = onDeleteTtsProviderAsset,
+            onDeleteAsset = callbacks.onDeleteTtsProviderAsset,
         )
     }
 }
@@ -149,11 +143,14 @@ fun PreviewTtsProvidersBottomSheet() {
     EnclaveTheme {
         TtsProvidersBottomSheet(
             uiState = MockSettingsData.baseUiState,
-            onDismiss = {},
-            onNavigateToTtsConfigure = {},
-            onStartCreateTtsProviderAsset = {},
-            onSelectTtsProviderAsset = {},
-            onDeleteTtsProviderAsset = {},
+            callbacks =
+                TtsProviderSheetCallbacks(
+                    onDismiss = {},
+                    onNavigateToTtsConfigure = {},
+                    onStartCreateTtsProviderAsset = {},
+                    onSelectTtsProviderAsset = {},
+                    onDeleteTtsProviderAsset = {},
+                ),
         )
     }
 }

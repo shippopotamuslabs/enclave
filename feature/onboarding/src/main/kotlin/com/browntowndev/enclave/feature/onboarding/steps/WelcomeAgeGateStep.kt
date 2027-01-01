@@ -36,22 +36,28 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.OnboardingViewModel
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+data class WelcomeToggleStates(
+    val ageConfirmed: Boolean,
+    val onAgeConfirmedChange: (Boolean) -> Unit,
+    val automaticErrorTrackingEnabled: Boolean,
+    val onAutomaticErrorTrackingChange: (Boolean) -> Unit,
+    val tosReviewed: Boolean,
+    val onTosReviewedChange: (Boolean) -> Unit,
+    val tosAccepted: Boolean,
+    val onTosAcceptedChange: (Boolean) -> Unit,
+)
+
+data class WelcomeStepFooter(
+    val onNext: () -> Unit,
+    val isSaving: Boolean = false,
+    val saveError: String? = null,
+    val continueButtonText: String = "CONTINUE",
+)
+
 @Composable
 fun WelcomeAgeGateStep(
-    ageConfirmed: Boolean,
-    onAgeConfirmedChange: (Boolean) -> Unit,
-    automaticErrorTrackingEnabled: Boolean,
-    onAutomaticErrorTrackingChange: (Boolean) -> Unit,
-    tosReviewed: Boolean,
-    onTosReviewedChange: (Boolean) -> Unit,
-    tosAccepted: Boolean,
-    onTosAcceptedChange: (Boolean) -> Unit,
-    onNext: () -> Unit,
-    isSaving: Boolean = false,
-    saveError: String? = null,
-    continueButtonText: String = "CONTINUE",
+    toggles: WelcomeToggleStates,
+    footer: WelcomeStepFooter,
     modifier: Modifier = Modifier,
 ) {
     var showTosBottomSheet by remember { mutableStateOf(false) }
@@ -84,35 +90,35 @@ fun WelcomeAgeGateStep(
                     WelcomeAgeGateHeader()
 
                     WelcomeAgeGateSection(
-                        checked = ageConfirmed,
-                        onCheckedChange = onAgeConfirmedChange,
+                        checked = toggles.ageConfirmed,
+                        onCheckedChange = toggles.onAgeConfirmedChange,
                     )
 
                     WelcomeTrackingSection(
-                        checked = automaticErrorTrackingEnabled,
-                        onCheckedChange = onAutomaticErrorTrackingChange,
+                        checked = toggles.automaticErrorTrackingEnabled,
+                        onCheckedChange = toggles.onAutomaticErrorTrackingChange,
                     )
 
                     WelcomeTosSection(
-                        tosReviewed = tosReviewed,
-                        tosAccepted = tosAccepted,
-                        onTosAcceptedChange = onTosAcceptedChange,
+                        tosReviewed = toggles.tosReviewed,
+                        tosAccepted = toggles.tosAccepted,
+                        onTosAcceptedChange = toggles.onTosAcceptedChange,
                         onReviewTos = {
                             showTosBottomSheet = true
-                            onTosReviewedChange(true)
+                            toggles.onTosReviewedChange(true)
                         },
                     )
                 }
             }
 
-            WelcomeSaveError(saveError = saveError)
+            WelcomeSaveError(saveError = footer.saveError)
         }
 
         WelcomeBottomAction(
-            isSaving = isSaving,
-            continueButtonText = continueButtonText,
-            onNext = onNext,
-            enabled = ageConfirmed && tosAccepted,
+            isSaving = footer.isSaving,
+            continueButtonText = footer.continueButtonText,
+            onNext = footer.onNext,
+            enabled = toggles.ageConfirmed && toggles.tosAccepted,
         )
     }
 }
@@ -148,12 +154,13 @@ private fun WelcomeAgeGateSection(
     EnclaveGroupDivider(modifier = Modifier.padding(horizontal = 0.dp))
     Spacer(modifier = Modifier.height(24.dp))
     AgeGateCheckboxRow(
-        ageGateCheckboxRowArgs = AgeGateCheckboxRowArgs(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            label = "I confirm I am 18 or older",
-            contentDescription = OnboardingViewModel.AGE_GATE_CONTENT_DESCRIPTION,
-        ),
+        ageGateCheckboxRowArgs =
+            AgeGateCheckboxRowArgs(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                label = "I confirm I am 18 or older",
+                contentDescription = OnboardingViewModel.AGE_GATE_CONTENT_DESCRIPTION,
+            ),
     )
 }
 
@@ -164,12 +171,13 @@ private fun WelcomeTrackingSection(
 ) {
     Spacer(modifier = Modifier.height(16.dp))
     AgeGateCheckboxRow(
-        ageGateCheckboxRowArgs = AgeGateCheckboxRowArgs(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            label = "Allow automatic error and crash reporting",
-            contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
-        ),
+        ageGateCheckboxRowArgs =
+            AgeGateCheckboxRowArgs(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                label = "Allow automatic error and crash reporting",
+                contentDescription = OnboardingViewModel.AUTOMATIC_ERROR_TRACKING_CONTENT_DESCRIPTION,
+            ),
     )
     Spacer(modifier = Modifier.height(8.dp))
     Text(
@@ -198,13 +206,14 @@ private fun WelcomeTosSection(
     )
     Spacer(modifier = Modifier.height(16.dp))
     AgeGateCheckboxRow(
-        ageGateCheckboxRowArgs = AgeGateCheckboxRowArgs(
-            checked = tosAccepted,
-            onCheckedChange = onTosAcceptedChange,
-            label = "I agree to the Terms of Service",
-            contentDescription = "TOS Gate Checkbox",
-            enabled = tosReviewed,
-        ),
+        ageGateCheckboxRowArgs =
+            AgeGateCheckboxRowArgs(
+                checked = tosAccepted,
+                onCheckedChange = onTosAcceptedChange,
+                label = "I agree to the Terms of Service",
+                contentDescription = "TOS Gate Checkbox",
+                enabled = tosReviewed,
+            ),
     )
     if (!tosReviewed) {
         Spacer(modifier = Modifier.height(4.dp))
@@ -311,15 +320,21 @@ private fun AgeGateCheckboxRow(
 internal fun WelcomeAgeGateStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         WelcomeAgeGateStep(
-            ageConfirmed = false,
-            onAgeConfirmedChange = {},
-            automaticErrorTrackingEnabled = false,
-            onAutomaticErrorTrackingChange = {},
-            tosReviewed = false,
-            onTosReviewedChange = {},
-            tosAccepted = false,
-            onTosAcceptedChange = {},
-            onNext = {},
+            toggles =
+                WelcomeToggleStates(
+                    ageConfirmed = false,
+                    onAgeConfirmedChange = {},
+                    automaticErrorTrackingEnabled = false,
+                    onAutomaticErrorTrackingChange = {},
+                    tosReviewed = false,
+                    onTosReviewedChange = {},
+                    tosAccepted = false,
+                    onTosAcceptedChange = {},
+                ),
+            footer =
+                WelcomeStepFooter(
+                    onNext = {},
+                ),
         )
     }
 }
@@ -329,15 +344,21 @@ internal fun WelcomeAgeGateStepLightPreview() {
 internal fun WelcomeAgeGateStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         WelcomeAgeGateStep(
-            ageConfirmed = true,
-            onAgeConfirmedChange = {},
-            automaticErrorTrackingEnabled = true,
-            onAutomaticErrorTrackingChange = {},
-            tosReviewed = true,
-            onTosReviewedChange = {},
-            tosAccepted = true,
-            onTosAcceptedChange = {},
-            onNext = {},
+            toggles =
+                WelcomeToggleStates(
+                    ageConfirmed = true,
+                    onAgeConfirmedChange = {},
+                    automaticErrorTrackingEnabled = true,
+                    onAutomaticErrorTrackingChange = {},
+                    tosReviewed = true,
+                    onTosReviewedChange = {},
+                    tosAccepted = true,
+                    onTosAcceptedChange = {},
+                ),
+            footer =
+                WelcomeStepFooter(
+                    onNext = {},
+                ),
         )
     }
 }

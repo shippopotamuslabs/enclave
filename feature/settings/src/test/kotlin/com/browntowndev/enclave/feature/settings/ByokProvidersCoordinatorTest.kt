@@ -194,8 +194,11 @@ class ByokProvidersCoordinatorTest {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = currentApiKey,
-                onSuccess = { asset, _ -> successAsset = asset },
-                onShowSnackbar = {},
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { asset, _ -> successAsset = asset },
+                        onShowSnackbar = {},
+                    ),
             )
             advanceUntilIdle()
 
@@ -230,8 +233,11 @@ class ByokProvidersCoordinatorTest {
                 scope = CoroutineScope(coroutineContext + SupervisorJob()),
                 apiState = apiState,
                 currentApiKey = MutableStateFlow(""),
-                onSuccess = { _, _ -> },
-                onShowSnackbar = {},
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> },
+                        onShowSnackbar = {},
+                    ),
             )
             advanceUntilIdle()
 
@@ -820,11 +826,14 @@ class ByokProvidersCoordinatorTest {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = currentApiKey,
-                onSuccess = { a, p ->
-                    successAsset = a
-                    successPreset = p
-                },
-                onShowSnackbar = { snackbar = it },
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { a, p ->
+                            successAsset = a
+                            successPreset = p
+                        },
+                        onShowSnackbar = { snackbar = it },
+                    ),
             )
             advanceUntilIdle()
 

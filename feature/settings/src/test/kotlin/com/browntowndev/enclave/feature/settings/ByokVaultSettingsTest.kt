@@ -63,11 +63,14 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = currentApiKey,
-                onSuccess = { asset, _ ->
-                    succeeded = true
-                    successVaultId = asset.byokVaultCredentialId
-                },
-                onShowSnackbar = {},
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { asset, _ ->
+                            succeeded = true
+                            successVaultId = asset.byokVaultCredentialId
+                        },
+                        onShowSnackbar = {},
+                    ),
                 isSignedIn = true,
             )
             advanceUntilIdle()
@@ -112,8 +115,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = currentApiKey,
-                onSuccess = { _, _ -> succeeded = true },
-                onShowSnackbar = {},
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = {},
+                    ),
                 isSignedIn = true,
             )
             advanceUntilIdle()
@@ -145,8 +151,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow("sk-secret"),
-                onSuccess = { _, _ -> succeeded = true },
-                onShowSnackbar = { snackbar = it },
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = { snackbar = it },
+                    ),
                 isSignedIn = false,
             )
             advanceUntilIdle()
@@ -192,8 +201,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow("sk-secret"),
-                onSuccess = { _, _ -> succeeded = true },
-                onShowSnackbar = { snackbar = it },
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = { snackbar = it },
+                    ),
                 isSignedIn = true,
             )
             advanceUntilIdle()
@@ -230,8 +242,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow("sk-new"),
-                onSuccess = { asset, _ -> successAsset = asset },
-                onShowSnackbar = {},
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { asset, _ -> successAsset = asset },
+                        onShowSnackbar = {},
+                    ),
                 isSignedIn = true,
             )
             advanceUntilIdle()
@@ -409,8 +424,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow("sk-device"),
-                onSuccess = { _, _ -> succeeded = true },
-                onShowSnackbar = { snackbar = it },
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = { snackbar = it },
+                    ),
                 isSignedIn = false,
             )
             advanceUntilIdle()
@@ -448,8 +466,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow("sk-device"),
-                onSuccess = { _, _ -> succeeded = true },
-                onShowSnackbar = { snackbar = it },
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = { snackbar = it },
+                    ),
                 isSignedIn = true,
             )
             advanceUntilIdle()
@@ -492,8 +513,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow(""),
-                onSuccess = { _, _ -> succeeded = true },
-                onShowSnackbar = {},
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = {},
+                    ),
                 isSignedIn = false,
             )
             advanceUntilIdle()
@@ -528,8 +552,11 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 scope = this,
                 apiState = apiState,
                 currentApiKey = MutableStateFlow("sk-secret"),
-                onSuccess = { _, _ -> },
-                onShowSnackbar = {},
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> },
+                        onShowSnackbar = {},
+                    ),
                 isSignedIn = true,
             )
             advanceUntilIdle()

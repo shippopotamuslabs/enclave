@@ -15,6 +15,30 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Tavily/Exa key flows one search-skill save drains (ENC-1438 grouping). */
+internal data class SearchSkillKeyFlows(
+    val currentTavilyApiKey: MutableStateFlow<String>,
+    val currentExaApiKey: MutableStateFlow<String>,
+)
+
+/** Signed-in flag plus success callback for one search-skill save (ENC-1438 grouping). */
+internal data class SearchSkillSaveCallbacks(
+    val isSignedIn: Boolean,
+    val onSuccess: () -> Unit,
+)
+
+/** Signed-in flag plus success callback for one X-search save (ENC-1438 grouping). */
+internal data class XSearchSaveCallbacks(
+    val isSignedIn: Boolean,
+    val onSuccess: () -> Unit,
+)
+
+/** Lazy signed-in check plus success callback for one persisted X-search save (ENC-1438 grouping). */
+internal data class XSearchPersistedSaveCallbacks(
+    val isSignedInProvider: () -> Boolean,
+    val onSuccess: () -> Unit,
+)
+
 internal class SettingsSearchDelegate
     @Inject
     constructor(
@@ -37,32 +61,35 @@ internal class SettingsSearchDelegate
                 errorHandler = errorHandler,
                 saveSearchSkillSettings = { scope, editorState, transient, tavilyKey, exaKey, isSignedIn, onSuccess ->
                     onSaveSearchSkillSettings(
-                        scope,
-                        editorState,
-                        transient,
-                        tavilyKey,
-                        exaKey,
-                        isSignedIn,
-                        onSuccess,
+                        scope = scope,
+                        searchSkillEditorState = editorState,
+                        transientSearchSkillState = transient,
+                        keyFlows =
+                            SearchSkillKeyFlows(
+                                currentTavilyApiKey = tavilyKey,
+                                currentExaApiKey = exaKey,
+                            ),
+                        callbacks =
+                            SearchSkillSaveCallbacks(
+                                isSignedIn = isSignedIn,
+                                onSuccess = onSuccess,
+                            ),
                     )
                 },
             )
-        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
+
         fun onSaveSearchSkillSettings(
             scope: CoroutineScope,
             searchSkillEditorState: SearchSkillEditorUiState,
             transientSearchSkillState: MutableStateFlow<SearchSkillTransientState>,
-            currentTavilyApiKey: MutableStateFlow<String>,
-            currentExaApiKey: MutableStateFlow<String>,
-            isSignedIn: Boolean,
-            onSuccess: () -> Unit,
+            keyFlows: SearchSkillKeyFlows,
+            callbacks: SearchSkillSaveCallbacks,
         ) {
             val enabled = transientSearchSkillState.value.enabled ?: searchSkillEditorState.enabled
             val selectedProvider = transientSearchSkillState.value.selectedProvider ?: searchSkillEditorState.selectedProvider
 
-            val pendingTavilyKey = currentTavilyApiKey.value.trim()
-            val pendingExaKey = currentExaApiKey.value.trim()
+            val pendingTavilyKey = keyFlows.currentTavilyApiKey.value.trim()
+            val pendingExaKey = keyFlows.currentExaApiKey.value.trim()
 
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
@@ -77,7 +104,7 @@ internal class SettingsSearchDelegate
                 // no device key is ever written.
                 val searchActionPending =
                     enabled || pendingTavilyKey.isNotBlank() || pendingExaKey.isNotBlank()
-                if (searchActionPending && !isSignedIn) {
+                if (searchActionPending && !callbacks.isSignedIn) {
                     throw IllegalStateException("Sign in to use web search.")
                 }
 
@@ -88,10 +115,10 @@ internal class SettingsSearchDelegate
 
                 cloudSyncControlUseCase.triggerSync()
 
-                currentTavilyApiKey.value = ""
-                currentExaApiKey.value = ""
+                keyFlows.currentTavilyApiKey.value = ""
+                keyFlows.currentExaApiKey.value = ""
                 transientSearchSkillState.value = SearchSkillTransientState()
-                onSuccess()
+                callbacks.onSuccess()
             }
         }
 
@@ -168,15 +195,12 @@ internal class SettingsSearchDelegate
             }
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onSaveXSearchSettings(
             scope: CoroutineScope,
             xSearchEditorState: XSearchEditorUiState,
             transientXSearchState: MutableStateFlow<XSearchTransientState>,
             currentXApiKey: MutableStateFlow<String>,
-            isSignedIn: Boolean,
-            onSuccess: () -> Unit,
+            callbacks: XSearchSaveCallbacks,
         ) {
             val enabled = transientXSearchState.value.enabled ?: xSearchEditorState.enabled
             val pendingKey = currentXApiKey.value.trim()
@@ -188,7 +212,7 @@ internal class SettingsSearchDelegate
                     "Failed to save X settings",
                 ),
             ) {
-                if ((enabled || pendingKey.isNotBlank()) && !isSignedIn) {
+                if ((enabled || pendingKey.isNotBlank()) && !callbacks.isSignedIn) {
                     throw IllegalStateException("Sign in to use X search.")
                 }
 
@@ -214,19 +238,16 @@ internal class SettingsSearchDelegate
 
                 currentXApiKey.value = ""
                 transientXSearchState.value = XSearchTransientState()
-                onSuccess()
+                callbacks.onSuccess()
             }
         }
 
-        // ENC-1060 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onSaveXSearchSettings(
             scope: CoroutineScope,
             persistedSettings: Flow<SettingsData>,
             transientXSearchState: MutableStateFlow<XSearchTransientState>,
             currentXApiKey: MutableStateFlow<String>,
-            isSignedInProvider: () -> Boolean,
-            onSuccess: () -> Unit,
+            callbacks: XSearchPersistedSaveCallbacks,
         ) {
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
@@ -236,14 +257,17 @@ internal class SettingsSearchDelegate
                 ),
             ) {
                 val persisted = persistedSettings.first()
-                val isSignedIn = isSignedInProvider()
+                val isSignedIn = callbacks.isSignedInProvider()
                 onSaveXSearchSettings(
-                    scope,
-                    buildXSearchEditorState(persisted, transientXSearchState, currentXApiKey),
-                    transientXSearchState,
-                    currentXApiKey,
-                    isSignedIn,
-                    onSuccess,
+                    scope = scope,
+                    xSearchEditorState = buildXSearchEditorState(persisted, transientXSearchState, currentXApiKey),
+                    transientXSearchState = transientXSearchState,
+                    currentXApiKey = currentXApiKey,
+                    callbacks =
+                        XSearchSaveCallbacks(
+                            isSignedIn = isSignedIn,
+                            onSuccess = callbacks.onSuccess,
+                        ),
                 )
             }
         }

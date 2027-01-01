@@ -34,7 +34,7 @@ private sealed interface LocalModelsSheetView {
     ) : LocalModelsSheetView
 }
 
-// ENC-943 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,64 +148,80 @@ private fun LocalModelsSheetAnimatedContent(localModelsSheetAnimatedContentArgs:
             is LocalModelsSheetView.ConfigList -> {
                 LocalModelConfigListView(
                     asset = state.asset,
-                    onDismiss = localModelsSheetAnimatedContentArgs.onDismiss,
-                    onBack = { localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(null) },
-                    onEditConfig = { config ->
-                        localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(config)
-                        localModelsSheetAnimatedContentArgs.hideAndNavigate(
-                            localModelsSheetAnimatedContentArgs
-                                .onNavigateToLocalModelConfigure,
-                        )
-                    },
-                    onRequestDeleteAsset = { asset ->
-                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
-                            LocalDeleteTarget.Asset(
-                                asset.metadataId,
-                                asset
-                                    .friendlyName,
-                            ),
-                        )
-                    },
-                    onRequestDeleteConfig = { config ->
-                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Config(config.id, config.displayName))
-                    },
-                    onAddConfig = {
-                        localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(
-                            LocalModelConfigUi(
-                                localModelId =
-                                    state.asset.metadataId,
-                            ),
-                        )
-                        localModelsSheetAnimatedContentArgs.hideAndNavigate(
-                            localModelsSheetAnimatedContentArgs
-                                .onNavigateToLocalModelConfigure,
-                        )
-                    },
+                    callbacks =
+                        LocalModelConfigListCallbacks(
+                            onDismiss = localModelsSheetAnimatedContentArgs.onDismiss,
+                            onBack = { localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(null) },
+                            onEditConfig = { config ->
+                                localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(config)
+                                localModelsSheetAnimatedContentArgs.hideAndNavigate(
+                                    localModelsSheetAnimatedContentArgs
+                                        .onNavigateToLocalModelConfigure,
+                                )
+                            },
+                            onRequestDeleteAsset = { asset ->
+                                localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
+                                    LocalDeleteTarget.Asset(
+                                        asset.metadataId,
+                                        asset
+                                            .friendlyName,
+                                    ),
+                                )
+                            },
+                            onRequestDeleteConfig = { config ->
+                                localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
+                                    LocalDeleteTarget.Config(config.id, config.displayName),
+                                )
+                            },
+                            onAddConfig = {
+                                localModelsSheetAnimatedContentArgs.onSelectLocalModelConfig(
+                                    LocalModelConfigUi(
+                                        localModelId =
+                                            state.asset.metadataId,
+                                    ),
+                                )
+                                localModelsSheetAnimatedContentArgs.hideAndNavigate(
+                                    localModelsSheetAnimatedContentArgs
+                                        .onNavigateToLocalModelConfigure,
+                                )
+                            },
+                        ),
                 )
             }
             is LocalModelsSheetView.AssetList -> {
                 LocalModelAssetListView(
-                    modelPacks = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.modelPacks,
-                    localModels = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.models,
-                    availableToDownloadModels = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.availableDownloads,
-                    reDownloadStates = localModelsSheetAnimatedContentArgs.reDownloadStates,
-                    packReDownloadStates = localModelsSheetAnimatedContentArgs.packReDownloadStates,
-                    onDismiss = localModelsSheetAnimatedContentArgs.onDismiss,
-                    onSelectAsset = { asset -> localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(asset) },
-                    onRequestDeleteAsset = { asset ->
-                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
-                            LocalDeleteTarget.Asset(
-                                asset.metadataId,
-                                asset
-                                    .friendlyName,
-                            ),
-                        )
-                    },
-                    onReDownloadModel = localModelsSheetAnimatedContentArgs.onReDownloadModel,
-                    onDownloadModelPack = localModelsSheetAnimatedContentArgs.onDownloadModelPack,
-                    onRequestDeleteModelPack = { pack ->
-                        localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(LocalDeleteTarget.Pack(pack.packId, pack.displayName))
-                    },
+                    lists =
+                        LocalModelAssetLists(
+                            modelPacks = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.modelPacks,
+                            localModels = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.models,
+                            availableToDownloadModels = localModelsSheetAnimatedContentArgs.uiState.localModelsSheet.availableDownloads,
+                        ),
+                    reDownloadProgress =
+                        ReDownloadProgressStates(
+                            reDownloadStates = localModelsSheetAnimatedContentArgs.reDownloadStates,
+                            packReDownloadStates = localModelsSheetAnimatedContentArgs.packReDownloadStates,
+                        ),
+                    callbacks =
+                        LocalModelAssetListCallbacks(
+                            onDismiss = localModelsSheetAnimatedContentArgs.onDismiss,
+                            onSelectAsset = { asset -> localModelsSheetAnimatedContentArgs.onSelectLocalModelAsset(asset) },
+                            onRequestDeleteAsset = { asset ->
+                                localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
+                                    LocalDeleteTarget.Asset(
+                                        asset.metadataId,
+                                        asset
+                                            .friendlyName,
+                                    ),
+                                )
+                            },
+                            onReDownloadModel = localModelsSheetAnimatedContentArgs.onReDownloadModel,
+                            onDownloadModelPack = localModelsSheetAnimatedContentArgs.onDownloadModelPack,
+                            onRequestDeleteModelPack = { pack ->
+                                localModelsSheetAnimatedContentArgs.onRequestDeleteTarget(
+                                    LocalDeleteTarget.Pack(pack.packId, pack.displayName),
+                                )
+                            },
+                        ),
                 )
             }
             is LocalModelsSheetView.Reassignment -> {

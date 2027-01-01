@@ -53,10 +53,10 @@ private const val OPERATION_PROVIDERS_API_MODELS_FETCH = "settings.providers.api
 private const val OPERATION_PROVIDERS_API_CONNECTION_TEST = "settings.providers.api.connection.test"
 
 // ENC-943 (LargeClass, 579 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
-// ENC-943 (TooManyFunctions, 20 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1438 (TooManyFunctions): BYOK provider coordinator surface (asset/config CRUD, connection test, credential save/delete, vault delegation) consumed as one facade by SettingsApiProvidersDelegate; internal logic already sits in ByokVaultProvidersCoordinator and deletion/launch helpers
 @Suppress("LargeClass", "TooManyFunctions")
 internal class ByokProvidersCoordinator
-    // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1438 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -288,23 +288,26 @@ internal class ByokProvidersCoordinator
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ApiProvider(request.credentialsId),
-                failureMessage = "Failed to delete API provider",
-                userMessage = "Failed to delete provider",
-                onImmediateSuccess = onSuccess,
-                afterExecute = {
-                    vaultCoordinator.deleteVaultCredential(request.vaultCredentialId, onShowSnackbar)
-                },
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete API provider",
+                        userMessage = "Failed to delete provider",
+                    ),
+                successCallbacks =
+                    DeletionSuccessCallbacks(
+                        onImmediateSuccess = onSuccess,
+                        afterExecute = {
+                            vaultCoordinator.deleteVaultCredential(request.vaultCredentialId, onShowSnackbar)
+                        },
+                    ),
             )
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onSaveApiCredentials(
             scope: CoroutineScope,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
-            onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
-            onShowSnackbar: (String) -> Unit,
+            callbacks: VaultSaveCallbacks,
             isSignedIn: Boolean = false,
         ) {
             // ENC-1165: one credential save in flight at a time. A second
@@ -317,13 +320,15 @@ internal class ByokProvidersCoordinator
             apiState.update { it.copy(isSavingCredentials = true) }
             val outcome =
                 vaultCoordinator.onSaveVaultedCredentialsIfWanted(
-                    scope = scope,
-                    apiState = apiState,
-                    currentApiKey = currentApiKey,
+                    session =
+                        VaultSaveSession(
+                            scope = scope,
+                            apiState = apiState,
+                            currentApiKey = currentApiKey,
+                        ),
                     assetDraft = assetDraft,
                     isSignedIn = isSignedIn,
-                    onSuccess = onSuccess,
-                    onShowSnackbar = onShowSnackbar,
+                    callbacks = callbacks,
                 )
             val notApplicable =
                 when (outcome) {
@@ -332,7 +337,7 @@ internal class ByokProvidersCoordinator
                         // ENC-1168: exactly one blocked outcome per blocked
                         // save, emitted here alongside the snackbar.
                         apiState.clearSavingCredentials()
-                        enqueueBlockedSave(scope, outcome.reason, onShowSnackbar)
+                        enqueueBlockedSave(scope, outcome.reason, callbacks.onShowSnackbar)
                         return
                     }
                     is VaultedCredentialSaveOutcome.NotApplicable -> outcome
@@ -356,7 +361,7 @@ internal class ByokProvidersCoordinator
                 // here with the gate-blocked path above.
                 val blockedReason = salvageBlockedReason(isSignedIn, notApplicable.provider, notApplicable.rowShape)
                 apiState.clearSavingCredentials()
-                enqueueBlockedSave(scope, blockedReason, onShowSnackbar)
+                enqueueBlockedSave(scope, blockedReason, callbacks.onShowSnackbar)
                 return
             }
 
@@ -368,8 +373,8 @@ internal class ByokProvidersCoordinator
                         currentApiKey = currentApiKey,
                         assetDraft = assetDraft,
                         sharedVaultAlias = sharedVaultAlias,
-                        onSuccess = onSuccess,
-                        onShowSnackbar = onShowSnackbar,
+                        onSuccess = callbacks.onSuccess,
+                        onShowSnackbar = callbacks.onShowSnackbar,
                     ),
             )
         }
@@ -490,9 +495,15 @@ internal class ByokProvidersCoordinator
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ApiProvider(id),
-                failureMessage = "Failed to delete API provider",
-                userMessage = "Failed to delete provider",
-                onImmediateSuccess = onSuccess,
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete API provider",
+                        userMessage = "Failed to delete provider",
+                    ),
+                successCallbacks =
+                    DeletionSuccessCallbacks(
+                        onImmediateSuccess = onSuccess,
+                    ),
             )
         }
 
@@ -506,9 +517,15 @@ internal class ByokProvidersCoordinator
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ApiPreset(id),
-                failureMessage = "Failed to delete API configuration",
-                userMessage = "Failed to delete configuration",
-                onImmediateSuccess = onSuccess,
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete API configuration",
+                        userMessage = "Failed to delete configuration",
+                    ),
+                successCallbacks =
+                    DeletionSuccessCallbacks(
+                        onImmediateSuccess = onSuccess,
+                    ),
             )
         }
 

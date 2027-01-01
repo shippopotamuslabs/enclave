@@ -29,28 +29,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSecondaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.MediaConfigureUiState
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureCallbacks
 import com.browntowndev.enclave.feature.onboarding.TtsConfigureUiState
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 fun MediaStep(
     isTtsConfigured: Boolean,
     ttsState: TtsConfigureUiState,
     mediaState: MediaConfigureUiState,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
-    onSkip: () -> Unit = {},
+    callbacks: MediaStepCallbacks,
     modifier: Modifier = Modifier,
 ) {
     val scrollState = rememberScrollState()
@@ -92,21 +88,21 @@ fun MediaStep(
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         MediaStepScrollableContent(
-            mediaStepScrollableContentArgs = MediaStepScrollableContentArgs(
-                scrollState = scrollState,
-                isTtsConfigured = isTtsConfigured,
-                mediaState = mediaState,
-                borderColor = borderColor,
-                onShowTtsConfigure = { showTtsConfigure = true },
-                onSelectMediaCapability = { capability ->
-                mediaState.callbacks.onCapabilitySelected(capability)
-                showMediaConfigure = true
-            },
-            ),
+            mediaStepScrollableContentArgs =
+                MediaStepScrollableContentArgs(
+                    scrollState = scrollState,
+                    isTtsConfigured = isTtsConfigured,
+                    mediaState = mediaState,
+                    borderColor = borderColor,
+                    onShowTtsConfigure = { showTtsConfigure = true },
+                    onSelectMediaCapability = { capability ->
+                        mediaState.callbacks.onCapabilitySelected(capability)
+                        showMediaConfigure = true
+                    },
+                ),
         )
-        MediaStepBottomBar(onPrevious = onPrevious, onNext = onNext, onSkip = onSkip)
+        MediaStepBottomBar(onPrevious = callbacks.onPrevious, onNext = callbacks.onNext, onSkip = callbacks.onSkip)
     }
-
 }
 
 @Composable
@@ -245,7 +241,9 @@ private fun PluginCard(
         ) {
             Text(
                 text = title,
-                style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                style =
+                    EnclaveThemeAccessor.spec.typography.titleMedium
+                        .copy(fontWeight = FontWeight.Bold),
                 color = EnclaveThemeAccessor.colors.accent,
                 modifier = Modifier.weight(1f),
             )
@@ -285,8 +283,11 @@ internal fun MediaStepLightPreview() {
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                MediaStepCallbacks(
+                    onNext = {},
+                    onPrevious = {},
+                ),
         )
     }
 }
@@ -302,8 +303,11 @@ internal fun MediaStepDarkPreview() {
                 MediaConfigureUiState(
                     callbacks = MediaConfigureCallbacks.PREVIEW,
                 ),
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                MediaStepCallbacks(
+                    onNext = {},
+                    onPrevious = {},
+                ),
         )
     }
 }

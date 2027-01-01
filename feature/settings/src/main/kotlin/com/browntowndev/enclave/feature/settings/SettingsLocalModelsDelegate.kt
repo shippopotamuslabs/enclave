@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1438 (TooManyFunctions): local-models delegate surface (sheet selection, config field-change/save/delete, asset delete, re-download and model-pack operations) called as one surface by SettingsViewModel; extracting the pack/re-download group was rejected as it would scatter the local-models sheet lifecycle it owns
 @Suppress("TooManyFunctions")
 internal class SettingsLocalModelsDelegate
     @Inject
@@ -80,7 +80,7 @@ internal class SettingsLocalModelsDelegate
                     "Failed to save configuration",
                 ),
             ) {
-                localModelUseCases.saveLocalModelPreset(assetId, configDraft.toDomain()).getOrThrow()
+                localModelUseCases.saveLocalModelPreset(assetId, configDraft.toLocalModelPresetDraft()).getOrThrow()
                 onSuccess()
             }
         }
@@ -95,9 +95,15 @@ internal class SettingsLocalModelsDelegate
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.LocalModelPreset(id),
-                failureMessage = "Failed to delete local model configuration",
-                userMessage = "Failed to delete configuration",
-                onImmediateSuccess = onSuccess,
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete local model configuration",
+                        userMessage = "Failed to delete configuration",
+                    ),
+                successCallbacks =
+                    DeletionSuccessCallbacks(
+                        onImmediateSuccess = onSuccess,
+                    ),
             )
         }
 
@@ -110,8 +116,11 @@ internal class SettingsLocalModelsDelegate
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.LocalModelAsset(id),
-                failureMessage = "Failed to delete local model",
-                userMessage = "Failed to delete model",
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete local model",
+                        userMessage = "Failed to delete model",
+                    ),
             )
         }
 
@@ -159,25 +168,11 @@ internal class SettingsLocalModelsDelegate
                 scope = scope,
                 deletionState = deletionState,
                 target = ModelDeletionTarget.ModelPack(packId),
-                failureMessage = "Failed to delete model pack",
-                userMessage = "Failed to delete pack",
+                errorContext =
+                    DeletionErrorContext(
+                        failureMessage = "Failed to delete model pack",
+                        userMessage = "Failed to delete pack",
+                    ),
             )
         }
-
-        private fun LocalModelConfigUi.toDomain(): com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft =
-            com.browntowndev.enclave.application.usecase.settings.LocalModelPresetDraft(
-                id = LocalModelConfigurationId(id),
-                displayName = displayName,
-                maxTokens = maxTokens,
-                contextWindow = contextWindow,
-                temperature = temperature,
-                topP = topP,
-                topK = topK,
-                minP = minP,
-                repetitionPenalty = repetitionPenalty,
-                thinkingEnabled = thinkingEnabled,
-                reasoningBudget = reasoningBudget,
-                systemPrompt = systemPrompt,
-                isSystemPreset = isSystemPreset,
-            )
     }

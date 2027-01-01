@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
@@ -137,9 +136,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
                 title = "General Chat",
                 assignments = uiState.assignments.assignments.filter { it.modelType in generalChatTypes },
                 onEditAssignment = { onShowAssignmentDialog(true, it) },
-                isLoading = isLoading,
-                shimmer = shimmer,
-                skeletonCount = 1,
+                loading =
+                    DefaultAssignmentLoading(
+                        isLoading = isLoading,
+                        shimmer = shimmer,
+                        skeletonCount = 1,
+                    ),
             )
         }
         item {
@@ -147,9 +149,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
                 title = "Voice & Audio",
                 assignments = uiState.assignments.assignments.filter { it.modelType in audioTypes },
                 onEditAssignment = { onShowAssignmentDialog(true, it) },
-                isLoading = isLoading,
-                shimmer = shimmer,
-                skeletonCount = 2,
+                loading =
+                    DefaultAssignmentLoading(
+                        isLoading = isLoading,
+                        shimmer = shimmer,
+                        skeletonCount = 2,
+                    ),
             )
         }
         item {
@@ -157,9 +162,12 @@ private fun androidx.compose.foundation.layout.ColumnScope.ModelAssignmentsList(
                 title = "Studio & Media",
                 assignments = uiState.assignments.assignments.filter { it.modelType in studioMediaTypes },
                 onEditAssignment = { onShowAssignmentDialog(true, it) },
-                isLoading = isLoading,
-                shimmer = shimmer,
-                skeletonCount = 4,
+                loading =
+                    DefaultAssignmentLoading(
+                        isLoading = isLoading,
+                        shimmer = shimmer,
+                        skeletonCount = 4,
+                    ),
             )
         }
         item { Spacer(modifier = Modifier.height(ShippopotamusSpacing.s24)) }

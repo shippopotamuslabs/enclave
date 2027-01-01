@@ -31,37 +31,31 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaProvidersBottomSheet(
     uiState: SettingsUiState,
-    onDismiss: () -> Unit,
-    onNavigateToMediaConfigure: () -> Unit,
-    onStartCreateMediaProviderAsset: () -> Unit,
-    onSelectMediaProviderAsset: (MediaProviderAssetUi?) -> Unit,
-    onDeleteMediaProviderAsset: (String) -> Unit,
+    callbacks: MediaProviderSheetCallbacks,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var pendingDeleteTarget by remember { mutableStateOf<MediaProviderAssetUi?>(null) }
 
-    val hideAndNavigate = rememberHideAndNavigate(sheetState, onDismiss)
+    val hideAndNavigate = rememberHideAndNavigate(sheetState, callbacks.onDismiss)
 
     EnclaveModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = callbacks.onDismiss,
         sheetState = sheetState,
     ) {
         MediaProvidersSheetContent(
             assets = uiState.mediaProvidersSheet.assets,
-            onDismiss = onDismiss,
+            onDismiss = callbacks.onDismiss,
             onSelectAsset = { asset ->
-                onSelectMediaProviderAsset(asset)
-                hideAndNavigate(onNavigateToMediaConfigure)
+                callbacks.onSelectMediaProviderAsset(asset)
+                hideAndNavigate(callbacks.onNavigateToMediaConfigure)
             },
             onAddAsset = {
-                onStartCreateMediaProviderAsset()
-                hideAndNavigate(onNavigateToMediaConfigure)
+                callbacks.onStartCreateMediaProviderAsset()
+                hideAndNavigate(callbacks.onNavigateToMediaConfigure)
             },
             onDeleteAssetRequest = { asset -> pendingDeleteTarget = asset },
         )
@@ -72,7 +66,7 @@ fun MediaProvidersBottomSheet(
                 message = "Delete ${asset.displayName}? This media provider will be removed.",
                 confirmLabel = "Delete",
                 onConfirm = {
-                    onDeleteMediaProviderAsset(asset.id)
+                    callbacks.onDeleteMediaProviderAsset(asset.id)
                     pendingDeleteTarget = null
                 },
                 onDismiss = { pendingDeleteTarget = null },
@@ -146,11 +140,14 @@ fun PreviewMediaProvidersBottomSheet() {
     EnclaveTheme {
         MediaProvidersBottomSheet(
             uiState = MockSettingsData.baseUiState,
-            onDismiss = {},
-            onNavigateToMediaConfigure = {},
-            onStartCreateMediaProviderAsset = {},
-            onSelectMediaProviderAsset = {},
-            onDeleteMediaProviderAsset = {},
+            callbacks =
+                MediaProviderSheetCallbacks(
+                    onDismiss = {},
+                    onNavigateToMediaConfigure = {},
+                    onStartCreateMediaProviderAsset = {},
+                    onSelectMediaProviderAsset = {},
+                    onDeleteMediaProviderAsset = {},
+                ),
         )
     }
 }

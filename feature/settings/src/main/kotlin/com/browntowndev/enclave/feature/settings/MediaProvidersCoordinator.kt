@@ -29,9 +29,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Scope plus the editing state flows one media-provider edit runs against (ENC-1438 grouping). */
+internal data class MediaProviderEditingSession(
+    val scope: CoroutineScope,
+    val mediaState: MutableStateFlow<MediaProvidersTransientState>,
+    val apiState: MutableStateFlow<ApiProvidersTransientState>,
+    val currentApiKey: MutableStateFlow<String>,
+)
+
 internal class MediaProvidersCoordinator
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
-    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val apiProviderUseCases: SettingsApiProviderUseCases,
@@ -185,26 +191,22 @@ internal class MediaProvidersCoordinator
             currentApiKey: MutableStateFlow<String>,
         ) = support.fetchModels(scope, mediaState, currentApiKey)
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onMediaAssetFieldChange(
-            scope: CoroutineScope,
-            mediaState: MutableStateFlow<MediaProvidersTransientState>,
-            apiState: MutableStateFlow<ApiProvidersTransientState>,
-            currentApiKey: MutableStateFlow<String>,
+            session: MediaProviderEditingSession,
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: MediaProviderAssetUi,
         ) {
-            val previousModelName = (mediaState.value.assetDraft ?: mediaState.value.selectedAsset)?.modelName
-            val discoveryScopeChanged = support.fieldChange(scope, mediaState, currentApiKey, assignmentsUseCases, asset)
+            val previousModelName = (session.mediaState.value.assetDraft ?: session.mediaState.value.selectedAsset)?.modelName
+            val discoveryScopeChanged =
+                support.fieldChange(session.scope, session.mediaState, session.currentApiKey, assignmentsUseCases, asset)
             if (discoveryScopeChanged) {
-                apiState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
+                session.apiState.update { it.copy(discoveredApiModels = emptyList(), discoveredApiModelScope = null) }
             } else if (
                 previousModelName != asset.modelName &&
                 asset.provider == ApiProviderUi.FAL &&
                 asset.modelName.isNotBlank()
             ) {
-                enrichFalModelTasksIfNeeded(scope, mediaState, currentApiKey, asset)
+                enrichFalModelTasksIfNeeded(session.scope, session.mediaState, session.currentApiKey, asset)
             }
         }
 

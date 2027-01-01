@@ -28,6 +28,8 @@ internal fun EnabledModelsRoute(
     LaunchedEffect(Unit) { viewModel.enabledModelsHandlers.onEnabledModelsEntered() }
 
     val handlers = viewModel.enabledModelsHandlers
+    val toggleHandlers = viewModel.enabledModelToggleHandlers
+    val mediaSearchHandlers = viewModel.enabledMediaSearchHandlers
     val actions =
         EnabledModelsActions(
             onSourceTabChange = handlers::onEnabledModelsSourceTabChange,
@@ -39,17 +41,17 @@ internal fun EnabledModelsRoute(
             onSortSelection = handlers::onEnabledModelsSortSelection,
             onAvailableOnlyChange = handlers::onEnabledModelsAvailableOnlyChange,
             onEnabledOnlyChange = handlers::onEnabledModelsEnabledOnlyChange,
-            onToggleEnabledModel = handlers::onToggleEnabledModel,
-            onToggleByokModelEnabled = handlers::onToggleByokModelEnabled,
-            onToggleLocalModelEnabled = handlers::onToggleLocalModelEnabled,
-            onToggleProvidedMediaModelEnabled = handlers::onToggleProvidedMediaModelEnabled,
-            onRetryProvidedMediaCatalog = handlers::onRetryProvidedMediaCatalog,
+            onToggleEnabledModel = toggleHandlers::onToggleEnabledModel,
+            onToggleByokModelEnabled = toggleHandlers::onToggleByokModelEnabled,
+            onToggleLocalModelEnabled = toggleHandlers::onToggleLocalModelEnabled,
+            onToggleProvidedMediaModelEnabled = toggleHandlers::onToggleProvidedMediaModelEnabled,
+            onRetryProvidedMediaCatalog = mediaSearchHandlers::onRetryProvidedMediaCatalog,
             mediaSearch =
                 MediaSearchHandlers(
-                    onQueryChange = handlers::onMediaSearchQueryChange,
-                    onCategoryChange = handlers::onMediaSearchCategoryChange,
-                    onStatusFilterChange = handlers::onMediaSearchStatusFilterChange,
-                    onSubmit = handlers::onMediaSearchSubmit,
+                    onQueryChange = mediaSearchHandlers::onMediaSearchQueryChange,
+                    onCategoryChange = mediaSearchHandlers::onMediaSearchCategoryChange,
+                    onStatusFilterChange = mediaSearchHandlers::onMediaSearchStatusFilterChange,
+                    onSubmit = mediaSearchHandlers::onMediaSearchSubmit,
                 ),
             onRetryCatalog = handlers::onRetryEnabledModelsCatalog,
             onRefreshCatalog = handlers::onRefreshEnabledModelsCatalog,

@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1438 (TooManyFunctions): assignments facade (default-model set/show dialog, enabled-models toggles/search/lab/sort, media picker materialization) called as one surface by SettingsViewModel and ModelConfigurationViewModel; extraction would scatter the assignment lifecycle across delegates
 // ENC-1060 (LargeClass): Large cohesive component surface over delegated logic.; grouping rejected: splitting would scatter this cohesive surface across delegates callers must reach through.
 @Suppress("LargeClass", "TooManyFunctions")
 internal class SettingsAssignmentsDelegate
@@ -86,9 +86,8 @@ internal class SettingsAssignmentsDelegate
         }
 
         /** Clears a stale blocked message on Enabled Models page entry (ENC-1162). */
-        fun onEnabledModelsEntered(
-            enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,
-        ) = updateEnabledModelsTransient(enabledModelsTransient) { it }
+        fun onEnabledModelsEntered(enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>) =
+            updateEnabledModelsTransient(enabledModelsTransient) { it }
 
         fun onEnabledModelsSourceTabChange(
             enabledModelsTransient: MutableStateFlow<EnabledModelsTransientState>,

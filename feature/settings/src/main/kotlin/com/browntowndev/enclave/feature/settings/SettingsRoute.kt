@@ -19,7 +19,7 @@ import com.browntowndev.enclave.domain.model.config.TtsProviderId
 
 internal const val ENCLAVE_SUBSCRIBE_URL = "https://shippopotamuslabs.com/enclave/subscribe"
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun SettingsRoute(
@@ -86,7 +86,7 @@ internal fun SettingsRoute(
     )
 }
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): SettingsNavCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 private class SettingsNavCallbacks(
     val onCloseClick: () -> Unit,
@@ -100,7 +100,7 @@ private class SettingsNavCallbacks(
     val onNavigateToConnectors: () -> Unit,
 )
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 // ENC-943 (LongMethod, 96 lines): Compose route body: declarative layout in reading order; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongMethod", "LongParameterList")
 @Composable

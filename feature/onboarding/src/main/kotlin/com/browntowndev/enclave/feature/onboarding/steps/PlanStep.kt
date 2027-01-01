@@ -31,16 +31,11 @@ import com.browntowndev.enclave.feature.onboarding.OnboardingPlanUi
  * refresh affordance covers webhook lag while the reactive listener updates
  * the state. Continuing without a plan keeps local mode available.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 fun PlanStep(
     planState: OnboardingPlanUi,
     isRefreshingPlan: Boolean,
-    onSubscribeClick: () -> Unit,
-    onRefreshClick: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
+    callbacks: PlanStepCallbacks,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -55,14 +50,14 @@ fun PlanStep(
             PlanBody(
                 planState = planState,
                 isRefreshingPlan = isRefreshingPlan,
-                onSubscribeClick = onSubscribeClick,
-                onRefreshClick = onRefreshClick,
+                onSubscribeClick = callbacks.onSubscribeClick,
+                onRefreshClick = callbacks.onRefreshClick,
             )
         }
         PlanBottomBar(
             planState = planState,
-            onNext = onNext,
-            onPrevious = onPrevious,
+            onNext = callbacks.onNext,
+            onPrevious = callbacks.onPrevious,
         )
     }
 }
@@ -166,7 +161,9 @@ private fun PlanRefreshRow(
 private fun PlanTitle(text: String) {
     Text(
         text = text,
-        style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+        style =
+            EnclaveThemeAccessor.spec.typography.titleMedium
+                .copy(fontWeight = FontWeight.Bold),
         color = EnclaveThemeAccessor.colors.textPrimary,
     )
     Spacer(modifier = Modifier.height(8.dp))
@@ -219,10 +216,13 @@ internal fun PlanStepLightPreview() {
         PlanStep(
             planState = OnboardingPlanUi.NOT_ENTITLED,
             isRefreshingPlan = false,
-            onSubscribeClick = {},
-            onRefreshClick = {},
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                PlanStepCallbacks(
+                    onSubscribeClick = {},
+                    onRefreshClick = {},
+                    onNext = {},
+                    onPrevious = {},
+                ),
         )
     }
 }
@@ -234,10 +234,13 @@ internal fun PlanStepDarkPreview() {
         PlanStep(
             planState = OnboardingPlanUi.ENTITLED,
             isRefreshingPlan = false,
-            onSubscribeClick = {},
-            onRefreshClick = {},
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                PlanStepCallbacks(
+                    onSubscribeClick = {},
+                    onRefreshClick = {},
+                    onNext = {},
+                    onPrevious = {},
+                ),
         )
     }
 }

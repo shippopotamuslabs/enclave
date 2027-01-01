@@ -33,22 +33,24 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwipeToDeleteRo
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+internal data class ByokAssetListCallbacks(
+    val onDismiss: () -> Unit,
+    val onSelectAsset: (ApiModelAssetUi) -> Unit,
+    val onEditAsset: (ApiModelAssetUi) -> Unit,
+    val onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
+    val onAddAsset: () -> Unit,
+)
+
 @Composable
 internal fun ByokAssetListView(
     apiModels: List<ApiModelAssetUi>,
-    onDismiss: () -> Unit,
-    onSelectAsset: (ApiModelAssetUi) -> Unit,
-    onEditAsset: (ApiModelAssetUi) -> Unit,
-    onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
-    onAddAsset: () -> Unit,
+    callbacks: ByokAssetListCallbacks,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         EnclaveSheetHeader(
             title = "API AI Models",
             subtitle = "Manage your own API keys and model configurations.",
-            onDismiss = onDismiss,
+            onDismiss = callbacks.onDismiss,
         )
 
         LazyColumn(
@@ -56,7 +58,7 @@ internal fun ByokAssetListView(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             items(apiModels, key = { it.credentialsId }, contentType = { "byok_provider_asset" }) { asset ->
-                EnclaveSwipeToDeleteRow(onDelete = { onRequestDeleteAsset(asset) }) {
+                EnclaveSwipeToDeleteRow(onDelete = { callbacks.onRequestDeleteAsset(asset) }) {
                     val subtitle =
                         buildString {
                             append(asset.provider.displayName)
@@ -72,12 +74,12 @@ internal fun ByokAssetListView(
                     SettingsProviderCard(
                         title = asset.displayName,
                         subtitle = subtitle,
-                        onClick = { onSelectAsset(asset) },
+                        onClick = { callbacks.onSelectAsset(asset) },
                         trailingContent = {
                             ByokProviderOverflowMenu(
                                 contentDescription = "Provider options",
-                                onEditAsset = { onEditAsset(asset) },
-                                onRequestDeleteAsset = { onRequestDeleteAsset(asset) },
+                                onEditAsset = { callbacks.onEditAsset(asset) },
+                                onRequestDeleteAsset = { callbacks.onRequestDeleteAsset(asset) },
                             )
                         },
                     )
@@ -90,23 +92,25 @@ internal fun ByokAssetListView(
         EnclavePrimaryButton(
             text = "Add API Provider",
             icon = Icons.Default.Add,
-            onClick = onAddAsset,
+            onClick = callbacks.onAddAsset,
         )
     }
 }
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+internal data class ByokConfigListCallbacks(
+    val onDismiss: () -> Unit,
+    val onBack: () -> Unit,
+    val onEditAsset: () -> Unit,
+    val onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
+    val onEditConfig: (ApiModelConfigUi) -> Unit,
+    val onRequestDeleteConfig: (ApiModelConfigUi) -> Unit,
+    val onAddConfig: () -> Unit,
+)
+
 @Composable
 internal fun ByokConfigListView(
     asset: ApiModelAssetUi,
-    onDismiss: () -> Unit,
-    onBack: () -> Unit,
-    onEditAsset: () -> Unit,
-    onRequestDeleteAsset: (ApiModelAssetUi) -> Unit,
-    onEditConfig: (ApiModelConfigUi) -> Unit,
-    onRequestDeleteConfig: (ApiModelConfigUi) -> Unit,
-    onAddConfig: () -> Unit,
+    callbacks: ByokConfigListCallbacks,
 ) {
     val presetSubtitle = byokPresetSubtitle(asset)
 
@@ -114,13 +118,13 @@ internal fun ByokConfigListView(
         EnclaveSheetHeader(
             title = asset.displayName,
             subtitle = presetSubtitle,
-            onDismiss = onDismiss,
-            onBackClick = onBack,
+            onDismiss = callbacks.onDismiss,
+            onBackClick = callbacks.onBack,
             trailingContent = {
                 ByokProviderOverflowMenu(
                     contentDescription = "Options",
-                    onEditAsset = onEditAsset,
-                    onRequestDeleteAsset = { onRequestDeleteAsset(asset) },
+                    onEditAsset = callbacks.onEditAsset,
+                    onRequestDeleteAsset = { callbacks.onRequestDeleteAsset(asset) },
                 )
             },
         )
@@ -131,9 +135,9 @@ internal fun ByokConfigListView(
         ) {
             byokConfigListItems(
                 asset = asset,
-                onEditConfig = onEditConfig,
-                onRequestDeleteConfig = onRequestDeleteConfig,
-                onAddConfig = onAddConfig,
+                onEditConfig = callbacks.onEditConfig,
+                onRequestDeleteConfig = callbacks.onRequestDeleteConfig,
+                onAddConfig = callbacks.onAddConfig,
             )
         }
     }

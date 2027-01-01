@@ -22,8 +22,8 @@ import com.browntowndev.enclave.core.ui.component.byok.OpenRouterRoutingCard
 import com.browntowndev.enclave.core.ui.component.byok.endpointPricingLabel
 import com.browntowndev.enclave.core.ui.component.byok.endpointStatus
 import com.browntowndev.enclave.core.ui.component.byok.endpointStatusLabel
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.DataCollectionChip
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveProviderConfigureScaffold
 import com.browntowndev.enclave.core.ui.component.enclave.ProvidersDownChip
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveBorderColor
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveSurface
@@ -39,12 +39,15 @@ internal fun ProvidedModelConfigureRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     ProvidedModelConfigureScreen(
         uiState = uiState,
-        onNavigateBack = onNavigateBack,
-        onRoutingChange = viewModel::onRoutingChange,
-        onShowProvidersSheet = { viewModel.onShowProvidersSheet(true) },
-        onSelectPreferredProvider = viewModel::onSelectPreferredProvider,
-        onDismissProvidersSheet = { viewModel.onShowProvidersSheet(false) },
-        onSave = { viewModel.save(onSuccess = onNavigateBack) },
+        callbacks =
+            ProvidedModelConfigureCallbacks(
+                onNavigateBack = onNavigateBack,
+                onRoutingChange = viewModel::onRoutingChange,
+                onShowProvidersSheet = { viewModel.onShowProvidersSheet(true) },
+                onSelectPreferredProvider = viewModel::onSelectPreferredProvider,
+                onDismissProvidersSheet = { viewModel.onShowProvidersSheet(false) },
+                onSave = { viewModel.save(onSuccess = onNavigateBack) },
+            ),
     )
 }
 
@@ -53,24 +56,26 @@ internal fun ProvidedModelConfigureRoute(
  * catalog plus the shared OpenRouter routing controls. Backed by the
  * shared configure scaffold; no catalog fetch happens here.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+internal data class ProvidedModelConfigureCallbacks(
+    val onNavigateBack: () -> Unit,
+    val onRoutingChange: (com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi) -> Unit,
+    val onShowProvidersSheet: () -> Unit,
+    val onSelectPreferredProvider: (String?) -> Unit,
+    val onDismissProvidersSheet: () -> Unit,
+    val onSave: () -> Unit,
+)
+
 @Composable
 internal fun ProvidedModelConfigureScreen(
     uiState: ProvidedModelConfigureUiState,
-    onNavigateBack: () -> Unit,
-    onRoutingChange: (com.browntowndev.enclave.core.ui.component.assignment.OpenRouterRoutingConfigurationUi) -> Unit,
-    onShowProvidersSheet: () -> Unit,
-    onSelectPreferredProvider: (String?) -> Unit,
-    onDismissProvidersSheet: () -> Unit,
-    onSave: () -> Unit,
+    callbacks: ProvidedModelConfigureCallbacks,
 ) {
     EnclaveProviderConfigureScaffold(
         title = uiState.displayName.ifBlank { "Model" },
         saveText = "Save",
         saveEnabled = uiState.isFound,
-        onNavigateBack = onNavigateBack,
-        onSave = onSave,
+        onNavigateBack = callbacks.onNavigateBack,
+        onSave = callbacks.onSave,
     ) {
         if (!uiState.isFound) {
             Text(
@@ -83,9 +88,9 @@ internal fun ProvidedModelConfigureScreen(
             ProvidedModelHeader(uiState)
             OpenRouterRoutingCard(
                 routing = uiState.routing,
-                onRoutingChange = onRoutingChange,
+                onRoutingChange = callbacks.onRoutingChange,
                 canSelectTargetProvider = uiState.endpoints.isNotEmpty(),
-                onShowProvidersSheet = onShowProvidersSheet,
+                onShowProvidersSheet = callbacks.onShowProvidersSheet,
             )
             ProvidedEndpointsSection(uiState.endpoints)
         }
@@ -94,8 +99,8 @@ internal fun ProvidedModelConfigureScreen(
         OpenRouterProvidersBottomSheet(
             openRouterEndpointsState = OpenRouterEndpointsUiState(endpoints = uiState.endpoints),
             selectedPreferredProvider = uiState.routing.preferredProvider,
-            onSelectPreferredProvider = onSelectPreferredProvider,
-            onDismissRequest = onDismissProvidersSheet,
+            onSelectPreferredProvider = callbacks.onSelectPreferredProvider,
+            onDismissRequest = callbacks.onDismissProvidersSheet,
         )
     }
 }

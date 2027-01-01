@@ -15,6 +15,7 @@ import javax.inject.Inject
 /**
  * Facade over BYOK, TTS, and media provider coordinators for [SettingsViewModel].
  */
+// ENC-1438 (TooManyFunctions): facade over the BYOK, TTS, LiveVoice, and Media coordinators for SettingsViewModel and the configure ViewModels; each method forwards to exactly one coordinator, so extraction would only move the same forwarding surface
 @Suppress("TooManyFunctions")
 internal class SettingsApiProvidersDelegate
     @Inject
@@ -104,16 +105,13 @@ internal class SettingsApiProvidersDelegate
             currentApiKey: MutableStateFlow<String>,
         ) = byokCoordinator.onFetchApiModels(scope, apiState, currentApiKey)
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onSaveApiCredentials(
             scope: CoroutineScope,
             apiState: MutableStateFlow<ApiProvidersTransientState>,
             currentApiKey: MutableStateFlow<String>,
-            onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
-            onShowSnackbar: (String) -> Unit,
+            callbacks: VaultSaveCallbacks,
             isSignedIn: Boolean = false,
-        ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, onSuccess, onShowSnackbar, isSignedIn)
+        ) = byokCoordinator.onSaveApiCredentials(scope, apiState, currentApiKey, callbacks, isSignedIn)
 
         fun onDeleteVaultedApiModelAsset(
             scope: CoroutineScope,
@@ -196,16 +194,11 @@ internal class SettingsApiProvidersDelegate
         fun onStartCreateMediaProviderAsset(mediaState: MutableStateFlow<MediaProvidersTransientState>) =
             mediaCoordinator.onStartCreateMediaProviderAsset(mediaState)
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onMediaAssetFieldChange(
-            scope: CoroutineScope,
-            mediaState: MutableStateFlow<MediaProvidersTransientState>,
-            apiState: MutableStateFlow<ApiProvidersTransientState>,
-            currentApiKey: MutableStateFlow<String>,
+            session: MediaProviderEditingSession,
             assignmentsUseCases: SettingsAssignmentUseCases,
             asset: MediaProviderAssetUi,
-        ) = mediaCoordinator.onMediaAssetFieldChange(scope, mediaState, apiState, currentApiKey, assignmentsUseCases, asset)
+        ) = mediaCoordinator.onMediaAssetFieldChange(session, assignmentsUseCases, asset)
 
         fun onFetchMediaModels(
             scope: CoroutineScope,
