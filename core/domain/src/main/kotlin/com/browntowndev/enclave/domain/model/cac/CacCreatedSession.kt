@@ -13,4 +13,8 @@ data class CacCreatedSession(
     val provider: String,
     val workdir: String,
     val status: CacSessionStatus,
+    /** Daemon outbox directory for finished deliverables (ENC-1466); empty when the daemon omits it. */
+    val outboxDir: String = "",
+    /** Daemon guidance text for the outbox contract (ENC-1466); empty when the daemon omits it. */
+    val outboxGuidance: String = "",
 )

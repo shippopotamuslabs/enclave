@@ -53,6 +53,7 @@ class SearchToolPromptComposerToolSearchTest {
 
         assertAll(
             { assertTrue(prompt.contains("Anti-leak:")) },
+            { assertTrue(prompt.contains("Never narrate tool names")) },
             { assertTrue(prompt.contains("# TOOL ROUTING:")) },
             { assertTrue(prompt.contains("request tools parameter")) },
             { assertTrue(prompt.contains("tool_discovery_tool")) },

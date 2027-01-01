@@ -120,6 +120,8 @@ internal data class CacCreatedSessionDto(
     val provider: String,
     val workdir: String,
     val status: String,
+    @SerialName("outbox_dir") val outboxDir: String = "",
+    @SerialName("outbox_guidance") val outboxGuidance: String = "",
 )
 
 /**

@@ -62,6 +62,8 @@ class CacSessionLifecycleServiceTest {
         itemPort: com.browntowndev.enclave.core.testing.FakeLibraryItemPort =
             com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
         statePort: FakeLibraryItemStatePort = FakeLibraryItemStatePort(),
+        telemetry: com.browntowndev.enclave.core.testing.FakeTelemetry =
+            com.browntowndev.enclave.core.testing.FakeTelemetry(),
     ): CacSessionLifecycleService =
         CacSessionLifecycleService(
             sessionPort,
@@ -74,6 +76,7 @@ class CacSessionLifecycleServiceTest {
                 messagePort = messagePort,
             ),
             BuildLivingDocumentEditContextUseCase(GetAttachedLibraryDocumentUseCase(itemPort), statePort),
+            telemetry,
             pollIntervalMs,
             pollTimeoutMs,
         ) { TEST_NOW }
@@ -649,10 +652,20 @@ class CacSessionLifecycleServiceTest {
     fun `createAndBind still binds when the contract write fails`() =
         runTest {
             sessionPort.writeFileFailure = com.browntowndev.enclave.domain.model.cac.CacRemoteException.TransportIo()
+            val telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry()
 
-            val binding = newService().createAndBind("chat-1", environment = null, project = null)
+            val binding =
+                newService(telemetry = telemetry).createAndBind("chat-1", environment = null, project = null)
 
             assertEquals(binding.sessionId, store.stored("chat-1")!!.sessionId)
+            // ENC-1466: the failure is no longer silent — one bounded telemetry warning.
+            val outcomes = telemetry.emittedOperationOutcomes
+            assertEquals(1, outcomes.size, outcomes.toString())
+            assertEquals("cac.contract.write", outcomes.single().operationName.value)
+            assertEquals(
+                com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.NETWORK_OFFLINE,
+                outcomes.single().errorType,
+            )
         }
 
     @Test

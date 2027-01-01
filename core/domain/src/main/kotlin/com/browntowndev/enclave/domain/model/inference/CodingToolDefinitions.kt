@@ -9,12 +9,14 @@ internal object CodingToolDefinitions {
             categories = listOf(ToolCategory.CODING),
             prerequisites = setOf("list_coding_environments"),
             description =
-                "Start a remote coding session in a sandbox environment on the user's configured coding daemon, " +
-                    "the Enclave cloud coding environment. Use this when the task needs to test something, " +
+                "Start a remote coding session in a sandbox environment on the user's configured coding daemon. " +
+                    "Use this when the task needs to test something, " +
                     "run commands, or edit files in a remote workspace or repository project. " +
                     "The session is managed by the host for this chat; never supply a session id. " +
                     "Optional environment and project select the sandbox; omit them to use the user's configured defaults. " +
-                    "For deliverable files (PDF, Word, Excel, slides, data, HTML), confirm a curated environment is published. " +
+                    "For deliverable files of any type (PDF, Word, Excel, slides, data, HTML), confirm a curated " +
+                    "environment is published and place finished deliverables in the session outbox named in the " +
+                    "start result so they return to the Library. " +
                     "Before authoring HTML, read ${LivingDocumentContract.CONTRACT_PATH} in the " +
                     "session workspace and include its rules in the session task.",
             parametersClass = StartCodingSessionParams::class,
@@ -147,9 +149,10 @@ internal object CodingToolDefinitions {
             categories = listOf(ToolCategory.CODING),
             prerequisites = setOf("start_coding_session"),
             description =
-                "Replace old_text with new_text in a file in the remote coding session workspace. " +
-                    "Edit or modify a source file in the remote repository project; " +
-                    "old_text must match the file contents exactly. Requires an active coding session.",
+                "Replace the first exact occurrence of old_text with new_text in a file in the remote coding " +
+                    "session workspace. Edit or modify a source file in the remote repository project; " +
+                    "old_text must match the file contents exactly at that first occurrence. " +
+                    "Requires an active coding session.",
             parametersClass = EditFileParams::class,
             displayName = "Editing file...",
             catalogAliases =

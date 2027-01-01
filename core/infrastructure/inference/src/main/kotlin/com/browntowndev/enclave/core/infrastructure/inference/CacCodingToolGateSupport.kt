@@ -66,6 +66,10 @@ internal fun startResultJson(binding: CacChatBinding): String {
             put("environment", binding.environment)
             put("project", binding.project)
             put("workdir", binding.workdir)
+            // ENC-1466: forward the daemon's outbox placement so the model
+            // learns where finished deliverables go without reading the contract.
+            if (binding.outboxDir.isNotBlank()) put("outbox_dir", binding.outboxDir)
+            if (binding.outboxGuidance.isNotBlank()) put("outbox_guidance", binding.outboxGuidance)
             put(
                 "living_contract_path",
                 com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,

@@ -221,6 +221,27 @@ class CacCodingToolGateTest {
         }
 
     @Test
+    fun `first start forwards the daemon outbox placement into the result`() =
+        runTest {
+            lifecycle.createOutboxDir = "outbox"
+            lifecycle.createOutboxGuidance = "Leave finished deliverables in outbox/."
+
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """{"environment":"stratum","project":"enclave"}"""),
+                    ChatId("chat-1"),
+                )
+
+            val handled = decision as CacCodingToolGate.Decision.Handled
+            val result = Json.parseToJsonElement(handled.resultJson).jsonObject
+            assertEquals("outbox", result["outbox_dir"]?.jsonPrimitive?.contentOrNull)
+            assertEquals(
+                "Leave finished deliverables in outbox/.",
+                result["outbox_guidance"]?.jsonPrimitive?.contentOrNull,
+            )
+        }
+
+    @Test
     fun `start passes living document edit context for the attached item`() =
         runTest {
             val context =

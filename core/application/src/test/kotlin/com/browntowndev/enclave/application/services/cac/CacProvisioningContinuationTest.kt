@@ -61,6 +61,7 @@ class CacProvisioningContinuationTest {
                         messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
                     ),
                     emptyEditContextUseCase(),
+                    com.browntowndev.enclave.core.testing.FakeTelemetry(),
                     pollIntervalMs = 10L,
                     pollTimeoutMs = 50L,
                 ) { TEST_NOW }

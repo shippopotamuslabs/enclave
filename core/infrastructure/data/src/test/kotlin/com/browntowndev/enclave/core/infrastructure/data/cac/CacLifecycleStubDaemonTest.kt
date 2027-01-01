@@ -74,6 +74,7 @@ class CacLifecycleStubDaemonTest {
                     messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
                 ),
                 emptyEditContextUseCase(),
+                com.browntowndev.enclave.core.testing.FakeTelemetry(),
                 clock = SystemClock(),
             )
     }
