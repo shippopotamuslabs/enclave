@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
-import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
-import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
-import com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase
+import com.browntowndev.enclave.application.usecase.cac.CacSessionDockOutcome
+import com.browntowndev.enclave.application.usecase.cac.GetCacSessionDockUseCase
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
-import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStateResult
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
-import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFile
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
@@ -31,8 +28,6 @@ import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -124,20 +119,22 @@ internal class CacSessionDockHooks(
 
 /**
  * Session dock owned by [CacSessionCoordinator] (ENC-1425/ENC-1445): the
- * three-source fetch, branch reset, snapshot rule, and count derivation for
+ * retained dock holder, branch reset, snapshot rule, and count derivation for
  * the dock pills and their sheets, mirroring [CacSessionChooserLoader]. The
- * coordinator forwards binding events only; published dock state still flows
- * through the one CAC session UI state, so chips read counts from that state
- * and never fetch on their own (ENC-1425 gate 3). Steps and PR sheet rows
- * stay owned by that same UI-state derivation (ENC-1426/ENC-1428 gates):
- * this controller only syncs the retained rows into it.
+ * concurrent three-source fetch and preferred-branch derivation live in the
+ * application-layer [GetCacSessionDockUseCase] (ENC-1448); this controller
+ * keeps only cross-cycle retained UI state, which no per-cycle read model
+ * can hold equivalently. The coordinator forwards binding events only;
+ * published dock state still flows through the one CAC session UI state, so
+ * chips read counts from that state and never fetch on their own (ENC-1425
+ * gate 3). Steps and PR sheet rows stay owned by that same UI-state
+ * derivation (ENC-1426/ENC-1428 gates): this controller only syncs the
+ * retained rows into it.
  */
 internal class CacSessionDockController(
     private val uiState: MutableStateFlow<CacSessionUiState>,
     private val hooks: CacSessionDockHooks,
-    private val getCacSessionStateUseCase: GetCacSessionStateUseCase,
-    private val fetchChatWorkingDiffUseCase: FetchChatWorkingDiffUseCase,
-    private val fetchChatSessionPullRequestsUseCase: FetchChatSessionPullRequestsUseCase,
+    private val getCacSessionDockUseCase: GetCacSessionDockUseCase,
     private val actionRunner: CacActionRunner,
 ) {
     private var dockState = CacSessionDockState()
@@ -240,16 +237,7 @@ internal class CacSessionDockController(
         val chatId = binding.chatId
         val outcomes =
             try {
-                coroutineScope {
-                    val stateDeferred = async { getCacSessionStateUseCase(chatId) }
-                    val pullRequestsDeferred = async { fetchChatSessionPullRequestsUseCase(chatId) }
-                    val diffDeferred = async { fetchChatWorkingDiffUseCase(chatId) }
-                    CacDockOutcomes(
-                        state = stateDeferred.await(),
-                        pullRequests = pullRequestsDeferred.await(),
-                        diff = diffDeferred.await(),
-                    )
-                }
+                getCacSessionDockUseCase(chatId)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -283,15 +271,12 @@ internal class CacSessionDockController(
         }
     }
 
-    private fun applyDockOutcomes(outcomes: CacDockOutcomes) {
+    private fun applyDockOutcomes(outcomes: CacSessionDockOutcome) {
         val state = (outcomes.state as? CacSessionStateResult.Success)?.value
         val pullRequests = (outcomes.pullRequests as? GitHubPrResult.Success)?.value
         val diff = (outcomes.diff as? CacWorkingDiffResult.Success)?.value
 
-        val preferred =
-            pullRequests?.firstOrNull { it.state == GitHubPullRequestState.OPEN }
-                ?: pullRequests?.firstOrNull()
-        val newBranch = preferred?.headBranch?.takeIf { it.isNotBlank() }
+        val newBranch = outcomes.preferredBranch
         // First discovery (no previous branch) is not a change: nothing
         // stale renders yet, and the snapshot must not hide fresh steps.
         val branchChanged = newBranch != null && dockState.branch != null && newBranch != dockState.branch
@@ -402,13 +387,6 @@ internal fun CacSessionUiState.resetCacSheets(): CacSessionUiState =
         changesSheet = CacChangesSheetUiState(),
         prSheet = CacPrSheetUiState(),
     )
-
-/** Typed outcomes of one concurrent dock fetch cycle (ENC-1425 correction). */
-private data class CacDockOutcomes(
-    val state: CacSessionStateResult<CacSessionState>,
-    val pullRequests: GitHubPrResult<List<GitHubPullRequest>>,
-    val diff: CacWorkingDiffResult<CacWorkingDiff>,
-)
 
 /**
  * Daemon todo status to sheet row kind (ENC-1426), derived once here so no
