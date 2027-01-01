@@ -22,7 +22,7 @@ import kotlinx.coroutines.sync.withLock
  * compose locking, fence checks, and steering calls themselves. The session
  * builds the view from its own state; no constructor parameter grows.
  */
-// ENC-1355 (TooManyFunctions): Cohesive steer view surface; the queue operations (hold, release, verbatim edit, by-id retract) are the ENC-1355 counterparts of submit and retract.; grouping rejected: splitting would scatter the session-locked steer API.
+// ENC-1432 (TooManyFunctions): cohesive steer view surface: hold/release/edit/retract are the session-locked queue operations
 @Suppress("TooManyFunctions")
 internal class TurnSessionSteerView(
     private val mutex: Mutex,

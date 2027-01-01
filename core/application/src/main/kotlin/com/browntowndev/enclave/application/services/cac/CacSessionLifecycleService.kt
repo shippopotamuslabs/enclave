@@ -59,6 +59,7 @@ data class CacSessionArtifactPull
     )
 
 @Singleton
+// ENC-1432 (TooManyFunctions): cohesive lifecycle surface: bind/poll/teardown callers reach through this one service
 @Suppress("TooManyFunctions")
 class CacSessionLifecycleService
     @Inject
@@ -77,7 +78,7 @@ class CacSessionLifecycleService
         private var nowMillis: () -> Long = { clock.currentTimeMillis() }
 
         /** Test seam: overrides the provisioning poll cadence and clock. */
-        // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        // ENC-1432 (LongParameterList): test-seam constructor mirrors the Hilt constructor ports by name
         @Suppress("LongParameterList")
         internal constructor(
             cacSessionPort: CacSessionPort,

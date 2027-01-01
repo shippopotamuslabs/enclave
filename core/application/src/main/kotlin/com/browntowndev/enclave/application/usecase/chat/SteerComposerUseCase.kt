@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.flowOf
  * is a no-op in place, so shells without a live-turn graph never construct a
  * decoy [TurnSessionRegistry] just to talk to an empty one.
  */
-// ENC-1355 (TooManyFunctions): Cohesive composer steer surface; observeQueue, retractSteer, updateSteerText, updateSteerTextAndRelease, and setSteerHeld are the by-id queue operations.; grouping rejected: splitting would scatter the composer-facing steer API.
+// ENC-1432 (TooManyFunctions): cohesive composer steer surface: observeQueue/retractSteer/updateSteerText/setSteerHeld are the by-id queue operations
 @Suppress("TooManyFunctions")
 open class SteerComposerUseCase
     @Inject

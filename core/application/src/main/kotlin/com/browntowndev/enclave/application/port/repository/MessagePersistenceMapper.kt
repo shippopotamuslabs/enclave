@@ -50,7 +50,7 @@ data class PersistMessageDataRequest(
  */
 object MessagePersistenceMapper {
     fun fromSnapshot(snapshot: MessageSnapshot): PersistMessageDataRequest =
-        request(
+        PersistMessageDataRequest(
             messageId = snapshot.messageId,
             modelType = snapshot.modelType,
             thinkingStartTime = snapshot.thinkingStartTime,
@@ -81,7 +81,7 @@ object MessagePersistenceMapper {
             } else {
                 accumulator.currentState
             }
-        return request(
+        return PersistMessageDataRequest(
             messageId = accumulator.messageId,
             modelType = accumulator.modelType,
             thinkingStartTime = accumulator.thinkingStartTime ?: 0L,
@@ -121,46 +121,6 @@ object MessagePersistenceMapper {
             is TurnPhase.Terminal -> phase.outcome.persistedMessageState()
             else -> messageState
         }
-
-    @Suppress("LongParameterList")
-    private fun request(
-        messageId: MessageId,
-        modelType: ModelType,
-        thinkingStartTime: Long,
-        thinkingEndTime: Long,
-        thinkingDuration: Int?,
-        thinkingRaw: String?,
-        content: String,
-        messageState: MessageState,
-        pipelineStep: PipelineStep?,
-        webSearchSources: List<WebSearchSource>,
-        generatedMediaUris: List<String>,
-        generatedMediaAssetIds: List<String>,
-        generatedMediaTypes: List<String>,
-        generatedMediaPrompts: List<String>,
-        transcriptSegments: List<MessageTranscriptSegment>,
-        telemetry: List<TurnTelemetry>,
-        failureKind: String? = null,
-    ): PersistMessageDataRequest =
-        PersistMessageDataRequest(
-            messageId = messageId,
-            modelType = modelType,
-            thinkingStartTime = thinkingStartTime,
-            thinkingEndTime = thinkingEndTime,
-            thinkingDuration = thinkingDuration,
-            thinkingRaw = thinkingRaw,
-            content = content,
-            messageState = messageState,
-            pipelineStep = pipelineStep,
-            webSearchSources = webSearchSources,
-            generatedMediaUris = generatedMediaUris,
-            generatedMediaAssetIds = generatedMediaAssetIds,
-            generatedMediaTypes = generatedMediaTypes,
-            generatedMediaPrompts = generatedMediaPrompts,
-            transcriptSegments = transcriptSegments,
-            telemetry = telemetry,
-            failureKind = failureKind,
-        )
 
     fun sanitizePersistedContent(content: String): String = content.trim().take(MAX_PERSIST_CONTENT_CHARS)
 

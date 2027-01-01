@@ -42,7 +42,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 // (internal there, so this module keeps its own bound with the same value).
 private const val ENTITLEMENT_SETTLE_TIMEOUT_MS = 10_000L
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1432 (LongParameterList): internal collaborator constructor: each parameter is a distinct port/use-case dependency
 @Suppress("LongParameterList")
 internal class ChatInferenceSearchResolver(
     private val turnContextDependencies: TurnContextDependencies,
@@ -55,7 +55,7 @@ internal class ChatInferenceSearchResolver(
     private val clock: Clock,
     private val telemetry: Telemetry = NoopTelemetry,
 ) {
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
     @Suppress("LongParameterList")
     internal suspend fun resolveSearchConfiguration(
         prompt: String,
@@ -189,7 +189,7 @@ internal class ChatInferenceSearchResolver(
         return settled
     }
 
-    // ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
     @Suppress("LongParameterList")
     internal suspend fun resolveTurnContributions(
         prompt: String,

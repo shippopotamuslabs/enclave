@@ -40,7 +40,7 @@ class VaultLegacyKeyClearException(
  * credentials. Returns the vault metadata.
  */
 interface EnrollByokVaultCredentialUseCase {
-    // ENC-1172 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1432 (LongParameterList): public use-case contract: callers pass provider, label, and credential by name
     @Suppress("LongParameterList")
     suspend operator fun invoke(
         provider: ApiProvider,

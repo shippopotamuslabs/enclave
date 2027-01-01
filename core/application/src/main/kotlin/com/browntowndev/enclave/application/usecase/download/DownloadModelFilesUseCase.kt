@@ -25,6 +25,15 @@ import java.net.SocketTimeoutException
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
+/** Shared batch state and callbacks for one download pass (ENC-1432 grouping). */
+private class DownloadBatch(
+    val semaphore: Semaphore,
+    val artifactLocks: ConcurrentHashMap<String, Mutex>,
+    val failures: ConcurrentHashMap<String, String>,
+    val onProgressUpdate: (spec: DownloadFileSpec, status: FileStatus, bytesDownloaded: Long, totalBytes: Long) -> Unit,
+    val onForceProgressUpdate: suspend () -> Unit,
+)
+
 /**
  * Downloads all artifacts for the given specs with bounded concurrency
  * (ENC-521). Progress/completion is reported through [onProgressUpdate]
@@ -80,11 +89,14 @@ class DownloadModelFilesUseCase
                                     spec = spec,
                                     targetDir = targetDir,
                                     preservedFailures = preservedFailures,
-                                    semaphore = semaphore,
-                                    artifactLocks = artifactLocks,
-                                    failures = failures,
-                                    onProgressUpdate = onProgressUpdate,
-                                    onForceProgressUpdate = onForceProgressUpdate,
+                                    batch =
+                                        DownloadBatch(
+                                            semaphore = semaphore,
+                                            artifactLocks = artifactLocks,
+                                            failures = failures,
+                                            onProgressUpdate = onProgressUpdate,
+                                            onForceProgressUpdate = onForceProgressUpdate,
+                                        ),
                                 )
                             }
                         }.awaitAll()
@@ -98,48 +110,42 @@ class DownloadModelFilesUseCase
          * (including preserved failures, which skip the download), or null after recording
          * the failure. Retryable transport failures pause before the next attempt.
          */
-        // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private suspend fun downloadOne(
             spec: DownloadFileSpec,
             targetDir: ModelDownloadDir,
             preservedFailures: Map<String, String>,
-            semaphore: Semaphore,
-            artifactLocks: ConcurrentHashMap<String, Mutex>,
-            failures: ConcurrentHashMap<String, String>,
-            onProgressUpdate: (spec: DownloadFileSpec, status: FileStatus, bytesDownloaded: Long, totalBytes: Long) -> Unit,
-            onForceProgressUpdate: suspend () -> Unit,
+            batch: DownloadBatch,
         ): String? {
             if (spec.sha256 in preservedFailures) {
                 return spec.sha256
             }
             return try {
-                semaphore.withPermit {
+                batch.semaphore.withPermit {
                     downloadSpec(
                         spec = spec,
                         targetDir = targetDir,
-                        artifactLocks = artifactLocks,
-                        onProgressUpdate = onProgressUpdate,
-                        onForceProgressUpdate = onForceProgressUpdate,
+                        artifactLocks = batch.artifactLocks,
+                        onProgressUpdate = batch.onProgressUpdate,
+                        onForceProgressUpdate = batch.onForceProgressUpdate,
                     )
                 }
                 spec.sha256
             } catch (e: CancellationException) {
                 throw e
             } catch (e: FileDownloadException) {
-                failures[spec.sha256] = errorMessageFor(e)
+                batch.failures[spec.sha256] = errorMessageFor(e)
                 delay(RETRY_DELAY_MS)
                 null
             } catch (e: SocketTimeoutException) {
-                failures[spec.sha256] = "$TIMED_OUT_MESSAGE_PREFIX: ${e.message}"
+                batch.failures[spec.sha256] = "$TIMED_OUT_MESSAGE_PREFIX: ${e.message}"
                 delay(RETRY_DELAY_MS)
                 null
             } catch (e: SocketException) {
-                failures[spec.sha256] = "$CONNECTION_RESET_MESSAGE_PREFIX: ${e.message}"
+                batch.failures[spec.sha256] = "$CONNECTION_RESET_MESSAGE_PREFIX: ${e.message}"
                 delay(RETRY_DELAY_MS)
                 null
             } catch (e: Exception) {
-                failures[spec.sha256] = e.message ?: "Download failed"
+                batch.failures[spec.sha256] = e.message ?: "Download failed"
                 null
             }
         }
