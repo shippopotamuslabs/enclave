@@ -79,6 +79,7 @@ internal fun EnabledModelRow(
         )
         EnabledModelRowTrailing(
             isEnabled = model.isEnabled,
+            isToggleDisabled = model.isToggleDisabled,
             onCheckedChange = onCheckedChange,
             showChevron = onClick != null,
         )
@@ -143,10 +144,11 @@ private fun EnabledModelRowBody(
 @Composable
 private fun EnabledModelRowTrailing(
     isEnabled: Boolean,
+    isToggleDisabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     showChevron: Boolean,
 ) {
-    EnclaveSwitch(checked = isEnabled, onCheckedChange = onCheckedChange)
+    EnclaveSwitch(checked = isEnabled, onCheckedChange = onCheckedChange, enabled = !isToggleDisabled)
     if (showChevron) {
         Spacer(modifier = Modifier.width(ShippopotamusSpacing.s4))
         Icon(

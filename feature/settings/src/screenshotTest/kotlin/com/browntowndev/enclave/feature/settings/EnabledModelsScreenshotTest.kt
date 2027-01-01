@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
@@ -16,6 +17,8 @@ import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadStat
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.time.ZoneOffset
 
 private const val GOLDEN_BUILT_AT_MILLIS = 1_798_568_760_000L
@@ -92,6 +95,7 @@ private fun goldenCloudState(
     enabledIds: Set<String> = setOf("anthropic/claude-sonnet-4.5", "google/gemini-2.5-flash"),
     trendingIds: List<String> = listOf("anthropic/claude-sonnet-4.5", "mistralai/mistral-large-3"),
     blockedMessage: EnabledModelsBlockedReason? = null,
+    defaultModels: List<DefaultModelAssignment> = emptyList(),
 ): EnabledModelsUiState =
     buildEnabledModelsUiState(
         accountPresence = AccountPresenceUi.SIGNED_IN,
@@ -101,7 +105,7 @@ private fun goldenCloudState(
                 sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
                 blockedMessage = blockedMessage,
             ),
-        defaultModels = emptyList(),
+        defaultModels = defaultModels,
         catalog = goldenCloudCatalog,
         catalogState =
             ProvidedCatalogLoadState.Loaded(
@@ -240,6 +244,34 @@ fun EnabledModelsToggleBlockedDarkPreview() {
                 ),
             )
         }
+    }
+}
+
+// ENC-1461: an assigned + enabled model renders its switch disabled.
+private val goldenAssignedModels =
+    listOf(
+        DefaultModelAssignment(
+            modelType = ModelType.DEFAULT,
+            source = ModelSource.PROVIDED,
+            providedModelId = "anthropic/claude-sonnet-4.5",
+        ),
+    )
+
+@PreviewTest
+@Preview(name = "EnabledModels Assigned Toggle Disabled Light", showBackground = true)
+@Composable
+fun EnabledModelsAssignedToggleDisabledLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { StagedEnabledModelsScreen(goldenCloudState(defaultModels = goldenAssignedModels)) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Assigned Toggle Disabled Dark", showBackground = true)
+@Composable
+fun EnabledModelsAssignedToggleDisabledDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { StagedEnabledModelsScreen(goldenCloudState(defaultModels = goldenAssignedModels)) }
     }
 }
 
