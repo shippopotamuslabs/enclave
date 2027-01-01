@@ -38,13 +38,16 @@ fun NavGraphBuilder.gitHubPrGraph(navController: NavController) {
                         ?.takeIf { number -> number > 0 },
                 onNavigateBack = { navController.popBackStack() },
                 onOpenPrSwitcher = {
-                    // Minimal saved-state result (ENC-1428): flag the chat
-                    // entry, then pop; the chat destination observes the
-                    // flag, clears it, and opens the PR sheet.
-                    navController.previousBackStackEntry
-                        ?.savedStateHandle
-                        ?.set(Routes.OPEN_PR_SHEET_RESULT, true)
-                    navController.popBackStack()
+                    // Minimal saved-state result (ENC-1428): pop this
+                    // destination by route so a repeat tap during the exit
+                    // transition is a no-op, then flag the chat entry; the
+                    // chat destination observes the flag, clears it, and
+                    // opens the PR sheet.
+                    if (navController.popBackStack(Routes.GITHUB_PR, false)) {
+                        navController.previousBackStackEntry
+                            ?.savedStateHandle
+                            ?.set(Routes.OPEN_PR_SHEET_RESULT, true)
+                    }
                 },
             )
         }

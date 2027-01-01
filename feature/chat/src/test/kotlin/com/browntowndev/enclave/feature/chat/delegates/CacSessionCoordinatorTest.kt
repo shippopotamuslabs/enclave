@@ -49,6 +49,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -2436,6 +2437,69 @@ class CacSessionCoordinatorTest {
             assertEquals(true, coordinator.uiState.value.prSheet.visible)
 
             chatIdFlow.value = "chat-2"
+            runCurrent()
+
+            assertEquals(CacPrSheetUiState(), coordinator.uiState.value.prSheet)
+        }
+
+    @Test
+    fun `pr sheet open without a binding is a no-op`() =
+        runTest {
+            coordinator.openPrSheet()
+            assertEquals(CacPrSheetUiState(), coordinator.uiState.value.prSheet)
+        }
+
+    @Test
+    fun `observer chat switch reset clears the pr sheet`() =
+        runTest {
+            val observer =
+                CacSessionAccessObserver(
+                    uiState = coordinator._uiState,
+                    shared = coordinator.shared,
+                    observeCacBindingUseCase =
+                        com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase(lifecyclePort),
+                    observeEntitlementStateUseCase =
+                        com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase(
+                            fixture.entitlementPort,
+                        ),
+                    stopIdleCacSessionsUseCase =
+                        com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
+                            lifecyclePort,
+                            sessionPort,
+                            fixture.bindingStore,
+                            settingsPort,
+                            com.browntowndev.enclave.domain.util.SystemClock(),
+                        ),
+                    hooks =
+                        CacSessionObserverHooks(
+                            telemetry = fixture.telemetry,
+                            publishBinding = {},
+                            onChatSwitchReset = {},
+                            checkPendingEnvironmentApproval = {},
+                            cancelChooserJobs = {},
+                        ),
+                )
+            coordinator._uiState.update {
+                it.copy(
+                    prSheet =
+                        CacPrSheetUiState(
+                            visible = true,
+                            selectedTab = CacPrTabUi.MERGED,
+                            rows =
+                                listOf(
+                                    com.browntowndev.enclave.feature.chat.CacPrRowUi(
+                                        number = 42,
+                                        title = "stale row",
+                                        stateKind = CacPrStateKindUi.MERGED,
+                                        additions = 1,
+                                        deletions = 1,
+                                    ),
+                                ),
+                        ),
+                )
+            }
+
+            observer.resetForChatSwitch(backgroundScope, "chat-2")
             runCurrent()
 
             assertEquals(CacPrSheetUiState(), coordinator.uiState.value.prSheet)

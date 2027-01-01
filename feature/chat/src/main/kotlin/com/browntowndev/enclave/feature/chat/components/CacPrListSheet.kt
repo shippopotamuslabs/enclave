@@ -10,16 +10,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ForkRight
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.cac.diffCountsText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -133,6 +131,7 @@ private fun CacPrTabChip(
                 .clip(EnclaveThemeAccessor.shapes.pillShape)
                 .background(background)
                 .defaultMinSize(minHeight = 40.dp)
+                .minimumInteractiveComponentSize()
                 .selectable(selected = selected, role = Role.Tab, onClick = onClick)
                 .padding(horizontal = ShippopotamusSpacing.s16, vertical = ShippopotamusSpacing.s8),
     )
@@ -140,15 +139,8 @@ private fun CacPrTabChip(
 
 @Composable
 private fun prTabLabel(tab: CacPrTabUi): String =
-    stringResource(
-        when (tab) {
-            CacPrTabUi.ALL -> R.string.cac_github_pr_tab_all
-            CacPrTabUi.OPEN -> R.string.cac_github_pr_state_open
-            CacPrTabUi.DRAFT -> R.string.cac_github_pr_state_draft
-            CacPrTabUi.MERGED -> R.string.cac_github_pr_state_merged
-            CacPrTabUi.CLOSED -> R.string.cac_github_pr_state_closed
-        },
-    )
+    tab.stateKind?.let { prStateLabel(it) }
+        ?: stringResource(R.string.cac_github_pr_tab_all)
 
 @Composable
 private fun CacPrSheetBody(
@@ -158,19 +150,8 @@ private fun CacPrSheetBody(
     val rows = prSheet.filteredRows
     when {
         rows.isNotEmpty() ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 400.dp)
-                        .verticalScroll(rememberScrollState()),
-            ) {
-                rows.forEachIndexed { index, row ->
-                    CacPrRow(row = row, onRowClick = onRowClick)
-                    if (index < rows.lastIndex) {
-                        EnclaveDivider(color = EnclaveThemeAccessor.colors.borderSubtle)
-                    }
-                }
+            CacSheetList(items = rows) { row ->
+                CacPrRow(row = row, onRowClick = onRowClick)
             }
         prSheet.rows.isEmpty() ->
             Text(
@@ -220,18 +201,21 @@ private fun CacPrRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text =
-                    diffCountsText(
-                        additions = row.additions,
-                        deletions = row.deletions,
-                        additionsColor = EnclaveThemeAccessor.colors.success,
-                        deletionsColor = EnclaveThemeAccessor.colors.error,
-                    ),
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-                maxLines = 1,
-                softWrap = false,
-            )
+            // Zero counts mean the source omitted them (ENC-1428): hide the line instead of showing fabricated +0 -0.
+            if (row.additions + row.deletions > 0) {
+                Text(
+                    text =
+                        diffCountsText(
+                            additions = row.additions,
+                            deletions = row.deletions,
+                            additionsColor = EnclaveThemeAccessor.colors.success,
+                            deletionsColor = EnclaveThemeAccessor.colors.error,
+                        ),
+                    style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
         Spacer(modifier = Modifier.width(ShippopotamusSpacing.s8))
         Text(

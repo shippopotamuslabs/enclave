@@ -714,13 +714,13 @@ enum class CacPrStateKindUi {
     CLOSED,
 }
 
-/** PR list filter tab (ENC-1428): derived from the retained rows, never a second fetch. */
-enum class CacPrTabUi {
-    ALL,
-    OPEN,
-    DRAFT,
-    MERGED,
-    CLOSED,
+/** PR list filter tab (ENC-1428): derived from the retained rows, never a second fetch. [stateKind] is null only for ALL. */
+enum class CacPrTabUi(val stateKind: CacPrStateKindUi?) {
+    ALL(null),
+    OPEN(CacPrStateKindUi.OPEN),
+    DRAFT(CacPrStateKindUi.DRAFT),
+    MERGED(CacPrStateKindUi.MERGED),
+    CLOSED(CacPrStateKindUi.CLOSED),
 }
 
 /** One PR-sheet row (ENC-1428): presentation fields only; no domain type reaches the sheet. */
@@ -752,13 +752,7 @@ internal fun filteredRowsForTab(
     rows: List<CacPrRowUi>,
     tab: CacPrTabUi,
 ): List<CacPrRowUi> =
-    when (tab) {
-        CacPrTabUi.ALL -> rows
-        CacPrTabUi.OPEN -> rows.filter { it.stateKind == CacPrStateKindUi.OPEN }
-        CacPrTabUi.DRAFT -> rows.filter { it.stateKind == CacPrStateKindUi.DRAFT }
-        CacPrTabUi.MERGED -> rows.filter { it.stateKind == CacPrStateKindUi.MERGED }
-        CacPrTabUi.CLOSED -> rows.filter { it.stateKind == CacPrStateKindUi.CLOSED }
-    }
+    tab.stateKind?.let { kind -> rows.filter { it.stateKind == kind } } ?: rows
 
 /** One environment row in the chooser and Setup list (ENC-1130/ENC-1132): presentation fields only. */
 @Immutable
@@ -884,8 +878,10 @@ data class CacSessionActions(
     val onChangesClick: () -> Unit = {},
     val onChangesSheetDismiss: () -> Unit = {},
     val onChangesSheetFileClick: () -> Unit = {},
-    /** Dock PRs pill passes null (coordinator routes sheet vs detail); a sheet row passes its PR number (ENC-1428). */
-    val onPullRequestClick: (Int?) -> Unit = {},
+    /** Dock PRs pill tap (ENC-1428): the coordinator routes sheet vs numbered detail. */
+    val onPrsClick: () -> Unit = {},
+    /** PR-sheet row tap (ENC-1428): dismisses the sheet, then navigates to that PR number. */
+    val onPrSheetRowClick: (Int) -> Unit = {},
     val onPrSheetDismiss: () -> Unit = {},
     val onPrSheetTabSelected: (CacPrTabUi) -> Unit = {},
     val onStepsClick: () -> Unit = {},

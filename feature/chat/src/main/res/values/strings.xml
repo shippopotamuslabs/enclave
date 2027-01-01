@@ -77,7 +77,7 @@
     <string name="cac_github_pr_state_open">Open</string>
     <string name="cac_github_pr_state_closed">Closed</string>
     <string name="cac_github_pr_state_merged">Merged</string>
-    <string name="cac_github_prs_title">Pull Requests</string>
+    <string name="cac_github_prs_title">Pull requests</string>
     <string name="cac_github_pr_state_draft">Draft</string>
     <string name="cac_github_pr_tab_all">All</string>
     <string name="cac_github_pr_position">Pull request · %1$d of %2$d</string>

@@ -256,10 +256,61 @@ class GitHubPrViewerViewModelTest {
             val request = errorHandler.handledRequests.single()
             assertEquals("chat.githubpr.list.load", request.operationName)
             assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             val devMessage = request.devMessage.orEmpty()
             assertTrue(devMessage.contains(CacConnectionDiagnostic.TRANSPORT_IO.name), "devMessage: $devMessage")
             assertTrue(devMessage.contains(OperationErrorType.HTTP_5XX.name), "devMessage: $devMessage")
             assertFalse(devMessage.contains("500"), "devMessage: $devMessage")
+        }
+
+    @Test
+    fun numberedLoad_typedListFailure_recordsExceptionalAndKeepsDetail() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            port.linkedFetchFailure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
+            advanceUntilIdle()
+            val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.content.header.title)
+            assertNull(ready.content.header.position)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.githubpr.list.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertTrue(request.devMessage.orEmpty().contains(CacConnectionDiagnostic.TRANSPORT_IO.name))
+        }
+
+    @Test
+    fun mergeDuringPositionFetch_keepsSwitcherPosition() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            val linkedGate = CompletableDeferred<Unit>()
+            port.linkedFetchGate = linkedGate
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
+            advanceUntilIdle()
+            var ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertNull(ready.content.header.position)
+
+            val detailGate = CompletableDeferred<Unit>()
+            port.detailFetchGate = detailGate
+            viewModel.onMerge()
+            runCurrent()
+            // Position lands while the merge reload is in flight.
+            linkedGate.complete(Unit)
+            runCurrent()
+            ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrPositionUi(index = 1, total = 2), ready.content.header.position)
+
+            detailGate.complete(Unit)
+            advanceUntilIdle()
+            ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrLifecycleUi.Merged, ready.content.header.state)
+            assertEquals(GitHubPrPositionUi(index = 1, total = 2), ready.content.header.position)
         }
 
     @Test

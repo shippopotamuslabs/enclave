@@ -25,6 +25,8 @@ class FakeGitHubPrPort : GitHubPrPort {
         private set
     var linkedFetchGate: CompletableDeferred<Unit>? = null
     var throwOnDetail: Boolean = false
+    /** Detail-only gate (ENC-1428 correction): holds detail fetches so tests can interleave a merge reload. */
+    var detailFetchGate: CompletableDeferred<Unit>? = null
     /** List-only failure (ENC-1428): detail fetches stay healthy while the linked list fails. */
     var linkedFetchFailure: GitHubPrResult.Failure? = null
     private val pullRequests = linkedMapOf<GitHubSessionPullRequestRef, GitHubPullRequest>()
@@ -49,6 +51,7 @@ class FakeGitHubPrPort : GitHubPrPort {
         linkedFetchCount = 0
         mergeCallCount = 0
         throwOnDetail = false
+        detailFetchGate = null
         linkedFetchFailure = null
         seed(
             GitHubPrFixtures.SESSION_ID,
@@ -121,6 +124,7 @@ class FakeGitHubPrPort : GitHubPrPort {
     override suspend fun fetchSessionPullRequestDetail(
         ref: GitHubSessionPullRequestRef,
     ): GitHubPrResult<GitHubSessionPullRequestDetail> {
+        detailFetchGate?.await()
         if (throwOnDetail) throw IllegalStateException("unexpected detail failure")
         unavailable()?.let { return it }
         val pr = pullRequests[ref] ?: return GitHubPrResult.NotFound

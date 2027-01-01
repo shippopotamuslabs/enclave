@@ -17,6 +17,7 @@ import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
 import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
+import com.browntowndev.enclave.feature.chat.CacPrSheetUiState
 import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import com.browntowndev.enclave.feature.chat.toUi
 import kotlinx.coroutines.CancellationException
@@ -142,6 +143,7 @@ internal class CacSessionAccessObserver(
                 pendingEnvironmentApproval = null,
                 stepsSheet = CacStepsSheetUiState(),
                 changesSheet = CacChangesSheetUiState(),
+                prSheet = CacPrSheetUiState(),
                 isStarting = false,
                 isPendingStop = false,
             )

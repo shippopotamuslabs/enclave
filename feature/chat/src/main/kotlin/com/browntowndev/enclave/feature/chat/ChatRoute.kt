@@ -1,6 +1,3 @@
-// ENC-1428 (TooManyFunctions): one cohesive chat-route surface (route entry, sheets/dialog hosts, CAC action wiring); splitting would scatter one route's sections.
-@file:Suppress("TooManyFunctions")
-
 package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.foundation.layout.Box
@@ -15,8 +12,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
-import com.browntowndev.enclave.core.ui.cac.openGitHubUrl
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
@@ -258,77 +253,6 @@ private fun handleTurnErrorAction(
     }
 }
 
-private data class ChatCacSessionActionsArgs(
-    val viewModel: ChatViewModel,
-    val context: android.content.Context,
-    val getChatId: () -> String?,
-    val onNavigateToWorkingDiff: (String) -> Unit,
-    val onNavigateToPullRequest: (chatId: String, prNumber: Int?) -> Unit,
-    val onNavigateToWorkbench: () -> Unit,
-    val onNavigateToWorkbenchReview: (String) -> Unit,
-)
-
-/** Dock pill (null) routes via the coordinator; a sheet row (number) dismisses then navigates (ENC-1428). */
-private fun pullRequestClickHandler(
-    args: ChatCacSessionActionsArgs,
-): (Int?) -> Unit = { number ->
-    if (number == null) {
-        args.viewModel.cacSessionActions.onCacPrsClick(args.getChatId(), args.onNavigateToPullRequest)
-    } else {
-        args.viewModel.cacSessionActions.onCacPrSheetRowClick(number, args.getChatId(), args.onNavigateToPullRequest)
-    }
-}
-
-private fun chatCacSessionActions(
-    chatCacSessionActionsArgs: ChatCacSessionActionsArgs,
-): CacSessionActions {
-    return CacSessionActions(
-        onRemoteSessionClick = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacRemoteSessionClick,
-        onSessionStopClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacSessionStopClick,
-        onSessionBannerDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacSessionBannerDismiss,
-        onChangesClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacChangesClick,
-        onChangesSheetDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacChangesSheetDismiss,
-        onChangesSheetFileClick = {
-            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacChangesSheetFileClick(
-                chatCacSessionActionsArgs.getChatId(),
-                chatCacSessionActionsArgs.onNavigateToWorkingDiff,
-            )
-        },
-        onPullRequestClick = pullRequestClickHandler(chatCacSessionActionsArgs),
-        onPrSheetDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacPrSheetDismiss,
-        onPrSheetTabSelected = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacPrSheetTabSelected,
-        onStepsClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStepsClick,
-        onStepsSheetDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStepsSheetDismiss,
-        onChooserEnvironmentSelected = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserEnvironmentSelected,
-        onChooserSearchQueryChange = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserSearchQueryChange,
-        onFromGitHubClick = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacFromGitHubClick,
-        onRepoPickerBack = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacRepoPickerBack,
-        onRepoPickerContinueClick = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacRepoPickerContinueClick,
-        onManualEnvironmentClick = {
-            chatCacSessionActionsArgs.viewModel.cacChooserActions.onCacChooserDismiss()
-            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacWorkbenchClick(chatCacSessionActionsArgs.onNavigateToWorkbench)
-        },
-        repoPickerActions =
-            GitHubRepoPickerActions(
-                onRepositorySelected = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacChooserRepositorySelected,
-                onRetry = chatCacSessionActionsArgs.viewModel.cacRepoPickerActions::onCacChooserRepoRetry,
-                onConnect = {
-                    chatCacSessionActionsArgs.viewModel.cacRepoPickerActions.onCacRepoConnectClick { url ->
-                        openGitHubUrl(chatCacSessionActionsArgs.context, url, chatCacSessionActionsArgs
-                            .viewModel.cacRepoPickerActions::onCacRepoBrowserOpenFailed)
-                    }
-                },
-            ),
-        onChooserStartClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStartSessionClick,
-        onChooserDismiss = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserDismiss,
-        onChooserResume = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserResume,
-        onChooserRetryEnvironmentsLoad = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserRetryEnvironmentsLoad,
-        onEnvironmentApprovalClick = { environmentName ->
-            chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacEnvironmentApprovalHandled()
-            chatCacSessionActionsArgs.onNavigateToWorkbenchReview(environmentName)
-        },
-    )
-}
 
 @Composable
 private fun ChatCacDialogsHost(

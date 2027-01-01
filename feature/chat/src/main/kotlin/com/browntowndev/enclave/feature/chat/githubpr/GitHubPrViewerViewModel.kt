@@ -89,7 +89,7 @@ class GitHubPrViewerViewModel
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
-                sessionPublisher.publish(GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat))
+                sessionPublisher.publish(GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat, prNumber = prNumber))
                 return
             }
             val current = sessionPublisher.session.value
@@ -139,7 +139,13 @@ class GitHubPrViewerViewModel
                             GitHubPrResult.NoBoundRepository,
                             GitHubPrResult.NoHeadBranch,
                             is GitHubPrResult.Failure,
-                            -> failFromResult(loaded.chatId, result, GITHUB_PR_MERGE_OPERATION, "GitHub PR merge failed")
+                            -> failFromResult(
+                                loaded.chatId,
+                                result,
+                                GITHUB_PR_MERGE_OPERATION,
+                                "GitHub PR merge failed",
+                                loaded.detail.pullRequest.ref.number,
+                            )
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -150,7 +156,7 @@ class GitHubPrViewerViewModel
                             error,
                             "GitHub PR merge failed unexpectedly",
                         )
-                        fail(loaded.chatId, GitHubPrViewerFailureUi.DaemonError)
+                        fail(loaded.chatId, GitHubPrViewerFailureUi.DaemonError, loaded.detail.pullRequest.ref.number)
                     }
                 }
         }
@@ -174,18 +180,37 @@ class GitHubPrViewerViewModel
                 }
                 return
             }
-            try {
-                when (val listed = fetchChatPullRequests(chatId)) {
-                    is GitHubPrResult.Success -> onListedSuccess(chatId, listed.value)
-                    is GitHubPrResult.MergeBlocked,
-                    GitHubPrResult.InvalidInput,
-                    GitHubPrResult.NotFound,
-                    GitHubPrResult.NotConnected,
-                    GitHubPrResult.NoBoundRepository,
-                    GitHubPrResult.NoHeadBranch,
-                    is GitHubPrResult.Failure,
-                    -> failFromResult(chatId, listed, GITHUB_PR_LIST_LOAD_OPERATION, "GitHub PR list load failed")
+            when (val listed = fetchLinkedPullRequests(chatId)) {
+                null -> fail(chatId, GitHubPrViewerFailureUi.DaemonError, prNumber)
+                is GitHubPrResult.Success -> {
+                    if (sessionPublisher.session.value.chatId != chatId) return
+                    val single = listed.value.singleOrNull()
+                    if (single == null) {
+                        sessionPublisher.publish(GitHubPrViewerSession.Empty(chatId))
+                    } else {
+                        loadDetail(
+                            chatId = chatId,
+                            number = single.ref.number,
+                            expandedPaths = emptySet(),
+                            position = null,
+                        )
+                    }
                 }
+                is GitHubPrResult.MergeBlocked,
+                GitHubPrResult.InvalidInput,
+                GitHubPrResult.NotFound,
+                GitHubPrResult.NotConnected,
+                GitHubPrResult.NoBoundRepository,
+                GitHubPrResult.NoHeadBranch,
+                is GitHubPrResult.Failure,
+                -> failFromResult(chatId, listed, GITHUB_PR_LIST_LOAD_OPERATION, "GitHub PR list load failed", prNumber)
+            }
+        }
+
+        /** Linked-list fetch (ENC-1428): null only after an unexpected exception was reported. */
+        private suspend fun fetchLinkedPullRequests(chatId: String): GitHubPrResult<List<GitHubPullRequest>>? =
+            try {
+                fetchChatPullRequests(chatId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -195,55 +220,47 @@ class GitHubPrViewerViewModel
                     error,
                     "GitHub PR list load failed unexpectedly",
                 )
-                fail(chatId, GitHubPrViewerFailureUi.DaemonError)
+                null
             }
-        }
 
-        private suspend fun onListedSuccess(
-            chatId: String,
-            requests: List<GitHubPullRequest>,
-        ) {
-            if (sessionPublisher.session.value.chatId != chatId) return
-            val single = requests.singleOrNull()
-            if (single == null) {
-                sessionPublisher.publish(GitHubPrViewerSession.Empty(chatId))
-            } else {
-                loadDetail(
-                    chatId = chatId,
-                    number = single.ref.number,
-                    expandedPaths = emptySet(),
-                    position = null,
-                )
-            }
-        }
-
-        /** Best-effort position publish (ENC-1428): any list failure keeps the loaded detail without a subtitle. */
+        /**
+         * Best-effort position publish (ENC-1428): any list failure keeps
+         * the loaded detail without a subtitle. Typed failures record one
+         * exceptional outcome like [failFromResult]; other non-success
+         * results stay unreported, matching the legacy list mapping.
+         */
         private suspend fun publishPosition(
             chatId: String,
             number: Int,
         ) {
-            val listed =
-                try {
-                    fetchChatPullRequests(chatId)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    // Position is best-effort: report the unexpected list
-                    // failure, but keep the loaded detail on screen.
-                    reportUnexpected(
+            val listed = fetchLinkedPullRequests(chatId) ?: return
+            if (listed is GitHubPrResult.Failure) {
+                if (sessionPublisher.session.value.chatId == chatId) {
+                    errorHandler.reportCacFailure(
                         GITHUB_PR_LIST_LOAD_OPERATION,
-                        chatId,
-                        error,
-                        "GitHub PR list load failed unexpectedly",
+                        "GitHub PR list load failed",
+                        listed.diagnostic,
+                        listed.errorType,
                     )
-                    return
                 }
-            val requests = (listed as? GitHubPrResult.Success)?.value ?: return
-            val index = requests.indexOfFirst { it.ref.number == number }
-            if (index < 0 || requests.size <= 1) return
-            val loaded = sessionPublisher.session.value as? GitHubPrViewerSession.Loaded ?: return
-            if (loaded.chatId != chatId || loaded.detail.pullRequest.ref.number != number) return
-            sessionPublisher.publish(loaded.copy(position = GitHubPrPositionUi(index = index + 1, total = requests.size)))
+            } else if (listed is GitHubPrResult.Success) {
+                val requests = listed.value
+                val index = requests.indexOfFirst { it.ref.number == number }
+                val position =
+                    if (index >= 0 && requests.size > 1) {
+                        GitHubPrPositionUi(index = index + 1, total = requests.size)
+                    } else {
+                        null
+                    }
+                val matching =
+                    (sessionPublisher.session.value as? GitHubPrViewerSession.Loaded)
+                        ?.takeIf {
+                            it.chatId == chatId && it.detail.pullRequest.ref.number == number
+                        }
+                if (position != null && matching != null) {
+                    sessionPublisher.publish(matching.copy(position = position))
+                }
+            }
         }
 
         private suspend fun loadDetail(
@@ -256,11 +273,16 @@ class GitHubPrViewerViewModel
                 when (val detail = fetchChatPullRequestDetail(chatId, number)) {
                     is GitHubPrResult.Success -> {
                         if (sessionPublisher.session.value.chatId != chatId) return
+                        // Resolve position at publish time (ENC-1428): a merge reload keeps a
+                        // position that landed while the merge was in flight.
+                        val current =
+                            (sessionPublisher.session.value as? GitHubPrViewerSession.Loaded)
+                                ?.takeIf { it.detail.pullRequest.ref.number == number }
                         sessionPublisher.publish(GitHubPrViewerSession.Loaded(
                                 chatId = chatId,
                                 detail = detail.value,
                                 expandedPaths = expandedPaths,
-                                position = position,
+                                position = position ?: current?.position,
                             ),
                         )
                     }
@@ -271,7 +293,7 @@ class GitHubPrViewerViewModel
                     GitHubPrResult.NoBoundRepository,
                     GitHubPrResult.NoHeadBranch,
                     is GitHubPrResult.Failure,
-                    -> failFromResult(chatId, detail, GITHUB_PR_DETAIL_LOAD_OPERATION, "GitHub PR detail load failed")
+                    -> failFromResult(chatId, detail, GITHUB_PR_DETAIL_LOAD_OPERATION, "GitHub PR detail load failed", number)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -282,7 +304,7 @@ class GitHubPrViewerViewModel
                     error,
                     "GitHub PR detail load failed unexpectedly",
                 )
-                fail(chatId, GitHubPrViewerFailureUi.DaemonError)
+                fail(chatId, GitHubPrViewerFailureUi.DaemonError, number)
             }
         }
 
@@ -297,6 +319,7 @@ class GitHubPrViewerViewModel
             result: GitHubPrResult<*>,
             operationName: String,
             label: String,
+            prNumber: Int?,
         ) {
             if (sessionPublisher.session.value.chatId != chatId) return
             if (result is GitHubPrResult.Failure) {
@@ -308,7 +331,7 @@ class GitHubPrViewerViewModel
                 } else {
                     result.toFailure()
                 }
-            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId))
+            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId, prNumber))
         }
 
         private fun reportUnexpected(
@@ -328,9 +351,10 @@ class GitHubPrViewerViewModel
         private fun fail(
             chatId: String,
             reason: GitHubPrViewerFailureUi,
+            prNumber: Int?,
         ) {
             if (sessionPublisher.session.value.chatId != chatId) return
-            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId))
+            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId, prNumber))
         }
 
     }
@@ -384,9 +408,8 @@ internal sealed interface GitHubPrViewerSession {
     data class Failed(
         val reason: GitHubPrViewerFailureUi,
         override val chatId: String? = null,
-    ) : GitHubPrViewerSession {
-        override val prNumber: Int? = null
-    }
+        override val prNumber: Int? = null,
+    ) : GitHubPrViewerSession
 }
 
 sealed interface GitHubPrViewerScreenState {

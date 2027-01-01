@@ -472,14 +472,7 @@ class CacSessionCoordinator
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
             resetDock()
-            _uiState.update {
-                it.copy(
-                    banner = null,
-                    stepsSheet = CacStepsSheetUiState(),
-                    changesSheet = CacChangesSheetUiState(),
-                    prSheet = CacPrSheetUiState(),
-                )
-            }
+            _uiState.update { it.copy(banner = null).resetCacSheets() }
         }
 
         /**
@@ -487,12 +480,10 @@ class CacSessionCoordinator
          * were already synced by the dock publish — then forces one refresh
          * cycle so the list is fresh. A no-op while no Steps pill is published.
          */
-        fun onStepsClick() {
-            if (_uiState.value.banner?.steps == null) return
-            _uiState.update { it.copy(stepsSheet = it.stepsSheet.copy(visible = true)) }
-            dockSignature = null
-            shared.lastBinding?.let { triggerDockRefresh(it) }
-        }
+        fun onStepsClick() =
+            openDockSheet(_uiState.value.banner?.steps != null) {
+                it.copy(stepsSheet = it.stepsSheet.copy(visible = true))
+            }
 
         /**
          * Changes pill tap (ENC-1427): flips sheet visibility — rows and
@@ -500,12 +491,34 @@ class CacSessionCoordinator
          * refresh cycle so the list is fresh. A no-op while no Changes
          * pill is published.
          */
-        fun onChangesClick() {
-            if (_uiState.value.banner?.changes == null) return
-            _uiState.update { it.copy(changesSheet = it.changesSheet.copy(visible = true)) }
+        fun onChangesClick() =
+            openDockSheet(_uiState.value.banner?.changes != null) {
+                it.copy(changesSheet = it.changesSheet.copy(visible = true))
+            }
+
+        /**
+         * Shared dock-sheet open (ENC-1428): flips visibility, then forces
+         * one refresh cycle so the list is fresh. [guard] is the caller's
+         * pill-presence (or binding-presence) check; rows were already
+         * synced by the dock publish.
+         */
+        private fun openDockSheet(
+            guard: Boolean,
+            update: (CacSessionUiState) -> CacSessionUiState,
+        ) {
+            if (!guard) return
+            _uiState.update(update)
             dockSignature = null
             shared.lastBinding?.let { triggerDockRefresh(it) }
         }
+
+        /** Full dock-sheet reset (ENC-1428): every sheet hidden with no retained rows. */
+        private fun CacSessionUiState.resetCacSheets(): CacSessionUiState =
+            copy(
+                stepsSheet = CacStepsSheetUiState(),
+                changesSheet = CacChangesSheetUiState(),
+                prSheet = CacPrSheetUiState(),
+            )
 
         /** Changes sheet dismissed (ENC-1427): hides only; retained rows serve the next open. */
         fun onChangesSheetDismiss() {
@@ -518,19 +531,9 @@ class CacSessionCoordinator
          */
         fun onChangesSheetFileClick() = onChangesSheetDismiss()
 
-        /** Full changes-sheet reset for chat/session switches (ENC-1427): hidden, no rows, not clean. */
-        private fun resetChangesSheetState() {
-            _uiState.update { it.copy(changesSheet = CacChangesSheetUiState()) }
-        }
-
         /** Steps sheet dismissed (ENC-1426): hides only; retained rows serve the next open. */
         fun onStepsSheetDismiss() {
             _uiState.update { it.copy(stepsSheet = it.stepsSheet.copy(visible = false)) }
-        }
-
-        /** Full sheet reset for chat/session switches (ENC-1426): hidden, no rows, no branch. */
-        private fun resetStepsSheetState() {
-            _uiState.update { it.copy(stepsSheet = CacStepsSheetUiState()) }
         }
 
         /**
@@ -552,12 +555,13 @@ class CacSessionCoordinator
          * Opens the PR sheet with the retained rows, then forces one
          * refresh cycle so the list is fresh. Shared by the dock pill
          * (many/zero PRs) and the detail switcher return (ENC-1428).
+         * A no-op until a binding has loaded: publishBanner refreshes on
+         * binding arrival, which syncs rows for the next open.
          */
-        fun openPrSheet() {
-            _uiState.update { it.copy(prSheet = it.prSheet.copy(visible = true)) }
-            dockSignature = null
-            shared.lastBinding?.let { triggerDockRefresh(it) }
-        }
+        fun openPrSheet() =
+            openDockSheet(shared.lastBinding != null) {
+                it.copy(prSheet = it.prSheet.copy(visible = true))
+            }
 
         /** PR sheet dismissed (ENC-1428): hides and resets the tab; retained rows serve the next open. */
         fun onPrSheetDismiss() {
@@ -575,11 +579,6 @@ class CacSessionCoordinator
         /** PR sheet tab selection (ENC-1428): presentation-only; filtering derives from the retained rows. */
         fun onPrSheetTabSelected(tab: CacPrTabUi) {
             _uiState.update { it.copy(prSheet = it.prSheet.copy(selectedTab = tab)) }
-        }
-
-        /** Full PR sheet reset for chat/session switches (ENC-1428): hidden, ALL tab, no rows. */
-        private fun resetPrSheetState() {
-            _uiState.update { it.copy(prSheet = CacPrSheetUiState()) }
         }
 
         /**
@@ -614,14 +613,10 @@ class CacSessionCoordinator
             shared.lastBinding = binding
             if (binding == null) {
                 resetDock()
-                resetStepsSheetState()
-                resetChangesSheetState()
-                resetPrSheetState()
+                _uiState.update { it.resetCacSheets() }
             } else if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) {
                 clearDockCounts()
-                resetStepsSheetState()
-                resetChangesSheetState()
-                resetPrSheetState()
+                _uiState.update { it.resetCacSheets() }
                 dockChatId = binding.chatId
                 dockSessionId = binding.sessionId
             }
