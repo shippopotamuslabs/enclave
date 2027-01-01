@@ -67,6 +67,8 @@ class OnboardingViewModel
             get() = accountDeps.observeEntitlementStateUseCase
         internal val retryEntitlementCheckUseCase: com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase
             get() = accountDeps.retryEntitlementCheckUseCase
+        internal val startCheckoutSessionUseCase: com.browntowndev.enclave.application.usecase.billing.StartCheckoutSessionUseCase
+            get() = accountDeps.startCheckoutSessionUseCase
         internal val vmScope: CoroutineScope
             get() = viewModelScope
         companion object {
@@ -85,6 +87,18 @@ class OnboardingViewModel
 
         private val _events = Channel<OnboardingEvent>(Channel.BUFFERED)
         val events = _events.receiveAsFlow()
+
+        internal val checkoutCoordinator =
+            OnboardingCheckoutCoordinator(
+                scope = viewModelScope,
+                uiState = _uiState,
+                startCheckoutSessionUseCase = startCheckoutSessionUseCase,
+                retryEntitlementCheckUseCase = retryEntitlementCheckUseCase,
+                errorHandler = errorHandler,
+            )
+
+        val checkoutUrlEvents: kotlinx.coroutines.flow.Flow<String>
+            get() = checkoutCoordinator.checkoutUrlEvents
 
         internal val mediaCoordinator =
             OnboardingMediaCoordinator(
@@ -153,8 +167,17 @@ class OnboardingViewModel
         }
 
 
+        fun onSubscribeClick() = checkoutCoordinator.onSubscribeClick()
+
+        fun onCheckoutOpenFailed() = checkoutCoordinator.onCheckoutOpenFailed()
+
+        fun onResume() = checkoutCoordinator.onResume()
+
         fun onPreviousStep() {
             val step = _uiState.value.currentStep
+            if (step == PLAN_STEP) {
+                checkoutCoordinator.invalidateCheckout()
+            }
             if (step > 0) {
                 _uiState.update { it.copy(currentStep = step - 1) }
             }

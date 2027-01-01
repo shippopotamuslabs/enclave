@@ -34,6 +34,8 @@ data class OnboardingUiState(
     val signInError: String? = null,
     val planState: OnboardingPlanUi = OnboardingPlanUi.UNKNOWN,
     val isRefreshingPlan: Boolean = false,
+    val isStartingCheckout: Boolean = false,
+    val checkoutErrorMessage: String? = null,
 )
 
 /** Presentation mirror of the onboarding sign-in step state (ENC-588). */
@@ -49,4 +51,5 @@ enum class OnboardingPlanUi {
     NOT_ENTITLED,
     ENTITLED,
     UNKNOWN,
+    ERROR,
 }

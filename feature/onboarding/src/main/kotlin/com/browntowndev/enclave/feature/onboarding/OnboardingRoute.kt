@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.onboarding
 
 import android.content.Intent
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -10,7 +11,11 @@ import com.browntowndev.enclave.core.ui.component.byok.ModelDiscoveryFieldCallba
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CancellationException
 
 
 @Composable
@@ -27,12 +32,9 @@ fun OnboardingRoute(
     val ttsCallbacks = rememberTtsCallbacks(viewModel = viewModel, ttsDiscoveryCallbacks = ttsDiscoveryCallbacks)
     val ttsState = onboardingTtsState(uiState = uiState, callbacks = ttsCallbacks)
     val mediaState = onboardingMediaState(uiState = uiState, callbacks = mediaCallbacks)
-    val context = LocalContext.current
-    val onSubscribeClick = remember(context) {
-        {
-            context.startActivity(Intent(Intent.ACTION_VIEW, ONBOARDING_SUBSCRIBE_URL.toUri()))
-        }
-    }
+    OnboardingCheckoutResumeEffect(viewModel = viewModel)
+    OnboardingCheckoutUrlEffect(viewModel = viewModel)
+    val onSubscribeClick = remember(viewModel) { viewModel::onSubscribeClick }
 
     OnboardingScreen(
         uiState = uiState,
@@ -50,6 +52,37 @@ fun OnboardingRoute(
         onCompleteOnboarding = viewModel::onCompleteOnboarding,
         modifier = modifier,
     )
+}
+
+@Composable
+private fun OnboardingCheckoutResumeEffect(viewModel: OnboardingViewModel) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    viewModel.onResume()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
+@Composable
+private fun OnboardingCheckoutUrlEffect(viewModel: OnboardingViewModel) {
+    val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.checkoutUrlEvents.collect { url ->
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                viewModel.onCheckoutOpenFailed()
+            }
+        }
+    }
 }
 
 @Composable

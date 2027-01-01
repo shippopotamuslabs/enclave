@@ -5,6 +5,8 @@ import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
 import com.browntowndev.enclave.application.usecase.auth.RecordAccountPresenceChoiceUseCase
+import com.browntowndev.enclave.application.port.billing.CheckoutSessionPort
+import com.browntowndev.enclave.application.usecase.billing.StartCheckoutSessionUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
@@ -22,6 +24,7 @@ import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeByokEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeEnabledModelsPort
 import com.browntowndev.enclave.core.testing.FakeLocalEnabledModelsPort
+import com.browntowndev.enclave.core.testing.FakeCheckoutSessionPort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCaseImpl
 import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
@@ -76,6 +79,7 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
 import kotlinx.coroutines.flow.first
@@ -99,6 +103,7 @@ class OnboardingViewModelTest {
     private lateinit var fakeSettingsRepository: FakeSettingsPort
     private lateinit var fakeAuthManager: FakeAuthManager
     private lateinit var fakeEntitlementPort: FakeEntitlementPort
+    private lateinit var fakeCheckoutPort: FakeCheckoutSessionPort
 
     // ENC-28: fakes from :core:support:testing; the real use cases run over them.
     private lateinit var fakeTtsRepository: FakeTtsProviderPort
@@ -123,6 +128,7 @@ class OnboardingViewModelTest {
         fakeSettingsRepository = FakeSettingsPort()
         fakeAuthManager = FakeAuthManager()
         fakeEntitlementPort = FakeEntitlementPort()
+        fakeCheckoutPort = FakeCheckoutSessionPort()
         fakeTtsRepository = FakeTtsProviderPort()
         fakeMediaRepository = FakeMediaProviderPort()
         // Default: discovery returns an empty catalog.
@@ -176,6 +182,7 @@ class OnboardingViewModelTest {
         setDefaultModelUseCase: SetDefaultModelUseCase = fakeSetDefaultModel,
         observeProvidedRoster: ObserveProvidedRosterUseCase = defaultProvidedRoster(),
         resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+        startCheckoutSessionUseCase: StartCheckoutSessionUseCase = StartCheckoutSessionUseCase(fakeCheckoutPort),
     ): OnboardingViewModel =
         OnboardingViewModel(
             completionDeps =
@@ -198,7 +205,7 @@ class OnboardingViewModelTest {
                     setModelEnabled = setModelEnabledUseCase(),
                 ),
             fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-            accountDeps = accountDeps(),
+            accountDeps = accountDeps(startCheckoutSessionUseCase),
             errorHandler = errorHandler,
         )
 
@@ -365,6 +372,18 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
     }
 
+    private suspend fun TestScope.driveNotEntitledToPlanStep() {
+        fakeEntitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+        advanceUntilIdle()
+        viewModel.onAgeConfirmedChange(true)
+        viewModel.onTosAcceptedChange(true)
+        viewModel.onNextStep()
+        advanceUntilIdle()
+        viewModel.onNextStep()
+        advanceUntilIdle()
+        assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+    }
+
     private suspend fun TestScope.driveEntitledToMediaStep() {
         driveEntitledToPlanStep()
         viewModel.onNextStep()
@@ -382,7 +401,9 @@ class OnboardingViewModelTest {
         assertEquals(4, viewModel.uiState.value.currentStep)
     }
 
-    private fun accountDeps(): OnboardingAccountDeps =
+    private fun accountDeps(
+        startCheckoutSessionUseCase: StartCheckoutSessionUseCase = StartCheckoutSessionUseCase(fakeCheckoutPort),
+    ): OnboardingAccountDeps =
         OnboardingAccountDeps(
             loginWithGoogleUseCase =
                 LoginWithGoogleUseCase(
@@ -391,6 +412,7 @@ class OnboardingViewModelTest {
                 ),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(fakeEntitlementPort),
             retryEntitlementCheckUseCase = com.browntowndev.enclave.application.usecase.security.RetryEntitlementCheckUseCase(fakeEntitlementPort),
+            startCheckoutSessionUseCase = startCheckoutSessionUseCase,
         )
 
     private fun createViewModelWithFlowMode(flowMode: OnboardingFlowMode): OnboardingViewModel {
@@ -1783,7 +1805,7 @@ class OnboardingViewModelTest {
 
             fakeEntitlementPort.setEntitlementState(EntitlementState.Error)
             advanceUntilIdle()
-            assertEquals(OnboardingPlanUi.UNKNOWN, viewModel.uiState.value.planState)
+            assertEquals(OnboardingPlanUi.ERROR, viewModel.uiState.value.planState)
 
             viewModel.onNextStep()
             advanceUntilIdle()
@@ -2117,6 +2139,203 @@ class OnboardingViewModelTest {
             advanceTimeBy(1_000)
             runCurrent()
             assertFalse(viewModel.uiState.value.isRefreshingPlan)
+        }
+
+    // -------- ENC-1453: unified checkout --------
+
+    @Test
+    @DisplayName("ENC1453-01 — Subscribe success emits the checkout URL exactly once")
+    fun `ENC1453-01 subscribe success emits the checkout url as an event`() =
+        runTest {
+            val stepBefore = viewModel.uiState.value.currentStep
+            viewModel.checkoutUrlEvents.test {
+                viewModel.onSubscribeClick()
+                assertEquals(FakeCheckoutSessionPort.DEFAULT_CHECKOUT_URL, awaitItem())
+                advanceUntilIdle()
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertFalse(viewModel.uiState.value.isStartingCheckout)
+            assertNull(viewModel.uiState.value.checkoutErrorMessage)
+            assertEquals(stepBefore, viewModel.uiState.value.currentStep)
+            assertEquals(1, fakeCheckoutPort.callCount)
+        }
+
+    @Test
+    @DisplayName("ENC1453-02 — Subscribe failure shows the no-charge error and stays put")
+    fun `ENC1453-02 subscribe failure shows an error and does not navigate`() =
+        runTest {
+            fakeCheckoutPort.shouldFail = true
+            val stepBefore = viewModel.uiState.value.currentStep
+            viewModel.checkoutUrlEvents.test {
+                viewModel.onSubscribeClick()
+                advanceUntilIdle()
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertFalse(viewModel.uiState.value.isStartingCheckout)
+            assertEquals(
+                "Could not start checkout. No charge was made. Please try again.",
+                viewModel.uiState.value.checkoutErrorMessage,
+            )
+            assertEquals(stepBefore, viewModel.uiState.value.currentStep)
+        }
+
+    @Test
+    @DisplayName("ENC1453-03 — A throwing checkout use case surfaces the same no-charge error")
+    fun `ENC1453-03 subscribe throwing use case shows an error instead of crashing`() =
+        runTest {
+            val throwingPort =
+                object : CheckoutSessionPort {
+                    override suspend fun createCheckoutUrl(): Result<String> =
+                        throw IllegalStateException("boom")
+                }
+            viewModel = createViewModel(startCheckoutSessionUseCase = StartCheckoutSessionUseCase(throwingPort))
+            viewModel.checkoutUrlEvents.test {
+                viewModel.onSubscribeClick()
+                advanceUntilIdle()
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertFalse(viewModel.uiState.value.isStartingCheckout)
+            assertEquals(
+                "Could not start checkout. No charge was made. Please try again.",
+                viewModel.uiState.value.checkoutErrorMessage,
+            )
+            assertEquals(listOf("boom"), errorHandler.handledThrowables.map { it.message })
+            assertEquals("onboarding.checkout.start", errorHandler.handledOperationNames.single())
+        }
+
+    @Test
+    @DisplayName("ENC1453-04 — Second Subscribe tap during an in-flight request is ignored")
+    fun `ENC1453-04 double tap subscribe invokes the use case once`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            fakeCheckoutPort.gate = gate
+            viewModel.checkoutUrlEvents.test {
+                viewModel.onSubscribeClick()
+                viewModel.onSubscribeClick()
+                assertEquals(1, fakeCheckoutPort.callCount)
+                assertTrue(viewModel.uiState.value.isStartingCheckout)
+                gate.complete(Unit)
+                assertEquals(FakeCheckoutSessionPort.DEFAULT_CHECKOUT_URL, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals(1, fakeCheckoutPort.callCount)
+        }
+
+    @Test
+    @DisplayName("ENC1453-05 — Resume after checkout launch retries entitlement exactly once")
+    fun `ENC1453-05 resume after checkout triggers entitlement retry once`() =
+        runTest {
+            advanceUntilIdle()
+            val retriesBefore = fakeEntitlementPort.retryCount
+            viewModel.onResume()
+            assertEquals(retriesBefore, fakeEntitlementPort.retryCount)
+
+            viewModel.onSubscribeClick()
+            advanceUntilIdle()
+            viewModel.onResume()
+            assertEquals(retriesBefore + 1, fakeEntitlementPort.retryCount)
+            viewModel.onResume()
+            assertEquals(retriesBefore + 1, fakeEntitlementPort.retryCount)
+        }
+
+    @Test
+    @DisplayName("ENC1453-06 — Checkout open failure shows its error and clears the pending resume retry")
+    fun `ENC1453-06 checkout open failure shows an error and suppresses resume retry`() =
+        runTest {
+            advanceUntilIdle()
+            viewModel.onSubscribeClick()
+            advanceUntilIdle()
+            viewModel.onCheckoutOpenFailed()
+            assertEquals(
+                "Could not open checkout. No charge was made. Please try again.",
+                viewModel.uiState.value.checkoutErrorMessage,
+            )
+            val retriesBefore = fakeEntitlementPort.retryCount
+            viewModel.onResume()
+            assertEquals(retriesBefore, fakeEntitlementPort.retryCount)
+        }
+
+    @Test
+    @DisplayName("ENC1453-07 — Error entitlement on the media step routes back to plan")
+    fun `ENC1453-07 error on media routes back to plan step`() =
+        runTest {
+            driveEntitledToMediaStep()
+            assertEquals(OnboardingViewModel.MEDIA_STEP, viewModel.uiState.value.currentStep)
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Error)
+            advanceUntilIdle()
+            assertEquals(OnboardingPlanUi.ERROR, viewModel.uiState.value.planState)
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+        }
+
+    @Test
+    @DisplayName("ENC1453-08 — Subscribe success landing after BACK does not open checkout")
+    fun `ENC1453-08 stale subscribe success after leaving plan step emits no url`() =
+        runTest {
+            driveNotEntitledToPlanStep()
+            val gate = CompletableDeferred<Unit>()
+            fakeCheckoutPort.gate = gate
+            viewModel.checkoutUrlEvents.test {
+                viewModel.onSubscribeClick()
+                assertTrue(viewModel.uiState.value.isStartingCheckout)
+                assertEquals(1, fakeCheckoutPort.callCount)
+
+                viewModel.onPreviousStep()
+                assertEquals(OnboardingViewModel.SIGN_IN_STEP, viewModel.uiState.value.currentStep)
+                assertFalse(viewModel.uiState.value.isStartingCheckout)
+                assertNull(viewModel.uiState.value.checkoutErrorMessage)
+
+                gate.complete(Unit)
+                advanceUntilIdle()
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            val retriesBefore = fakeEntitlementPort.retryCount
+            viewModel.onResume()
+            assertEquals(retriesBefore, fakeEntitlementPort.retryCount)
+        }
+
+    @Test
+    @DisplayName("ENC1453-09 — Checkout error clears on BACK and on a non-NOT_ENTITLED plan reading")
+    fun `ENC1453-09 checkout error clears when leaving plan step and when entitled`() =
+        runTest {
+            driveNotEntitledToPlanStep()
+            fakeCheckoutPort.shouldFail = true
+
+            viewModel.onSubscribeClick()
+            advanceUntilIdle()
+            assertEquals(
+                "Could not start checkout. No charge was made. Please try again.",
+                viewModel.uiState.value.checkoutErrorMessage,
+            )
+
+            viewModel.onPreviousStep()
+            assertEquals(OnboardingViewModel.SIGN_IN_STEP, viewModel.uiState.value.currentStep)
+            assertNull(viewModel.uiState.value.checkoutErrorMessage)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(OnboardingViewModel.PLAN_STEP, viewModel.uiState.value.currentStep)
+
+            viewModel.onSubscribeClick()
+            advanceUntilIdle()
+            assertEquals(
+                "Could not start checkout. No charge was made. Please try again.",
+                viewModel.uiState.value.checkoutErrorMessage,
+            )
+
+            fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
+            advanceUntilIdle()
+            assertEquals(OnboardingPlanUi.ENTITLED, viewModel.uiState.value.planState)
+            assertNull(viewModel.uiState.value.checkoutErrorMessage)
         }
 
 }

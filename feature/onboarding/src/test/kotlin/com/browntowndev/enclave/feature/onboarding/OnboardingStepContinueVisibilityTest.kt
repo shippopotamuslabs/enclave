@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStep
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.PlanStepUiState
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStepCallbacks
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -50,8 +51,13 @@ class OnboardingStepContinueVisibilityTest {
         composeExtension.setContent {
             EnclaveTheme {
                 PlanStep(
-                    planState = state,
-                    isRefreshingPlan = false,
+                    state =
+                        PlanStepUiState(
+                            planState = state,
+                            isRefreshingPlan = false,
+                            isStartingCheckout = false,
+                            checkoutErrorMessage = null,
+                        ),
                     callbacks =
                         PlanStepCallbacks(
                             onSubscribeClick = {},
@@ -102,6 +108,18 @@ class OnboardingStepContinueVisibilityTest {
         setPlanContent(OnboardingPlanUi.UNKNOWN) {}
 
         composeExtension.onNodeWithText("CONTINUE").assertDoesNotExist()
+        composeExtension.onNodeWithText("Checking your plan…").assertIsDisplayed()
+    }
+
+    @Test
+    fun errorPlan_hasNoContinueNodeAndShowsErrorBody() {
+        setPlanContent(OnboardingPlanUi.ERROR) {}
+
+        composeExtension.onNodeWithText("CONTINUE").assertDoesNotExist()
+        composeExtension.onNodeWithText("SUBSCRIBE").assertDoesNotExist()
+        composeExtension.onNodeWithText("Could not check your plan").assertIsDisplayed()
+        composeExtension.onNodeWithText("Tap Refresh and try again.").assertIsDisplayed()
+        composeExtension.onNodeWithText("Refresh").assertIsDisplayed()
     }
 
     @Test

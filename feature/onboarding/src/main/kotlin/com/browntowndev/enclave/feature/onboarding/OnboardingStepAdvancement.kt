@@ -47,7 +47,7 @@ internal fun advanceOnboardingFromMediaStep(state: OnboardingUiState): Onboardin
  * Reverse routing for a fresh entitlement reading (ENC-1451): the reactive
  * listener is async, so a revocation can land after the user advanced past
  * the plan step. A signed-out reading past sign-in routes back to sign-in.
- * A not-entitled or unknown (checking/error) reading on the media or
+ * A not-entitled, unknown (checking), or error reading on the media or
  * completion step routes back to the plan step, where Subscribe/Refresh
  * live. RESTORED keeps its single welcome step.
  */
@@ -56,7 +56,7 @@ internal fun OnboardingUiState.reconcileStepForEntitlement(plan: OnboardingPlanU
         flowMode != OnboardingFlowModeUi.FULL -> currentStep
         plan == OnboardingPlanUi.SIGNED_OUT && currentStep > OnboardingViewModel.SIGN_IN_STEP ->
             OnboardingViewModel.SIGN_IN_STEP
-        (plan == OnboardingPlanUi.NOT_ENTITLED || plan == OnboardingPlanUi.UNKNOWN) &&
+        (plan == OnboardingPlanUi.NOT_ENTITLED || plan == OnboardingPlanUi.UNKNOWN || plan == OnboardingPlanUi.ERROR) &&
             (currentStep == OnboardingViewModel.MEDIA_STEP ||
                 currentStep == OnboardingViewModel.COMPLETION_STEP) ->
             OnboardingViewModel.PLAN_STEP

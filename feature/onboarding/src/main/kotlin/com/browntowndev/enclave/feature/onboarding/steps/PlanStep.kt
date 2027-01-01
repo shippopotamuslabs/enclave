@@ -34,8 +34,7 @@ import com.browntowndev.enclave.feature.onboarding.OnboardingPlanUi
  */
 @Composable
 fun PlanStep(
-    planState: OnboardingPlanUi,
-    isRefreshingPlan: Boolean,
+    state: PlanStepUiState,
     callbacks: PlanStepCallbacks,
     modifier: Modifier = Modifier,
 ) {
@@ -49,14 +48,13 @@ fun PlanStep(
         Column(modifier = Modifier.fillMaxWidth()) {
             PlanHeader()
             PlanBody(
-                planState = planState,
-                isRefreshingPlan = isRefreshingPlan,
+                state = state,
                 onSubscribeClick = callbacks.onSubscribeClick,
                 onRefreshClick = callbacks.onRefreshClick,
             )
         }
         PlanBottomBar(
-            planState = planState,
+            planState = state.planState,
             onNext = callbacks.onNext,
             onPrevious = callbacks.onPrevious,
         )
@@ -86,8 +84,7 @@ private fun PlanHeader() {
 
 @Composable
 private fun PlanBody(
-    planState: OnboardingPlanUi,
-    isRefreshingPlan: Boolean,
+    state: PlanStepUiState,
     onSubscribeClick: () -> Unit,
     onRefreshClick: () -> Unit,
 ) {
@@ -98,7 +95,7 @@ private fun PlanBody(
                     .fillMaxWidth()
                     .padding(20.dp),
         ) {
-            when (planState) {
+            when (state.planState) {
                 OnboardingPlanUi.ENTITLED -> {
                     PlanTitle(text = "Enclave Cloud is included")
                     PlanBodyText(text = "Your plan covers Enclave Cloud models. Tap Continue and start chatting.")
@@ -109,9 +106,27 @@ private fun PlanBody(
                         text = "Subscribe to use Enclave Cloud models.",
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    EnclavePrimaryButton(text = "SUBSCRIBE", onClick = onSubscribeClick)
+                    EnclavePrimaryButton(
+                        text = if (state.isStartingCheckout) "Starting checkout…" else "SUBSCRIBE",
+                        onClick = onSubscribeClick,
+                        enabled = !state.isStartingCheckout,
+                    )
+                    state.checkoutErrorMessage?.let { message ->
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = message,
+                            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                            color = EnclaveThemeAccessor.colors.error,
+                        )
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
-                    PlanRefreshRow(isRefreshingPlan = isRefreshingPlan, onRefreshClick = onRefreshClick)
+                    PlanRefreshRow(isRefreshingPlan = state.isRefreshingPlan, onRefreshClick = onRefreshClick)
+                }
+                OnboardingPlanUi.ERROR -> {
+                    PlanTitle(text = "Could not check your plan")
+                    PlanBodyText(text = "Tap Refresh and try again.")
+                    Spacer(modifier = Modifier.height(16.dp))
+                    PlanRefreshRow(isRefreshingPlan = state.isRefreshingPlan, onRefreshClick = onRefreshClick)
                 }
                 OnboardingPlanUi.SIGNED_OUT,
                 OnboardingPlanUi.UNKNOWN -> {
@@ -121,7 +136,7 @@ private fun PlanBody(
                     Spacer(modifier = Modifier.height(12.dp))
                     PlanBodyText(text = "Checking your plan…")
                     Spacer(modifier = Modifier.height(8.dp))
-                    PlanRefreshRow(isRefreshingPlan = isRefreshingPlan, onRefreshClick = onRefreshClick)
+                    PlanRefreshRow(isRefreshingPlan = state.isRefreshingPlan, onRefreshClick = onRefreshClick)
                 }
             }
         }
@@ -204,8 +219,13 @@ private fun PlanBottomBar(
 internal fun PlanStepLightPreview() {
     EnclaveTheme(darkTheme = false) {
         PlanStep(
-            planState = OnboardingPlanUi.NOT_ENTITLED,
-            isRefreshingPlan = false,
+            state =
+                PlanStepUiState(
+                    planState = OnboardingPlanUi.NOT_ENTITLED,
+                    isRefreshingPlan = false,
+                    isStartingCheckout = false,
+                    checkoutErrorMessage = null,
+                ),
             callbacks =
                 PlanStepCallbacks(
                     onSubscribeClick = {},
@@ -222,8 +242,13 @@ internal fun PlanStepLightPreview() {
 internal fun PlanStepDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         PlanStep(
-            planState = OnboardingPlanUi.ENTITLED,
-            isRefreshingPlan = false,
+            state =
+                PlanStepUiState(
+                    planState = OnboardingPlanUi.ENTITLED,
+                    isRefreshingPlan = false,
+                    isStartingCheckout = false,
+                    checkoutErrorMessage = null,
+                ),
             callbacks =
                 PlanStepCallbacks(
                     onSubscribeClick = {},

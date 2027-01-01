@@ -13,6 +13,7 @@ import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStep
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.PlanStepUiState
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.WelcomeAgeGateStep
@@ -250,9 +251,15 @@ private fun OnboardingPlanPage(
     uiState: OnboardingUiState,
     callbacks: OnboardingWelcomeCallbacks,
 ) {
+    val planStepState =
+        PlanStepUiState(
+            planState = uiState.planState,
+            isRefreshingPlan = uiState.isRefreshingPlan,
+            isStartingCheckout = uiState.isStartingCheckout,
+            checkoutErrorMessage = uiState.checkoutErrorMessage,
+        )
     PlanStep(
-        planState = uiState.planState,
-        isRefreshingPlan = uiState.isRefreshingPlan,
+        state = planStepState,
         callbacks =
             PlanStepCallbacks(
                 onSubscribeClick = callbacks.onSubscribeClick,

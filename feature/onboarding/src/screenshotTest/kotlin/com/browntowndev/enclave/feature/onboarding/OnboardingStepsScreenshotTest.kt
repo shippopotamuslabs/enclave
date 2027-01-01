@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.PlanStepUiState
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStep
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
@@ -158,6 +159,26 @@ fun OnboardingPlanTonalDarkPreview() {
     }
 }
 
+// --- PlanStep (ENC-1453): checking (UNKNOWN) and error bodies ---------------
+
+@PreviewTest
+@Preview(name = "OnboardingPlanUnknown Tonal Light", showBackground = true)
+@Composable
+fun OnboardingPlanUnknownTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingPlanSample(planState = OnboardingPlanUi.UNKNOWN)
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingPlanError Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingPlanErrorTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingPlanSample(planState = OnboardingPlanUi.ERROR)
+    }
+}
+
 @Composable
 private fun OnboardingPlanSample(planState: OnboardingPlanUi) {
     Box(
@@ -167,8 +188,13 @@ private fun OnboardingPlanSample(planState: OnboardingPlanUi) {
                 .background(EnclaveThemeAccessor.colors.surfaceBase),
     ) {
         PlanStep(
-            planState = planState,
-            isRefreshingPlan = false,
+            state =
+                PlanStepUiState(
+                    planState = planState,
+                    isRefreshingPlan = false,
+                    isStartingCheckout = false,
+                    checkoutErrorMessage = null,
+                ),
             callbacks =
                 PlanStepCallbacks(
                 onSubscribeClick = {},
