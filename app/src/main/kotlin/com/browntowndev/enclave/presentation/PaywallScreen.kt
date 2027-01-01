@@ -30,7 +30,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusComponentMetrics
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-1375 (LongParameterList, 6 params): Compose hoisting — parameters are this composable's state/callback surface plus the pricing config; grouping rejected: a holder would scatter the surface callers must unpack.
+// ENC-1375 (LongParameterList, 7 params): Compose hoisting — parameters are this composable's state/callback surface plus the pricing config and modifier; grouping rejected: a holder would scatter the surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 fun PaywallScreen(
@@ -40,11 +40,12 @@ fun PaywallScreen(
     onBillingPeriodSelected: (PaywallBillingPeriod) -> Unit,
     onRefreshStatusClick: () -> Unit,
     pricing: PaywallPricing = PaywallPricing.DEFAULT,
+    modifier: Modifier = Modifier,
 ) {
     val colors = EnclaveThemeAccessor.colors
     Column(
         modifier =
-            Modifier
+            modifier
                 .fillMaxSize()
                 .background(colors.surfaceBase)
                 .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),

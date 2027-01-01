@@ -26,9 +26,9 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTokens
  */
 @Composable
 fun EnclavePanel(
-    modifier: Modifier = Modifier,
     outlined: Boolean = false,
     shape: Shape = EnclaveThemeAccessor.shapes.panel,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Card(
