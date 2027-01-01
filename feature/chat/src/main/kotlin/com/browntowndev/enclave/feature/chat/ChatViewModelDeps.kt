@@ -7,6 +7,7 @@ import com.browntowndev.enclave.application.usecase.chat.ClearActiveChatTurnSnap
 import com.browntowndev.enclave.application.usecase.chat.GetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
+import com.browntowndev.enclave.application.qualifier.ChatReducerDispatcher
 import com.browntowndev.enclave.application.usecase.inference.ObserveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.application.usecase.studio.ObserveChatStudioMediaUseCase
@@ -26,6 +27,7 @@ import com.browntowndev.enclave.feature.chat.delegates.SpeechInputCoordinator
 import com.browntowndev.enclave.feature.chat.delegates.TtsController
 import com.browntowndev.enclave.feature.chat.mapping.ChatMessageUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicyResolver
+import kotlinx.coroutines.CoroutineDispatcher
 import javax.inject.Inject
 
 /**
@@ -40,6 +42,8 @@ class ChatCoreDeps
         val clearActiveChatTurnSnapshot: ClearActiveChatTurnSnapshotUseCase,
         val getSelectedChatMode: GetSelectedChatModeUseCase,
         val setSelectedChatMode: SetSelectedChatModeUseCase,
+        @ChatReducerDispatcher
+        val reducerDispatcher: CoroutineDispatcher,
     )
 
 /** Input and inference delegates for [ChatViewModel] (ENC-1031 grouping). */
@@ -86,3 +90,4 @@ class ChatToolDeps
         val optionalPackCoordinator: InFeatureOptionalPackCoordinator,
         val setDefaultModel: SetDefaultModelUseCase,
     )
+

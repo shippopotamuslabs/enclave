@@ -7,151 +7,59 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.core.ui.component.download.InFeatureOptionalPackActions
 import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticEffect
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ProvideDetailBottomSheet
 import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
-// ENC-1437 (LongParameterList/LongMethod, kept): ChatScreen hoisted state/callback surface and declarative body in reading order; grouping would scatter the screen contract callers pass explicitly.
-@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun ChatScreen(
     uiState: ChatUiState,
-    onNavigateToHistory: () -> Unit,
-    onNewChat: () -> Unit,
-    onSendMessage: (String) -> Unit,
-    onStopGenerating: () -> Unit,
-    onModeChange: (ChatModeUi) -> Unit,
-    onOtherClick: () -> Unit = {},
-    onDismissModelOverrideSheet: () -> Unit = {},
-    onModelOverrideSelected: (
-        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-    ) -> Unit = {},
-    onCouncilSeatClick: (PipelineStepUi) -> Unit = {},
-    onDismissCouncilSeatPicker: () -> Unit = {},
-    onCouncilSeatSelected: (
-        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-    ) -> Unit = {},
-    onConfirmSeatDefault: () -> Unit = {},
-    onDismissSeatDefault: () -> Unit = {},
-    onConfirmSwapDefault: () -> Unit = {},
-    onDismissSwapDefault: () -> Unit = {},
-    onStartLiveVoice: () -> Unit = {},
-    onEndLiveVoice: () -> Unit = {},
-    onToggleLiveVoiceMute: () -> Unit = {},
-    onInputChange: (String) -> Unit,
-    onUndoDictationCleanup: () -> Unit = {},
-    onEditMessage: (String) -> Unit,
-    onPlayAudio: (String) -> Unit,
-    onPauseAudio: () -> Unit,
-    onImagesSelected: (List<String>) -> Unit,
-    onRemoveImage: (String) -> Unit,
-    onFileSelected: (String?) -> Unit,
-    onClearFile: () -> Unit,
-    onShieldTap: () -> Unit,
-    onMicClick: () -> Unit,
-    onArtifactCardClick: (
-        String,
-        com.browntowndev.enclave.feature.chat.ArtifactCardUiModel,
-    ) -> Unit = { _, _ -> },
-    onNavigateToStudio: (
-        ids: List<String>,
-        uris: List<String>,
-        types: List<String>,
-        prompts: List<String>,
-    ) -> Unit = { _, _, _, _ -> },
-    onShareClick: (String) -> Unit = {},
-    onShareTurn: () -> Unit = {},
-    onShareFullChat: () -> Unit = {},
-    onDismissShareSheet: () -> Unit = {},
-    onStatsClick: (String) -> Unit = {},
-    onViewChatStatsClick: () -> Unit = {},
-    onNavigateToSettings: () -> Unit = {},
-    onNavigateToWorkbench: () -> Unit = {},
-    onTurnErrorAction: (noticeId: Long, action: ChatTurnErrorAction) -> Unit = { _, _ -> },
-    onTurnErrorDismiss: (noticeId: Long) -> Unit = {},
-    optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
-    cacSessionActions: CacSessionActions = CacSessionActions(),
-    onQueuedSteerClick: (String) -> Unit = {},
-    onSteerEditTextChange: (String) -> Unit = {},
-    onSaveSteerEdit: () -> Unit = {},
-    onCancelSteerEdit: () -> Unit = {},
-    onRemoveSteerFromQueue: () -> Unit = {},
+    callbacks: ChatCallbackHolders,
+    sessionActions: ChatScreenSessionActions = ChatScreenSessionActions(),
 ) {
     StreamingResponseHapticEffect(
         hapticsEnabled = uiState.hapticResponse,
         phase = uiState.responseHapticPhase,
-        pulseKey = uiState.responseHapticPulseKey,
     )
 
     val launchers =
         rememberChatLaunchers(
             photoAttachmentMaxItems = uiState.photoAttachmentMaxItems,
-            onImagesSelected = onImagesSelected,
-            onFileSelected = onFileSelected,
+            onImagesSelected = callbacks.dockCallbacks.onImagesSelected,
+            onFileSelected = callbacks.dockCallbacks.onFileSelected,
         )
 
+    // Callback holders are built once at the route boundary; this screen
+    // only pairs them with its launchers, so no remember key list here can
+    // leave a stale lambda behind.
     val scaffoldArgs =
         ChatScreenArgs(
             launchers = launchers,
-            messageCallbacks =
-                ChatMessageCallbacks(
-                    onEditMessage = onEditMessage, onPlayAudio = onPlayAudio,
-                    onPauseAudio = onPauseAudio, onArtifactCardClick = onArtifactCardClick,
-                    onNavigateToStudio = onNavigateToStudio, onShareClick = onShareClick,
-                    onNavigateToSettings = onNavigateToSettings, onStatsClick = onStatsClick,
-                    onCouncilSeatClick = onCouncilSeatClick,
-                    onTurnErrorAction = onTurnErrorAction,
-                    onTurnErrorDismiss = onTurnErrorDismiss,
-                    onQueuedSteerClick = onQueuedSteerClick,
-                ),
-            topBarCallbacks =
-                ChatTopBarCallbacks(
-                    onModeChange = onModeChange, onOtherClick = onOtherClick,
-                    onMenuClick = onNavigateToHistory, onNewChatClick = onNewChat,
-                    onViewChatStatsClick = onViewChatStatsClick,
-                    onCodingEnvironmentClick = cacSessionActions.onRemoteSessionClick,
-                    onWorkbenchClick = onNavigateToWorkbench,
-                ),
-            cacSessionActions = cacSessionActions,
-            optionalPackActions = optionalPackActions,
-            dockCallbacks =
-                ChatDockCallbacks(
-                    onUndoDictationCleanup = onUndoDictationCleanup, onInputChange = onInputChange,
-                    onSendMessage = onSendMessage, onStopGenerating = onStopGenerating,
-                    onRemoveImage = onRemoveImage, onClearFile = onClearFile,
-                    onMicClick = onMicClick, onStartLiveVoice = onStartLiveVoice,
-                    onShieldTap = onShieldTap,
-                    onSteerEditTextChange = onSteerEditTextChange,
-                    onSaveSteerEdit = onSaveSteerEdit,
-                    onCancelSteerEdit = onCancelSteerEdit,
-                    onRemoveSteerFromQueue = onRemoveSteerFromQueue,
-                ),
-        )
-    val overlayCallbacks =
-        ChatOverlayCallbacks(
-            onShareTurn = onShareTurn, onShareFullChat = onShareFullChat,
-            onDismissShareSheet = onDismissShareSheet, onDismissModelOverrideSheet = onDismissModelOverrideSheet,
-            onModelOverrideSelected = onModelOverrideSelected, onEndLiveVoice = onEndLiveVoice,
-            onToggleLiveVoiceMute = onToggleLiveVoiceMute,
-            onDismissCouncilSeatPicker = onDismissCouncilSeatPicker,
-            onCouncilSeatSelected = onCouncilSeatSelected,
-            onConfirmSeatDefault = onConfirmSeatDefault,
-            onDismissSeatDefault = onDismissSeatDefault,
-            onConfirmSwapDefault = onConfirmSwapDefault,
-            onDismissSwapDefault = onDismissSwapDefault,
+            messageCallbacks = callbacks.messageCallbacks,
+            topBarCallbacks = callbacks.topBarCallbacks,
+            cacSessionActions = sessionActions.cacSessionActions,
+            optionalPackActions = sessionActions.optionalPackActions,
+            dockCallbacks = callbacks.dockCallbacks,
         )
 
     ProvideDetailBottomSheet {
         ChatScreenContent(
             uiState = uiState,
             args = scaffoldArgs,
-            overlayCallbacks = overlayCallbacks,
-            cacSessionActions = cacSessionActions,
+            overlayCallbacks = callbacks.overlayCallbacks,
+            cacSessionActions = sessionActions.cacSessionActions,
         )
     }
 }
+
+/** Session-action bundles ChatScreen forwards to the scaffold and overlays. */
+class ChatScreenSessionActions(
+    val cacSessionActions: CacSessionActions = CacSessionActions(),
+    val optionalPackActions: InFeatureOptionalPackActions = InFeatureOptionalPackActions(),
+)
 
 internal class ChatScreenArgs(
     val launchers: ChatLaunchers,
@@ -164,7 +72,7 @@ internal class ChatScreenArgs(
 
 // ENC-1437 (LongParameterList, kept): already-grouped overlay callback holder mirroring ChatScreen's kept hoisted surface; further grouping would hide its distinct sheet actions.
 @Suppress("LongParameterList")
-private class ChatOverlayCallbacks(
+class ChatOverlayCallbacks(
     val onShareTurn: () -> Unit,
     val onShareFullChat: () -> Unit,
     val onDismissShareSheet: () -> Unit,
@@ -193,23 +101,7 @@ private fun ChatScreenContent(
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         ChatScreenScaffold(uiState = uiState, args = args)
-        ChatOverlays(
-            uiState = uiState,
-            cacSessionActions = cacSessionActions,
-            onShareTurn = overlayCallbacks.onShareTurn,
-            onShareFullChat = overlayCallbacks.onShareFullChat,
-            onDismissShareSheet = overlayCallbacks.onDismissShareSheet,
-            onDismissModelOverrideSheet = overlayCallbacks.onDismissModelOverrideSheet,
-            onModelOverrideSelected = overlayCallbacks.onModelOverrideSelected,
-            onEndLiveVoice = overlayCallbacks.onEndLiveVoice,
-            onToggleLiveVoiceMute = overlayCallbacks.onToggleLiveVoiceMute,
-            onDismissCouncilSeatPicker = overlayCallbacks.onDismissCouncilSeatPicker,
-            onCouncilSeatSelected = overlayCallbacks.onCouncilSeatSelected,
-            onConfirmSeatDefault = overlayCallbacks.onConfirmSeatDefault,
-            onDismissSeatDefault = overlayCallbacks.onDismissSeatDefault,
-            onConfirmSwapDefault = overlayCallbacks.onConfirmSwapDefault,
-            onDismissSwapDefault = overlayCallbacks.onDismissSwapDefault,
-        )
+        ChatOverlays(uiState = uiState, cacSessionActions = cacSessionActions, overlayCallbacks = overlayCallbacks)
     }
 }
 
@@ -255,11 +147,13 @@ private fun rememberChatLaunchers(
         ) { uri ->
             onFileSelected(uri?.toString())
         }
-    return ChatLaunchers(
-        singleImageLauncher = singleImagePickerLauncher,
-        multipleImageLauncher = multipleImagePickerLauncher,
-        fileLauncher = filePickerLauncher,
-    )
+    return remember(singleImagePickerLauncher, multipleImagePickerLauncher, filePickerLauncher) {
+        ChatLaunchers(
+            singleImageLauncher = singleImagePickerLauncher,
+            multipleImageLauncher = multipleImagePickerLauncher,
+            fileLauncher = filePickerLauncher,
+        )
+    }
 }
 
 internal fun launchImagePicker(
@@ -308,7 +202,7 @@ internal fun chatFileAttachAction(launchers: ChatLaunchers): () -> Unit = {
 
 // ENC-1437 (LongParameterList, kept): already-grouped message callback holder; splitting its per-action lambdas would scatter the single ChatScreen construction site.
 @Suppress("LongParameterList")
-internal class ChatMessageCallbacks(
+class ChatMessageCallbacks(
     val onEditMessage: (String) -> Unit,
     val onPlayAudio: (String) -> Unit,
     val onPauseAudio: () -> Unit,
@@ -325,7 +219,7 @@ internal class ChatMessageCallbacks(
 
 // ENC-1437 (LongParameterList, kept): already-grouped top-bar callback holder; splitting its 7 distinct actions into sub-bundles would only scatter the single construction site.
 @Suppress("LongParameterList")
-internal class ChatTopBarCallbacks(
+class ChatTopBarCallbacks(
     val onModeChange: (ChatModeUi) -> Unit,
     val onOtherClick: () -> Unit,
     val onMenuClick: () -> Unit,
@@ -337,7 +231,7 @@ internal class ChatTopBarCallbacks(
 
 // ENC-1437 (LongParameterList, kept): already-grouped dock callback holder; its 11 input/steer lambdas are the distinct actions InputBar dispatches.
 @Suppress("LongParameterList")
-internal class ChatDockCallbacks(
+class ChatDockCallbacks(
     val onUndoDictationCleanup: () -> Unit,
     val onInputChange: (String) -> Unit,
     val onSendMessage: (String) -> Unit,
@@ -347,6 +241,8 @@ internal class ChatDockCallbacks(
     val onMicClick: () -> Unit,
     val onStartLiveVoice: () -> Unit,
     val onShieldTap: () -> Unit,
+    val onImagesSelected: (List<String>) -> Unit = {},
+    val onFileSelected: (String?) -> Unit = {},
     val onSteerEditTextChange: (String) -> Unit = {},
     val onSaveSteerEdit: () -> Unit = {},
     val onCancelSteerEdit: () -> Unit = {},

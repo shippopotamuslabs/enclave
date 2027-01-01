@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.application.port.media.SpeechState
@@ -153,6 +154,7 @@ class SpeechInputCoordinator
     }
 
 /** Dictation chip state: cleanup undo and cloud-fallback notice. */
+@Immutable
 data class SpeechNoticeState(
     val canUndoCleanup: Boolean = false,
     val cloudFallbackUsed: Boolean = false,

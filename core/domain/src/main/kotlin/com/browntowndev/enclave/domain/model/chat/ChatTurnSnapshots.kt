@@ -42,3 +42,31 @@ data class MessageSnapshot(
 /** True while the turn is still streaming for this message. */
 val MessageSnapshot.isLive: Boolean
     get() = !isComplete && !messageState.isTerminal
+
+/**
+ * True when every message in the snapshot has settled terminally.
+ * A message counts as terminal when its stamped [MessageSnapshot.turnPhase]
+ * is terminal, when [MessageSnapshot.isComplete] is set, or when its
+ * [MessageSnapshot.messageState] is terminal. Null and empty snapshots
+ * are never terminal.
+ */
+fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
+    this != null &&
+        messages.isNotEmpty() &&
+        messages.values.all { snapshot ->
+            snapshot.turnPhase is TurnPhase.Terminal || snapshot.isComplete || snapshot.messageState.isTerminal
+        }
+
+/**
+ * Minimum spacing between coalesced streaming updates, shared by every
+ * snapshot/text stage of the chat streaming pipeline.
+ *
+ * Each stage may add up to one window of delay, so the end-to-end budget
+ * stacks across stages: `TurnSession` drops non-terminal publishes inside
+ * the window, the session interactor throttle collapses to the latest
+ * value per window, and the markdown feeder appends at most once per
+ * window. Snapshot stages bypass the window for terminal snapshots, so
+ * turn completion never waits out the stacked budget. Tune the total
+ * latency here only; per-stage windows must not drift apart.
+ */
+const val SNAPSHOT_COALESCE_WINDOW_MS: Long = 50L

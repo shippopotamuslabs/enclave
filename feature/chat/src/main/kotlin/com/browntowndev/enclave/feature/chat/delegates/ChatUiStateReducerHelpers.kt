@@ -118,7 +118,6 @@ internal fun buildChatUiState(
         isGlobalInferenceBlocked = params.isGlobalInferenceBlocked,
         hapticResponse = params.settings.hapticResponse,
         responseHapticPhase = hapticResolution.phase,
-        responseHapticPulseKey = hapticResolution.updatedState.responseHapticPulseKey,
         chatId = params.chatId?.value,
         isGenerating = screenActivity.isGenerating,
         canStop = screenActivity.canStop,
@@ -182,10 +181,7 @@ internal fun resolveResponseHapticPhase(
 
     return HapticResolution(
         phase = ResponseHapticPhase.GeneratingBuzz,
-        updatedState =
-            updatedState.copy(
-                responseHapticPulseKey = updatedState.responseHapticPulseKey + 1,
-            ),
+        updatedState = updatedState,
     )
 }
 

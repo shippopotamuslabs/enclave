@@ -7,6 +7,7 @@ import com.browntowndev.enclave.feature.chat.ChatUiState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /** Callbacks the notice actions read from the owning ViewModel (ENC-1395). */
 class ChatNoticeCallbacks(
@@ -38,17 +39,17 @@ class ChatNoticeActions(
     internal val mutableNoticeQueue: MutableStateFlow<List<ChatNotice>> get() = _noticeQueue
 
     fun enqueueNotices(notices: List<ChatNotice>) {
-        _noticeQueue.value = ChatNoticeQueue.enqueue(_noticeQueue.value, notices)
+        _noticeQueue.update { queue -> ChatNoticeQueue.enqueue(queue, notices) }
     }
 
     /** Hide the inline error card while keeping the message's failed status and Retry affordance. */
     fun dismissChatNoticeCard(noticeId: Long) {
-        _noticeQueue.value = ChatNoticeQueue.dismissCard(noticeQueue, noticeId)
+        _noticeQueue.update { queue -> ChatNoticeQueue.dismissCard(queue, noticeId) }
     }
 
     /** Drop one queued notice completely (after navigating to Settings, picking another model, or retrying). */
     fun dismissChatNotice(noticeId: Long) {
-        _noticeQueue.value = ChatNoticeQueue.remove(noticeQueue, noticeId)
+        _noticeQueue.update { queue -> ChatNoticeQueue.remove(queue, noticeId) }
     }
 
     /**
@@ -73,6 +74,6 @@ class ChatNoticeActions(
     }
 
     internal fun clearNotices() {
-        _noticeQueue.value = emptyList()
+        _noticeQueue.update { emptyList() }
     }
 }

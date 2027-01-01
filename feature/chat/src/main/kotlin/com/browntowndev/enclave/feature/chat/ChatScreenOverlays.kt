@@ -15,35 +15,17 @@ import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomS
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
 
-// ENC-1437 (LongParameterList, kept): ChatOverlays hoisted surface mirrors ChatScreen's kept contract and forwards each sheet callback once.
-@Suppress("LongParameterList")
 @Composable
 internal fun ChatOverlays(
     uiState: ChatUiState,
     cacSessionActions: CacSessionActions,
-    onShareTurn: () -> Unit,
-    onShareFullChat: () -> Unit,
-    onDismissShareSheet: () -> Unit,
-    onDismissModelOverrideSheet: () -> Unit,
-    onModelOverrideSelected: (
-        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-    ) -> Unit,
-    onEndLiveVoice: () -> Unit,
-    onToggleLiveVoiceMute: () -> Unit,
-    onDismissCouncilSeatPicker: () -> Unit = {},
-    onCouncilSeatSelected: (
-        com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection,
-    ) -> Unit = {},
-    onConfirmSeatDefault: () -> Unit = {},
-    onDismissSeatDefault: () -> Unit = {},
-    onConfirmSwapDefault: () -> Unit = {},
-    onDismissSwapDefault: () -> Unit = {},
+    overlayCallbacks: ChatOverlayCallbacks,
 ) {
     ShareBottomSheet(
         shareState = uiState.shareState,
-        onShareTurn = onShareTurn,
-        onShareFullChat = onShareFullChat,
-        onDismiss = onDismissShareSheet,
+        onShareTurn = overlayCallbacks.onShareTurn,
+        onShareFullChat = overlayCallbacks.onShareFullChat,
+        onDismiss = overlayCallbacks.onDismissShareSheet,
     )
 
     uiState.cacSession.chooser?.let { chooser ->
@@ -66,13 +48,13 @@ internal fun ChatOverlays(
     CacSheetsIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
 
     CouncilSeatOverlays(
-        uiState = uiState, onDismissCouncilSeatPicker = onDismissCouncilSeatPicker,
-        onCouncilSeatSelected = onCouncilSeatSelected, onConfirmSeatDefault = onConfirmSeatDefault,
-        onDismissSeatDefault = onDismissSeatDefault,
+        uiState = uiState, onDismissCouncilSeatPicker = overlayCallbacks.onDismissCouncilSeatPicker,
+        onCouncilSeatSelected = overlayCallbacks.onCouncilSeatSelected, onConfirmSeatDefault = overlayCallbacks.onConfirmSeatDefault,
+        onDismissSeatDefault = overlayCallbacks.onDismissSeatDefault,
     )
     ChatSwapOverlays(
-        uiState = uiState, onConfirmSwapDefault = onConfirmSwapDefault,
-        onDismissSwapDefault = onDismissSwapDefault,
+        uiState = uiState, onConfirmSwapDefault = overlayCallbacks.onConfirmSwapDefault,
+        onDismissSwapDefault = overlayCallbacks.onDismissSwapDefault,
     )
 
     if (uiState.isModelOverrideSheetVisible) {
@@ -88,8 +70,8 @@ internal fun ChatOverlays(
             initialTab = uiState.modelOverrideSheetSelectedSelection.initialOverrideTab(),
             chrome = AssignmentPickerChrome.Chat,
             headerTitle = "Choose Model",
-            onDismiss = onDismissModelOverrideSheet,
-            onSelect = onModelOverrideSelected,
+            onDismiss = overlayCallbacks.onDismissModelOverrideSheet,
+            onSelect = overlayCallbacks.onModelOverrideSelected,
         )
     }
 
@@ -97,8 +79,8 @@ internal fun ChatOverlays(
         LiveVoiceOverlay(
             modifier = Modifier.fillMaxSize(),
             state = uiState.liveVoiceState,
-            onEnd = onEndLiveVoice,
-            onToggleMute = onToggleLiveVoiceMute,
+            onEnd = overlayCallbacks.onEndLiveVoice,
+            onToggleMute = overlayCallbacks.onToggleLiveVoiceMute,
         )
     }
 }

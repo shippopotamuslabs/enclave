@@ -60,6 +60,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 
 object ChatViewModelTestSupport {
@@ -365,6 +366,7 @@ object ChatViewModelTestSupport {
                                 com.browntowndev.enclave.application.usecase.chat.SetSelectedChatModeUseCase(
                                     uiSelectionRepository,
                                 ),
+                            reducerDispatcher = UnconfinedTestDispatcher(),
                         ),
                     inputDeps =
                         ChatInputDeps(

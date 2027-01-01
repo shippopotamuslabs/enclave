@@ -17,7 +17,7 @@ class StreamingResponseHapticEffectTest {
     val composeExtension = ComposeRuleExtension()
 
     @Test
-    fun thinkingPhase_startsHeartbeatPulseExactlyOnce() {
+    fun thinkingPhase_startsNothingAndDoesNotVibrate() {
         val controller = FakeStreamingResponseHapticController()
         val phase = mutableStateOf(ResponseHapticPhase.None)
 
@@ -34,48 +34,38 @@ class StreamingResponseHapticEffectTest {
         }
         composeExtension.waitForIdle()
 
-        assertEquals(1, controller.startThinkingPulseCount)
         assertEquals(0, controller.startGeneratingBuzzCount)
         assertEquals(0, controller.stopCount)
-        assertEquals("thinking-pulse", controller.activePattern)
+        assertEquals("none", controller.activePattern)
     }
 
     @Test
-    fun generatingPhase_withPulseKey_startsRapidBuzz() {
+    fun generatingPhase_startsBuzzOnEntry() {
         val controller = FakeStreamingResponseHapticController()
-        val pulseKey = mutableStateOf(0L)
 
         composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = ResponseHapticPhase.GeneratingBuzz,
-                pulseKey = pulseKey.value,
                 controller = controller,
             )
         }
-
-        composeExtension.runOnIdle {
-            pulseKey.value = 1L
-        }
         composeExtension.waitForIdle()
 
-        assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(1, controller.startGeneratingBuzzCount)
         assertEquals(0, controller.stopCount)
         assertEquals("generating-buzz", controller.activePattern)
     }
 
     @Test
-    fun generatingPhase_afterThinkingPulse_stopsHeartbeatBeforeBuzz() {
+    fun generatingPhase_afterThinking_startsBuzzOnce() {
         val controller = FakeStreamingResponseHapticController()
         val phase = mutableStateOf(ResponseHapticPhase.ThinkingPulse)
-        val pulseKey = mutableStateOf(0L)
 
         composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = phase.value,
-                pulseKey = pulseKey.value,
                 controller = controller,
             )
         }
@@ -83,18 +73,16 @@ class StreamingResponseHapticEffectTest {
 
         composeExtension.runOnIdle {
             phase.value = ResponseHapticPhase.GeneratingBuzz
-            pulseKey.value = 1L
         }
         composeExtension.waitForIdle()
 
-        assertEquals(1, controller.startThinkingPulseCount)
-        assertEquals(1, controller.stopCount)
+        assertEquals(0, controller.stopCount)
         assertEquals(1, controller.startGeneratingBuzzCount)
         assertEquals("generating-buzz", controller.activePattern)
     }
 
     @Test
-    fun nonePhase_afterThinkingPulse_stopsHeartbeat() {
+    fun nonePhase_afterThinking_staysSilent() {
         val controller = FakeStreamingResponseHapticController()
         val phase = mutableStateOf(ResponseHapticPhase.ThinkingPulse)
 
@@ -112,8 +100,8 @@ class StreamingResponseHapticEffectTest {
         }
         composeExtension.waitForIdle()
 
-        assertEquals(1, controller.startThinkingPulseCount)
-        assertEquals(1, controller.stopCount)
+        assertEquals(0, controller.startGeneratingBuzzCount)
+        assertEquals(0, controller.stopCount)
         assertEquals("none", controller.activePattern)
     }
 
@@ -126,7 +114,6 @@ class StreamingResponseHapticEffectTest {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = phase.value,
-                pulseKey = 1L,
                 controller = controller,
             )
         }
@@ -136,7 +123,6 @@ class StreamingResponseHapticEffectTest {
         }
         composeExtension.waitForIdle()
 
-        assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(1, controller.startGeneratingBuzzCount)
         assertEquals(1, controller.stopCount)
         assertEquals("none", controller.activePattern)
@@ -150,19 +136,17 @@ class StreamingResponseHapticEffectTest {
             StreamingResponseHapticEffect(
                 hapticsEnabled = false,
                 phase = ResponseHapticPhase.GeneratingBuzz,
-                pulseKey = 1L,
                 controller = controller,
             )
         }
 
-        assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(0, controller.startGeneratingBuzzCount)
         assertEquals(0, controller.stopCount)
         assertEquals("none", controller.activePattern)
     }
 
     @Test
-    fun leavingComposition_stopsActivePulse() {
+    fun leavingComposition_stopsActiveBuzz() {
         val controller = FakeStreamingResponseHapticController()
         val showEffect = mutableStateOf(true)
 
@@ -171,8 +155,7 @@ class StreamingResponseHapticEffectTest {
                 StreamingResponseHapticEffect(
                     hapticsEnabled = true,
                     phase = ResponseHapticPhase.GeneratingBuzz,
-                    pulseKey = 1L,
-                    controller = controller,
+                        controller = controller,
                 )
             }
         }
@@ -196,7 +179,6 @@ class StreamingResponseHapticEffectTest {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
                 phase = ResponseHapticPhase.GeneratingBuzz,
-                pulseKey = 1L,
                 controller = controller,
             )
         }
@@ -206,52 +188,50 @@ class StreamingResponseHapticEffectTest {
         }
         composeExtension.waitForIdle()
 
-        assertEquals(0, controller.startThinkingPulseCount)
         assertEquals(1, controller.startGeneratingBuzzCount)
         assertEquals(0, controller.stopCount)
         assertEquals("generating-buzz", controller.activePattern)
     }
 
     @Test
-    fun pulseKeyChange_restartsActiveBuzz() {
+    fun hapticsToggledOffAndOnMidGeneration_buzzesAgain() {
         val controller = FakeStreamingResponseHapticController()
-        val pulseKey = mutableStateOf(1L)
+        val hapticsEnabled = mutableStateOf(true)
 
         composeExtension.setContent {
             StreamingResponseHapticEffect(
-                hapticsEnabled = true,
+                hapticsEnabled = hapticsEnabled.value,
                 phase = ResponseHapticPhase.GeneratingBuzz,
-                pulseKey = pulseKey.value,
                 controller = controller,
             )
         }
+        composeExtension.waitForIdle()
+        assertEquals(1, controller.startGeneratingBuzzCount)
 
         composeExtension.runOnIdle {
-            pulseKey.value = 2L
+            hapticsEnabled.value = false
+        }
+        composeExtension.waitForIdle()
+        assertEquals(1, controller.stopCount)
+        assertEquals("none", controller.activePattern)
+
+        composeExtension.runOnIdle {
+            hapticsEnabled.value = true
         }
         composeExtension.waitForIdle()
 
-        assertEquals(0, controller.startThinkingPulseCount)
+        // The guard re-armed on toggle-off, so re-enabling mid-generation buzzes again.
         assertEquals(2, controller.startGeneratingBuzzCount)
         assertEquals("generating-buzz", controller.activePattern)
     }
 
     private class FakeStreamingResponseHapticController : StreamingResponseHapticController {
-        var startThinkingPulseCount = 0
-            private set
         var startGeneratingBuzzCount = 0
             private set
         var stopCount = 0
             private set
         var activePattern = "none"
             private set
-
-        override fun startThinkingPulse() {
-            if (activePattern != "thinking-pulse") {
-                startThinkingPulseCount += 1
-                activePattern = "thinking-pulse"
-            }
-        }
 
         override fun startGeneratingBuzz() {
             startGeneratingBuzzCount += 1

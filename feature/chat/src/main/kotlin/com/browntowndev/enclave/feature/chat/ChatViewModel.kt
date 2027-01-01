@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
@@ -313,6 +314,7 @@ class ChatViewModel
                             buildReduceParams(
                                 inputs = inputs,
                                 hapticState = accumulator.hapticState,
+                                mediaReconcileMemo = accumulator.mediaReconcileMemo,
                             ),
                         )
                     // Enrol freshly detected failure notices for the inline error surface.
@@ -321,9 +323,11 @@ class ChatViewModel
                     }
                     ReduceAccumulator(
                         hapticState = reduceResult.hapticState,
+                        mediaReconcileMemo = reduceResult.mediaReconcileMemo,
                         reduceResult = reduceResult,
                     )
                 }.mapNotNull { accumulator -> accumulator.reduceResult }
+                .flowOn(coreDeps.reducerDispatcher)
                 .shareIn(
                     scope = viewModelScope,
                     started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
@@ -397,6 +401,7 @@ class ChatViewModel
 
 private data class ReduceAccumulator(
     val hapticState: ChatUiStateReducer.HapticReducerState = ChatUiStateReducer.HapticReducerState(),
+    val mediaReconcileMemo: ChatUiStateReducer.MediaReconcileMemo = ChatUiStateReducer.MediaReconcileMemo(),
     val reduceResult: ChatUiStateReducer.ReduceResult? = null,
 )
 
@@ -420,6 +425,7 @@ internal data class ChatUiCombineInputs(
 private fun buildReduceParams(
     inputs: ChatUiCombineInputs,
     hapticState: ChatUiStateReducer.HapticReducerState,
+    mediaReconcileMemo: ChatUiStateReducer.MediaReconcileMemo,
 ): ChatUiStateReducer.ReduceParams {
     val uiInputs = inputs.inputsWithPolicy.inputs
     return ChatUiStateReducer.ReduceParams(
@@ -450,6 +456,7 @@ private fun buildReduceParams(
         dictationNotices = uiInputs.dictationNotices,
         hasLiveVoiceProviderAssigned = inputs.hasLiveVoiceProviderAssigned,
         hapticState = hapticState,
+        mediaReconcileMemo = mediaReconcileMemo,
     )
 }
 

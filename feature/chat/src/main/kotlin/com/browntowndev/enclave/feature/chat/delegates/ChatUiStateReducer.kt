@@ -23,7 +23,15 @@ import com.browntowndev.enclave.feature.chat.mapping.PhotoAttachmentPolicy
 import com.browntowndev.enclave.feature.chat.mapping.TurnPhaseIndicatorMapper
 import javax.inject.Inject
 
-/** Pure presentation reducer (ENC-525 classification): maps session/input flows to UiState with no port access. */
+/**
+ * Presentation reducer (ENC-525 classification): maps session/input flows
+ * to UiState with no port access. Stateful helpers thread through
+ * [ReduceParams]/[ReduceResult] instead of hidden instance state: the
+ * haptic state and the media-reconcile memo below. Callers must confine
+ * [reduce] calls to a single thread (the `@ChatReducerDispatcher`
+ * dispatcher); the memo keys on referential equality and is not
+ * synchronized.
+ */
 class ChatUiStateReducer
     @Inject
     constructor(
@@ -31,10 +39,21 @@ class ChatUiStateReducer
     ) {
         private val chatMessageProjector = ChatMessageProjector()
 
+        /**
+         * One-entry memo for media-URI reconcile, keyed on referential
+         * equality of the message list and the studio media map. Threaded
+         * through params/result like [HapticReducerState] so the three
+         * fields cannot desync between calls.
+         */
+        class MediaReconcileMemo {
+            var lastMessages: List<Message>? = null
+            var lastStudioMediaMap: Map<String, StudioMediaAsset>? = null
+            var result: List<Message>? = null
+        }
+
         data class HapticReducerState(
             val lastResponseHapticMessageId: String? = null,
             val lastResponseHapticVisibleTextLength: Int = 0,
-            val responseHapticPulseKey: Long = 0L,
         )
 
         data class ReduceParams(
@@ -64,12 +83,14 @@ class ChatUiStateReducer
             val dictationNotices: SpeechNoticeState = SpeechNoticeState(),
             val hasLiveVoiceProviderAssigned: Boolean = false,
             val hapticState: HapticReducerState = HapticReducerState(),
+            val mediaReconcileMemo: MediaReconcileMemo = MediaReconcileMemo(),
             val selectedModelOverride: ChatModelOverride? = null,
         )
 
         data class ReduceResult(
             val uiState: ChatUiState,
             val hapticState: HapticReducerState,
+            val mediaReconcileMemo: MediaReconcileMemo,
             /** ENC-1073: failure notices newly detected by this reduction. */
             val newNotices: List<com.browntowndev.enclave.feature.chat.ChatNotice> = emptyList(),
         )
@@ -85,7 +106,7 @@ class ChatUiStateReducer
                     activeKey = params.activeTurnKey,
                 )
             val reconciledMessages =
-                reconcileGeneratedMediaUris(projectedMessages.messages, params.studioMediaMap)
+                reconciledMediaUris(projectedMessages.messages, params.studioMediaMap, params.mediaReconcileMemo)
             val rows =
                 projectedMessages.rows.zip(reconciledMessages) { row, message ->
                     ProjectedMessage(message, row.turnPhase)
@@ -106,8 +127,24 @@ class ChatUiStateReducer
             return ReduceResult(
                 uiState = buildChatUiState(params, chatMessages, scan, tracked.screenActivity, hapticResolution),
                 hapticState = hapticResolution.updatedState,
+                mediaReconcileMemo = params.mediaReconcileMemo,
                 newNotices = chatMessageProjector.drainNotices(),
             )
+        }
+
+        private fun reconciledMediaUris(
+            messages: List<Message>,
+            studioMediaMap: Map<String, StudioMediaAsset>,
+            memo: MediaReconcileMemo,
+        ): List<Message> {
+            if (messages === memo.lastMessages && studioMediaMap === memo.lastStudioMediaMap) {
+                return memo.result ?: messages
+            }
+            val reconciled = reconcileGeneratedMediaUris(messages, studioMediaMap)
+            memo.lastMessages = messages
+            memo.lastStudioMediaMap = studioMediaMap
+            memo.result = reconciled
+            return reconciled
         }
 
         private fun trackIndicators(

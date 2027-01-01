@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat
 
+import androidx.compose.runtime.Immutable
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorUi
@@ -10,6 +11,7 @@ import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
  * Transient turn-level failure notice queued by the ViewModel and projected into [ChatTurnErrorRowUi].
  * Never persisted to message storage and never appended as a chat message.
  */
+@Immutable
 data class ChatNotice(
     val id: Long,
     val title: String,

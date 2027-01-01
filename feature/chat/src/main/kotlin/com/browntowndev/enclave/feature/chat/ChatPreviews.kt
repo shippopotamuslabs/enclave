@@ -31,21 +31,7 @@ fun PreviewChatScreenDark() {
     EnclaveTheme(darkTheme = true) {
         ChatScreen(
             uiState = ChatUiState(isChatModelConfigured = true),
-            onNavigateToHistory = {},
-            onNewChat = {},
-            onSendMessage = {},
-            onStopGenerating = {},
-            onModeChange = {},
-            onInputChange = {},
-            onEditMessage = {},
-            onPlayAudio = {},
-            onPauseAudio = {},
-            onImagesSelected = {},
-            onRemoveImage = {},
-            onFileSelected = {},
-            onClearFile = {},
-            onShieldTap = {},
-            onMicClick = {},
+            callbacks = noopChatCallbackHolders(),
         )
     }
 }

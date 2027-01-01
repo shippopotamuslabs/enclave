@@ -12,7 +12,9 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
+import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.SNAPSHOT_COALESCE_WINDOW_MS
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
@@ -22,9 +24,11 @@ import com.browntowndev.enclave.domain.model.chat.TurnPhaseTransition
 import com.browntowndev.enclave.domain.model.chat.TurnPhaseTransitions
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.chat.TurnStage
+import com.browntowndev.enclave.domain.model.chat.isTerminalSnapshot
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.suspendRunCatching
+import kotlin.reflect.KClass
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -72,6 +76,7 @@ class TurnSessionFactory
                 primaryModelType = primaryModelType,
                 hooks =
                     TurnSessionHooks(
+                        publishCoalescer = TurnPublishCoalescer(clock),
                         onDropped = onDropped,
                         persistParity =
                             TurnPersistParity(
@@ -516,8 +521,93 @@ class TurnSession internal constructor(
     }
 
     private suspend fun publishLocked() {
-        if (fenced) return
-        snapshotPort.publish(key, projector.projectAll())
+        val snapshot = projector.projectAll()
+        if (!fenced && hooks.publishCoalescer.tryClaim(snapshot)) snapshotPort.publish(key, snapshot)
+    }
+}
+
+/**
+ * Structural shape of one message that streaming text alone cannot change.
+ * Content and thinking text stay out so pure token growth still coalesces;
+ * in-place visible changes (tool-call status, web-search extracted flags,
+ * generated media, telemetry rows) stay in so they bypass the coalescing
+ * window.
+ */
+private data class MessageStructuralSignature(
+    val messageId: MessageId,
+    val turnPhase: TurnPhase?,
+    val segments: List<Pair<KClass<out MessageTranscriptSegment>, Int>>,
+    val toolCalls: List<Pair<String, ToolCallStatus>>,
+    val webSearchSources: List<Pair<String, Boolean>>,
+    val generatedMediaUris: List<String>,
+    val telemetryRowCount: Int,
+)
+
+/**
+ * Structural signature of a snapshot: per-message turn phase, transcript
+ * segment types/ordinals (list equality covers the count), flattened
+ * tool-call (callId, status) pairs, web-search source (url, extracted)
+ * pairs, generated media URIs, and the telemetry row count. Content and
+ * thinking text stay out, so text growth changes none of these; a
+ * tool-call row or status change, a media attach, a telemetry row, a
+ * sources attach, an extracted-flag flip, or a stage advance changes at
+ * least one.
+ */
+private fun AccumulatedMessages.structuralSignature(): List<MessageStructuralSignature> =
+    messages.values.map { snapshot ->
+        MessageStructuralSignature(
+            messageId = snapshot.messageId,
+            turnPhase = snapshot.turnPhase,
+            segments = snapshot.transcriptSegments.map { segment -> segment::class to segment.ordinal },
+            toolCalls =
+                snapshot.transcriptSegments
+                    .filterIsInstance<MessageTranscriptSegment.ToolCalls>()
+                    .flatMap { segment -> segment.calls.map { call -> call.callId to call.status } },
+            webSearchSources = snapshot.webSearchSources.map { source -> source.url to source.extracted },
+            generatedMediaUris = snapshot.generatedMediaUris,
+            telemetryRowCount = snapshot.telemetryRows.size,
+        )
+    }
+
+/**
+ * Owns the publish-coalescing window ([SNAPSHOT_COALESCE_WINDOW_MS]). Callers
+ * hold the session mutex, so no synchronization is needed here; a claimed
+ * slot is recorded before the publish runs, which only matters if that
+ * publish throws (no retry follows).
+ *
+ * A publish proceeds immediately when any of these holds:
+ * - the snapshot is terminal (domain `isTerminalSnapshot`);
+ * - no publish has claimed a slot yet;
+ * - the wall clock stepped backwards past the last claim (treated as
+ *   elapsed, and the window restarts from the new time);
+ * - the window has elapsed;
+ * - the snapshot's structural signature differs from the last published
+ *   one, so visible state (tool calls, media, telemetry, sources and their
+ *   extracted flags, stage) never waits for the next generation event. Pure text growth inside the window still
+ *   coalesces: dropped intermediates lose nothing because publishes are
+ *   whole-value replaces and the terminal carries final state.
+ */
+internal class TurnPublishCoalescer(
+    private val clock: Clock,
+) {
+    private var lastPublishMs: Long? = null
+    private var lastPublishedSignature: List<MessageStructuralSignature>? = null
+
+    fun tryClaim(snapshot: AccumulatedMessages): Boolean {
+        val nowMs = clock.currentTimeMillis()
+        val signature = snapshot.structuralSignature()
+        val lastMs = lastPublishMs
+        val allowed =
+            snapshot.isTerminalSnapshot() ||
+                lastMs == null ||
+                nowMs < lastMs ||
+                nowMs - lastMs >= SNAPSHOT_COALESCE_WINDOW_MS ||
+                signature != lastPublishedSignature
+        if (allowed) {
+            lastPublishMs = nowMs
+            lastPublishedSignature = signature
+        }
+        return allowed
     }
 }
 
