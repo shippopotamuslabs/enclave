@@ -71,6 +71,11 @@ internal fun AssistantResponseTranscript(
                                     // finished run in a streaming turn as live.
                                     live = runSummary.hasRunningActivity,
                                     isPreview = isPreview,
+                                    // Message-scoped state key (ENC-1481): the
+                                    // message id plus this run's anchor ordinal,
+                                    // so slot reuse across messages cannot leak
+                                    // one run's expanded state into another.
+                                    expandedStateKey = "${message.id}:${segment.ordinal}",
                                     onOpenToolCallsSheet = onOpenToolCallsSheet,
                                     onOpenThinkingSheet = onOpenThinkingSheet,
                                 ),

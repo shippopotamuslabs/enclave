@@ -80,10 +80,13 @@ private val treeLineBottomInset = 24.dp
 
 /**
  * The per-run activity collapsible (ENC-1446): a lightbulb header over one
- * run's thinking and tool waves in order. Live runs start expanded under a
- * header that names the active entry (ENC-1463); finished turns start
- * collapsed under the aggregate header. Sub-rows open the existing thinking
- * and tool-call sheets; no new detail surface exists behind this row.
+ * run's thinking and tool waves in order. Every run starts collapsed
+ * (ENC-1481): [live] only drives the header, which names the active entry
+ * while the run is live (ENC-1463) and shows the aggregate label after it
+ * finishes. The expanded state changes only on a user tap, so a live run
+ * finishing never resets what the user chose. Sub-rows
+ * open the existing thinking and tool-call sheets; no new detail surface
+ * exists behind this row.
  */
 internal data class TurnActivityCollapsibleArgs(
     val summary: TurnActivitySummary,
@@ -96,7 +99,15 @@ internal data class TurnActivityCollapsibleArgs(
         streaming: Boolean,
         elapsedForComplete: Int,
     ) -> Unit,
-    /** Fixture override for screenshot previews; production derives from [live]. */
+    /**
+     * Stable identity of this run's expanded state, remembered under this
+     * key alone. Production passes a message-scoped key (message id plus
+     * anchor ordinal) so LazyColumn slot reuse across messages cannot leak
+     * one run's tap state into another run, and live transitions never
+     * reset it.
+     */
+    val expandedStateKey: String,
+    /** Fixture override for screenshot previews; production passes null and starts collapsed. */
     val initiallyExpanded: Boolean? = null,
 )
 
@@ -105,15 +116,14 @@ internal fun TurnActivityCollapsible(
     args: TurnActivityCollapsibleArgs,
     modifier: Modifier = Modifier,
 ) {
-    val firstOrdinal = args.summary.entries.first().ordinal
-    var expanded by remember(firstOrdinal, args.live) {
-        mutableStateOf(args.initiallyExpanded ?: args.live)
+    var expanded by remember(args.expandedStateKey) {
+        mutableStateOf(args.initiallyExpanded ?: false)
     }
     // Keeps the tree line drawn for the whole exit animation, not only
     // while [expanded] is true: it drops one animation length after the
     // collapse starts, when the tree has finished shrinking away.
-    var keepTreeLine by remember(firstOrdinal, args.live) {
-        mutableStateOf(args.initiallyExpanded ?: args.live)
+    var keepTreeLine by remember(args.expandedStateKey) {
+        mutableStateOf(args.initiallyExpanded ?: false)
     }
     LaunchedEffect(expanded) {
         if (expanded) {
