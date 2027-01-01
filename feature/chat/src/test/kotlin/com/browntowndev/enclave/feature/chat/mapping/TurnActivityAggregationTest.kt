@@ -1,23 +1,23 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
-import com.browntowndev.enclave.feature.chat.ToolCallCardUi
-import com.browntowndev.enclave.feature.chat.ToolCallDetailFieldUi
-import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
-import com.browntowndev.enclave.feature.chat.ToolIconUi
-import com.browntowndev.enclave.feature.chat.ToolTintUi
-import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.feature.chat.ToolCallCardUi
+import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
+import com.browntowndev.enclave.feature.chat.ToolIconUi
+import com.browntowndev.enclave.feature.chat.ToolTintUi
+import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 
 class TurnActivityAggregationTest {
+    // Mirrors the mapper gate (ENC-1446): only the file-writing tools carry
+    // a structured touched path, whatever arguments the call started with.
     private fun card(
         callId: String,
         toolName: String = "web_search",
         status: ToolCallStatusUi = ToolCallStatusUi.COMPLETED,
         path: String? = null,
-        pathLabel: String = "Path",
     ) = ToolCallCardUi(
         callId = callId,
         toolName = toolName,
@@ -26,7 +26,8 @@ class TurnActivityAggregationTest {
         tintToken = ToolTintUi.SLATE,
         status = status,
         summary = toolName,
-        fields = path?.let { listOf(ToolCallDetailFieldUi(label = pathLabel, value = it)) } ?: emptyList(),
+        touchedFilePath =
+            if (toolName == "write_file" || toolName == "edit_file") path else null,
     )
 
     private fun wave(
@@ -37,6 +38,7 @@ class TurnActivityAggregationTest {
         label = "wave $ordinal",
         isRunning = calls.any { it.status == ToolCallStatusUi.RUNNING },
         calls = calls.toList(),
+        failedCount = calls.count { it.status == ToolCallStatusUi.FAILED },
     )
 
     private fun thought(
@@ -50,8 +52,7 @@ class TurnActivityAggregationTest {
         isStreaming = isStreaming,
     )
 
-    private fun answer(ordinal: Int) =
-        TranscriptSegmentUi.AnswerBlock(ordinal = ordinal, text = "answer $ordinal")
+    private fun answer(ordinal: Int) = TranscriptSegmentUi.AnswerBlock(ordinal = ordinal, text = "answer $ordinal")
 
     @Test
     fun interleaved_segments_aggregate_in_turn_order_with_summed_totals() {
@@ -147,7 +148,7 @@ class TurnActivityAggregationTest {
                     ),
                     wave(
                         ordinal = 1,
-                        card("e", toolName = "edit_file", path = "src/D.kt", pathLabel = "File_path"),
+                        card("e", toolName = "edit_file", path = "src/D.kt"),
                     ),
                 ),
             )!!
@@ -178,13 +179,120 @@ class TurnActivityAggregationTest {
     }
 
     @Test
-    fun thought_without_recorded_duration_reads_bare_in_header_and_zero_in_row() {
+    fun thought_without_recorded_duration_reads_bare_in_header_and_sub_row() {
         val summary = aggregateTurnActivity(listOf(thought(ordinal = 0)))!!
+
+        assertEquals("Thought", finishedTurnActivityHeaderLabel(summary))
+        val label = thoughtEntryLabel(summary.entries.single() as TurnActivityEntry.Thought)
+        assertEquals("Thought", label.lead)
+        assertEquals("", label.emphasis)
+    }
+
+    @Test
+    fun thought_with_recorded_zero_duration_keeps_thought_for_in_sub_row() {
+        val summary =
+            aggregateTurnActivity(listOf(thought(ordinal = 0, durationSeconds = 0L)))!!
 
         assertEquals("Thought", finishedTurnActivityHeaderLabel(summary))
         val label = thoughtEntryLabel(summary.entries.single() as TurnActivityEntry.Thought)
         assertEquals("Thought for", label.lead)
         assertEquals("0s", label.emphasis)
+    }
+
+    @Test
+    fun failed_write_and_edit_cards_touch_no_files() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", status = ToolCallStatusUi.FAILED, path = "src/A.kt"),
+                        card("b", toolName = "edit_file", status = ToolCallStatusUi.FAILED, path = "src/B.kt"),
+                    ),
+                ),
+            )!!
+
+        val entry = summary.entries.single() as TurnActivityEntry.Tools
+        assertEquals(0, entry.filesTouched)
+        assertEquals(0, summary.filesTouched)
+        assertEquals("2 failed", toolsEntryLabel(entry).detail)
+        assertTrue(toolsEntryLabel(entry).detailIsError)
+    }
+
+    @Test
+    fun cancelled_and_interrupted_write_cards_touch_no_files() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", status = ToolCallStatusUi.CANCELLED, path = "src/A.kt"),
+                        card("b", toolName = "edit_file", status = ToolCallStatusUi.INTERRUPTED, path = "src/B.kt"),
+                    ),
+                ),
+            )!!
+
+        val entry = summary.entries.single() as TurnActivityEntry.Tools
+        assertEquals(0, entry.filesTouched)
+        assertEquals(0, summary.filesTouched)
+        assertEquals("1 cancelled, 1 interrupted", toolsEntryLabel(entry).detail)
+        assertTrue(!toolsEntryLabel(entry).detailIsError)
+    }
+
+    @Test
+    fun mixed_wave_counts_only_completed_paths() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", path = "src/A.kt"),
+                        card("b", toolName = "write_file", status = ToolCallStatusUi.FAILED, path = "src/B.kt"),
+                        card("c", toolName = "edit_file", status = ToolCallStatusUi.CANCELLED, path = "src/C.kt"),
+                        card("d", toolName = "edit_file", path = "src/A.kt"),
+                    ),
+                ),
+            )!!
+
+        val entry = summary.entries.single() as TurnActivityEntry.Tools
+        assertEquals(1, entry.filesTouched)
+        assertEquals(1, summary.filesTouched)
+        assertEquals("1 failed, 1 cancelled, 1 file touched", toolsEntryLabel(entry).detail)
+        assertTrue(toolsEntryLabel(entry).detailIsError)
+    }
+
+    @Test
+    fun tools_label_surfaces_outcome_detail_for_failed_and_cancelled_waves() {
+        val failedSummary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", status = ToolCallStatusUi.FAILED),
+                        card("b", status = ToolCallStatusUi.FAILED),
+                        card("c"),
+                    ),
+                ),
+            )!!
+        val failedLabel = toolsEntryLabel(failedSummary.entries.single() as TurnActivityEntry.Tools)
+        assertEquals("2 failed", failedLabel.detail)
+        assertTrue(failedLabel.detailIsError)
+        assertTrue(!failedLabel.detailIsRunning)
+
+        val cancelledSummary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", status = ToolCallStatusUi.CANCELLED),
+                        card("b"),
+                    ),
+                ),
+            )!!
+        val cancelledLabel =
+            toolsEntryLabel(cancelledSummary.entries.single() as TurnActivityEntry.Tools)
+        assertEquals("1 cancelled", cancelledLabel.detail)
+        assertTrue(!cancelledLabel.detailIsError)
     }
 
     @Test

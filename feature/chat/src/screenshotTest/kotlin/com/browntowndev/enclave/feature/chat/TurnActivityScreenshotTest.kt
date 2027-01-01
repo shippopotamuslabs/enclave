@@ -16,7 +16,6 @@ import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.AssistantResponseTranscript
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.TurnActivityCollapsible
 import com.browntowndev.enclave.feature.chat.components.assistantresponse.TurnActivityCollapsibleArgs
-import com.browntowndev.enclave.feature.chat.mapping.ToolCallUiMapper
 import com.browntowndev.enclave.feature.chat.mapping.aggregateTurnActivity
 
 /**
@@ -30,12 +29,14 @@ private fun activityRecord(
     toolName: String,
     status: ToolCallStatus = ToolCallStatus.COMPLETED,
     argumentsJson: String = "{}",
+    failureMessage: String? = null,
 ) = ToolCallRecord(
     callId = callId,
     toolName = toolName,
     status = status,
     durationMs = 900L,
     argumentsJson = argumentsJson,
+    failureMessage = failureMessage,
 )
 
 private fun fileWrite(
@@ -47,18 +48,6 @@ private fun fileEdit(
     callId: String,
     path: String,
 ) = activityRecord(callId = callId, toolName = "edit_file", argumentsJson = """{"path":"$path"}""")
-
-private fun wave(
-    ordinal: Int,
-    vararg records: ToolCallRecord,
-): TranscriptSegmentUi.ToolCallsRow =
-    TranscriptSegmentUi.ToolCallsRow(
-        ordinal = ordinal,
-        label = ToolCallUiMapper.waveLabel(records.toList()),
-        isRunning = records.any { it.status == ToolCallStatus.RUNNING },
-        calls = records.map { ToolCallUiMapper.toCardUi(it) },
-        failedCount = ToolCallUiMapper.waveFailedCount(records.toList()),
-    )
 
 private fun thoughtSegment(
     ordinal: Int,
@@ -75,7 +64,7 @@ private fun liveSegments(): List<TranscriptSegmentUi> =
             ordinal = 0,
             text = "On it — removing the old config UI and wiring everything through the gateway.",
         ),
-        wave(
+        screenshotWave(
             ordinal = 1,
             fileWrite("w1", "ui/ConfigScreen.kt"),
             fileWrite("w2", "ui/ConfigState.kt"),
@@ -84,7 +73,7 @@ private fun liveSegments(): List<TranscriptSegmentUi> =
             fileEdit("e2", "di/AppModule.kt"),
         ),
         thoughtSegment(ordinal = 2, durationSeconds = 10L),
-        wave(
+        screenshotWave(
             ordinal = 3,
             activityRecord(callId = "r1", toolName = "run_command", argumentsJson = """{"command":"./gradlew test"}"""),
             activityRecord(
@@ -104,7 +93,7 @@ private fun liveSegments(): List<TranscriptSegmentUi> =
 private fun finishedSegments(): List<TranscriptSegmentUi> =
     listOf(
         thoughtSegment(ordinal = 0, durationSeconds = 10L),
-        wave(
+        screenshotWave(
             ordinal = 1,
             fileWrite("w1", "ui/ConfigScreen.kt"),
             fileWrite("w2", "ui/ConfigState.kt"),
@@ -112,7 +101,7 @@ private fun finishedSegments(): List<TranscriptSegmentUi> =
             fileEdit("e1", "di/AppModule.kt"),
             fileEdit("e2", "ui/ConfigViewModel.kt"),
         ),
-        wave(
+        screenshotWave(
             ordinal = 2,
             fileEdit("e3", "gateway/RouteTest.kt"),
             activityRecord(callId = "r1", toolName = "run_command", argumentsJson = """{"command":"./gradlew test"}"""),
@@ -120,6 +109,29 @@ private fun finishedSegments(): List<TranscriptSegmentUi> =
         TranscriptSegmentUi.AnswerBlock(
             ordinal = 3,
             text = "The old route is removed and the gateway path is live.",
+        ),
+    )
+
+/** Finished turn whose one wave mixes three completed writes with a failed edit (ENC-1446 correction). */
+private fun finishedFailureSegments(): List<TranscriptSegmentUi> =
+    listOf(
+        thoughtSegment(ordinal = 0, durationSeconds = 8L),
+        screenshotWave(
+            ordinal = 1,
+            fileWrite("w1", "ui/ConfigScreen.kt"),
+            fileWrite("w2", "ui/ConfigState.kt"),
+            fileWrite("w3", "gateway/Route.kt"),
+            activityRecord(
+                callId = "e-fail",
+                toolName = "edit_file",
+                status = ToolCallStatus.FAILED,
+                argumentsJson = """{"path":"ui/ConfigViewModel.kt"}""",
+                failureMessage = "old_text did not match ui/ConfigViewModel.kt",
+            ),
+        ),
+        TranscriptSegmentUi.AnswerBlock(
+            ordinal = 2,
+            text = "Gateway routing is in; one edit needs a retry.",
         ),
     )
 
@@ -232,5 +244,48 @@ fun TurnActivityFinishedExpandedTonalLightPreview() {
 fun TurnActivityFinishedExpandedTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         TurnActivityExpandedSample()
+    }
+}
+
+@Composable
+private fun TurnActivityFailureExpandedSample() {
+    val segments = finishedFailureSegments()
+    val summary = aggregateTurnActivity(segments)!!
+    Column(
+        modifier =
+            Modifier
+                .background(EnclaveThemeAccessor.colors.surfaceBase)
+                .padding(16.dp)
+                .width(360.dp),
+    ) {
+        TurnActivityCollapsible(
+            args =
+                TurnActivityCollapsibleArgs(
+                    summary = summary,
+                    live = false,
+                    isPreview = true,
+                    onOpenToolCallsSheet = {},
+                    onOpenThinkingSheet = { _, _, _, _ -> },
+                    initiallyExpanded = true,
+                ),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "TurnActivity Finished Expanded Failure Tonal Light", showBackground = true)
+@Composable
+fun TurnActivityFinishedExpandedFailureTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        TurnActivityFailureExpandedSample()
+    }
+}
+
+@PreviewTest
+@Preview(name = "TurnActivity Finished Expanded Failure Tonal Dark", showBackground = true)
+@Composable
+fun TurnActivityFinishedExpandedFailureTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        TurnActivityFailureExpandedSample()
     }
 }

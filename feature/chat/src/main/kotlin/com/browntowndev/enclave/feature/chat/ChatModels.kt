@@ -197,6 +197,12 @@ data class ToolCallCardUi(
     val argumentsTruncated: Boolean = false,
     val resultJson: String? = null,
     val resultTruncated: Boolean = false,
+    /**
+     * Workspace path this call touched, set only for the file-writing tools
+     * (ENC-1446): the structured source for files-touched counts, derived in
+     * the mapper from the raw parser key before label formatting.
+     */
+    val touchedFilePath: String? = null,
 )
 
 @Immutable

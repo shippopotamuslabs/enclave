@@ -52,12 +52,12 @@ internal fun AssistantResponseTranscript(
     // the later activity segments do not render again. Text and steer
     // segments keep their in-place order around it.
     val activitySummary = remember(segments) { aggregateTurnActivity(segments) }
-    var activityRendered = false
+    val firstActivityOrdinal = activitySummary?.entries?.firstOrNull()?.ordinal
     segments.forEach { segment ->
         key(segment.ordinal) {
             when (segment) {
                 is TranscriptSegmentUi.ThinkingBlock, is TranscriptSegmentUi.ToolCallsRow -> {
-                    if (!activityRendered && activitySummary != null) {
+                    if (activitySummary != null && segment.ordinal == firstActivityOrdinal) {
                         TurnActivityCollapsible(
                             args =
                                 TurnActivityCollapsibleArgs(
@@ -68,7 +68,6 @@ internal fun AssistantResponseTranscript(
                                     onOpenThinkingSheet = onOpenThinkingSheet,
                                 ),
                         )
-                        activityRendered = true
                     }
                 }
                 is TranscriptSegmentUi.AnswerBlock ->

@@ -26,6 +26,8 @@ import com.browntowndev.enclave.feature.chat.ToolTintUi
 object ToolCallUiMapper {
     private const val MAX_DETAIL_FIELDS = 8
     private const val MAX_FIELD_VALUE_CHARS = 600
+    private const val PATH_FIELD_KEY = "path"
+    private const val FILE_PATH_FIELD_KEY = "file_path"
 
     /**
      * Row label grammar (ENC-1197, golden review Dec 27): running beats
@@ -82,6 +84,20 @@ object ToolCallUiMapper {
             fields += ToolCallDetailFieldUi(label = "Error", value = message.boundedFieldValue())
         }
         val status = record.status.toUi()
+        // ENC-1446: derive the touched path from the raw parser key (the
+        // stored file_path alias surfaces as its own key) before label
+        // formatting discards it; file-writing tools only.
+        val touchedFilePath =
+            if (record.toolName == ToolDefinition.WRITE_FILE.name ||
+                record.toolName == ToolDefinition.EDIT_FILE.name
+            ) {
+                detail.fields
+                    .firstOrNull { it.key == PATH_FIELD_KEY || it.key == FILE_PATH_FIELD_KEY }
+                    ?.value
+                    ?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
         return ToolCallCardUi(
             callId = record.callId,
             toolName = record.toolName,
@@ -99,6 +115,7 @@ object ToolCallUiMapper {
             argumentsTruncated = record.argumentsTruncated,
             resultJson = record.resultJson,
             resultTruncated = record.resultTruncated,
+            touchedFilePath = touchedFilePath,
         )
     }
 

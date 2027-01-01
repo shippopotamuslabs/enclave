@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.mapping
 
+import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 
 /**
@@ -133,14 +134,26 @@ internal data class TurnActivityLabel(
     val detail: String? = null,
     /** True for the running wave's "running..." detail, rendered in the warning accent. */
     val detailIsRunning: Boolean = false,
+    /** True when the detail carries failures, rendered in the error accent (ENC-1446). */
+    val detailIsError: Boolean = false,
 )
 
-/** Sub-row label for a finished thought entry: "Thought for 10s". */
-internal fun thoughtEntryLabel(entry: TurnActivityEntry.Thought): TurnActivityLabel =
-    TurnActivityLabel(
-        lead = "Thought for",
-        emphasis = formatTurnActivityDuration((entry.durationSeconds ?: 0L).coerceAtLeast(0L)),
-    )
+/**
+ * Sub-row label for a finished thought entry: "Thought for 10s". A thought
+ * with no recorded duration renders as a bare "Thought" with an empty
+ * emphasis (ENC-1446); a recorded duration, even zero, keeps "Thought for".
+ */
+internal fun thoughtEntryLabel(entry: TurnActivityEntry.Thought): TurnActivityLabel {
+    val durationSeconds = entry.durationSeconds
+    return if (durationSeconds == null) {
+        TurnActivityLabel(lead = "Thought", emphasis = "")
+    } else {
+        TurnActivityLabel(
+            lead = "Thought for",
+            emphasis = formatTurnActivityDuration(durationSeconds.coerceAtLeast(0L)),
+        )
+    }
+}
 
 /** Sub-row label for a streaming thought entry, using the live elapsed tick. */
 internal fun streamingThoughtEntryLabel(elapsedSeconds: Int): TurnActivityLabel =
@@ -152,14 +165,37 @@ internal fun streamingThoughtEntryLabel(elapsedSeconds: Int): TurnActivityLabel 
 /**
  * Sub-row label for a tool wave: "Called 5 tools", files detail when
  * touched. A running wave swaps the files detail for the running detail.
+ * A finished wave surfaces its outcome in the detail (ENC-1446): failures
+ * first, then cancelled and interrupted counts, then files touched — so a
+ * failed or stopped wave never reads as a plain successful call.
  */
-internal fun toolsEntryLabel(entry: TurnActivityEntry.Tools): TurnActivityLabel =
-    TurnActivityLabel(
+internal fun toolsEntryLabel(entry: TurnActivityEntry.Tools): TurnActivityLabel {
+    val wave = entry.wave
+    val emphasis = if (wave.calls.size == 1) "1 tool" else "${wave.calls.size} tools"
+    if (wave.isRunning) {
+        return TurnActivityLabel(
+            lead = "Called",
+            emphasis = emphasis,
+            detail = "running...",
+            detailIsRunning = true,
+        )
+    }
+    val detailParts = waveOutcomeParts(wave) + listOfNotNull(filesTouchedLabel(entry.filesTouched))
+    return TurnActivityLabel(
         lead = "Called",
-        emphasis = if (entry.wave.calls.size == 1) "1 tool" else "${entry.wave.calls.size} tools",
-        detail = if (entry.wave.isRunning) "running..." else filesTouchedLabel(entry.filesTouched),
-        detailIsRunning = entry.wave.isRunning,
+        emphasis = emphasis,
+        detail = detailParts.joinToString(", ").takeIf { it.isNotEmpty() },
+        detailIsError = wave.failedCount > 0,
     )
+}
+
+/** Finished-wave outcome parts ("2 failed", "1 cancelled") in failed, cancelled, interrupted order (ENC-1446). */
+private fun waveOutcomeParts(wave: TranscriptSegmentUi.ToolCallsRow): List<String> =
+    listOf(
+        wave.failedCount to "failed",
+        wave.calls.count { it.status == ToolCallStatusUi.CANCELLED } to "cancelled",
+        wave.calls.count { it.status == ToolCallStatusUi.INTERRUPTED } to "interrupted",
+    ).mapNotNull { (count, noun) -> if (count > 0) "$count $noun" else null }
 
 internal fun formatTurnActivityDuration(seconds: Long): String =
     when {
@@ -167,23 +203,14 @@ internal fun formatTurnActivityDuration(seconds: Long): String =
         else -> "${seconds / 60}m ${seconds % 60}s"
     }
 
-private val fileTouchingToolNames = setOf("write_file", "edit_file")
-
 /**
- * Distinct workspace paths a wave touched: the `Path` field the domain
- * detail parser lifted from each file-writing tool's arguments (the stored
- * `file_path` alias surfaces as its own label). No JSON is parsed here; the
- * parser on the card owns the stored wire shape.
+ * Distinct workspace paths a wave touched (ENC-1446): the structured
+ * `touchedFilePath` the mapper derives from the raw parser field, counted
+ * only for completed calls — a failed, cancelled, or interrupted write
+ * never touched its file.
  */
 private fun touchedFilePaths(wave: TranscriptSegmentUi.ToolCallsRow): Set<String> =
     wave.calls
-        .filter { it.toolName in fileTouchingToolNames }
-        .mapNotNull { call ->
-            call.fields
-                .firstOrNull { it.label == PATH_FIELD_LABEL || it.label == FILE_PATH_FIELD_LABEL }
-                ?.value
-                ?.takeIf { it.isNotBlank() }
-        }.toSet()
-
-private const val PATH_FIELD_LABEL = "Path"
-private const val FILE_PATH_FIELD_LABEL = "File_path"
+        .filter { it.status == ToolCallStatusUi.COMPLETED }
+        .mapNotNull { it.touchedFilePath?.takeIf { path -> path.isNotBlank() } }
+        .toSet()

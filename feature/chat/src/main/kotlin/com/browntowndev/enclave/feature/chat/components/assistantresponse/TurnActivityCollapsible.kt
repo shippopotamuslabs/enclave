@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
+import kotlin.time.Duration.Companion.seconds
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -7,11 +8,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -19,8 +20,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,13 +31,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
@@ -48,8 +50,6 @@ import com.browntowndev.enclave.feature.chat.mapping.finishedTurnActivityHeaderL
 import com.browntowndev.enclave.feature.chat.mapping.streamingThoughtEntryLabel
 import com.browntowndev.enclave.feature.chat.mapping.thoughtEntryLabel
 import com.browntowndev.enclave.feature.chat.mapping.toolsEntryLabel
-import kotlinx.coroutines.delay
-import kotlin.time.Duration.Companion.seconds
 
 /** Bulb-slot width shared by the header row and the tree indent (ENC-1446). */
 private val bulbSlotWidth = 46.dp
@@ -278,14 +278,20 @@ private fun ActivitySubRow(
             text =
                 buildAnnotatedString {
                     withStyle(SpanStyle(color = colors.textMuted)) { append(label.lead) }
-                    append(" ")
-                    withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) {
-                        append(label.emphasis)
+                    if (label.emphasis.isNotEmpty()) {
+                        append(" ")
+                        withStyle(SpanStyle(color = colors.textPrimary, fontWeight = FontWeight.SemiBold)) {
+                            append(label.emphasis)
+                        }
                     }
                     if (label.detail != null) {
                         append("  ")
                         val detailColor: Color =
-                            if (label.detailIsRunning) colors.warning else colors.textMuted
+                            when {
+                                label.detailIsError -> colors.error
+                                label.detailIsRunning -> colors.warning
+                                else -> colors.textMuted
+                            }
                         withStyle(SpanStyle(color = detailColor)) { append(label.detail) }
                     }
                 },
