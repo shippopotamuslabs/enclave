@@ -13,6 +13,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
@@ -57,6 +58,7 @@ fun PreviewMessageListTypography() {
             modifier = Modifier.fillMaxSize(),
             messages = typographyPreviewMessages,
             hasActiveIndicator = false,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             isPreview = isPreview,
         )
     }
@@ -71,7 +73,7 @@ fun PreviewMessageListEmpty() {
             messages = emptyList(),
             hasActiveIndicator = false,
             isPreview = isPreview,
-            isChatModelConfigured = true,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
         )
     }
 }
@@ -84,6 +86,7 @@ fun PreviewMessageListLong() {
             modifier = Modifier.fillMaxSize(),
             messages = fakeLongMessages,
             hasActiveIndicator = true,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             isPreview = isPreview,
         )
     }
@@ -96,6 +99,7 @@ fun PreviewMessageListThinking() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             chatMode = ChatModeUi.DEFAULT,
             messages =
@@ -144,6 +148,7 @@ fun PreviewMessageListProcessing() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages =
                 listOf(
@@ -175,6 +180,7 @@ fun PreviewMessageListGenerating() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             chatMode = ChatModeUi.DEFAULT,
             messages =
@@ -219,6 +225,7 @@ fun PreviewMessageListWithToolCall() {
         MessageList(
             modifier = Modifier.fillMaxSize(),
             isPreview = isPreview,
+            chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
             hasActiveIndicator = true,
             messages =
                 listOf(

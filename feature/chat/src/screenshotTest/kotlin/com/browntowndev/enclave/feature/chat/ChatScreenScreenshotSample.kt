@@ -61,7 +61,7 @@ internal fun chatScreenSampleState(
                 ),
             ),
         selectedModeModelName = "Gemma 4 E4B",
-        isChatModelConfigured = true,
+        chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
         isReadOnly = isReadOnly,
     )
 

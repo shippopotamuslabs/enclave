@@ -42,6 +42,22 @@ enum class ChatModelSourceUi {
     ENCLAVE_CLOUD,
 }
 
+/**
+ * Whether a chat model is configured. The reducer sets CONFIGURED or
+ * UNCONFIGURED from its first emission. UNKNOWN means no emission has
+ * returned yet, so the UI must not claim either state.
+ */
+enum class ChatModelConfigurationUi {
+    /** No configuration emission has returned yet. */
+    UNKNOWN,
+
+    /** A default chat model or a selected override exists. */
+    CONFIGURED,
+
+    /** No default chat model and no selected override exists. */
+    UNCONFIGURED,
+}
+
 enum class MessageRole {
     User,
     Assistant,
@@ -287,8 +303,7 @@ data class ChatUiState(
     /** Header source badge for [selectedModeModelName] (ENC-593); null = no badge. */
     val selectedModeSource: ChatModelSourceUi? = null,
     val modeModelNames: Map<ChatModeUi, String?> = emptyMap(),
-    // Null = not loaded yet; no emission has returned.
-    val isChatModelConfigured: Boolean? = null,
+    val chatModelConfiguration: ChatModelConfigurationUi = ChatModelConfigurationUi.UNKNOWN,
     val hasLiveVoiceProviderAssigned: Boolean = false,
     val isPlayingTts: Boolean = false,
     val isLoadingTts: Boolean = false,

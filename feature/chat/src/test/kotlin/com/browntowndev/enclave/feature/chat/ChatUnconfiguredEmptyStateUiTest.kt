@@ -4,9 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -58,7 +60,7 @@ class ChatUnconfiguredEmptyStateUiTest {
                             MessageList(
                                 messages = emptyList(),
                                 hasActiveIndicator = false,
-                                isChatModelConfigured = false,
+                                chatModelConfiguration = ChatModelConfigurationUi.UNCONFIGURED,
                                 onNavigateToSettings = { emptySettingsOpened = true },
                             )
                         ChatEmptyStateUiScene.UNCONFIGURED_BLOCKED_INPUT_BAR ->
@@ -86,14 +88,14 @@ class ChatUnconfiguredEmptyStateUiTest {
                             MessageList(
                                 messages = existingMessages,
                                 hasActiveIndicator = false,
-                                isChatModelConfigured = false,
+                                chatModelConfiguration = ChatModelConfigurationUi.UNCONFIGURED,
                                 onNavigateToSettings = {},
                             )
                         ChatEmptyStateUiScene.UNKNOWN_EMPTY_MESSAGES ->
                             MessageList(
                                 messages = emptyList(),
                                 hasActiveIndicator = false,
-                                isChatModelConfigured = null,
+                                chatModelConfiguration = ChatModelConfigurationUi.UNKNOWN,
                                 onNavigateToSettings = {},
                             )
                     }
@@ -118,5 +120,6 @@ class ChatUnconfiguredEmptyStateUiTest {
             waitForIdle()
             onAllNodesWithText(CHAT_UNCONFIGURED_TITLE).assertCountEquals(0)
             onAllNodesWithText("Welcome to your Enclave").assertCountEquals(0)
+            onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertIsDisplayed()
         }
 }

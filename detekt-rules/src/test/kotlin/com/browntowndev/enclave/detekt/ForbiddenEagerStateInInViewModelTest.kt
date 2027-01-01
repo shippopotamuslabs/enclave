@@ -168,6 +168,35 @@ class ForbiddenEagerStateInInViewModelTest {
     }
 
     @Test
+    fun allowsResettingWhileSubscribedOnlyForChatViewModelUiState() {
+        val sanctionedCount =
+            findings(
+                "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/ChatViewModel.kt",
+                """
+                class ChatViewModel : ViewModel() {
+                    val uiState =
+                        flow.stateIn(
+                            scope = viewModelScope,
+                            started = ResettingWhileSubscribedSharingStarted(SUBSCRIBE_TIMEOUT_MS),
+                            initialValue = Unit,
+                        )
+                }
+                """.trimIndent(),
+            )
+        val otherViewModelCount =
+            findings(
+                "feature/settings/src/main/kotlin/OtherViewModel.kt",
+                """
+                class OtherViewModel : ViewModel() {
+                    val uiState = flow.stateIn(viewModelScope, ResettingWhileSubscribedSharingStarted(5_000), Unit)
+                }
+                """.trimIndent(),
+            )
+        assertEquals(0, sanctionedCount)
+        assertEquals(1, otherViewModelCount)
+    }
+
+    @Test
     fun flagsEagerlyInViewModelExtendingIntermediateBase() {
         val sameFileBaseCount =
             findings(

@@ -29,7 +29,7 @@ private fun ChatUnconfiguredEmptyStateScene() {
         uiState =
             ChatUiState(
                 messages = emptyList(),
-                isChatModelConfigured = false,
+                chatModelConfiguration = ChatModelConfigurationUi.UNCONFIGURED,
             ),
         useHost = true,
     )
