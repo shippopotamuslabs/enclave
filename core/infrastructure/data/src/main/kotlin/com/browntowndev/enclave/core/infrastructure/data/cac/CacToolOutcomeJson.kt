@@ -92,6 +92,8 @@ private fun CacToolOutcome.EnvironmentList.environmentListJson(): JsonObject =
         put(
             "project_note",
             "Only the configured default project is known on-device. A project may also be an " +
-                "owner/repo slug passed directly to start_coding_session.",
+                "owner/repo slug passed directly to start_coding_session. For brand-new work with no repo " +
+                "and no published environment, omit environment and project to start in the default " +
+                "workspace; never invent an environment name.",
         )
     }

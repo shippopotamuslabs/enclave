@@ -271,6 +271,14 @@ class CacToolOutcomeJsonTest {
                 .contains("owner/repo slug"),
             json.toString(),
         )
+        assertTrue(
+            json["project_note"]
+                ?.jsonPrimitive
+                ?.contentOrNull
+                .orEmpty()
+                .contains("never invent an environment name"),
+            json.toString(),
+        )
     }
 
     @Test

@@ -109,4 +109,19 @@ class ToolPrerequisiteGraphTest {
         assertFalse(ToolDefinition.RUN_COMMAND.description.contains("call start_coding_session first"))
         assertFalse(ToolDefinition.READ_FILE.description.contains("start_coding_session first"))
     }
+
+    @Test
+    fun `coding tool descriptions state the new-project default-workspace path`() {
+        assertTrue(
+            ToolDefinition.START_CODING_SESSION.description.contains("never invent an environment name"),
+        )
+        assertTrue(
+            ToolDefinition.START_CODING_SESSION.description.contains("default workspace"),
+        )
+        assertTrue(
+            ToolDefinition.LIST_CODING_ENVIRONMENTS.description.contains(
+                "omit environment and project to start in the default workspace",
+            ),
+        )
+    }
 }
