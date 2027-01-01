@@ -26,16 +26,28 @@ internal fun interceptGatedTool(
         else -> CacCodingToolGate.Decision.PassThrough
     }
 
-internal fun parseStartArgs(argumentsJson: String): Pair<String?, String?> {
-    val parsed =
-        runCatching {
-            val obj = Json.parseToJsonElement(argumentsJson).jsonObject
-            obj.textField("environment") to obj.textField("project")
-        }.getOrElse { null to null }
-    return parsed
-}
+/**
+ * Parses [argumentsJson] for `start_coding_session`, returning null when the
+ * arguments are malformed (ENC-1471): not a JSON object, unparsable, or an
+ * `environment`/`project` value that is present but not a non-blank string.
+ * Malformed arguments must never fall back to the default environment/project
+ * silently; the caller soft-fails so the model can retry with valid arguments.
+ * Absent or JSON-null fields parse to null (the configured defaults).
+ */
+internal fun parseStartArgs(argumentsJson: String): Pair<String?, String?>? =
+    runCatching {
+        val obj = Json.parseToJsonElement(argumentsJson).jsonObject
+        obj.startArgField("environment") to obj.startArgField("project")
+    }.getOrNull()
 
-internal fun JsonObject.textField(name: String): String? = this[name]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+private fun JsonObject.startArgField(name: String): String? {
+    val element = this[name] ?: return null
+    val primitive = element.jsonPrimitive
+    if (primitive is kotlinx.serialization.json.JsonNull) return null
+    require(primitive.isString) { "$name must be a string" }
+    return primitive.contentOrNull?.takeIf { it.isNotBlank() }
+        ?: throw IllegalArgumentException("$name must not be blank")
+}
 
 internal fun startResultJson(binding: CacChatBinding): String {
     val json =

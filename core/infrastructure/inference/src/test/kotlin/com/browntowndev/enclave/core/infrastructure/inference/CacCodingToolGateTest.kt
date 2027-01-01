@@ -147,6 +147,60 @@ class CacCodingToolGateTest {
         }
 
     @Test
+    fun `malformed start arguments soft-fail invalid_argument and create nothing`() =
+        runTest {
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """{"environment":"""),
+                    ChatId("chat-1"),
+                )
+
+            assertEquals("invalid_argument", errorCodeOf(decision))
+            assertEquals(0, confirmation.requestCount)
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+        }
+
+    @Test
+    fun `non-object start arguments soft-fail invalid_argument and create nothing`() =
+        runTest {
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """[]"""),
+                    ChatId("chat-1"),
+                )
+
+            assertEquals("invalid_argument", errorCodeOf(decision))
+            assertEquals(0, confirmation.requestCount)
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+        }
+
+    @Test
+    fun `non-string environment argument soft-fails invalid_argument and creates nothing`() =
+        runTest {
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """{"environment":123}"""),
+                    ChatId("chat-1"),
+                )
+
+            assertEquals("invalid_argument", errorCodeOf(decision))
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+        }
+
+    @Test
+    fun `blank project argument soft-fails invalid_argument and creates nothing`() =
+        runTest {
+            val decision =
+                gate.intercept(
+                    call("start_coding_session", """{"project":"  "}"""),
+                    ChatId("chat-1"),
+                )
+
+            assertEquals("invalid_argument", errorCodeOf(decision))
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+        }
+
+    @Test
     fun `first start approved creates the session and reports placement without session id`() =
         runTest {
             val decision =

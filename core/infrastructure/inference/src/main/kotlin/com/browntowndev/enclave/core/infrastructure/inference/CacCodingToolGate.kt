@@ -124,6 +124,19 @@ internal class CacCodingToolGate(
             if (entitlementPort.entitlementState.value.toCacAccess() != CacAccess.Live) {
                 return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
             }
+            // ENC-1471: malformed arguments soft-fail before any confirmation
+            // prompt or session creation; they must not silently start a
+            // session in the default environment/project.
+            val (environment, project) =
+                parseStartArgs(call.argumentsJson)
+                    ?: return@withLock softFail(
+                        CacToolSoftFailure(
+                            CacToolErrorCode.INVALID_ARGUMENT,
+                            "Invalid arguments for start_coding_session: expected a JSON object with " +
+                                "optional string 'environment' and 'project'. Retry with valid arguments; " +
+                                "no session was started.",
+                        ),
+                    )
             try {
                 val binding = lifecycle.observeBinding(chatId.value).first()
                 if (binding == null) {
@@ -133,7 +146,6 @@ internal class CacCodingToolGate(
                         return@withLock softFail(CacToolSoftFailure(CacToolErrorCode.CODING_SESSION_CONFIRMATION_DECLINED))
                     }
                 }
-                val (environment, project) = parseStartArgs(call.argumentsJson)
                 // ENC-1093: a chat with an attached Library document starts its
                 // session as an edit session for that document; the lifecycle
                 // write injects the contract plus state/schema context.
