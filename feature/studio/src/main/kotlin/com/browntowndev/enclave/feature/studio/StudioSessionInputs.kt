@@ -14,7 +14,7 @@ import javax.inject.Inject
  * Grouped so [MultimodalViewModel] stays under the constructor-parameter threshold.
  */
 class StudioSessionInputs
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1439 keep (LongParameterList): Hilt @Inject constructor - each of the 7 params is a distinct port/use case and grouping would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(

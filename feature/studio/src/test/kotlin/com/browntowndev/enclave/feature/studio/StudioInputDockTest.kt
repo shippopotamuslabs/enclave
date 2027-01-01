@@ -30,22 +30,28 @@ class StudioInputDockTest {
         composeExtension.setContent {
             EnclaveTheme {
                 StudioInputDock(
-                    prompt = "a cat",
-                    speechState = StudioSpeechStateUi.Idle,
-                    mediaType = StudioMediaTypeUi.IMAGE,
-                    referenceImageUri = null,
-                    referenceMediaType = null,
-                    isGenerating = true,
-                    isContinualGenerationActive = false,
-                    hasImageEditModel = true,
-                    hasImageToVideoModel = false,
-                    isImageGenerationConfigured = true,
-                    onPromptChange = {},
-                    onReferenceImageClick = {},
-                    onClearReferenceImage = {},
-                    onMicClick = {},
-                    onGenerateClick = { generateClicks++ },
-                    onNavigateToSettings = {},
+                    state =
+                        StudioDockState(
+                            prompt = "a cat",
+                            speechState = StudioSpeechStateUi.Idle,
+                            mediaType = StudioMediaTypeUi.IMAGE,
+                            referenceImageUri = null,
+                            referenceMediaType = null,
+                            isGenerating = true,
+                            isContinualGenerationActive = false,
+                            hasImageEditModel = true,
+                            hasImageToVideoModel = false,
+                            isImageGenerationConfigured = true,
+                        ),
+                    callbacks =
+                        StudioDockCallbacks(
+                            onPromptChange = {},
+                            onReferenceImageClick = {},
+                            onClearReferenceImage = {},
+                            onMicClick = {},
+                            onGenerateClick = { generateClicks++ },
+                            onNavigateToSettings = {},
+                        ),
                 )
             }
         }

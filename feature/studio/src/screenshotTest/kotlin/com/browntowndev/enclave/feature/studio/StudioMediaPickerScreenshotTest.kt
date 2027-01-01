@@ -76,9 +76,7 @@ private fun MediaPickerSample() {
             assets = pickerAssets,
             selectedId = "cosmos-preset",
             modelTypeLabel = "Image",
-            onStageSelection = {},
-            onConfirm = {},
-            onCancel = {},
+            callbacks = ModelPickerPaneCallbacks(onStageSelection = {}, onConfirm = {}, onCancel = {}),
             modifier = Modifier.width(360.dp),
         )
     }

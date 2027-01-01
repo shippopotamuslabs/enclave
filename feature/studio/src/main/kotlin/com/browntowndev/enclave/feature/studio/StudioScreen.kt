@@ -22,7 +22,7 @@ import kotlin.ExperimentalStdlibApi
  * Pure Studio UI (ENC-891): receives state + callbacks from
  * `StudioRoute`, which owns the [MultimodalViewModel] binding.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): pure screen contract - StudioRoute owns the ViewModel and threads uiState, five nav callbacks and StudioActions; grouping would change the route/screen contract.
 // ENC-943 (LongMethod, 60 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
 @Suppress("LongParameterList", "LongMethod")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -193,22 +193,28 @@ private fun StudioDockHost(
     onNavigateToSettings: () -> Unit,
 ) {
     StudioInputDock(
-        prompt = uiState.prompt,
-        speechState = uiState.speechState,
-        mediaType = uiState.mediaType,
-        referenceImageUri = uiState.settings.referenceImageUriOrNull,
-        referenceMediaType = uiState.referenceMediaType,
-        isGenerating = uiState.isGenerating,
-        isContinualGenerationActive = uiState.isContinualGenerationActive,
-        hasImageEditModel = uiState.hasImageEditModel,
-        hasImageToVideoModel = uiState.hasImageToVideoModel,
-        isImageGenerationConfigured = uiState.isImageGenerationConfigured,
-        onPromptChange = actions.onPromptChange,
-        onReferenceImageClick = dockHandlers.onReferenceImageClick,
-        onClearReferenceImage = { actions.onUpdateReferenceImage(null) },
-        onMicClick = dockHandlers.onMicClick,
-        onGenerateClick = dockHandlers.onGenerateClick,
-        onNavigateToSettings = onNavigateToSettings,
+        state =
+            StudioDockState(
+                prompt = uiState.prompt,
+                speechState = uiState.speechState,
+                mediaType = uiState.mediaType,
+                referenceImageUri = uiState.settings.referenceImageUriOrNull,
+                referenceMediaType = uiState.referenceMediaType,
+                isGenerating = uiState.isGenerating,
+                isContinualGenerationActive = uiState.isContinualGenerationActive,
+                hasImageEditModel = uiState.hasImageEditModel,
+                hasImageToVideoModel = uiState.hasImageToVideoModel,
+                isImageGenerationConfigured = uiState.isImageGenerationConfigured,
+            ),
+        callbacks =
+            StudioDockCallbacks(
+                onPromptChange = actions.onPromptChange,
+                onReferenceImageClick = dockHandlers.onReferenceImageClick,
+                onClearReferenceImage = { actions.onUpdateReferenceImage(null) },
+                onMicClick = dockHandlers.onMicClick,
+                onGenerateClick = dockHandlers.onGenerateClick,
+                onNavigateToSettings = onNavigateToSettings,
+            ),
     )
 }
 

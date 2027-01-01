@@ -38,7 +38,7 @@ import kotlinx.coroutines.flow.stateIn
  * combine pyramid. The inputs are feature UI state, so this type stays in the
  * feature module.
  */
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): 13 coordinators/flows wired once at the ViewModel composition root; a deps holder would move the same 13-param list into a second constructor with no reuse.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class StudioSessionReadModel(
@@ -115,7 +115,8 @@ internal class StudioSessionReadModel(
     private val isCapabilitiesLoading = MutableStateFlow(false)
 
     val hasTtsProviderAssignedFlow =
-        sessionInputs.observeDefaultModelAssignments()
+        sessionInputs
+            .observeDefaultModelAssignments()
             .map { assignments ->
                 assignments.any { assignment ->
                     assignment.modelType == ModelType.TTS && assignment.ttsProviderId != null
@@ -128,7 +129,8 @@ internal class StudioSessionReadModel(
             .distinctUntilChanged()
 
     private val hasImageEditModelFlow =
-        sessionInputs.observeDefaultModelAssignments()
+        sessionInputs
+            .observeDefaultModelAssignments()
             .map { assignments ->
                 assignments.any { assignment ->
                     assignment.modelType == ModelType.IMAGE_EDIT &&
@@ -137,7 +139,8 @@ internal class StudioSessionReadModel(
             }.distinctUntilChanged()
 
     private val hasImageToVideoModelFlow =
-        sessionInputs.observeDefaultModelAssignments()
+        sessionInputs
+            .observeDefaultModelAssignments()
             .map { assignments ->
                 assignments.any { assignment ->
                     assignment.modelType == ModelType.IMAGE_TO_VIDEO && assignment.mediaProviderId != null
@@ -190,11 +193,11 @@ internal class StudioSessionReadModel(
             overrideInputsFlow,
             optionalPackInputsFlow,
         ) {
-                (promptInputs, generationInputs),
-                selectionInputs,
-                playbackInputs,
-                overrideInputs,
-                optionalPackInputs,
+            (promptInputs, generationInputs),
+            selectionInputs,
+            playbackInputs,
+            overrideInputs,
+            optionalPackInputs,
             ->
             sessionInputs.studioUiStateReducer.reduce(
                 StudioUiStateReducer.ReduceParams(

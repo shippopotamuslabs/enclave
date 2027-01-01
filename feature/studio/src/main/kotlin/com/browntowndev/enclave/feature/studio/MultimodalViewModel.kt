@@ -185,15 +185,10 @@ class MultimodalViewModel
             studioRouteInitialized = true
         }
 
-    fun onEditMedia(request: MediaRehydrateRequest) {
+        fun onEditMedia(request: MediaRehydrateRequest) {
             mediaActionsCoordinator.onEditMedia(
                 prompt = promptCoordinator,
-                assetId = request.assetId,
-                rehydrateIds = request.rehydrateIds,
-                rehydrateUris = request.rehydrateUris,
-                rehydrateTypes = request.rehydrateTypes,
-                rehydratePrompts = request.rehydratePrompts,
-                fromUserAction = request.fromUserAction,
+                request = request,
             )
         }
 

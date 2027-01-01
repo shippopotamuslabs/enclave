@@ -331,22 +331,28 @@ class StudioMediaTasksRedTest {
         composeExtension.setContent {
             EnclaveTheme {
                 StudioInputDock(
-                    prompt = "",
-                    speechState = SpeechState.Idle.toUi(),
-                    mediaType = mediaType.toUi(),
-                    hasImageEditModel = hasImageEditModel,
-                    hasImageToVideoModel = hasImageToVideoModel,
-                    isImageGenerationConfigured = true,
-                    referenceImageUri = null,
-                    referenceMediaType = null,
-                    isGenerating = false,
-                    isContinualGenerationActive = false,
-                    onPromptChange = {},
-                    onReferenceImageClick = {},
-                    onClearReferenceImage = {},
-                    onMicClick = {},
-                    onGenerateClick = {},
-                    onNavigateToSettings = {},
+                    state =
+                        StudioDockState(
+                            prompt = "",
+                            speechState = SpeechState.Idle.toUi(),
+                            mediaType = mediaType.toUi(),
+                            referenceImageUri = null,
+                            referenceMediaType = null,
+                            isGenerating = false,
+                            isContinualGenerationActive = false,
+                            hasImageEditModel = hasImageEditModel,
+                            hasImageToVideoModel = hasImageToVideoModel,
+                            isImageGenerationConfigured = true,
+                        ),
+                    callbacks =
+                        StudioDockCallbacks(
+                            onPromptChange = {},
+                            onReferenceImageClick = {},
+                            onClearReferenceImage = {},
+                            onMicClick = {},
+                            onGenerateClick = {},
+                            onNavigateToSettings = {},
+                        ),
                 )
             }
         }
@@ -369,11 +375,14 @@ class StudioMediaTasksRedTest {
                     createdAt = 1L,
                 ),
             hasImageToVideoModel = hasImageToVideoModel,
-            onEdit = {},
-            onAnimate = { _: Boolean -> },
-            onSave = {},
-            onShare = {},
-            onDelete = {},
+            callbacks =
+                StudioDetailActionCallbacks(
+                    onEdit = {},
+                    onAnimate = { _: Boolean -> },
+                    onSave = {},
+                    onShare = {},
+                    onDelete = {},
+                ),
         )
 
     private fun default(

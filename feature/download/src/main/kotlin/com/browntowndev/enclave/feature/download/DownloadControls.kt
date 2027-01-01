@@ -26,20 +26,13 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSwitch
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.util.FeatureFlags
 
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 internal fun DownloadControls(
     status: DownloadStatusUi,
     wifiOnly: Boolean,
     canContinue: Boolean = false,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onCancel: () -> Unit,
-    onRetry: () -> Unit,
     onWifiOnlyChange: (Boolean) -> Unit,
-    onDownloadOnMobileData: () -> Unit = {},
-    onContinue: () -> Unit = {},
+    callbacks: DownloadControlCallbacks,
 ) {
     val allowCancel = FeatureFlags.ALLOW_CANCEL_DOWNLOAD
 
@@ -63,28 +56,20 @@ internal fun DownloadControls(
                     status = status,
                     canContinue = canContinue,
                     allowCancel = allowCancel,
-                    callbacks =
-                        DownloadControlCallbacks(
-                            onPause = onPause,
-                            onResume = onResume,
-                            onCancel = onCancel,
-                            onRetry = onRetry,
-                            onDownloadOnMobileData = onDownloadOnMobileData,
-                            onContinue = onContinue,
-                        ),
+                    callbacks = callbacks,
                 )
             }
         }
     }
 }
 
-private class DownloadControlCallbacks(
+internal class DownloadControlCallbacks(
     val onPause: () -> Unit,
     val onResume: () -> Unit,
     val onCancel: () -> Unit,
     val onRetry: () -> Unit,
-    val onDownloadOnMobileData: () -> Unit,
-    val onContinue: () -> Unit,
+    val onDownloadOnMobileData: () -> Unit = {},
+    val onContinue: () -> Unit = {},
 )
 
 @Composable

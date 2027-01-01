@@ -36,7 +36,7 @@ import javax.inject.Inject
  * dedupe; the generation workflow itself lives in the application
  * session interactor.
  */
-// ENC-943 (TooManyFunctions, 24 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1439 keep (TooManyFunctions): the 24 functions are the single generation-coordinator surface MultimodalViewModel and StudioSessionReadModel consume; extracting the clear/reset group would need pass-through wrappers or retarget every caller to a second object.
 @Suppress("TooManyFunctions")
 class StudioGenerationCoordinator
     @Inject
@@ -258,7 +258,7 @@ class StudioGenerationCoordinator
             )
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+        // ENC-1439 keep (LongParameterList): mirrors the 6-input StudioGenerationSession.beginGenerationAttempt port in core:application that it forwards to; a coordinator-local holder would diverge from that session contract.
         @Suppress("LongParameterList")
         fun beginGenerationAttempt(
             submittedPrompt: String,

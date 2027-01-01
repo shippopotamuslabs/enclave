@@ -31,7 +31,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): public studio-detail screen bound by the navigation graph and preview scenes; its 10 params are the asset plus distinct media/navigation callbacks the destination contract threads in.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -191,17 +191,20 @@ private fun DetailActionsOverlay(
             studioDetailActions(
                 asset = asset,
                 hasImageToVideoModel = hasImageToVideoModel,
-                onEdit = { callbacks.onEdit(asset) },
-                onAnimate = { autoAnimate ->
-                    if (autoAnimate) {
-                        callbacks.onAnimate(asset, true, null)
-                    } else {
-                        onShowCustomPrompt()
-                    }
-                },
-                onSave = { callbacks.onSave(asset) },
-                onShare = { callbacks.onShare(asset) },
-                onDelete = { callbacks.onDelete(asset) },
+                callbacks =
+                    StudioDetailActionCallbacks(
+                        onEdit = { callbacks.onEdit(asset) },
+                        onAnimate = { autoAnimate ->
+                            if (autoAnimate) {
+                                callbacks.onAnimate(asset, true, null)
+                            } else {
+                                onShowCustomPrompt()
+                            }
+                        },
+                        onSave = { callbacks.onSave(asset) },
+                        onShare = { callbacks.onShare(asset) },
+                        onDelete = { callbacks.onDelete(asset) },
+                    ),
             ),
         modifier = overlayModifier,
     )
@@ -277,28 +280,31 @@ private fun DetailMedia(
     }
 }
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Callbacks for [studioDetailActions] (ENC-1439 grouping). */
+internal data class StudioDetailActionCallbacks(
+    val onEdit: () -> Unit,
+    val onAnimate: (Boolean) -> Unit,
+    val onSave: () -> Unit,
+    val onShare: () -> Unit,
+    val onDelete: () -> Unit,
+)
+
 internal fun studioDetailActions(
     asset: StudioMediaUi,
     hasImageToVideoModel: Boolean,
-    onEdit: () -> Unit,
-    onAnimate: (Boolean) -> Unit,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onDelete: () -> Unit,
+    callbacks: StudioDetailActionCallbacks,
 ): List<FullscreenMediaAction> =
     buildList {
-        add(fullscreenShareAction(onShare))
-        add(fullscreenSaveAction(onSave))
-        add(fullscreenEditAction(FullscreenMediaActionPlacement.PrimaryBar, onEdit))
+        add(fullscreenShareAction(callbacks.onShare))
+        add(fullscreenSaveAction(callbacks.onSave))
+        add(fullscreenEditAction(FullscreenMediaActionPlacement.PrimaryBar, callbacks.onEdit))
         addAll(
             fullscreenAnimateActions(
                 mediaType = asset.mediaType,
                 hasImageToVideoModel = hasImageToVideoModel,
-                onAnimate = { onAnimate(false) },
-                onQuickAnimate = { onAnimate(true) },
+                onAnimate = { callbacks.onAnimate(false) },
+                onQuickAnimate = { callbacks.onAnimate(true) },
             ),
         )
-        add(fullscreenDeleteAction(onDelete))
+        add(fullscreenDeleteAction(callbacks.onDelete))
     }

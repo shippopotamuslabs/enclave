@@ -26,7 +26,7 @@ internal fun ImageGenerationFooter(
     onUpdateSettings: (StudioGenerationSettingsUi) -> Unit,
     onContinualModeChange: (Boolean) -> Unit,
 ) {
-    SettingRow(label = "Generation Count") {
+    SettingRow(config = SettingRowConfig(label = "Generation Count")) {
         GenerationCountPicker(
             count = settings.generationCount,
             onCountChange = { newValue ->
@@ -36,8 +36,11 @@ internal fun ImageGenerationFooter(
     }
     SettingsGroupDivider()
     SettingRow(
-        label = "Generative Scrolling",
-        subLabel = "Generate new images as you scroll.",
+        config =
+            SettingRowConfig(
+                label = "Generative Scrolling",
+                subLabel = "Generate new images as you scroll.",
+            ),
     ) {
         EnclaveSwitch(
             checked = continualMode,

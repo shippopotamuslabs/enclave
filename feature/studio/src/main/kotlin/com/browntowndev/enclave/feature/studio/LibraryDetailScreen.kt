@@ -25,7 +25,7 @@ import com.browntowndev.enclave.core.ui.component.FullscreenMediaViewer
 import com.browntowndev.enclave.core.ui.component.sheet.CustomAnimationPromptPane
 import com.browntowndev.enclave.core.ui.component.sheet.MoveToAlbumBottomSheet
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList, LongMethod): public library-detail screen bound by the navigation graph and preview scenes; its 12 params are the destination's distinct media/navigation callbacks and the body is one declarative pager-plus-overlay composition.
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 fun LibraryDetailScreen(
@@ -173,34 +173,38 @@ private data class LibraryDetailActionsOverlayArgs(
 )
 
 @Composable
-private fun LibraryDetailActionsOverlay(
-    libraryDetailActionsOverlayArgs: LibraryDetailActionsOverlayArgs,
-) {
+private fun LibraryDetailActionsOverlay(libraryDetailActionsOverlayArgs: LibraryDetailActionsOverlayArgs) {
     FullscreenMediaActionsOverlay(
         prompt = libraryDetailActionsOverlayArgs.asset.prompt,
         actions =
             libraryDetailActions(
                 asset = libraryDetailActionsOverlayArgs.asset,
                 hasImageToVideoModel = libraryDetailActionsOverlayArgs.hasImageToVideoModel,
-                onEdit = {
-                    libraryDetailActionsOverlayArgs.callbacks.onSendToStudio(
-                        libraryDetailActionsOverlayArgs.asset.id,
-                        "edit",
-                        null,
-                    )
-                },
-                onAnimate = libraryDetailActionsOverlayArgs.onAnimate,
-                onQuickAnimate = {
-                    libraryDetailActionsOverlayArgs.callbacks.onSendToStudio(
-                        libraryDetailActionsOverlayArgs.asset.id,
-                        "quick_animate",
-                        null,
-                    )
-                },
-                onSave = { libraryDetailActionsOverlayArgs.callbacks.onSaveMedia(libraryDetailActionsOverlayArgs.asset) },
-                onShare = { libraryDetailActionsOverlayArgs.callbacks.onShareMedia(libraryDetailActionsOverlayArgs.asset.id) },
-                onMove = { libraryDetailActionsOverlayArgs.onMove(libraryDetailActionsOverlayArgs.asset.id) },
-                onDelete = { libraryDetailActionsOverlayArgs.callbacks.onDeleteMedia(libraryDetailActionsOverlayArgs.asset.id) },
+                studioActions =
+                    LibraryDetailStudioActions(
+                        onEdit = {
+                            libraryDetailActionsOverlayArgs.callbacks.onSendToStudio(
+                                libraryDetailActionsOverlayArgs.asset.id,
+                                "edit",
+                                null,
+                            )
+                        },
+                        onAnimate = libraryDetailActionsOverlayArgs.onAnimate,
+                        onQuickAnimate = {
+                            libraryDetailActionsOverlayArgs.callbacks.onSendToStudio(
+                                libraryDetailActionsOverlayArgs.asset.id,
+                                "quick_animate",
+                                null,
+                            )
+                        },
+                    ),
+                fileActions =
+                    LibraryDetailFileActions(
+                        onSave = { libraryDetailActionsOverlayArgs.callbacks.onSaveMedia(libraryDetailActionsOverlayArgs.asset) },
+                        onShare = { libraryDetailActionsOverlayArgs.callbacks.onShareMedia(libraryDetailActionsOverlayArgs.asset.id) },
+                        onMove = { libraryDetailActionsOverlayArgs.onMove(libraryDetailActionsOverlayArgs.asset.id) },
+                        onDelete = { libraryDetailActionsOverlayArgs.callbacks.onDeleteMedia(libraryDetailActionsOverlayArgs.asset.id) },
+                    ),
             ),
         modifier = libraryDetailActionsOverlayArgs.overlayModifier,
     )
@@ -252,28 +256,36 @@ private fun LibraryDetailMoveSheet(
     }
 }
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Send-to-studio actions for [libraryDetailActions] (ENC-1439 grouping). */
+internal data class LibraryDetailStudioActions(
+    val onEdit: () -> Unit,
+    val onAnimate: () -> Unit,
+    val onQuickAnimate: () -> Unit,
+)
+
+/** File-operation actions for [libraryDetailActions] (ENC-1439 grouping). */
+internal data class LibraryDetailFileActions(
+    val onSave: () -> Unit,
+    val onShare: () -> Unit,
+    val onMove: () -> Unit,
+    val onDelete: () -> Unit,
+)
+
 internal fun libraryDetailActions(
     asset: StudioMediaUi,
     hasImageToVideoModel: Boolean,
-    onEdit: () -> Unit,
-    onAnimate: () -> Unit,
-    onQuickAnimate: () -> Unit,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
-    onMove: () -> Unit,
-    onDelete: () -> Unit,
+    studioActions: LibraryDetailStudioActions,
+    fileActions: LibraryDetailFileActions,
 ): List<FullscreenMediaAction> =
     buildList {
-        add(fullscreenShareAction(onShare))
-        add(fullscreenSaveAction(onSave))
-        add(fullscreenEditAction(FullscreenMediaActionPlacement.SheetOnly, onEdit))
+        add(fullscreenShareAction(fileActions.onShare))
+        add(fullscreenSaveAction(fileActions.onSave))
+        add(fullscreenEditAction(FullscreenMediaActionPlacement.SheetOnly, studioActions.onEdit))
         add(
             FullscreenMediaAction(
                 icon = Icons.AutoMirrored.Filled.DriveFileMove,
                 label = "Move",
-                onClick = onMove,
+                onClick = fileActions.onMove,
                 placement = FullscreenMediaActionPlacement.SheetOnly,
             ),
         )
@@ -281,9 +293,9 @@ internal fun libraryDetailActions(
             fullscreenAnimateActions(
                 mediaType = asset.mediaType,
                 hasImageToVideoModel = hasImageToVideoModel,
-                onAnimate = onAnimate,
-                onQuickAnimate = onQuickAnimate,
+                onAnimate = studioActions.onAnimate,
+                onQuickAnimate = studioActions.onQuickAnimate,
             ),
         )
-        add(fullscreenDeleteAction(onDelete))
+        add(fullscreenDeleteAction(fileActions.onDelete))
     }

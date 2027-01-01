@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1439 keep (LongParameterList): 13 collaborators/flows wired once at the ViewModel composition root; a deps holder would move the same 13-param list into a second constructor with no reuse.
 @Suppress("LongParameterList")
 internal class StudioSessionPlaybackFlows(
     sessionInputs: StudioSessionInputs,

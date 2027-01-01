@@ -11,6 +11,7 @@ import com.browntowndev.enclave.domain.model.config.MediaCapability
 import com.browntowndev.enclave.domain.model.media.AspectRatio
 import com.browntowndev.enclave.domain.model.media.GenerationQuality
 import com.browntowndev.enclave.domain.model.media.VideoGenerationSettings
+import com.browntowndev.enclave.feature.studio.MediaRehydrateRequest
 import com.browntowndev.enclave.feature.studio.StudioMediaUi
 import com.browntowndev.enclave.feature.studio.buildRehydratedAssets
 import com.browntowndev.enclave.feature.studio.effectiveLocalUri
@@ -70,30 +71,24 @@ class StudioMediaActionsCoordinator
             }
         }
 
-        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun onEditMedia(
             prompt: StudioPromptCoordinator,
-            assetId: String?,
-            rehydrateIds: List<String> = emptyList(),
-            rehydrateUris: List<String> = emptyList(),
-            rehydrateTypes: List<String> = emptyList(),
-            rehydratePrompts: List<String> = emptyList(),
-            fromUserAction: Boolean = false,
+            request: MediaRehydrateRequest,
         ) {
-            val cacheKey = assetId ?: rehydrateUris.firstOrNull()
+            val assetId = request.assetId
+            val cacheKey = assetId ?: request.rehydrateUris.firstOrNull()
             if (cacheKey == null) return
-            if (!fromUserAction && cacheKey == generationCoordinator.lastProcessedEditAssetId) return
+            if (!request.fromUserAction && cacheKey == generationCoordinator.lastProcessedEditAssetId) return
             generationCoordinator.lastProcessedEditAssetId = cacheKey
 
             scope.launch {
                 val finalAsset =
                     resolveStudioMediaAsset(
                         assetId = assetId,
-                        rehydrateIds = rehydrateIds,
-                        rehydrateUris = rehydrateUris,
-                        rehydrateTypes = rehydrateTypes,
-                        rehydratePrompts = rehydratePrompts,
+                        rehydrateIds = request.rehydrateIds,
+                        rehydrateUris = request.rehydrateUris,
+                        rehydrateTypes = request.rehydrateTypes,
+                        rehydratePrompts = request.rehydratePrompts,
                     ) ?: return@launch
 
                 prompt.mediaType.value = finalAsset.toMediaCapability()
@@ -111,8 +106,8 @@ class StudioMediaActionsCoordinator
                     }
                 }
 
-                if (assetId == null && rehydrateUris.isNotEmpty()) {
-                    buildRehydratedAssets(rehydrateIds, rehydrateUris, rehydrateTypes, rehydratePrompts)
+                if (assetId == null && request.rehydrateUris.isNotEmpty()) {
+                    buildRehydratedAssets(request.rehydrateIds, request.rehydrateUris, request.rehydrateTypes, request.rehydratePrompts)
                         .forEach { addEphemeralMediaUseCase(it) }
                 }
             }

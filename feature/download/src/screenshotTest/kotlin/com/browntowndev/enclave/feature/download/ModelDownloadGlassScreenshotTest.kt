@@ -138,12 +138,15 @@ private fun DownloadControlsGlassScene(useHost: Boolean) {
                     DownloadControls(
                         status = DownloadStatusUi.DOWNLOADING,
                         wifiOnly = true,
-                        onPause = {},
-                        onResume = {},
-                        onCancel = {},
-                        onRetry = {},
                         onWifiOnlyChange = {},
-                        onDownloadOnMobileData = {},
+                        callbacks =
+                            DownloadControlCallbacks(
+                                onPause = {},
+                                onResume = {},
+                                onCancel = {},
+                                onRetry = {},
+                                onDownloadOnMobileData = {},
+                            ),
                     )
                 }
             }
