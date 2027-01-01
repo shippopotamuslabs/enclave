@@ -100,40 +100,6 @@ internal fun OutboundToolConfirmationDialog(
 }
 
 @Composable
-internal fun CacStartConfirmDialog(
-    confirm: CacSessionStartConfirmUi,
-    onConfirmed: () -> Unit,
-    onDismissed: () -> Unit,
-) {
-    EnclaveAlertDialog(
-        onDismissRequest = onDismissed,
-        title = { Text(text = stringResource(R.string.cac_confirm_title)) },
-        text = {
-            Text(
-                text =
-                    if (confirm.project.isNotBlank()) {
-                        stringResource(R.string.cac_confirm_body, confirm.environment, confirm.project)
-                    } else {
-                        stringResource(R.string.cac_confirm_body_no_project, confirm.environment)
-                    },
-            )
-        },
-        confirmButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.cac_confirm_action),
-                onClick = onConfirmed,
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.cac_confirm_cancel),
-                onClick = onDismissed,
-            )
-        },
-    )
-}
-
-@Composable
 internal fun providerAuthCopy(): ProviderAuthCardCopy {
     val resources = LocalResources.current
     return ProviderAuthCardCopy(

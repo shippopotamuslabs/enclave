@@ -612,7 +612,6 @@ data class CacSessionUiState(
     val isPendingStop: Boolean = false,
     val banner: CacSessionBannerUi? = null,
     val chooser: CacSessionChooserUiState? = null,
-    val pendingStartConfirm: CacSessionStartConfirmUi? = null,
     val pendingPaywall: Boolean = false,
     val providerAuthCard: ProviderAuthCardUiState? = null,
     val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
@@ -898,12 +897,6 @@ data class CacSessionChooserUiState(
                 !isStartBlocked &&
                 selectedEnvironment.isNotBlank()
 }
-
-@Immutable
-data class CacSessionStartConfirmUi(
-    val environment: String,
-    val project: String,
-)
 
 /**
  * CAC remote-session callbacks for ChatScreen (ENC-384 review): one holder
