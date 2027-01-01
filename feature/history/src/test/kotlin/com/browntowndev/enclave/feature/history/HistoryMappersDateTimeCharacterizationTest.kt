@@ -71,11 +71,18 @@ class HistoryMappersDateTimeCharacterizationTest {
 
     @Test
     fun `other year date renders month day and year without time`() {
-        val target = LocalDate.of(LocalDate.now().year - 1, 12, 31)
+        // Mid-year of the previous year, never Dec 31: on Jan 1 the
+        // previous Dec 31 is "yesterday", so the formatter takes the
+        // Yesterday branch instead of the other-year branch. Jun 15 of
+        // the previous year is neither today nor yesterday on any run
+        // date (yesterday falls in the previous year only on Jan 1,
+        // and is then Dec 31), so this target always exercises the
+        // other-year branch.
+        val target = LocalDate.of(LocalDate.now().year - 1, 6, 15)
 
         val formatted = formattedFor(target.atTime(23, 59))
 
-        assertEquals("Dec 31, ${target.year}", formatted)
+        assertEquals("Jun 15, ${target.year}", formatted)
     }
 
     @Test
