@@ -49,10 +49,15 @@ object ToolFamilyHintRenderer {
             "To ${joinWithOr(ToolFamily.CODING.activationTerms)}, " +
             "use ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} to confirm an environment or project is published " +
             "before passing explicit values to ${ToolDefinition.START_CODING_SESSION.name}. " +
-            "For deliverables (documents, spreadsheets, slides, data, HTML), use a curated environment; " +
-            "leave finished files in the session outbox so they return to the Library, and before HTML, read " +
-            "${LivingDocumentContract.CONTRACT_PATH} and include its rules in the task. " +
-            "The host waits for the session to become usable; failures are reported plainly."
+            "For deliverables of any type (documents, spreadsheets, slides, data, HTML), use a curated " +
+            "environment and leave finished files in the session outbox for the Library; read " +
+            "${LivingDocumentContract.CONTRACT_PATH} for the deliverables rules, and before HTML follow " +
+            "its annex. " +
+            "Starting can take several minutes; the start call returns when the session is ready. " +
+            "Use ${ToolDefinition.CODING_SESSION_STATUS.name} only after an interruption or if start " +
+            "returned provisioning. " +
+            "Never narrate tool names, contracts, bridges, or outbox mechanics in replies; describe " +
+            "the work plainly."
 
     /** Built from [ToolFamily.MEMORY] activation terms so prose and battery queries cannot drift. */
     val MEMORY_HINT_TEXT: String =

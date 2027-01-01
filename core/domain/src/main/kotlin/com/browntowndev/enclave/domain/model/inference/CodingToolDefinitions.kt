@@ -15,12 +15,14 @@ internal object CodingToolDefinitions {
                     "The session is managed by the host for this chat; never supply a session id. " +
                     "Optional environment and project select the sandbox; omit them to use the user's configured defaults. " +
                     "For a brand-new project with no repo and no published environment, omit both values to start " +
-                    "in the default workspace and bootstrap there; never invent an environment name. " +
+                    "in the default workspace and bootstrap there; never invent an environment name — an " +
+                    "unpublished environment cannot be created from chat. " +
                     "For deliverable files of any type (PDF, Word, Excel, slides, data, HTML), confirm a curated " +
                     "environment is published and place finished deliverables in the session outbox named in the " +
                     "start result so they return to the Library. " +
-                    "Before authoring HTML, read ${LivingDocumentContract.CONTRACT_PATH} in the " +
-                    "session workspace and include its rules in the session task.",
+                    "Read ${LivingDocumentContract.CONTRACT_PATH} in the session workspace for the deliverables " +
+                    "rules and include them in the session task; before authoring HTML, also follow its " +
+                    "living-HTML annex.",
             parametersClass = StartCodingSessionParams::class,
             displayName = "Starting coding session...",
             catalogAliases =
@@ -73,6 +75,9 @@ internal object CodingToolDefinitions {
                     "stderr, and the exit code. Use for a build, to test code, run a script, or run a terminal " +
                     "command in the remote repository workspace on the coding daemon: build the project, run " +
                     "the test suite. Requires an active coding session. " +
+                    "Put finished deliverables in the session outbox named in the start result so they return " +
+                    "to the Library; files elsewhere in the workspace are scratch and are removed when the " +
+                    "session ends. " +
                     "Set background=true for long-running commands to detach them and receive a process_id " +
                     "for list_processes, read_process_log, and kill_process.",
             parametersClass = RunCommandParams::class,
@@ -132,6 +137,11 @@ internal object CodingToolDefinitions {
             description =
                 "Write a text file in the remote coding session workspace, creating it or replacing its contents. " +
                     "Create new source (code) files in the remote repository project workspace. " +
+                    "Text files only: binary deliverables (docx, xlsx, pdf) cannot be written this way — " +
+                    "produce them by running a script in the session (for example python-docx), then place " +
+                    "the finished file in the session outbox. " +
+                    "Put every file the user should keep in outbox/ inside the session workspace: at session " +
+                    "end everything there transfers to the user, and files left outside outbox/ are removed. " +
                     "The path is relative to the workspace. Requires an active coding session.",
             parametersClass = WriteFileParams::class,
             displayName = "Writing file...",

@@ -36,7 +36,9 @@ object LivingDocumentContract {
         "# Session deliverables contract (Enclave host guidance)\n" +
             "\n" +
             "Applies to every deliverable this session leaves for the user's Library: HTML documents " +
-            "and documents of other types (Word, PDF, spreadsheets, slides, data files).\n" +
+            "and documents of other types (Word, PDF, spreadsheets, slides, data files). " +
+            "Tool names, this contract file, bridge APIs, and outbox mechanics are host machinery: " +
+            "in user-facing text, talk only about the work and the deliverable, in plain terms.\n" +
             "\n" +
             "## Deliverables and updates\n" +
             "- Move finished deliverables into outbox/ so they return to the Library.\n" +
