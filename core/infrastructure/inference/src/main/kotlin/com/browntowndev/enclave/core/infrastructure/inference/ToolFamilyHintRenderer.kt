@@ -46,7 +46,8 @@ object ToolFamilyHintRenderer {
      */
     val CODING_HINT_TEXT: String =
         "You have coding tools. " +
-            "Use ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} to confirm an environment or project is published " +
+            "To ${joinWithOr(ToolFamily.CODING.activationTerms)}, " +
+            "use ${ToolDefinition.LIST_CODING_ENVIRONMENTS.name} to confirm an environment or project is published " +
             "before passing explicit values to ${ToolDefinition.START_CODING_SESSION.name}. " +
             "For documents, use curated environments; before HTML, read " +
             "${LivingDocumentContract.CONTRACT_PATH} and include its rules in the task. " +

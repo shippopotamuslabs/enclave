@@ -358,9 +358,9 @@ class SearchToolPromptComposerTest {
     // ENC-974 — static coding hint on every generation path
 
     @Test
-    fun `ENC-1318 coding hint drops redundant discovery query and duplicate call-first prose`() {
+    fun `ENC-1470 coding hint carries the discovery query verbatim and drops duplicate call-first prose`() {
         val hint = SearchToolPromptComposer.CODING_TOOLS_HINT_TEXT
-        assertFalse(hint.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY))
+        assertTrue(hint.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY))
         assertFalse(hint.contains(ToolDefinition.SEARCH_TOOLS.name))
         assertFalse(hint.contains("list_coding_environments first"))
         assertTrue(hint.contains(ToolDefinition.START_CODING_SESSION.name))
@@ -408,9 +408,9 @@ class SearchToolPromptComposerTest {
                 "$label prompt must contain the coding hint",
             )
             assertTrue(prompt.contains("# CODING TOOLS:"), "$label prompt must head the coding hint")
-            assertFalse(
+            assertTrue(
                 prompt.contains(ToolDiscoveryInstruction.CODING_DISCOVERY_QUERY),
-                "$label prompt must not duplicate the coding discovery query",
+                "$label prompt must contain the coding discovery query (ENC-1470)",
             )
         }
     }
