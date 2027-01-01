@@ -16,8 +16,7 @@ enum class OptionalPackDecision(
     ;
 
     companion object {
-        fun fromStorageValue(value: String?): OptionalPackDecision =
-            entries.firstOrNull { it.storageValue == value } ?: NOT_CHOSEN
+        fun fromStorageValue(value: String?): OptionalPackDecision = entries.firstOrNull { it.storageValue == value } ?: NOT_CHOSEN
     }
 }
 
@@ -56,36 +55,37 @@ data class OptionalPackSettingsState(
     val showDownloadAction: Boolean,
 )
 
+/** Facts for [resolveOptionalPackSettingsState]: decision state, completeness, soft-delete and registry facts, failed-download hit, and eligibility. */
+data class OptionalPackSettingsInput(
+    val decision: OptionalPackDecision,
+    val isComplete: Boolean,
+    val isDiffusionSoftDeleted: Boolean,
+    val areUtilityRegistryEntriesAbsent: Boolean,
+    val hasFailedDownload: Boolean,
+    val isEligible: Boolean,
+)
+
 /**
  * Derives the settings-row policy for one optional pack from its decision state,
  * completeness, soft-delete and registry facts, failed-download hit, and eligibility.
  * Pure derivation; callers fetch the facts.
  */
-// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
-fun resolveOptionalPackSettingsState(
-    decision: OptionalPackDecision,
-    isComplete: Boolean,
-    isDiffusionSoftDeleted: Boolean,
-    areUtilityRegistryEntriesAbsent: Boolean,
-    hasFailedDownload: Boolean,
-    isEligible: Boolean,
-): OptionalPackSettingsState {
+fun resolveOptionalPackSettingsState(input: OptionalPackSettingsInput): OptionalPackSettingsState {
     val needsDownloadAction =
-        isDiffusionSoftDeleted ||
-            areUtilityRegistryEntriesAbsent ||
-            !isComplete
-    val isRegistered = !isDiffusionSoftDeleted && !areUtilityRegistryEntriesAbsent
+        input.isDiffusionSoftDeleted ||
+            input.areUtilityRegistryEntriesAbsent ||
+            !input.isComplete
+    val isRegistered = !input.isDiffusionSoftDeleted && !input.areUtilityRegistryEntriesAbsent
     val status =
         resolveOptionalPackStatus(
-            decision = decision,
-            isComplete = isComplete,
+            decision = input.decision,
+            isComplete = input.isComplete,
             isRegistered = isRegistered,
-            hasFailedDownload = hasFailedDownload,
+            hasFailedDownload = input.hasFailedDownload,
         )
     val showDownloadAction =
-        isEligible &&
-            (hasFailedDownload || needsDownloadAction)
+        input.isEligible &&
+            (input.hasFailedDownload || needsDownloadAction)
     return OptionalPackSettingsState(
         status = status,
         showDownloadAction = showDownloadAction,
@@ -120,11 +120,13 @@ fun resolveCatalogPackId(
 ): String? {
     LocalImageGenerationModelRegistry.descriptorFor(asset)?.packId?.let { return it }
     QnnPackResolution.packIdFor(asset, qnnUtilityLookup)?.let { return it }
-    return catalog?.packs
+    return catalog
+        ?.packs
         ?.firstOrNull { pack ->
             pack.members.any { member ->
                 member.role == ModelPackRole.DIFFUSION &&
-                    member.asset.metadata.sha256.equals(asset.metadata.sha256, ignoreCase = true)
+                    member.asset.metadata.sha256
+                        .equals(asset.metadata.sha256, ignoreCase = true)
             }
         }?.packId
 }
@@ -144,5 +146,7 @@ fun resolveOptionalPackId(
         return null
     }
     return resolveCatalogPackId(asset, catalog, qnnUtilityLookup)
-        ?: asset.metadata.remoteFileName.takeIf { it.isNotBlank() }?.let { "asset:$it" }
+        ?: asset.metadata.remoteFileName
+            .takeIf { it.isNotBlank() }
+            ?.let { "asset:$it" }
 }

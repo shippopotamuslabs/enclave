@@ -31,8 +31,8 @@ import org.jetbrains.kotlin.psi.psiUtil.collectDescendantsOfType
  * `ShieldOverlay.kt` only, for the UI_DESIGN_SPEC.md §1 shield-red
  * exception (ENC-779).
  *
- * ENC-897: `@Suppress("LargeClass")`, `@Suppress("TooManyFunctions")`, and
- * `@Suppress("LongParameterList")` on a ViewModel class or its constructor
+ * ENC-897: suppressing `LargeClass`, `TooManyFunctions`, or
+ * `LongParameterList` on a ViewModel class or its constructor
  * are forbidden outside [VIEW_MODEL_COMPLEXITY_ALLOWLIST]. File-level
  * suppressions of those ids are forbidden in a file that declares a
  * ViewModel, for the same reason. Matching is

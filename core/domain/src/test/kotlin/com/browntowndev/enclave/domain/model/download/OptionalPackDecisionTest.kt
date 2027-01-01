@@ -235,12 +235,14 @@ class OptionalPackDecisionTest {
                 showDownloadAction = true,
             ),
             resolveOptionalPackSettingsState(
-                decision = OptionalPackDecision.NOT_CHOSEN,
-                isComplete = false,
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = false,
-                hasFailedDownload = false,
-                isEligible = true,
+                OptionalPackSettingsInput(
+                    decision = OptionalPackDecision.NOT_CHOSEN,
+                    isComplete = false,
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = false,
+                    hasFailedDownload = false,
+                    isEligible = true,
+                ),
             ),
         )
         // Complete and clean: downloaded, no action needed or shown.
@@ -250,12 +252,14 @@ class OptionalPackDecisionTest {
                 showDownloadAction = false,
             ),
             resolveOptionalPackSettingsState(
-                decision = OptionalPackDecision.NOT_CHOSEN,
-                isComplete = true,
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = false,
-                hasFailedDownload = false,
-                isEligible = true,
+                OptionalPackSettingsInput(
+                    decision = OptionalPackDecision.NOT_CHOSEN,
+                    isComplete = true,
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = false,
+                    hasFailedDownload = false,
+                    isEligible = true,
+                ),
             ),
         )
         // Complete but a download failed: still downloaded by status precedence, action shows for retry.
@@ -265,12 +269,14 @@ class OptionalPackDecisionTest {
                 showDownloadAction = true,
             ),
             resolveOptionalPackSettingsState(
-                decision = OptionalPackDecision.CHOSEN,
-                isComplete = true,
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = false,
-                hasFailedDownload = true,
-                isEligible = true,
+                OptionalPackSettingsInput(
+                    decision = OptionalPackDecision.CHOSEN,
+                    isComplete = true,
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = false,
+                    hasFailedDownload = true,
+                    isEligible = true,
+                ),
             ),
         )
         // Soft-deleted diffusion: needs download, not registered.
@@ -280,12 +286,14 @@ class OptionalPackDecisionTest {
                 showDownloadAction = true,
             ),
             resolveOptionalPackSettingsState(
-                decision = OptionalPackDecision.NOT_CHOSEN,
-                isComplete = false,
-                isDiffusionSoftDeleted = true,
-                areUtilityRegistryEntriesAbsent = false,
-                hasFailedDownload = false,
-                isEligible = true,
+                OptionalPackSettingsInput(
+                    decision = OptionalPackDecision.NOT_CHOSEN,
+                    isComplete = false,
+                    isDiffusionSoftDeleted = true,
+                    areUtilityRegistryEntriesAbsent = false,
+                    hasFailedDownload = false,
+                    isEligible = true,
+                ),
             ),
         )
         // Absent utility registry entries with an ineligible device: needs download, action hidden.
@@ -295,12 +303,14 @@ class OptionalPackDecisionTest {
                 showDownloadAction = false,
             ),
             resolveOptionalPackSettingsState(
-                decision = OptionalPackDecision.NOT_CHOSEN,
-                isComplete = false,
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = true,
-                hasFailedDownload = false,
-                isEligible = false,
+                OptionalPackSettingsInput(
+                    decision = OptionalPackDecision.NOT_CHOSEN,
+                    isComplete = false,
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = true,
+                    hasFailedDownload = false,
+                    isEligible = false,
+                ),
             ),
         )
         // Declined and incomplete: declined status, action still offered when eligible.
@@ -310,12 +320,14 @@ class OptionalPackDecisionTest {
                 showDownloadAction = true,
             ),
             resolveOptionalPackSettingsState(
-                decision = OptionalPackDecision.DECLINED,
-                isComplete = false,
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = false,
-                hasFailedDownload = false,
-                isEligible = true,
+                OptionalPackSettingsInput(
+                    decision = OptionalPackDecision.DECLINED,
+                    isComplete = false,
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = false,
+                    hasFailedDownload = false,
+                    isEligible = true,
+                ),
             ),
         )
         // Chosen, incomplete, failed: failed status wins over chosen.
@@ -325,12 +337,14 @@ class OptionalPackDecisionTest {
                 showDownloadAction = true,
             ),
             resolveOptionalPackSettingsState(
-                decision = OptionalPackDecision.CHOSEN,
-                isComplete = false,
-                isDiffusionSoftDeleted = false,
-                areUtilityRegistryEntriesAbsent = false,
-                hasFailedDownload = true,
-                isEligible = true,
+                OptionalPackSettingsInput(
+                    decision = OptionalPackDecision.CHOSEN,
+                    isComplete = false,
+                    isDiffusionSoftDeleted = false,
+                    areUtilityRegistryEntriesAbsent = false,
+                    hasFailedDownload = true,
+                    isEligible = true,
+                ),
             ),
         )
     }

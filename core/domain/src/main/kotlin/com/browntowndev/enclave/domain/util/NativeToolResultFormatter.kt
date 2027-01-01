@@ -48,25 +48,27 @@ object NativeToolResultFormatter {
      * Calculates a strict budget based on the context window and used tokens,
      * using accurate token counting via [TokenCounter] when provided.
      */
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
-    fun truncateToolResult(
-        resultJson: String,
-        contextWindowTokens: Int,
-        estimatedUsedTokens: Int,
-        bufferTokens: Int = 1000,
-        tokenCounter: TokenCounter = JTokkitTokenCounter,
-        modelId: String? = null,
-    ): String {
+
+    /** Inputs for [truncateToolResult]: payload, context window and used-token counts, buffer, and token counter. */
+    data class TruncateInput(
+        val resultJson: String,
+        val contextWindowTokens: Int,
+        val estimatedUsedTokens: Int,
+        val bufferTokens: Int = 1000,
+        val tokenCounter: TokenCounter = JTokkitTokenCounter,
+        val modelId: String? = null,
+    )
+
+    fun truncateToolResult(input: TruncateInput): String {
         return try {
-            val availableTokens = contextWindowTokens - estimatedUsedTokens - bufferTokens
+            val availableTokens = input.contextWindowTokens - input.estimatedUsedTokens - input.bufferTokens
             if (availableTokens <= 0) {
                 return CONTEXT_FULL_ERROR_JSON
             }
 
-            val payload = Json.parseToJsonElement(resultJson).jsonObject
-            val results = payload["results"]?.jsonArray ?: return resultJson
-            if (results.isEmpty()) return resultJson
+            val payload = Json.parseToJsonElement(input.resultJson).jsonObject
+            val results = payload["results"]?.jsonArray ?: return input.resultJson
+            if (results.isEmpty()) return input.resultJson
 
             // Divide available tokens across results, then use token counter
             // for precise truncation. If modelId is unavailable, fall back to the
@@ -75,8 +77,8 @@ object NativeToolResultFormatter {
             val budget =
                 TruncationBudget(
                     maxTokensPerResult = maxTokensPerResult,
-                    tokenCounter = tokenCounter,
-                    modelId = modelId,
+                    tokenCounter = input.tokenCounter,
+                    modelId = input.modelId,
                 )
 
             var truncated = false
@@ -96,10 +98,10 @@ object NativeToolResultFormatter {
             if (truncated) {
                 rebuildPayloadWithTruncatedResults(payload, newResults)
             } else {
-                resultJson
+                input.resultJson
             }
         } catch (_: Exception) {
-            degradedTruncate(resultJson, contextWindowTokens, estimatedUsedTokens, bufferTokens)
+            degradedTruncate(input.resultJson, input.contextWindowTokens, input.estimatedUsedTokens, input.bufferTokens)
         }
     }
 

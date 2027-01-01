@@ -128,7 +128,6 @@ data class AgentLoopToolSemanticsConfig(
                         ),
                     ),
             )
-
     }
 }
 
@@ -379,7 +378,7 @@ interface AgentLoopHostCallbacks {
      * host TelemetryCaptured. Production drivers must wire it onto the same
      * channel as the token callbacks, in emission order.
      */
-    // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1431: AgentLoopHostCallbacks port surface; grouping would churn every host implementer and caller across modules for a signature-only change.
     @Suppress("LongParameterList")
     suspend fun completeModelTurn(
         sessionMessages: List<AgentLoopMessage>,

@@ -1,15 +1,16 @@
 package com.browntowndev.enclave.application.usecase.byok
 
-import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
-import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
-import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.ByokEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
 import com.browntowndev.enclave.application.port.repository.LocalEnabledModelsPort
 import com.browntowndev.enclave.application.port.repository.TransactionProviderPort
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.LegacyDefaultModelTargetIds
+import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.config.resolveDefaultModelTarget
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.suspendRunCatching
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
@@ -62,8 +63,10 @@ class DeleteApiModelConfigurationUseCaseImpl
                             modelType = modelType,
                             target =
                                 resolveDefaultModelTarget(
-                                    localConfigId = replacementLocalConfigId,
-                                    apiConfigId = replacementApiConfigId,
+                                    LegacyDefaultModelTargetIds(
+                                        localConfigId = replacementLocalConfigId,
+                                        apiConfigId = replacementApiConfigId,
+                                    ),
                                 ),
                         )
                     }

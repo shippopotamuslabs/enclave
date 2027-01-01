@@ -1,25 +1,26 @@
 package com.browntowndev.enclave.application.usecase.modelconfig
 
-import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
-import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
-import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
-import com.browntowndev.enclave.domain.model.download.ModelPack
-import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
-import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
-import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
-import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
-import com.browntowndev.enclave.domain.model.config.UtilityType
-import com.browntowndev.enclave.domain.model.download.resolveOptionalPackSettingsState
-import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
-import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import com.browntowndev.enclave.application.port.download.ModelPackVerifierPort
 import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.application.port.media.LOCAL_ON_DEVICE_IMAGE_GENERATION_ENABLED
 import com.browntowndev.enclave.application.port.media.LocalImageGenerationCapabilityPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
 import com.browntowndev.enclave.application.port.repository.UtilityModelPort
+import com.browntowndev.enclave.application.usecase.download.ResolveModelCatalogUseCase
+import com.browntowndev.enclave.application.usecase.download.VerifyModelPackCompletenessUseCase
+import com.browntowndev.enclave.domain.model.config.UtilityType
+import com.browntowndev.enclave.domain.model.download.LocalImagePackIds
+import com.browntowndev.enclave.domain.model.download.ModelPack
+import com.browntowndev.enclave.domain.model.download.ModelPackCompleteness
+import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
+import com.browntowndev.enclave.domain.model.download.OptionalPackSettingsInput
+import com.browntowndev.enclave.domain.model.download.OptionalPackStatus
+import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
+import com.browntowndev.enclave.domain.model.download.resolveOptionalPackSettingsState
+import com.browntowndev.enclave.domain.model.media.LocalImageGenTriState
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationBackendLabels
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationCapabilities
+import com.browntowndev.enclave.domain.model.media.LocalImageGenerationModelId
 import javax.inject.Inject
 
 data class ModelPackSettingsRow(
@@ -113,12 +114,14 @@ open class GetModelPacksForSettingsUseCase
             val (isEligible, disabledReason) = packEligibility(pack.packId, capabilities)
             val settingsState =
                 resolveOptionalPackSettingsState(
-                    decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN,
-                    isComplete = completeness.isComplete,
-                    isDiffusionSoftDeleted = diffusionSoftDeleted,
-                    areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
-                    hasFailedDownload = pack.hasMemberShaIn(failedShas),
-                    isEligible = isEligible,
+                    OptionalPackSettingsInput(
+                        decision = decisions[pack.packId] ?: OptionalPackDecision.NOT_CHOSEN,
+                        isComplete = completeness.isComplete,
+                        isDiffusionSoftDeleted = diffusionSoftDeleted,
+                        areUtilityRegistryEntriesAbsent = areUtilityRegistryEntriesAbsent,
+                        hasFailedDownload = pack.hasMemberShaIn(failedShas),
+                        isEligible = isEligible,
+                    ),
                 )
             val displayPack =
                 if (pack.packId == LocalImagePackIds.SD15) {
