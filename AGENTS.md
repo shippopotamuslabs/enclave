@@ -77,8 +77,6 @@ verify against authoritative docs or resolved dependencies.
   repositories, mappers, use cases, desktop crates): write/extend tests per the
   relevant contract; they must pass to complete. Styling/preview-only changes are
   exempt from new tests; theme/preview-matrix changes are not.
-- **Schema lock.** No new tables/columns for transient UI state. Schema changes
-  need explicit developer authorization.
 - **Inference on-device first.** BYOK cloud providers are explicit user opt-in,
   isolated from on-device logic.
 - **Production diagnostics via Telemetry.** Record outcomes through

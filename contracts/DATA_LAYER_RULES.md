@@ -14,10 +14,6 @@ entity list live in `EnclaveDatabase.kt`; generated JSON lives under
 the current version — never copy illustrative tables into code or docs, and
 never infer tables from older schema files in that directory.
 
-**Schema lock:** schema changes need explicit developer authorization. Never
-add tables/columns for transient UI state (`is_typing`, `is_loading`) —
-that state belongs in the UI layer.
-
 ## Invariants
 
 - Entities live only in `:core:infrastructure:data`; never expose Room types
