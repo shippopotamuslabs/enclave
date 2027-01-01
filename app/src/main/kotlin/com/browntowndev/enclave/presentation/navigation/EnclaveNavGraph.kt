@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.presentation.navigation
 
+import android.annotation.SuppressLint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.navigation.NavHostController
@@ -127,7 +128,14 @@ private fun historyNavActions(navController: NavHostController): HistoryNavActio
         onNavigateToDocumentItem = { itemId -> navigateToLibraryItem(navController, itemId) },
     )
 
-/** Lands LIBRARY first, then the detail, so detail work survives pop (ENC-1089/ENC-1095). */
+/**
+ * Lands LIBRARY first, then the detail, so detail work survives pop (ENC-1089/ENC-1095).
+ * This helper needs a synchronous back-stack read; Navigation 2.10.2 restricts
+ * `getCurrentBackStack` to the library group and the public `currentBackStackEntryFlow`
+ * is async-only, so the suppression is deliberate (same justified pattern as ENC-1430 in
+ * MapDocumentSnapshotFactory).
+ */
+@SuppressLint("RestrictedApi")
 private fun navigateToLibraryItem(
     navController: NavHostController,
     itemId: String,
