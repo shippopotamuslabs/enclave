@@ -59,7 +59,7 @@ fun MessageList(
     isLoadingTts: Boolean = false,
     isPausedTts: Boolean = false,
     isPreview: Boolean = false,
-    isChatModelConfigured: Boolean = true,
+    isChatModelConfigured: Boolean? = null,
     chatMode: ChatModeUi = ChatModeUi.DEFAULT,
     onEditMessage: (String) -> Unit = { _: String -> },
     onPlayAudio: (String) -> Unit = {},
@@ -245,20 +245,21 @@ private fun rememberMessageListState(): LazyListState =
 private fun MessageListEmptyContent(
     modifier: Modifier,
     topContentPadding: Dp,
-    isChatModelConfigured: Boolean,
+    isChatModelConfigured: Boolean?,
     onNavigateToSettings: () -> Unit,
 ) {
     // Only clearance beyond the default in-flow padding shifts the empty
     // state, so the default (non-overlay) rendering is unchanged while
     // the glazed overlay bar gets its measured clearance.
     val emptyStateTopClearance = (topContentPadding - MessageListTopContentPadding).coerceAtLeast(0.dp)
-    if (!isChatModelConfigured) {
-        UnconfiguredChatState(
-            onNavigateToSettings = onNavigateToSettings,
-            modifier = modifier.padding(top = emptyStateTopClearance),
-        )
-    } else {
-        MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
+    when (isChatModelConfigured) {
+        null -> Box(modifier = modifier.padding(top = emptyStateTopClearance))
+        false ->
+            UnconfiguredChatState(
+                onNavigateToSettings = onNavigateToSettings,
+                modifier = modifier.padding(top = emptyStateTopClearance),
+            )
+        true -> MessageListEmptyState(modifier = modifier.padding(top = emptyStateTopClearance))
     }
 }
 

@@ -22,7 +22,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -70,7 +69,7 @@ class ChatUnconfiguredEmptyStateTest {
             val collectJob = backgroundScope.launch { viewModel.uiState.collect() }
             advanceUntilIdle()
 
-            assertFalse(viewModel.uiState.value.isChatModelConfigured)
+            assertEquals(false, viewModel.uiState.value.isChatModelConfigured)
 
             viewModel.chatInputActions.onInputChange("Hello")
             viewModel.chatGenerationActions.onSendMessage()
@@ -99,7 +98,7 @@ class ChatUnconfiguredEmptyStateTest {
             val collectJob = backgroundScope.launch { viewModel.uiState.collect() }
             advanceUntilIdle()
 
-            assertFalse(viewModel.uiState.value.isChatModelConfigured)
+            assertEquals(false, viewModel.uiState.value.isChatModelConfigured)
 
             currentDisplayName = "Gemma 4 E4B"
             defaultModelsFlow.value =
@@ -111,12 +110,12 @@ class ChatUnconfiguredEmptyStateTest {
                 )
             advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.isChatModelConfigured)
+            assertEquals(true, viewModel.uiState.value.isChatModelConfigured)
             assertEquals("Gemma 4 E4B", viewModel.uiState.value.selectedModeModelName)
 
             defaultModelsFlow.value = emptyList()
             advanceUntilIdle()
-            assertFalse(viewModel.uiState.value.isChatModelConfigured)
+            assertEquals(false, viewModel.uiState.value.isChatModelConfigured)
 
             currentDisplayName = "Grok 4"
             defaultModelsFlow.value =
@@ -128,7 +127,7 @@ class ChatUnconfiguredEmptyStateTest {
                 )
             advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.isChatModelConfigured)
+            assertEquals(true, viewModel.uiState.value.isChatModelConfigured)
             assertEquals("Grok 4", viewModel.uiState.value.selectedModeModelName)
             collectJob.cancel()
         }
@@ -141,16 +140,31 @@ class ChatUnconfiguredEmptyStateTest {
             val collectJob = backgroundScope.launch { viewModel.uiState.collect() }
             advanceUntilIdle()
 
-            assertFalse(viewModel.uiState.value.isChatModelConfigured)
+            assertEquals(false, viewModel.uiState.value.isChatModelConfigured)
 
             viewModel.chatModelAssignment.onModelOverrideSelected(
                 com.browntowndev.enclave.core.ui.component.assignment.AssignmentSelection.Api("api-1"),
             )
             advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.isChatModelConfigured)
+            assertEquals(true, viewModel.uiState.value.isChatModelConfigured)
             assertEquals(ChatModeUi.OTHER, viewModel.uiState.value.selectedMode)
             assertEquals("API model", viewModel.uiState.value.selectedModeModelName)
+            collectJob.cancel()
+        }
+
+    @Test
+    fun `fresh view model exposes null isChatModelConfigured before collection`() =
+        runTest {
+            val defaultModelsFlow = MutableStateFlow<List<DefaultModelAssignment>>(emptyList())
+            val viewModel = createTestSubject(defaultModelsFlow)
+
+            // WhileSubscribed stateIn keeps the initial value until a collector arrives.
+            assertEquals(null, viewModel.uiState.value.isChatModelConfigured)
+
+            val collectJob = backgroundScope.launch { viewModel.uiState.collect() }
+            advanceUntilIdle()
+            assertEquals(false, viewModel.uiState.value.isChatModelConfigured)
             collectJob.cancel()
         }
 }

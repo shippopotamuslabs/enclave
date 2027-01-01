@@ -27,6 +27,7 @@ private enum class ChatEmptyStateUiScene {
     UNCONFIGURED_EMPTY_MESSAGES,
     UNCONFIGURED_BLOCKED_INPUT_BAR,
     UNCONFIGURED_EXISTING_HISTORY,
+    UNKNOWN_EMPTY_MESSAGES,
 }
 
 @ExtendWith(RobolectricExtension::class)
@@ -88,6 +89,13 @@ class ChatUnconfiguredEmptyStateUiTest {
                                 isChatModelConfigured = false,
                                 onNavigateToSettings = {},
                             )
+                        ChatEmptyStateUiScene.UNKNOWN_EMPTY_MESSAGES ->
+                            MessageList(
+                                messages = emptyList(),
+                                hasActiveIndicator = false,
+                                isChatModelConfigured = null,
+                                onNavigateToSettings = {},
+                            )
                     }
                 }
             }
@@ -105,5 +113,10 @@ class ChatUnconfiguredEmptyStateUiTest {
             waitForIdle()
             onNodeWithText("Archived conversation message").assertIsDisplayed()
             onAllNodesWithText(CHAT_UNCONFIGURED_TITLE).assertCountEquals(0)
+
+            scene = ChatEmptyStateUiScene.UNKNOWN_EMPTY_MESSAGES
+            waitForIdle()
+            onAllNodesWithText(CHAT_UNCONFIGURED_TITLE).assertCountEquals(0)
+            onAllNodesWithText("Welcome to your Enclave").assertCountEquals(0)
         }
 }

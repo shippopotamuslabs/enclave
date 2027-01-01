@@ -287,7 +287,8 @@ data class ChatUiState(
     /** Header source badge for [selectedModeModelName] (ENC-593); null = no badge. */
     val selectedModeSource: ChatModelSourceUi? = null,
     val modeModelNames: Map<ChatModeUi, String?> = emptyMap(),
-    val isChatModelConfigured: Boolean = false,
+    // Null = not loaded yet; no emission has returned.
+    val isChatModelConfigured: Boolean? = null,
     val hasLiveVoiceProviderAssigned: Boolean = false,
     val isPlayingTts: Boolean = false,
     val isLoadingTts: Boolean = false,

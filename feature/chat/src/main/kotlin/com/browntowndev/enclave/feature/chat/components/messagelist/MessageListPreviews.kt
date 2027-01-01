@@ -71,6 +71,7 @@ fun PreviewMessageListEmpty() {
             messages = emptyList(),
             hasActiveIndicator = false,
             isPreview = isPreview,
+            isChatModelConfigured = true,
         )
     }
 }

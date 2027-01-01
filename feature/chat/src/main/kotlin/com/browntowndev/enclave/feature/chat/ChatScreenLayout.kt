@@ -120,7 +120,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
             isPlayingTts = uiState.isPlayingTts,
             isLoadingTts = uiState.isLoadingTts,
             isPausedTts = uiState.isPausedTts,
-            isChatModelConfigured = uiState.isChatModelConfigured || uiState.isReadOnly,
+            isChatModelConfigured = if (uiState.isReadOnly) true else uiState.isChatModelConfigured,
             chatMode = uiState.selectedMode,
             onEditMessage = callbacks.onEditMessage,
             onPlayAudio = callbacks.onPlayAudio,
@@ -224,8 +224,10 @@ internal fun ChatInputDock(
             isGenerating = chatInputDockArgs.uiState.isGenerating,
             canStop = chatInputDockArgs.uiState.canStop,
             isGlobalInferenceBlocked =
-                chatInputDockArgs.uiState.isGlobalInferenceBlocked || !chatInputDockArgs.uiState.isChatModelConfigured,
-            isLiveVoiceEnabled = chatInputDockArgs.uiState.hasLiveVoiceProviderAssigned && chatInputDockArgs.uiState.isChatModelConfigured,
+                chatInputDockArgs.uiState.isGlobalInferenceBlocked || chatInputDockArgs.uiState.isChatModelConfigured == false,
+            isLiveVoiceEnabled =
+                chatInputDockArgs.uiState.hasLiveVoiceProviderAssigned &&
+                    chatInputDockArgs.uiState.isChatModelConfigured == true,
             onInputChange = chatInputDockArgs.onInputChange,
             onSend = chatInputDockArgs.onSendMessage,
             onStopGenerating = chatInputDockArgs.onStopGenerating,
