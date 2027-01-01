@@ -5,6 +5,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
+import com.browntowndev.enclave.core.ui.cac.GitHubPrPositionUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerActions
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerCopy
@@ -12,6 +13,8 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerScreen
 import com.browntowndev.enclave.core.ui.cac.toViewerUi
 import com.browntowndev.enclave.domain.model.cac.GitHubMergeBlockReason
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestMergeability
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestRef
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 
 private val viewerCopy =
@@ -25,7 +28,7 @@ private val viewerCopy =
         checks = checksCopy,
         review = reviewCopy,
         merge = mergeCopy,
-        diffList = gitHubPrFileDiffListCopy,
+        diffList = gitHubPrFileDiffListCopy.copy(headingLine = { count -> "Files changed · $count" }),
     )
 
 private val populatedState =
@@ -67,6 +70,21 @@ private val mergeReadyState =
             diffs = GitHubPrFixtures.mergeReadyDiffs,
             checksAndReview = GitHubPrFixtures.passingChecksAndReview,
         ).toViewerUi(expandedPaths = setOf("README.md")),
+    )
+
+private val positionState =
+    GitHubPrLoadUi.Ready(
+        GitHubSessionPullRequestDetail(
+            pullRequest =
+                GitHubPrFixtures.mergeReadyPullRequest.copy(
+                    ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 579),
+                    title = "feat(chat): gate the working-diff screen on session state",
+                    state = GitHubPullRequestState.MERGED,
+                    mergeability = GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.ALREADY_MERGED),
+                ),
+            diffs = GitHubPrFixtures.mergeReadyDiffs,
+            checksAndReview = GitHubPrFixtures.passingChecksAndReview,
+        ).toViewerUi(position = GitHubPrPositionUi(index = 3, total = 6)),
     )
 
 private val emptyState = GitHubPrLoadUi.Empty
@@ -145,6 +163,20 @@ fun GitHubPrViewerMergeReadyTonalLightPreview() {
 @Composable
 fun GitHubPrViewerMergeReadyTonalDarkPreview() {
     ViewerThemedPreview(true, mergeReadyState)
+}
+
+@PreviewTest
+@Preview(name = "PR Viewer Position Tonal Light", showBackground = true, heightDp = 1400)
+@Composable
+fun GitHubPrViewerPositionTonalLightPreview() {
+    ViewerThemedPreview(false, positionState)
+}
+
+@PreviewTest
+@Preview(name = "PR Viewer Position Tonal Dark", showBackground = true, backgroundColor = 0xFF0E1117, heightDp = 1400)
+@Composable
+fun GitHubPrViewerPositionTonalDarkPreview() {
+    ViewerThemedPreview(true, positionState)
 }
 
 @PreviewTest

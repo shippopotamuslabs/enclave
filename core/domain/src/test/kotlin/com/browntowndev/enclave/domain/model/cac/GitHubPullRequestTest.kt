@@ -41,6 +41,17 @@ class GitHubPullRequestTest {
     }
 
     @Test
+    fun `draft and counts default to false and zero`() {
+        assertFalse(openMergeable.isDraft)
+        assertEquals(0, openMergeable.additions)
+        assertEquals(0, openMergeable.deletions)
+        val draft = openMergeable.copy(isDraft = true, additions = 5, deletions = 3)
+        assertTrue(draft.isDraft)
+        assertEquals(5, draft.additions)
+        assertEquals(3, draft.deletions)
+    }
+
+    @Test
     fun `repo slug validation accepts owner slash name and rejects blanks`() {
         assertTrue(isValidGitHubRepoSlug("shippopotamuslabs/enclave"))
         assertTrue(isValidGitHubRepoSlug("owner/.github"))

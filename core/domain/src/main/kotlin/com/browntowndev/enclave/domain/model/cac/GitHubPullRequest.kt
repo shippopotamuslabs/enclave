@@ -66,6 +66,12 @@ data class GitHubPullRequest(
     val headBranch: String,
     val mergeability: GitHubPullRequestMergeability,
     val files: List<GitHubPullRequestFile> = emptyList(),
+    /** True for an open draft PR (ENC-1428); drafts fold into [GitHubMergeBlockReason.DRAFT] too. */
+    val isDraft: Boolean = false,
+    /** Total added lines reported for the PR head (ENC-1428); 0 when the source omits counts. */
+    val additions: Int = 0,
+    /** Total removed lines reported for the PR head (ENC-1428); 0 when the source omits counts. */
+    val deletions: Int = 0,
 ) {
     /** True only when the PR is open and GitHub reports it mergeable. */
     fun canMerge(): Boolean =

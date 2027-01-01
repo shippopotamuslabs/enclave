@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
+import com.browntowndev.enclave.feature.chat.CacPrTabUi
 import com.browntowndev.enclave.feature.chat.ChatSessionDeps
 import kotlinx.coroutines.CoroutineScope
 
@@ -55,6 +56,31 @@ class CacSessionActions(
         cacSessionCoordinator.onChangesSheetFileClick()
         onCacWorkingDiffClick(chatId, onNavigateToWorkingDiff)
     }
+
+    fun onCacPrsClick(
+        chatId: String?,
+        onNavigateToPullRequest: (String, Int?) -> Unit,
+    ) {
+        cacSessionCoordinator.onPrsClick { number ->
+            chatId?.let { onNavigateToPullRequest(it, number) }
+        }
+    }
+
+    fun onCacPrSheetDismiss() = cacSessionCoordinator.onPrSheetDismiss()
+
+    fun onCacPrSheetTabSelected(tab: CacPrTabUi) = cacSessionCoordinator.onPrSheetTabSelected(tab)
+
+    fun onCacPrSheetRowClick(
+        number: Int,
+        chatId: String?,
+        onNavigateToPullRequest: (String, Int?) -> Unit,
+    ) {
+        cacSessionCoordinator.onPrSheetRowClick()
+        chatId?.let { onNavigateToPullRequest(it, number) }
+    }
+
+    /** Detail switcher return (ENC-1428): the PR sheet opens on the chat route. */
+    fun onCacPrSheetOpenRequested() = cacSessionCoordinator.openPrSheet()
 
     fun onCacStepsClick() = cacSessionCoordinator.onStepsClick()
 

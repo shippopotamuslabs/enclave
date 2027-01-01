@@ -60,6 +60,9 @@ internal class SessionPullRequestRefs(
 internal fun toSessionPullRequest(
     identity: SessionPullRequestIdentity,
     refs: SessionPullRequestRefs,
+    isDraft: Boolean = false,
+    additions: Int = 0,
+    deletions: Int = 0,
 ): GitHubPullRequest =
     GitHubPullRequest(
         ref = GitHubPullRequestRef(identity.repo, identity.number),
@@ -71,6 +74,9 @@ internal fun toSessionPullRequest(
         headBranch = refs.headRef,
         mergeability = refs.mergeability,
         files = refs.files,
+        isDraft = isDraft,
+        additions = additions,
+        deletions = deletions,
     )
 
 internal fun String?.toBlockReason(): GitHubMergeBlockReason? =

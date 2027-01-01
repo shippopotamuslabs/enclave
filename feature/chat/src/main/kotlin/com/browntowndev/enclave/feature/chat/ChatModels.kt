@@ -590,6 +590,7 @@ data class CacSessionUiState(
     val pendingEnvironmentApproval: CacEnvironmentApprovalPromptUiState? = null,
     val stepsSheet: CacStepsSheetUiState = CacStepsSheetUiState(),
     val changesSheet: CacChangesSheetUiState = CacChangesSheetUiState(),
+    val prSheet: CacPrSheetUiState = CacPrSheetUiState(),
     val access: CacAccessUi = CacAccessUi.Hidden,
 ) {
     val isConfigured: Boolean
@@ -704,6 +705,54 @@ data class CacChangesSheetUiState(
     val deletions: Int
         get() = rows.sumOf { it.deletions }
 }
+
+/** Presentation kind of one PR-sheet row (ENC-1428): derived once in the coordinator; draft is an open draft PR. */
+enum class CacPrStateKindUi {
+    OPEN,
+    DRAFT,
+    MERGED,
+    CLOSED,
+}
+
+/** PR list filter tab (ENC-1428): derived from the retained rows, never a second fetch. [stateKind] is null only for ALL. */
+enum class CacPrTabUi(val stateKind: CacPrStateKindUi?) {
+    ALL(null),
+    OPEN(CacPrStateKindUi.OPEN),
+    DRAFT(CacPrStateKindUi.DRAFT),
+    MERGED(CacPrStateKindUi.MERGED),
+    CLOSED(CacPrStateKindUi.CLOSED),
+}
+
+/** One PR-sheet row (ENC-1428): presentation fields only; no domain type reaches the sheet. */
+@Immutable
+data class CacPrRowUi(
+    val number: Int,
+    val title: String,
+    val stateKind: CacPrStateKindUi,
+    val additions: Int,
+    val deletions: Int,
+)
+
+/**
+ * PR bottom-sheet state (ENC-1428): owned by CacSessionCoordinator; rows
+ * come from the same fetch as the dock PRs pill. [filteredRows] derives
+ * from [rows] and [selectedTab] in the UI state, so tab taps never refetch.
+ */
+@Immutable
+data class CacPrSheetUiState(
+    val visible: Boolean = false,
+    val selectedTab: CacPrTabUi = CacPrTabUi.ALL,
+    val rows: List<CacPrRowUi> = emptyList(),
+) {
+    val filteredRows: List<CacPrRowUi>
+        get() = filteredRowsForTab(rows, selectedTab)
+}
+
+internal fun filteredRowsForTab(
+    rows: List<CacPrRowUi>,
+    tab: CacPrTabUi,
+): List<CacPrRowUi> =
+    tab.stateKind?.let { kind -> rows.filter { it.stateKind == kind } } ?: rows
 
 /** One environment row in the chooser and Setup list (ENC-1130/ENC-1132): presentation fields only. */
 @Immutable
@@ -829,7 +878,12 @@ data class CacSessionActions(
     val onChangesClick: () -> Unit = {},
     val onChangesSheetDismiss: () -> Unit = {},
     val onChangesSheetFileClick: () -> Unit = {},
-    val onPullRequestClick: () -> Unit = {},
+    /** Dock PRs pill tap (ENC-1428): the coordinator routes sheet vs numbered detail. */
+    val onPrsClick: () -> Unit = {},
+    /** PR-sheet row tap (ENC-1428): dismisses the sheet, then navigates to that PR number. */
+    val onPrSheetRowClick: (Int) -> Unit = {},
+    val onPrSheetDismiss: () -> Unit = {},
+    val onPrSheetTabSelected: (CacPrTabUi) -> Unit = {},
     val onStepsClick: () -> Unit = {},
     val onStepsSheetDismiss: () -> Unit = {},
     val onChooserEnvironmentSelected: (String) -> Unit = {},

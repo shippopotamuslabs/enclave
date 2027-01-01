@@ -19,8 +19,10 @@ internal fun summaryJson(
     state: String = "open",
     draft: Boolean = false,
     merged: Boolean = false,
+    additions: Int = 0,
+    deletions: Int = 0,
 ): String =
-    """{"number":$number,"title":"Ready","state":"$state","draft":$draft,"merged":$merged,"html_url":"https://github.com/shippopotamuslabs/enclave/pull/$number","author":"octocat","base_ref":"main","head_ref":"${GitHubPrFixtures.HEAD_BRANCH}","head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}"""
+    """{"number":$number,"title":"Ready","state":"$state","draft":$draft,"merged":$merged,"html_url":"https://github.com/shippopotamuslabs/enclave/pull/$number","author":"octocat","base_ref":"main","head_ref":"${GitHubPrFixtures.HEAD_BRANCH}","head_sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","additions":$additions,"deletions":$deletions}"""
 
 internal fun detailJson(
     number: Int = 42,

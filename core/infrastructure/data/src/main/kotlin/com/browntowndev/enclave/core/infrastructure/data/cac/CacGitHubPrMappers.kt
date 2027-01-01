@@ -34,6 +34,7 @@ internal fun CacSessionPullRequestListDto.toDomain(expectedSessionId: String): L
 
 internal fun CacSessionPullRequestSummaryDto.toListItem(repo: String): GitHubPullRequest {
     val lifecycle = lifecycleState(state, merged)
+    val draftFlag = isDraft(state, draft)
     return toSessionPullRequest(
         identity =
             SessionPullRequestIdentity(
@@ -49,6 +50,9 @@ internal fun CacSessionPullRequestSummaryDto.toListItem(repo: String): GitHubPul
                 headRef = headRef,
                 mergeability = mergeability(lifecycle, isDraft(state, draft)),
             ),
+        isDraft = draftFlag,
+        additions = additions,
+        deletions = deletions,
     )
 }
 
@@ -85,6 +89,9 @@ internal fun CacSessionPullRequestDetailDto.toDomain(
                             ),
                         files = prFiles,
                     ),
+                isDraft = isDraft(state, draft),
+                additions = prFiles.sumOf { it.additions },
+                deletions = prFiles.sumOf { it.deletions },
             ),
         diffs = diffs,
         checksAndReview =

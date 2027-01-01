@@ -5,10 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -21,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
 import com.browntowndev.enclave.core.ui.cac.diffCountsText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -107,19 +103,8 @@ private fun CacChangesSheetBody(
 ) {
     when {
         changes.rows.isNotEmpty() ->
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 400.dp)
-                        .verticalScroll(rememberScrollState()),
-            ) {
-                changes.rows.forEachIndexed { index, row ->
-                    CacChangeRow(row = row, onFileClick = onFileClick)
-                    if (index < changes.rows.lastIndex) {
-                        EnclaveDivider(color = EnclaveThemeAccessor.colors.borderSubtle)
-                    }
-                }
+            CacSheetList(items = changes.rows) { row ->
+                CacChangeRow(row = row, onFileClick = onFileClick)
             }
         changes.clean ->
             Text(

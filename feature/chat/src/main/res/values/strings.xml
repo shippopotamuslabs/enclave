@@ -77,6 +77,15 @@
     <string name="cac_github_pr_state_open">Open</string>
     <string name="cac_github_pr_state_closed">Closed</string>
     <string name="cac_github_pr_state_merged">Merged</string>
+    <string name="cac_github_prs_title">Pull requests</string>
+    <string name="cac_github_pr_state_draft">Draft</string>
+    <string name="cac_github_pr_tab_all">All</string>
+    <string name="cac_github_pr_position">Pull request · %1$d of %2$d</string>
+    <string name="cac_github_pr_switcher">Show all pull requests</string>
+    <string name="cac_github_pr_files_changed">Files changed · %1$d</string>
+    <string name="cac_github_pr_empty_list">No pull requests yet</string>
+    <string name="cac_github_pr_tab_empty">No pull requests in this view</string>
+    <string name="cac_github_pr_row_identity">#%1$d · %2$s</string>
     <string name="cac_github_pr_checks">Checks</string>
     <string name="cac_github_pr_checks_loading">Loading checks</string>
     <string name="cac_github_pr_checks_empty">No checks reported</string>

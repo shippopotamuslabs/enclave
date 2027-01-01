@@ -53,18 +53,22 @@ private fun GitHubPrMergeReady(
     actions: GitHubPrMergeActions,
 ) {
     val ready = content is GitHubPrMergeContentUi.Ready
+    val alreadyMerged = (content as? GitHubPrMergeContentUi.Blocked)?.reason == GitHubPrMergeBlockReasonUi.AlreadyMerged
     Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
-    if (content is GitHubPrMergeContentUi.Blocked) {
+    // ENC-1428 render variants: an already-merged PR names itself on the
+    // disabled button; every other block keeps the action label and puts
+    // the reason beneath the button.
+    EnclavePrimaryButton(
+        text = if (alreadyMerged) copy.blockedLabel(GitHubPrMergeBlockReasonUi.AlreadyMerged) else copy.mergeAction,
+        onClick = actions.onMerge,
+        enabled = ready,
+    )
+    if (content is GitHubPrMergeContentUi.Blocked && !alreadyMerged) {
+        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
         Text(
             text = copy.blockedLabel(content.reason),
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             color = EnclaveThemeAccessor.colors.error,
         )
-        Spacer(modifier = Modifier.height(ShippopotamusSpacing.s8))
     }
-    EnclavePrimaryButton(
-        text = copy.mergeAction,
-        onClick = actions.onMerge,
-        enabled = ready,
-    )
 }

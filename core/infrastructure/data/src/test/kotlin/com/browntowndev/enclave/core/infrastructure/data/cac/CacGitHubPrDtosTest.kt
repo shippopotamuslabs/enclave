@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import kotlinx.serialization.SerializationException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Test
 
@@ -17,7 +18,7 @@ class CacGitHubPrDtosTest {
         val pullRequests =
             parseSessionPullRequestList(
                 listJson(
-                    summaryJson(42, "open"),
+                    summaryJson(42, "open", additions = 5, deletions = 3),
                     summaryJson(43, "draft", draft = true),
                     summaryJson(44, "closed"),
                     summaryJson(45, "merged", merged = true),
@@ -31,6 +32,11 @@ class CacGitHubPrDtosTest {
             pullRequests[1].mergeability,
         )
         assertEquals(GitHubPullRequestState.OPEN, pullRequests[1].state)
+        assertFalse(pullRequests[0].isDraft)
+        assertTrue(pullRequests[1].isDraft)
+        assertEquals(5, pullRequests[0].additions)
+        assertEquals(3, pullRequests[0].deletions)
+        assertEquals(0, pullRequests[2].additions)
         assertEquals(GitHubPullRequestState.CLOSED, pullRequests[2].state)
         assertEquals(GitHubPullRequestState.MERGED, pullRequests[3].state)
     }
@@ -83,6 +89,9 @@ class CacGitHubPrDtosTest {
             GitHubPullRequestMergeability.Blocked(GitHubMergeBlockReason.DRAFT),
             draft.pullRequest.mergeability,
         )
+        assertTrue(draft.pullRequest.isDraft)
+        assertEquals(1, draft.pullRequest.additions)
+        assertEquals(1, draft.pullRequest.deletions)
         val merged =
             parseSessionPullRequestDetail(
                 detailJson(mergeable = true, mergeBlockReason = "null", state = "merged", merged = true),

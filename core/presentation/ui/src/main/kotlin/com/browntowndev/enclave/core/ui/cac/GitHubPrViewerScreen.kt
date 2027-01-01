@@ -68,7 +68,7 @@ private fun GitHubPrViewerReady(
     if (state.truncated) {
         GitHubPrSurfaceStatus(copy.truncated, error = true)
     }
-    GitHubPrHeader(state = GitHubPrLoadUi.Ready(state.header), copy = copy.header)
+    GitHubPrHeader(state = GitHubPrLoadUi.Ready(state.header), copy = copy.header, actions = actions.header)
     GitHubPrChecksSummary(state = GitHubPrLoadUi.Ready(state.checks), copy = copy.checks)
     GitHubPrReviewState(state = GitHubPrLoadUi.Ready(state.review), copy = copy.review)
     GitHubPrMergeButton(

@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequ
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.MergeChatSessionPullRequestUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.core.ui.cac.GitHubPrPositionUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
 import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -13,7 +14,6 @@ import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -81,23 +81,24 @@ class GitHubPrViewerViewModel
                 .launchIn(viewModelScope)
         }
 
-        private fun isLive(): Boolean = observeEntitlementState().value.toCacAccess() == CacAccess.Live
-
-        fun load(chatId: String?) {
-            if (!isLive()) return
+        fun load(
+            chatId: String?,
+            prNumber: Int?,
+        ) {
+            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) return
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
-                sessionPublisher.publish(GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat))
+                sessionPublisher.publish(GitHubPrViewerSession.Failed(GitHubPrViewerFailureUi.MissingChat, prNumber = prNumber))
                 return
             }
             val current = sessionPublisher.session.value
-            if (normalized == current.chatId && current !is GitHubPrViewerSession.Failed) {
+            if (normalized == current.chatId && prNumber == current.prNumber && current !is GitHubPrViewerSession.Failed) {
                 return
             }
             loadJob?.cancel()
-            sessionPublisher.publish(GitHubPrViewerSession.Loading(normalized))
-            loadJob = viewModelScope.launch { loadSession(normalized) }
+            sessionPublisher.publish(GitHubPrViewerSession.Loading(normalized, prNumber))
+            loadJob = viewModelScope.launch { loadSession(normalized, prNumber) }
         }
 
         fun onToggleExpanded(path: String) {
@@ -112,7 +113,7 @@ class GitHubPrViewerViewModel
         }
 
         fun onMerge() {
-            if (!isLive()) return
+            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) return
             val loaded = sessionPublisher.session.value as? GitHubPrViewerSession.Loaded ?: return
             if (loaded.merging || !loaded.detail.pullRequest.canMerge()) {
                 return
@@ -130,7 +131,7 @@ class GitHubPrViewerViewModel
                                     chatId = loaded.chatId,
                                     number = loaded.detail.pullRequest.ref.number,
                                     expandedPaths = loaded.expandedPaths,
-                                    expandAllIfUninitialized = false,
+                                    position = loaded.position,
                                 )
                             GitHubPrResult.InvalidInput,
                             GitHubPrResult.NotFound,
@@ -138,7 +139,13 @@ class GitHubPrViewerViewModel
                             GitHubPrResult.NoBoundRepository,
                             GitHubPrResult.NoHeadBranch,
                             is GitHubPrResult.Failure,
-                            -> failFromResult(loaded.chatId, result, GITHUB_PR_MERGE_OPERATION, "GitHub PR merge failed")
+                            -> failFromResult(
+                                loaded.chatId,
+                                result,
+                                GITHUB_PR_MERGE_OPERATION,
+                                "GitHub PR merge failed",
+                                loaded.detail.pullRequest.ref.number,
+                            )
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
@@ -149,42 +156,61 @@ class GitHubPrViewerViewModel
                             error,
                             "GitHub PR merge failed unexpectedly",
                         )
-                        fail(loaded.chatId, GitHubPrViewerFailureUi.DaemonError)
+                        fail(loaded.chatId, GitHubPrViewerFailureUi.DaemonError, loaded.detail.pullRequest.ref.number)
                     }
                 }
         }
 
-        private suspend fun onListedSuccess(
+        /**
+         * Numbered loads fetch the detail first (its failure mapping is
+         * unchanged), then best-effort fetch the list for the position
+         * subtitle (ENC-1428): a list failure leaves the detail loaded
+         * with no position. Legacy number-less loads resolve through the
+         * list: exactly one PR loads it, zero or many show Empty — no
+         * silent preferred selection remains.
+         */
+        private suspend fun loadSession(
             chatId: String,
-            requests: List<GitHubPullRequest>,
+            prNumber: Int?,
         ) {
-            val selected = requests.preferredPullRequest()
-            if (selected == null) {
-                if (sessionPublisher.session.value.chatId != chatId) return
-                sessionPublisher.publish(GitHubPrViewerSession.Empty(chatId))
-            } else {
-                loadDetail(
-                    chatId = chatId,
-                    number = selected.ref.number,
-                    expandedPaths = emptySet(),
-                    expandAllIfUninitialized = true,
-                )
+            if (prNumber != null) {
+                loadDetail(chatId = chatId, number = prNumber, expandedPaths = emptySet(), position = null)
+                if (sessionPublisher.session.value is GitHubPrViewerSession.Loaded) {
+                    publishPosition(chatId, prNumber)
+                }
+                return
+            }
+            when (val listed = fetchLinkedPullRequests(chatId)) {
+                null -> fail(chatId, GitHubPrViewerFailureUi.DaemonError, prNumber)
+                is GitHubPrResult.Success -> {
+                    if (sessionPublisher.session.value.chatId != chatId) return
+                    val single = listed.value.singleOrNull()
+                    if (single == null) {
+                        sessionPublisher.publish(GitHubPrViewerSession.Empty(chatId))
+                    } else {
+                        loadDetail(
+                            chatId = chatId,
+                            number = single.ref.number,
+                            expandedPaths = emptySet(),
+                            position = null,
+                        )
+                    }
+                }
+                is GitHubPrResult.MergeBlocked,
+                GitHubPrResult.InvalidInput,
+                GitHubPrResult.NotFound,
+                GitHubPrResult.NotConnected,
+                GitHubPrResult.NoBoundRepository,
+                GitHubPrResult.NoHeadBranch,
+                is GitHubPrResult.Failure,
+                -> failFromResult(chatId, listed, GITHUB_PR_LIST_LOAD_OPERATION, "GitHub PR list load failed", prNumber)
             }
         }
 
-        private suspend fun loadSession(chatId: String) {
+        /** Linked-list fetch (ENC-1428): null only after an unexpected exception was reported. */
+        private suspend fun fetchLinkedPullRequests(chatId: String): GitHubPrResult<List<GitHubPullRequest>>? =
             try {
-                when (val listed = fetchChatPullRequests(chatId)) {
-                    is GitHubPrResult.Success -> onListedSuccess(chatId, listed.value)
-                    is GitHubPrResult.MergeBlocked,
-                    GitHubPrResult.InvalidInput,
-                    GitHubPrResult.NotFound,
-                    GitHubPrResult.NotConnected,
-                    GitHubPrResult.NoBoundRepository,
-                    GitHubPrResult.NoHeadBranch,
-                    is GitHubPrResult.Failure,
-                    -> failFromResult(chatId, listed, GITHUB_PR_LIST_LOAD_OPERATION, "GitHub PR list load failed")
-                }
+                fetchChatPullRequests(chatId)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -194,7 +220,46 @@ class GitHubPrViewerViewModel
                     error,
                     "GitHub PR list load failed unexpectedly",
                 )
-                fail(chatId, GitHubPrViewerFailureUi.DaemonError)
+                null
+            }
+
+        /**
+         * Best-effort position publish (ENC-1428): any list failure keeps
+         * the loaded detail without a subtitle. Typed failures record one
+         * exceptional outcome like [failFromResult]; other non-success
+         * results stay unreported, matching the legacy list mapping.
+         */
+        private suspend fun publishPosition(
+            chatId: String,
+            number: Int,
+        ) {
+            val listed = fetchLinkedPullRequests(chatId) ?: return
+            if (listed is GitHubPrResult.Failure) {
+                if (sessionPublisher.session.value.chatId == chatId) {
+                    errorHandler.reportCacFailure(
+                        GITHUB_PR_LIST_LOAD_OPERATION,
+                        "GitHub PR list load failed",
+                        listed.diagnostic,
+                        listed.errorType,
+                    )
+                }
+            } else if (listed is GitHubPrResult.Success) {
+                val requests = listed.value
+                val index = requests.indexOfFirst { it.ref.number == number }
+                val position =
+                    if (index >= 0 && requests.size > 1) {
+                        GitHubPrPositionUi(index = index + 1, total = requests.size)
+                    } else {
+                        null
+                    }
+                val matching =
+                    (sessionPublisher.session.value as? GitHubPrViewerSession.Loaded)
+                        ?.takeIf {
+                            it.chatId == chatId && it.detail.pullRequest.ref.number == number
+                        }
+                if (position != null && matching != null) {
+                    sessionPublisher.publish(matching.copy(position = position))
+                }
             }
         }
 
@@ -202,22 +267,22 @@ class GitHubPrViewerViewModel
             chatId: String,
             number: Int,
             expandedPaths: Set<String>,
-            expandAllIfUninitialized: Boolean,
+            position: GitHubPrPositionUi?,
         ) {
             try {
                 when (val detail = fetchChatPullRequestDetail(chatId, number)) {
                     is GitHubPrResult.Success -> {
                         if (sessionPublisher.session.value.chatId != chatId) return
-                        val expanded =
-                            if (expandAllIfUninitialized) {
-                                detail.value.diffs.map { it.path }.toSet()
-                            } else {
-                                expandedPaths
-                            }
+                        // Resolve position at publish time (ENC-1428): a merge reload keeps a
+                        // position that landed while the merge was in flight.
+                        val current =
+                            (sessionPublisher.session.value as? GitHubPrViewerSession.Loaded)
+                                ?.takeIf { it.detail.pullRequest.ref.number == number }
                         sessionPublisher.publish(GitHubPrViewerSession.Loaded(
                                 chatId = chatId,
                                 detail = detail.value,
-                                expandedPaths = expanded,
+                                expandedPaths = expandedPaths,
+                                position = position ?: current?.position,
                             ),
                         )
                     }
@@ -228,7 +293,7 @@ class GitHubPrViewerViewModel
                     GitHubPrResult.NoBoundRepository,
                     GitHubPrResult.NoHeadBranch,
                     is GitHubPrResult.Failure,
-                    -> failFromResult(chatId, detail, GITHUB_PR_DETAIL_LOAD_OPERATION, "GitHub PR detail load failed")
+                    -> failFromResult(chatId, detail, GITHUB_PR_DETAIL_LOAD_OPERATION, "GitHub PR detail load failed", number)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -239,7 +304,7 @@ class GitHubPrViewerViewModel
                     error,
                     "GitHub PR detail load failed unexpectedly",
                 )
-                fail(chatId, GitHubPrViewerFailureUi.DaemonError)
+                fail(chatId, GitHubPrViewerFailureUi.DaemonError, number)
             }
         }
 
@@ -254,6 +319,7 @@ class GitHubPrViewerViewModel
             result: GitHubPrResult<*>,
             operationName: String,
             label: String,
+            prNumber: Int?,
         ) {
             if (sessionPublisher.session.value.chatId != chatId) return
             if (result is GitHubPrResult.Failure) {
@@ -265,7 +331,7 @@ class GitHubPrViewerViewModel
                 } else {
                     result.toFailure()
                 }
-            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId))
+            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId, prNumber))
         }
 
         private fun reportUnexpected(
@@ -285,9 +351,10 @@ class GitHubPrViewerViewModel
         private fun fail(
             chatId: String,
             reason: GitHubPrViewerFailureUi,
+            prNumber: Int?,
         ) {
             if (sessionPublisher.session.value.chatId != chatId) return
-            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId))
+            sessionPublisher.publish(GitHubPrViewerSession.Failed(reason, chatId, prNumber))
         }
 
     }
@@ -298,9 +365,6 @@ data class GitHubPrViewerUiState(
     val signedOut: Boolean = false,
     val screen: GitHubPrViewerScreenState = GitHubPrViewerScreenState.Loading,
 )
-
-private fun List<GitHubPullRequest>.preferredPullRequest(): GitHubPullRequest? =
-    firstOrNull { it.state == GitHubPullRequestState.OPEN } ?: firstOrNull()
 
 private fun GitHubPrResult<*>.toFailure(): GitHubPrViewerFailureUi =
     when (this) {
@@ -317,13 +381,16 @@ private fun GitHubPrResult<*>.toFailure(): GitHubPrViewerFailureUi =
 
 internal sealed interface GitHubPrViewerSession {
     val chatId: String?
+    val prNumber: Int?
 
     data class Loading(
         override val chatId: String? = null,
+        override val prNumber: Int? = null,
     ) : GitHubPrViewerSession
 
     data class Empty(
         override val chatId: String,
+        override val prNumber: Int? = null,
     ) : GitHubPrViewerSession
 
     data class Loaded(
@@ -331,11 +398,17 @@ internal sealed interface GitHubPrViewerSession {
         val detail: GitHubSessionPullRequestDetail,
         val expandedPaths: Set<String>,
         val merging: Boolean = false,
-    ) : GitHubPrViewerSession
+        /** 1-based list position for the subtitle switcher (ENC-1428); null when unknown or single. */
+        val position: GitHubPrPositionUi? = null,
+    ) : GitHubPrViewerSession {
+        override val prNumber: Int
+            get() = detail.pullRequest.ref.number
+    }
 
     data class Failed(
         val reason: GitHubPrViewerFailureUi,
         override val chatId: String? = null,
+        override val prNumber: Int? = null,
     ) : GitHubPrViewerSession
 }
 

@@ -202,7 +202,7 @@ internal fun ChatInputDock(
                     onStopClick = chatInputDockArgs.cacSessionActions.onSessionStopClick,
                     onDismiss = chatInputDockArgs.cacSessionActions.onSessionBannerDismiss,
                     onChangesClick = chatInputDockArgs.cacSessionActions.onChangesClick,
-                    onPrClick = chatInputDockArgs.cacSessionActions.onPullRequestClick,
+                    onPrClick = chatInputDockArgs.cacSessionActions.onPrsClick,
                     onStepsClick = chatInputDockArgs.cacSessionActions.onStepsClick,
                 ),
         )

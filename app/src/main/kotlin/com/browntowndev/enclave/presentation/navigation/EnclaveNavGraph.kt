@@ -106,10 +106,8 @@ private fun chatNavActions(
                 Routes.WORKING_DIFF.replace("{${ChatNavArgs.CHAT_ID}}", android.net.Uri.encode(chatId)),
             )
         },
-        onNavigateToPullRequest = { chatId ->
-            navController.navigate(
-                Routes.GITHUB_PR.replace("{${ChatNavArgs.CHAT_ID}}", android.net.Uri.encode(chatId)),
-            )
+        onNavigateToPullRequest = { chatId, prNumber ->
+            navController.navigate(Routes.gitHubPr(chatId, prNumber))
         },
     )
 
@@ -231,9 +229,7 @@ private fun androidx.navigation.NavGraphBuilder.enclaveNavHostGraph(
     workingDiffGraph(
         onNavigateBack = { navController.popBackStack() },
     )
-    gitHubPrGraph(
-        onNavigateBack = { navController.popBackStack() },
-    )
+    gitHubPrGraph(navController = navController)
     settingsNavGraph(navController)
     profileBuilderNavGraph(navController)
 }

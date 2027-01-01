@@ -45,6 +45,10 @@ import com.browntowndev.enclave.feature.chat.CacChangeRowUi
 import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
+import com.browntowndev.enclave.feature.chat.CacPrRowUi
+import com.browntowndev.enclave.feature.chat.CacPrSheetUiState
+import com.browntowndev.enclave.feature.chat.CacPrStateKindUi
+import com.browntowndev.enclave.feature.chat.CacPrTabUi
 import com.browntowndev.enclave.feature.chat.CacDockStepsUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
@@ -164,6 +168,9 @@ class CacSessionCoordinator
                     CacDockStepsUi(done = rows.count { it.kind == CacStepKindUi.DONE }, total = rows.size)
                 }
         private var dockPullRequests: CacDockPullRequestsUi? = null
+        // Retained PR rows (ENC-1428): one store fed by the same fetch as
+        // the pill; null means never loaded. Failure keeps the last rows.
+        private var dockPrRows: List<CacPrRowUi>? = null
         private var dockSignature: CacDockSignature? = null
         private var dockGeneration: Int = 0
         private var dockJob: Job? = null
@@ -465,13 +472,7 @@ class CacSessionCoordinator
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
             resetDock()
-            _uiState.update {
-                it.copy(
-                    banner = null,
-                    stepsSheet = CacStepsSheetUiState(),
-                    changesSheet = CacChangesSheetUiState(),
-                )
-            }
+            _uiState.update { it.copy(banner = null).resetCacSheets() }
         }
 
         /**
@@ -479,12 +480,10 @@ class CacSessionCoordinator
          * were already synced by the dock publish — then forces one refresh
          * cycle so the list is fresh. A no-op while no Steps pill is published.
          */
-        fun onStepsClick() {
-            if (_uiState.value.banner?.steps == null) return
-            _uiState.update { it.copy(stepsSheet = it.stepsSheet.copy(visible = true)) }
-            dockSignature = null
-            shared.lastBinding?.let { triggerDockRefresh(it) }
-        }
+        fun onStepsClick() =
+            openDockSheet(_uiState.value.banner?.steps != null) {
+                it.copy(stepsSheet = it.stepsSheet.copy(visible = true))
+            }
 
         /**
          * Changes pill tap (ENC-1427): flips sheet visibility — rows and
@@ -492,12 +491,34 @@ class CacSessionCoordinator
          * refresh cycle so the list is fresh. A no-op while no Changes
          * pill is published.
          */
-        fun onChangesClick() {
-            if (_uiState.value.banner?.changes == null) return
-            _uiState.update { it.copy(changesSheet = it.changesSheet.copy(visible = true)) }
+        fun onChangesClick() =
+            openDockSheet(_uiState.value.banner?.changes != null) {
+                it.copy(changesSheet = it.changesSheet.copy(visible = true))
+            }
+
+        /**
+         * Shared dock-sheet open (ENC-1428): flips visibility, then forces
+         * one refresh cycle so the list is fresh. [guard] is the caller's
+         * pill-presence (or binding-presence) check; rows were already
+         * synced by the dock publish.
+         */
+        private fun openDockSheet(
+            guard: Boolean,
+            update: (CacSessionUiState) -> CacSessionUiState,
+        ) {
+            if (!guard) return
+            _uiState.update(update)
             dockSignature = null
             shared.lastBinding?.let { triggerDockRefresh(it) }
         }
+
+        /** Full dock-sheet reset (ENC-1428): every sheet hidden with no retained rows. */
+        private fun CacSessionUiState.resetCacSheets(): CacSessionUiState =
+            copy(
+                stepsSheet = CacStepsSheetUiState(),
+                changesSheet = CacChangesSheetUiState(),
+                prSheet = CacPrSheetUiState(),
+            )
 
         /** Changes sheet dismissed (ENC-1427): hides only; retained rows serve the next open. */
         fun onChangesSheetDismiss() {
@@ -510,19 +531,54 @@ class CacSessionCoordinator
          */
         fun onChangesSheetFileClick() = onChangesSheetDismiss()
 
-        /** Full changes-sheet reset for chat/session switches (ENC-1427): hidden, no rows, not clean. */
-        private fun resetChangesSheetState() {
-            _uiState.update { it.copy(changesSheet = CacChangesSheetUiState()) }
-        }
-
         /** Steps sheet dismissed (ENC-1426): hides only; retained rows serve the next open. */
         fun onStepsSheetDismiss() {
             _uiState.update { it.copy(stepsSheet = it.stepsSheet.copy(visible = false)) }
         }
 
-        /** Full sheet reset for chat/session switches (ENC-1426): hidden, no rows, no branch. */
-        private fun resetStepsSheetState() {
-            _uiState.update { it.copy(stepsSheet = CacStepsSheetUiState()) }
+        /**
+         * PRs pill tap (ENC-1428): exactly one retained PR navigates
+         * straight to its detail; any other count opens the list sheet.
+         * A no-op while no PRs pill is published.
+         */
+        fun onPrsClick(navigateToPullRequest: (Int) -> Unit) {
+            if (_uiState.value.banner?.pullRequests == null) return
+            val rows = dockPrRows.orEmpty()
+            if (rows.size == 1) {
+                navigateToPullRequest(rows.single().number)
+            } else {
+                openPrSheet()
+            }
+        }
+
+        /**
+         * Opens the PR sheet with the retained rows, then forces one
+         * refresh cycle so the list is fresh. Shared by the dock pill
+         * (many/zero PRs) and the detail switcher return (ENC-1428).
+         * A no-op until a binding has loaded: publishBanner refreshes on
+         * binding arrival, which syncs rows for the next open.
+         */
+        fun openPrSheet() =
+            openDockSheet(shared.lastBinding != null) {
+                it.copy(prSheet = it.prSheet.copy(visible = true))
+            }
+
+        /** PR sheet dismissed (ENC-1428): hides and resets the tab; retained rows serve the next open. */
+        fun onPrSheetDismiss() {
+            _uiState.update {
+                it.copy(prSheet = it.prSheet.copy(visible = false, selectedTab = CacPrTabUi.ALL))
+            }
+        }
+
+        /**
+         * PR-sheet row tap (ENC-1428): dismisses (with the tab reset);
+         * navigation to the detail is the caller's next step in the same tap.
+         */
+        fun onPrSheetRowClick() = onPrSheetDismiss()
+
+        /** PR sheet tab selection (ENC-1428): presentation-only; filtering derives from the retained rows. */
+        fun onPrSheetTabSelected(tab: CacPrTabUi) {
+            _uiState.update { it.copy(prSheet = it.prSheet.copy(selectedTab = tab)) }
         }
 
         /**
@@ -557,12 +613,10 @@ class CacSessionCoordinator
             shared.lastBinding = binding
             if (binding == null) {
                 resetDock()
-                resetStepsSheetState()
-                resetChangesSheetState()
+                _uiState.update { it.resetCacSheets() }
             } else if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) {
                 clearDockCounts()
-                resetStepsSheetState()
-                resetChangesSheetState()
+                _uiState.update { it.resetCacSheets() }
                 dockChatId = binding.chatId
                 dockSessionId = binding.sessionId
             }
@@ -612,6 +666,7 @@ class CacSessionCoordinator
             dockStepsSnapshotPending = false
             dockStepRows = emptyList()
             dockPullRequests = null
+            dockPrRows = null
         }
 
         private fun resetDock() {
@@ -726,13 +781,14 @@ class CacSessionCoordinator
             }
             if (pullRequests != null) {
                 // A successful empty list clears the branch label too; a
-                // failed fetch retains the last good branch.
+                // failed fetch retains the last good branch and rows.
                 dockBranch = newBranch
                 dockPullRequests =
                     CacDockPullRequestsUi(
                         total = pullRequests.size,
                         open = pullRequests.count { it.state == GitHubPullRequestState.OPEN },
                     )
+                dockPrRows = pullRequests.map { it.toPrRowUi() }
             }
             if (state != null) {
                 applyDockSteps(state.todos, branchChanged)
@@ -767,6 +823,7 @@ class CacSessionCoordinator
                                 rows = dockChangeRows ?: emptyList(),
                                 clean = dockChangeRows?.isEmpty() == true,
                             ),
+                        prSheet = state.prSheet.copy(rows = dockPrRows ?: emptyList()),
                     )
                 if (docked != null && state.access == CacAccessUi.Live && state.banner != null) {
                     next = next.copy(banner = docked)
@@ -862,6 +919,24 @@ private fun CacWorkingDiffFile.toChangeRowUi(): CacChangeRowUi =
         path = path,
         fileName = path.substringAfterLast('/'),
         directory = path.substringBeforeLast('/', "").takeIf { it.isNotBlank() },
+        additions = additions,
+        deletions = deletions,
+    )
+
+/**
+ * Session PR to PR-sheet row (ENC-1428), derived once here so no domain
+ * type reaches the sheet: an open draft is its own kind, never Open.
+ */
+private fun GitHubPullRequest.toPrRowUi(): CacPrRowUi =
+    CacPrRowUi(
+        number = ref.number,
+        title = title,
+        stateKind =
+            when (state) {
+                GitHubPullRequestState.OPEN -> if (isDraft) CacPrStateKindUi.DRAFT else CacPrStateKindUi.OPEN
+                GitHubPullRequestState.MERGED -> CacPrStateKindUi.MERGED
+                GitHubPullRequestState.CLOSED -> CacPrStateKindUi.CLOSED
+            },
         additions = additions,
         deletions = deletions,
     )

@@ -15,10 +15,12 @@ import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrMergeContentUi
+import com.browntowndev.enclave.core.ui.cac.GitHubPrPositionUi
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacConnectionDiagnostic
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestRef
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -32,6 +34,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -69,7 +72,7 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
             assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.content.header.title)
@@ -77,11 +80,77 @@ class GitHubPrViewerViewModelTest {
         }
 
     @Test
+    fun numberedLoad_filesStartCollapsed() =
+        runTest {
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
+            advanceUntilIdle()
+            val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertTrue(ready.content.rows.isNotEmpty())
+            assertTrue(ready.content.rows.none { it.expanded })
+        }
+
+    @Test
+    fun numberedLoad_amongMany_showsListPosition() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, 44)
+            advanceUntilIdle()
+            val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(44, ready.content.header.number)
+            assertEquals(GitHubPrPositionUi(index = 2, total = 2), ready.content.header.position)
+        }
+
+    @Test
+    fun numberedLoad_listFailure_keepsDetailWithoutPosition() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            port.linkedFetchFailure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
+            advanceUntilIdle()
+            val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.content.header.title)
+            assertNull(ready.content.header.position)
+        }
+
+    @Test
+    fun nullNumber_singleLinked_loadsIt() =
+        runTest {
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, null)
+            advanceUntilIdle()
+            val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrFixtures.mergeReadyRef.number, ready.content.header.number)
+            assertNull(ready.content.header.position)
+        }
+
+    @Test
+    fun nullNumber_manyLinked_showsEmpty() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, null)
+            advanceUntilIdle()
+            assertEquals(
+                GitHubPrViewerScreenState.Empty,
+                viewModel.uiState.value.screen,
+            )
+        }
+
+    @Test
     fun emptySession_loadsEmptyState() =
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.EMPTY_CHAT_ID, GitHubPrFixtures.EMPTY_SESSION_ID)
-            viewModel.load(GitHubPrFixtures.EMPTY_CHAT_ID)
+            viewModel.load(GitHubPrFixtures.EMPTY_CHAT_ID, null)
             advanceUntilIdle()
             assertEquals(
                 GitHubPrViewerScreenState.Empty,
@@ -94,7 +163,7 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             viewModel.onMerge()
             advanceUntilIdle()
@@ -108,7 +177,7 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             viewModel.onMerge()
             viewModel.onMerge()
@@ -119,19 +188,36 @@ class GitHubPrViewerViewModelTest {
         }
 
     @Test
-    fun mergeRefresh_keepsCollapsedDiffsCollapsed() =
+    fun mergeRefresh_keepsExpansionState() =
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             val path = GitHubPrFixtures.mergeReadyDiffs.first().path
             viewModel.onToggleExpanded(path)
             viewModel.onMerge()
             advanceUntilIdle()
             val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
-            val collapsed = ready.content.rows.first { it.path == path }
-            assertFalse(collapsed.expanded)
+            val expanded = ready.content.rows.first { it.path == path }
+            assertTrue(expanded.expanded)
+            assertTrue(ready.content.rows.filter { it.path != path }.none { it.expanded })
+        }
+
+    @Test
+    fun mergeRefresh_reloadsSameNumberWithPosition() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
+            advanceUntilIdle()
+            viewModel.onMerge()
+            advanceUntilIdle()
+            val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrFixtures.mergeReadyRef.number, ready.content.header.number)
+            assertEquals(GitHubPrLifecycleUi.Merged, ready.content.header.state)
+            assertEquals(GitHubPrPositionUi(index = 1, total = 2), ready.content.header.position)
         }
 
     @Test
@@ -140,16 +226,16 @@ class GitHubPrViewerViewModelTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             port.throwUnexpected = true
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             assertEquals(
                 GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.DaemonError),
                 viewModel.uiState.value.screen,
             )
             val request = errorHandler.handledRequests.single()
-            assertEquals("chat.githubpr.list.load", request.operationName)
+            assertEquals("chat.githubpr.detail.load", request.operationName)
             assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
-            assertEquals("GitHub PR list load failed unexpectedly", request.devMessage)
+            assertEquals("GitHub PR detail load failed unexpectedly", request.devMessage)
             assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
             assertTrue(request.cause is IllegalStateException)
         }
@@ -161,7 +247,7 @@ class GitHubPrViewerViewModelTest {
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             port.failure =
                 GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, null)
             advanceUntilIdle()
             assertEquals(
                 GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.DaemonError),
@@ -178,12 +264,62 @@ class GitHubPrViewerViewModelTest {
         }
 
     @Test
+    fun numberedLoad_typedListFailure_recordsExceptionalAndKeepsDetail() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            port.linkedFetchFailure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.TRANSPORT_IO, OperationErrorType.HTTP_5XX)
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
+            advanceUntilIdle()
+            val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.content.header.title)
+            assertNull(ready.content.header.position)
+            val request = errorHandler.handledRequests.single()
+            assertEquals("chat.githubpr.list.load", request.operationName)
+            assertEquals(FailureClassification.EXCEPTIONAL, request.classification)
+            assertEquals(OperationErrorType.HTTP_5XX, request.errorType)
+            assertTrue(request.devMessage.orEmpty().contains(CacConnectionDiagnostic.TRANSPORT_IO.name))
+        }
+
+    @Test
+    fun mergeDuringPositionFetch_keepsSwitcherPosition() =
+        runTest {
+            seedSecondLinkedPullRequest()
+            val linkedGate = CompletableDeferred<Unit>()
+            port.linkedFetchGate = linkedGate
+            collectUiState()
+            seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
+            advanceUntilIdle()
+            var ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertNull(ready.content.header.position)
+
+            val detailGate = CompletableDeferred<Unit>()
+            port.detailFetchGate = detailGate
+            viewModel.onMerge()
+            runCurrent()
+            // Position lands while the merge reload is in flight.
+            linkedGate.complete(Unit)
+            runCurrent()
+            ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrPositionUi(index = 1, total = 2), ready.content.header.position)
+
+            detailGate.complete(Unit)
+            advanceUntilIdle()
+            ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
+            assertEquals(GitHubPrLifecycleUi.Merged, ready.content.header.state)
+            assertEquals(GitHubPrPositionUi(index = 1, total = 2), ready.content.header.position)
+        }
+
+    @Test
     fun detailUnexpectedFailure_reportsExceptional_uiStateUnchanged() =
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             port.throwOnDetail = true
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             assertEquals(
                 GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.DaemonError),
@@ -201,7 +337,7 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             assertTrue(errorHandler.handledRequests.isEmpty())
             port.throwUnexpected = true
@@ -224,8 +360,8 @@ class GitHubPrViewerViewModelTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.EMPTY_CHAT_ID, GitHubPrFixtures.EMPTY_SESSION_ID)
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.EMPTY_CHAT_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.EMPTY_CHAT_ID, null)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
             assertEquals(GitHubPrFixtures.mergeReadyPullRequest.title, ready.content.header.title)
@@ -243,7 +379,7 @@ class GitHubPrViewerViewModelTest {
             )
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, blockedSessionId)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeBlockedRef.number)
             advanceUntilIdle()
             viewModel.onMerge()
             advanceUntilIdle()
@@ -260,7 +396,7 @@ class GitHubPrViewerViewModelTest {
             collectUiState()
             runCurrent()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             assertEquals(CacAccessUi.Hidden, viewModel.uiState.value.access)
             assertTrue(viewModel.uiState.value.signedOut)
@@ -276,7 +412,7 @@ class GitHubPrViewerViewModelTest {
             collectUiState()
             runCurrent()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             assertEquals(CacAccessUi.Paywall, viewModel.uiState.value.access)
             assertFalse(viewModel.uiState.value.signedOut)
@@ -289,7 +425,7 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
             assertEquals(GitHubPrMergeContentUi.Ready, ready.content.merge)
@@ -307,7 +443,7 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
             assertEquals(GitHubPrMergeContentUi.Ready, ready.content.merge)
@@ -327,7 +463,7 @@ class GitHubPrViewerViewModelTest {
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
             val gate = CompletableDeferred<Unit>()
             port.linkedFetchGate = gate
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             runCurrent()
             assertEquals(1, port.linkedFetchCount)
             entitlementPort.setEntitlementState(EntitlementState.SignedOut)
@@ -343,7 +479,7 @@ class GitHubPrViewerViewModelTest {
         runTest {
             collectUiState()
             seedBinding(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.SESSION_ID)
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             assertEquals(1, port.linkedFetchCount)
             assertTrue(viewModel.uiState.value.screen is GitHubPrViewerScreenState.Ready)
@@ -351,7 +487,7 @@ class GitHubPrViewerViewModelTest {
             runCurrent()
             entitlementPort.setEntitlementState(EntitlementState.Entitled())
             runCurrent()
-            viewModel.load(GitHubPrFixtures.CHAT_ID)
+            viewModel.load(GitHubPrFixtures.CHAT_ID, GitHubPrFixtures.mergeReadyRef.number)
             advanceUntilIdle()
             assertEquals(2, port.linkedFetchCount)
             val ready = viewModel.uiState.value.screen as GitHubPrViewerScreenState.Ready
@@ -362,13 +498,26 @@ class GitHubPrViewerViewModelTest {
     fun missingChat_isFailed() =
         runTest {
             collectUiState()
-            viewModel.load(null)
+            viewModel.load(null, null)
             advanceUntilIdle()
             assertEquals(
                 GitHubPrViewerScreenState.Failed(GitHubPrViewerFailureUi.MissingChat),
                 viewModel.uiState.value.screen,
             )
         }
+
+    /** Links a second PR (#44) after the seeded #42 on the default session. */
+    private fun seedSecondLinkedPullRequest() {
+        port.seed(
+            GitHubPrFixtures.SESSION_ID,
+            GitHubPrFixtures.mergeReadyPullRequest.copy(
+                ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 44),
+                title = "Second linked PR",
+            ),
+            GitHubPrFixtures.mergeReadyDiffs,
+            GitHubPrFixtures.passingChecksAndReview,
+        )
+    }
 
     private fun TestScope.collectUiState() {
         backgroundScope.launch { viewModel.uiState.collect { } }
@@ -390,4 +539,3 @@ class GitHubPrViewerViewModelTest {
         )
     }
 }
-
