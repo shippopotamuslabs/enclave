@@ -1,6 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
+import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
@@ -10,6 +12,7 @@ import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -256,6 +259,177 @@ class EnabledModelsUiStateTest {
 
         assertEquals(listOf("Default"), state.cloud.models.single { it.id == "openai/gpt-5" }.assignedSlotLabels)
         assertTrue(state.cloud.models.single { it.id == "deepseek/deepseek-chat-v3.1" }.assignedSlotLabels.isEmpty())
+    }
+
+    // ENC-1461: an assigned + enabled row renders its switch disabled so the
+    // user cannot tap-and-snapback; assigned + disabled stays toggleable.
+    @Test
+    fun `cloud assigned enabled row has disabled toggle and unassigned does not`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels =
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.DEFAULT,
+                            source = ModelSource.PROVIDED,
+                            providedModelId = "openai/gpt-5",
+                        ),
+                    ),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        assertTrue(state.cloud.models.single { it.id == "openai/gpt-5" }.isToggleDisabled)
+        assertFalse(state.cloud.models.single { it.id == "deepseek/deepseek-chat-v3.1" }.isToggleDisabled)
+    }
+
+    @Test
+    fun `cloud assigned disabled row keeps enabled toggle`() {
+        val state =
+            buildEnabledModelsUiState(
+                enabledState =
+                    EnabledModelsState(
+                        enabledModelIds = setOf("deepseek/deepseek-chat-v3.1"),
+                        isSeeded = true,
+                    ),
+                transient = EnabledModelsTransientState(),
+                defaultModels =
+                    listOf(
+                        DefaultModelAssignment(
+                            modelType = ModelType.DEFAULT,
+                            source = ModelSource.PROVIDED,
+                            providedModelId = "openai/gpt-5",
+                        ),
+                    ),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+            )
+
+        val assigned = state.cloud.models.single { it.id == "openai/gpt-5" }
+        assertFalse(assigned.isEnabled)
+        assertFalse(assigned.isToggleDisabled)
+    }
+
+    @Test
+    fun `byok assigned enabled row has disabled toggle and assigned disabled does not`() {
+        val assignments =
+            listOf(
+                DefaultModelAssignment.fromTarget(
+                    ModelType.DEFAULT,
+                    DefaultModelTarget.Api(ApiModelConfigurationId("cfg-or-1")),
+                ),
+            )
+        val enabledState =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = assignments,
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokCatalog = byokCatalog,
+            )
+        assertTrue(enabledState.byok.models.single { it.id == "cfg-or-1" }.isToggleDisabled)
+        assertFalse(enabledState.byok.models.single { it.id == "cfg-or-2" }.isToggleDisabled)
+
+        val disabledState =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = assignments,
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                byokState =
+                    com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState(
+                        enabledConfigIds = setOf("cfg-or-2"),
+                        isSeeded = true,
+                    ),
+                byokCatalog = byokCatalog,
+            )
+        val assigned = disabledState.byok.models.single { it.id == "cfg-or-1" }
+        assertFalse(assigned.isEnabled)
+        assertFalse(assigned.isToggleDisabled)
+    }
+
+    @Test
+    fun `local assigned enabled row has disabled toggle and assigned disabled does not`() {
+        val assignments =
+            listOf(
+                DefaultModelAssignment(
+                    modelType = ModelType.DEFAULT,
+                    source = null,
+                    localConfigId =
+                        com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId("loc-1"),
+                ),
+            )
+        val enabledState =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = assignments,
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                localState =
+                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                        enabledConfigIds = setOf("loc-1"),
+                        isSeeded = true,
+                    ),
+                localCatalog = localCatalogEntries,
+            )
+        assertTrue(enabledState.local.models.single { it.id == "loc-1" }.isToggleDisabled)
+        assertFalse(enabledState.local.models.single { it.id == "loc-2" }.isToggleDisabled)
+
+        val disabledState =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(),
+                transient = EnabledModelsTransientState(),
+                defaultModels = assignments,
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                localState =
+                    com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState(
+                        enabledConfigIds = setOf("loc-2"),
+                        isSeeded = true,
+                    ),
+                localCatalog = localCatalogEntries,
+            )
+        val assigned = disabledState.local.models.single { it.id == "loc-1" }
+        assertFalse(assigned.isEnabled)
+        assertFalse(assigned.isToggleDisabled)
+    }
+
+    @Test
+    fun `media rows never have a disabled toggle`() {
+        val mediaState =
+            buildEnabledModelsUiState(
+                enabledState = EnabledModelsState(isSeeded = true),
+                transient = EnabledModelsTransientState(sourceTab = EnabledModelsSourceTabUi.MEDIA),
+                defaultModels = emptyList(),
+                catalog = catalog,
+                defaultEnabledIds = defaultEnabledIds,
+                mediaState =
+                    ProvidedMediaEnabledModelsState(
+                        enabledModelIds = setOf("fal-ai/flux-2-pro"),
+                        isSeeded = true,
+                    ),
+                mediaCatalogState =
+                    ProvidedMediaCatalogLoadState.Loaded(
+                        listOf(
+                            DiscoveredApiModel(
+                                id = "fal-ai/flux-2-pro",
+                                name = "FLUX.2 Pro",
+                                category = "text-to-image",
+                                tasks = setOf(MediaTask.TEXT_TO_IMAGE),
+                            ),
+                        ),
+                    ),
+            )
+
+        val row = mediaState.media.rows.models.single()
+        assertTrue(row.isEnabled)
+        assertFalse(row.isToggleDisabled)
+        assertFalse(toMediaSearchRowUi(DiscoveredApiModel(id = "fal-ai/x", tasks = setOf(MediaTask.TEXT_TO_IMAGE))).isToggleDisabled)
     }
 
     @Test

@@ -128,6 +128,8 @@ data class EnabledModelUi(
     val categoryLabel: String = "",
     /** 1-based rank badge when displayed inside the Trending section. */
     val trendingRank: Int? = null,
+    /** True when an assigned + enabled row renders its switch disabled (ENC-1461). */
+    val isToggleDisabled: Boolean = false,
 )
 
 /** Explicit state of the server-side Fal search section on the Media tab. */
