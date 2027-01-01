@@ -4,22 +4,18 @@ import com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
 import com.browntowndev.enclave.application.usecase.byok.failureOrNull
-import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
-import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
 import com.browntowndev.enclave.application.usecase.settings.SeedEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
-import com.browntowndev.enclave.core.ui.component.assignment.toApiPresetDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
@@ -55,11 +51,12 @@ internal const val PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS = 5_000L
 internal const val PROVIDED_PICK_ATTEMPTS = 2
 
 /**
- * Completion step for onboarding: age and terms, API assignment, deferred TTS
- * and media saves, then the navigate-to-chat event. Extracted from
+ * Completion step for onboarding: age and terms, the Enclave Cloud
+ * Provided default seed, deferred TTS and media saves, then the
+ * navigate-to-chat event. Extracted from
  * [OnboardingViewModel] so that class stays under the LargeClass threshold.
  */
-// ENC-1438 (LongParameterList): constructor takes the onboarding state flow, event channel, and scope plus confirm-age, automatic-error-tracking, complete-onboarding, bulk-assign, TTS/default-model, flow-mode, roster/seed, and entitlement use cases; each is a distinct port wired at the ViewModel provision site
+// ENC-1438 (LongParameterList): constructor takes the onboarding state flow, event channel, and scope plus confirm-age, automatic-error-tracking, complete-onboarding, TTS/default-model, flow-mode, roster/seed, and entitlement use cases; each is a distinct port wired at the ViewModel provision site
 @Suppress("LongParameterList")
 internal class OnboardingCompletionCoordinator(
     private val uiState: MutableStateFlow<OnboardingUiState>,
@@ -68,12 +65,10 @@ internal class OnboardingCompletionCoordinator(
     private val confirmAge: ConfirmAgeUseCase,
     private val setAutomaticErrorTracking: SetAutomaticErrorTrackingUseCase,
     private val completeOnboarding: CompleteOnboardingUseCase,
-    private val bulkAssignApiProviderUseCase: BulkAssignApiProviderUseCase,
     private val saveTtsProviderUseCase: SaveTtsProviderUseCase,
     private val setDefaultModelUseCase: SetDefaultModelUseCase,
     private val getDefaultModelsUseCase: GetDefaultModelsUseCase,
     private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase,
-    private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase,
     private val mediaCoordinator: OnboardingMediaCoordinator,
     private val observeProvidedRoster: ObserveProvidedRosterUseCase,
     private val seedEnabledModels: SeedEnabledModelsUseCase,
@@ -105,59 +100,13 @@ internal class OnboardingCompletionCoordinator(
 
             if (!saveCompletionSteps(latestState)) return@launch
 
-            skipOptionalSetupIfNeeded(latestState)
-
             completeOnboarding()
             uiState.update { it.copy(isSaving = false, saveError = null) }
             events.send(OnboardingEvent.NavigateToChat)
         }
     }
 
-    private suspend fun assignSelectedProviderIfNeeded(latestState: OnboardingUiState): Boolean {
-        if (latestState.selectedModelChoice != ModelChoice.API) {
-            return true
-        }
-        if (!latestState.hasSelectedProvider) {
-            uiState.update { it.copy(isSaving = false, saveError = "No provider selected") }
-            return false
-        }
-        val provider = latestState.apiModelAssetDraft.provider.toDomain()
-        val credentials =
-            ApiCredentials(
-                id =
-                    com.browntowndev.enclave.domain.model.config
-                        .ApiCredentialsId(""),
-                displayName = provider.name,
-                provider = provider,
-                baseUrl = latestState.apiModelAssetDraft.baseUrl?.takeIf { it.isNotBlank() },
-                credentialAlias = provider.name.lowercase(),
-            )
-        val result =
-            bulkAssignApiProviderUseCase(
-                credentials = credentials,
-                apiKey = latestState.apiKey,
-                presetDraft =
-                    latestState.apiModelPresetDraft
-                        .copy(
-                            displayName =
-                                latestState.apiModelPresetDraft.displayName
-                                    .ifBlank { latestState.apiModelPresetDraft.modelId },
-                        ).toApiPresetDraft(),
-            )
-        if (result.isFailure) {
-            reportFailure(
-                operationName = "onboarding.provider.assign",
-                userMessage = "Failed to save provider",
-                cause = result.exceptionOrNull(),
-                devMessage = "onboarding_provider_assign_failed",
-            )
-            return false
-        }
-        return true
-    }
-
     private suspend fun saveCompletionSteps(latestState: OnboardingUiState): Boolean {
-        if (!assignSelectedProviderIfNeeded(latestState)) return false
         if (!seedProvidedDefaultIfEntitled(latestState)) return false
         if (!saveDeferredTtsIfConfigured(latestState)) return false
         if (!saveDeferredMediaConfigured(latestState)) return false
@@ -310,42 +259,9 @@ internal class OnboardingCompletionCoordinator(
         return true
     }
 
-    private suspend fun skipOptionalSetupIfNeeded(latestState: OnboardingUiState) {
-        if (latestState.selectedModelChoice == ModelChoice.SET_UP_LATER) {
-            // Skipping is best-effort and never blocks completion: a missing
-            // catalog or decision-store failure leaves stored decisions untouched.
-            try {
-                skipOnboardingOptionalSetup()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                errorHandler.handleOnboardingFailure(
-                    operationName = "onboarding.optionalSetup.skip",
-                    userMessage = "",
-                    cause = e,
-                    devMessage = "onboarding_optional_setup_skip_failed",
-                )
-            }
-        }
-    }
-
     internal suspend fun refreshFlowMode() {
         val flowMode = resolveOnboardingFlowModeUseCase().toUi()
-        uiState.update { state ->
-            state.copy(
-                flowMode = flowMode,
-                selectedModelChoice =
-                    when (flowMode) {
-                        OnboardingFlowModeUi.RESTORED -> ModelChoice.RESTORED
-                        OnboardingFlowModeUi.FULL ->
-                            if (state.selectedModelChoice == ModelChoice.RESTORED) {
-                                ModelChoice.UNDECIDED
-                            } else {
-                                state.selectedModelChoice
-                            }
-                    },
-            )
-        }
+        uiState.update { it.copy(flowMode = flowMode) }
     }
 
     private fun reportFailure(

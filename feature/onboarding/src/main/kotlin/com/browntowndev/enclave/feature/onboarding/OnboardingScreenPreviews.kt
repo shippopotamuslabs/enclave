@@ -16,10 +16,7 @@ internal fun OnboardingScreenDarkPreview() {
     OnboardingScreenPreview(
         darkTheme = true,
         uiState =
-            OnboardingUiState(
-                currentStep = 1,
-                selectedModelChoice = ModelChoice.LOCAL,
-            ),
+            OnboardingUiState(currentStep = 1),
     )
 }
 

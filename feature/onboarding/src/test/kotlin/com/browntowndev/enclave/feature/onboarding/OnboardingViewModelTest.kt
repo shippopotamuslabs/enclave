@@ -39,26 +39,18 @@ import com.browntowndev.enclave.core.testing.FakeQnnModelDirectoryPort
 import com.browntowndev.enclave.core.testing.FakeUtilityModelFile
 import com.browntowndev.enclave.core.testing.FakeFetchApiProviderModelsUseCase
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
-import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiReasoningEffortUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaCapabilityUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaProviderAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.MediaTaskUi
 import com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi
-import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
-import com.browntowndev.enclave.core.ui.component.byok.ModelSortOption
 import com.browntowndev.enclave.application.usecase.byok.EnabledModelsGuard
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelOutcome
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SeedEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseCase
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
-import com.browntowndev.enclave.domain.model.inference.DeepSeekEndpoint
-import com.browntowndev.enclave.domain.model.inference.ZaiEndpoint
 import com.browntowndev.enclave.core.testing.FakeMediaProviderPort
 import com.browntowndev.enclave.core.testing.FakeModelConfigFetcher
 import com.browntowndev.enclave.core.testing.FakeOptionalPackDecisionPort
@@ -68,10 +60,7 @@ import com.browntowndev.enclave.core.testing.FakeTtsProviderPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.download.ModelPackTestFixtures
-import com.browntowndev.enclave.domain.model.download.OptionalPackDecision
-import com.browntowndev.enclave.domain.model.download.ParsedModelCatalog
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogResult
-import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
@@ -79,25 +68,17 @@ import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.onboarding.OnboardingFlowMode
-import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
-import com.browntowndev.enclave.application.port.download.OptionalPackDecisionPort
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
-import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
-import com.browntowndev.enclave.domain.usecase.usecase.FakeBulkAssignApiProviderUseCase
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.browntowndev.enclave.domain.model.auth.AccountPresenceChoice
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -112,50 +93,12 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 
-/** Fetch fake that suspends until [gate] completes, so tests can mutate inputs mid-flight. */
-private class GatedFetchApiProviderModelsUseCase(
-    private val gatedResult: ApiModelCatalogResult,
-) : FetchApiProviderModelsUseCase {
-    val gate = CompletableDeferred<Unit>()
-
-    override suspend fun invoke(
-        provider: ApiProvider,
-        currentApiKey: String,
-        credentialAlias: String?,
-        baseUrl: String?,
-    ): ApiModelCatalogResult {
-        gate.await()
-        return gatedResult
-    }
-}
-
-/** Decision store whose writes fail, for best-effort optional-setup skip coverage (ENC-860). */
-private class FailingOptionalPackDecisionPort : OptionalPackDecisionPort {
-    override fun observeDecisions(): Flow<Map<String, OptionalPackDecision>> = flowOf(emptyMap())
-
-    override suspend fun getDecisions(): Map<String, OptionalPackDecision> = emptyMap()
-
-    override suspend fun getDecision(packId: String): OptionalPackDecision = OptionalPackDecision.NOT_CHOSEN
-
-    override suspend fun setDecision(
-        packId: String,
-        decision: OptionalPackDecision,
-    ) {
-        throw IllegalStateException("decision store unavailable")
-    }
-
-    override suspend fun setDecisions(decisions: Map<String, OptionalPackDecision>) {
-        throw IllegalStateException("decision store unavailable")
-    }
-}
-
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
 class OnboardingViewModelTest {
     private lateinit var fakeSettingsRepository: FakeSettingsPort
     private lateinit var fakeAuthManager: FakeAuthManager
     private lateinit var fakeEntitlementPort: FakeEntitlementPort
-    private lateinit var fakeBulkAssign: FakeBulkAssignApiProviderUseCase
 
     // ENC-28: fakes from :core:support:testing; the real use cases run over them.
     private lateinit var fakeTtsRepository: FakeTtsProviderPort
@@ -171,7 +114,6 @@ class OnboardingViewModelTest {
     private lateinit var fakeEnabledModelsPort: FakeEnabledModelsPort
     private lateinit var fakeModelConfigFetcher: FakeModelConfigFetcher
     private lateinit var fakeOptionalPackDecisions: FakeOptionalPackDecisionPort
-    private lateinit var skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
     private val errorHandler = FakeViewModelErrorHandler()
 
     private lateinit var viewModel: OnboardingViewModel
@@ -181,7 +123,6 @@ class OnboardingViewModelTest {
         fakeSettingsRepository = FakeSettingsPort()
         fakeAuthManager = FakeAuthManager()
         fakeEntitlementPort = FakeEntitlementPort()
-        fakeBulkAssign = FakeBulkAssignApiProviderUseCase()
         fakeTtsRepository = FakeTtsProviderPort()
         fakeMediaRepository = FakeMediaProviderPort()
         // Default: discovery returns an empty catalog.
@@ -196,16 +137,12 @@ class OnboardingViewModelTest {
         fakeEnabledModelsPort = FakeEnabledModelsPort()
         fakeModelConfigFetcher = FakeModelConfigFetcher()
         fakeOptionalPackDecisions = FakeOptionalPackDecisionPort()
-        skipOnboardingOptionalSetup =
-            SkipOnboardingOptionalSetupUseCase(fakeModelConfigFetcher, fakeOptionalPackDecisions)
-
         viewModel =
             OnboardingViewModel(
                 completionDeps = OnboardingCompletionDeps(
                 confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
                 setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
                 completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                bulkAssignApiProviderUseCase = fakeBulkAssign,
                 saveTtsProviderUseCase = saveTts,
                 ),
                 discoveryDeps = OnboardingDiscoveryDeps(
@@ -214,7 +151,6 @@ class OnboardingViewModelTest {
                 setDefaultModelUseCase = fakeSetDefaultModel,
                 getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                 resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 observeProvidedRoster =
                         ObserveProvidedRosterUseCase(
                             FakeProvidedCatalogPort(
@@ -251,8 +187,6 @@ class OnboardingViewModelTest {
                         setModelEnabled = setModelEnabledUseCase(),
                 ),
                 connectionDeps = OnboardingConnectionDeps(
-                testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
-                applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                 ),
                 accountDeps = accountDeps(),
@@ -392,7 +326,6 @@ class OnboardingViewModelTest {
                     confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
                     setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
                     completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                    bulkAssignApiProviderUseCase = fakeBulkAssign,
                     saveTtsProviderUseCase = saveTts,
                 ),
             discoveryDeps =
@@ -402,7 +335,6 @@ class OnboardingViewModelTest {
                     setDefaultModelUseCase = setDefault,
                     getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                     resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                    skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                     observeProvidedRoster = roster,
                     seedEnabledModels = seedEnabledModelsUseCase(),
                     observeEnabledModels = observeEnabledModelsUseCase(),
@@ -410,8 +342,6 @@ class OnboardingViewModelTest {
                 ),
             connectionDeps =
                 OnboardingConnectionDeps(
-                    testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
-                    applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                     fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                 ),
             accountDeps = accountDeps(),
@@ -455,7 +385,6 @@ class OnboardingViewModelTest {
             confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
             setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
             completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-            bulkAssignApiProviderUseCase = fakeBulkAssign,
             saveTtsProviderUseCase = saveTts,
             ),
             discoveryDeps = OnboardingDiscoveryDeps(
@@ -464,7 +393,6 @@ class OnboardingViewModelTest {
             setDefaultModelUseCase = fakeSetDefaultModel,
             getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-            skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
             observeProvidedRoster =
                 ObserveProvidedRosterUseCase(
                     FakeProvidedCatalogPort(
@@ -501,8 +429,6 @@ class OnboardingViewModelTest {
                 setModelEnabled = setModelEnabledUseCase(),
             ),
             connectionDeps = OnboardingConnectionDeps(
-            testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
-            applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                 fetchApiProviderModelDetailUseCase = fakeFetchDetail,
             ),
             accountDeps = accountDeps(),
@@ -555,35 +481,6 @@ class OnboardingViewModelTest {
 
     // -------- OB-05 --------
 
-    @Test
-    @DisplayName("OB-05 — Step 1 API path — model discovery populates model list")
-    fun `OB-05 discover models populates discoveredModels list`() =
-        runTest {
-            val expectedModels =
-                listOf(
-                    DiscoveredApiModel(id = "openrouter/gpt-4o"),
-                    DiscoveredApiModel(id = "openrouter/claude-3-haiku"),
-                )
-            fakeFetchModels.result = ApiModelCatalogResult(models = expectedModels)
-
-            // Navigate to step 1
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-test-key")
-            viewModel.onDiscoverModels()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.apiModelDiscovery.isLoading)
-            assertEquals(2, state.apiModelDiscovery.models.size)
-            assertEquals("openrouter/gpt-4o", state.apiModelDiscovery.models[0].modelId)
-            assertNull(state.discoveryError)
-        }
 
     // -------- OB-06 --------
 
@@ -610,8 +507,8 @@ class OnboardingViewModelTest {
     // -------- OB-07 --------
 
     @Test
-    @DisplayName("OB-07 — Step 1 API path — Continue advances through plan to media step")
-    fun `OB-07 onNextStep with API choice key and model advances to media step 3`() =
+    @DisplayName("OB-07 — Continue advances through sign-in and plan to media step")
+    fun `OB-07 onNextStep advances through plan to media step 3`() =
         runTest {
             // Navigate to step 1
             viewModel.onAgeConfirmedChange(true)
@@ -619,12 +516,6 @@ class OnboardingViewModelTest {
             viewModel.onNextStep()
             advanceUntilIdle()
 
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
-            )
             viewModel.onNextStep()
             advanceUntilIdle()
             assertEquals(2, viewModel.uiState.value.currentStep)
@@ -638,25 +529,6 @@ class OnboardingViewModelTest {
 
     // -------- OB-08 --------
 
-    @Test
-    @DisplayName("OB-08 — Step 1 LOCAL path — Continue skips optional media setup")
-    fun `OB-08 selecting LOCAL model choice and calling onNextStep advances to step 3`() =
-        runTest {
-            // Navigate to step 1
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            // Plan step continue (no Enclave Cloud plan) advances to media.
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            assertEquals(3, viewModel.uiState.value.currentStep)
-        }
 
     @Test
     @DisplayName("OB-08b — Back from completion returns to media step")
@@ -691,12 +563,6 @@ class OnboardingViewModelTest {
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
-            )
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onNextStep()
@@ -716,22 +582,15 @@ class OnboardingViewModelTest {
     // -------- OB-10 --------
 
     @Test
-    @DisplayName("OB-10 — Step 3 — Complete (API path) persists flags and emits NavigateToChat")
-    fun `OB-10 onCompleteOnboarding API path persists flags and emits NavigateToChat`() =
+    @DisplayName("OB-10 — Step 3 — Complete persists flags and emits NavigateToChat")
+    fun `OB-10 onCompleteOnboarding persists flags and emits NavigateToChat`() =
         runTest {
-            fakeBulkAssign.resultToReturn = Result.success(ApiCredentialsId("creds-123"))
 
             // Navigate to step 3 via API path
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
-            )
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onNextStep()
@@ -760,78 +619,9 @@ class OnboardingViewModelTest {
 
     // -------- OB-11 --------
 
-    @Test
-    @DisplayName("OB-11 — Step 3 — Complete on LOCAL path skips bulk-assign")
-    fun `OB-11 onCompleteOnboarding LOCAL path does not call bulkAssign`() =
-        runTest {
-            // Navigate to step 3 via LOCAL path
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            assertEquals(3, viewModel.uiState.value.currentStep)
-
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                assertEquals(0, fakeBulkAssign.callCount)
-                assertTrue(fakeSettingsRepository.onboardingCompleted)
-
-                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
 
     // -------- OB-15 --------
 
-    @Test
-    @DisplayName("OB-15 — Save failure sets saveError and does NOT emit NavigateToChat")
-    fun `OB-15 onCompleteOnboarding API path with failure sets saveError and emits no event`() =
-        runTest {
-            fakeBulkAssign.resultToReturn = Result.failure(RuntimeException("Network error"))
-
-            // Navigate to step 3 via API path
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
-            )
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onSkipMedia()
-            advanceUntilIdle()
-
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                val state = viewModel.uiState.value
-                assertEquals("Failed to save provider", state.saveError)
-                assertFalse(state.isSaving)
-                assertFalse(fakeSettingsRepository.onboardingCompleted)
-                assertEquals(listOf("onboarding.provider.assign"), errorHandler.handledOperationNames)
-                assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-                assertEquals(listOf("onboarding_provider_assign_failed"), errorHandler.handledMessages)
-
-                expectNoEvents()
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
 
     // -------- OB-16 --------
 
@@ -868,62 +658,8 @@ class OnboardingViewModelTest {
             }
         }
 
-    // -------- OB-10b / OB-11b — NavigateToChat carries model choice --------
+    
 
-    @Test
-    @DisplayName("OB-10b — API path emits NavigateToChat with ModelChoice.API")
-    fun `OB-10b onCompleteOnboarding API path emits NavigateToChat with API model choice`() =
-        runTest {
-            fakeBulkAssign.resultToReturn = Result.success(ApiCredentialsId("creds-123"))
-
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
-            )
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onSkipMedia()
-            advanceUntilIdle()
-
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
-    @DisplayName("OB-11b — LOCAL path emits NavigateToChat with ModelChoice.LOCAL")
-    fun `OB-11b onCompleteOnboarding LOCAL path emits NavigateToChat with LOCAL model choice`() =
-        runTest {
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
 
     // -------- OB-DEFERRED-SAVE --------
 
@@ -931,19 +667,12 @@ class OnboardingViewModelTest {
     @DisplayName("OB-DEFERRED-SAVE — TTS and Media are saved only when onboarding completes")
     fun `TTS and Media drafts are deferred and saved on complete`() =
         runTest {
-            fakeBulkAssign.resultToReturn = Result.success(ApiCredentialsId("creds-123"))
 
             // Navigate to step 2
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
-            )
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onNextStep()
@@ -1019,14 +748,13 @@ class OnboardingViewModelTest {
     // -------- ENC-767 LOCAL + media draft --------
 
     @Test
-    @DisplayName("OB-LOCAL-MEDIA — LOCAL choice with media draft saves media provider and emits NavigateToChat")
-    fun `LOCAL with media draft emits NavigateToChat`() =
+    @DisplayName("OB-LOCAL-MEDIA — Media draft saves media provider and emits NavigateToChat")
+    fun `media draft emits NavigateToChat`() =
         runTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
             viewModel.onNextStep()
             advanceUntilIdle()
 
@@ -1067,13 +795,12 @@ class OnboardingViewModelTest {
 
             val state = viewModel.uiState.value
             assertEquals(OnboardingFlowModeUi.RESTORED, state.flowMode)
-            assertEquals(ModelChoice.RESTORED, state.selectedModelChoice)
             assertEquals(0, state.currentStep)
         }
 
     @Test
-    @DisplayName("OB-RESTORED-02 — RESTORED flow completes from welcome and skips bulk-assign")
-    fun `OB-RESTORED-02 onNextStep from welcome completes and emits RESTORED`() =
+    @DisplayName("OB-RESTORED-02 — RESTORED flow completes from welcome")
+    fun `OB-RESTORED-02 onNextStep from welcome completes`() =
         runTest {
             viewModel = createViewModelWithFlowMode(OnboardingFlowMode.RESTORED)
             advanceUntilIdle()
@@ -1088,7 +815,6 @@ class OnboardingViewModelTest {
                 assertTrue(fakeSettingsRepository.onboardingCompleted)
                 assertTrue(fakeSettingsRepository.ageConfirmed)
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-                assertEquals(0, fakeBulkAssign.callCount)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -1155,251 +881,16 @@ class OnboardingViewModelTest {
             }
         }
 
-    @Test
-    @DisplayName("OB-BASEURL-01 — Base URL updates and resets correctly")
-    fun `OB-BASEURL-01 base url updates in state and resets on provider selected`() =
-        runTest {
-            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://custom-api.com"))
-            assertEquals("https://custom-api.com", viewModel.uiState.value.apiModelAssetDraft.baseUrl)
 
-            // Shared ProviderSelectionField logic: a custom base URL survives a
-            // provider switch; only Zai/DeepSeek force their official defaults.
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            assertEquals("https://custom-api.com", viewModel.uiState.value.apiModelAssetDraft.baseUrl)
-        }
 
-    @Test
-    @DisplayName("OB-BASEURL-02 — Model discovery uses custom base URL if configured")
-    fun `OB-BASEURL-02 model discovery passes custom base URL to discovery use case`() =
-        runTest {
-            // Navigate to step 1
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-test-key")
-            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://my-custom-endpoint.com"))
-            viewModel.onDiscoverModels()
-            advanceUntilIdle()
-
-            assertEquals(1, fakeFetchModels.calls.size)
-            assertEquals(ApiProvider.OPENAI, fakeFetchModels.calls.single().provider)
-            assertEquals("sk-test-key", fakeFetchModels.calls.single().currentApiKey)
-            assertEquals("https://my-custom-endpoint.com", fakeFetchModels.calls.single().baseUrl)
-        }
-
-    @Test
-    @DisplayName("OB-BASEURL-03 — Onboarding completion passes custom base URL to credentials")
-    fun `OB-BASEURL-03 onboarding completion passes custom base URL to credentials`() =
-        runTest {
-            fakeBulkAssign.resultToReturn = Result.success(ApiCredentialsId("creds-123"))
-
-            // Navigate to step 3 via API path
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-valid-key")
-            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://my-custom-endpoint.com"))
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "gpt-4o"),
-            )
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onSkipMedia()
-            advanceUntilIdle()
-
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                assertEquals(1, fakeBulkAssign.callCount)
-                val credentialsPassed = fakeBulkAssign.lastCredentials
-                assertEquals("https://my-custom-endpoint.com", credentialsPassed?.baseUrl)
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
 
     // -------- ENC-723 shared BYOK draft state --------
 
-    @Test
-    fun `discovery search, provider filter and sort update filteredModels`() =
-        runTest {
-            fakeFetchModels.result =
-                ApiModelCatalogResult(
-                    models =
-                        listOf(
-                            DiscoveredApiModel(id = "zeta/z-model", name = "Zeta", created = 30L, promptPrice = 5.0),
-                            DiscoveredApiModel(id = "alpha/a-model", name = "Alpha", created = 10L, promptPrice = 1.0),
-                            DiscoveredApiModel(id = "alpha/b-model", name = "Beta", created = 20L, promptPrice = 3.0),
-                        ),
-                )
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-test")
-            viewModel.onDiscoverModels()
-            advanceUntilIdle()
 
-            // Default A_TO_Z by display name.
-            assertEquals(
-                listOf("alpha/a-model", "alpha/b-model", "zeta/z-model"),
-                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
-            )
 
-            viewModel.onUpdateModelSearchQuery("beta")
-            assertEquals(
-                listOf("alpha/b-model"),
-                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
-            )
 
-            viewModel.onUpdateModelSearchQuery("")
-            viewModel.onToggleModelProviderFilter("alpha")
-            assertEquals(
-                listOf("alpha/a-model", "alpha/b-model"),
-                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
-            )
 
-            viewModel.onClearModelProviderFilters()
-            viewModel.onUpdateModelSortOption(ModelSortOption.PRICE_LOW_TO_HIGH)
-            assertEquals(
-                listOf("alpha/a-model", "alpha/b-model", "zeta/z-model"),
-                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
-            )
 
-            viewModel.onUpdateModelSortOption(ModelSortOption.NEWEST)
-            assertEquals(
-                listOf("zeta/z-model", "alpha/b-model", "alpha/a-model"),
-                viewModel.uiState.value.apiModelDiscovery.filteredModels.map { it.modelId },
-            )
-        }
-
-    @Test
-    fun `metadata defaults are applied when a discovered model is selected`() =
-        runTest {
-            fakeFetchModels.result =
-                ApiModelCatalogResult(
-                    models =
-                        listOf(
-                            DiscoveredApiModel(
-                                id = "gpt-4o",
-                                name = "GPT-4o",
-                                contextWindowTokens = 32000,
-                                maxOutputTokens = 4096,
-                                promptPrice = 2.5,
-                                completionPrice = 10.0,
-                                isMultimodal = true,
-                            ),
-                        ),
-                )
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-test")
-            viewModel.onDiscoverModels()
-            advanceUntilIdle()
-
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "gpt-4o"),
-            )
-
-            val preset = viewModel.uiState.value.apiModelPresetDraft
-            assertEquals("gpt-4o", preset.modelId)
-            assertEquals("32000", preset.contextWindow)
-            assertEquals("1024", preset.maxTokens)
-            assertTrue(preset.isMultimodal)
-            assertEquals("2.50", preset.promptPriceUsdPerMillion)
-            assertEquals("10.00", preset.completionPriceUsdPerMillion)
-            assertEquals(ApiReasoningEffortUi.LOW, preset.reasoningEffort)
-        }
-
-    @Test
-    fun `test connection transitions to SUCCESS then back to IDLE on key change`() =
-        runTest {
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-test")
-
-            viewModel.onTestApiProviderConnection()
-            advanceUntilIdle()
-            assertEquals(ApiConnectionTestStatus.SUCCESS, viewModel.uiState.value.connectionTestStatus)
-
-            viewModel.onApiKeyChanged("sk-other")
-            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
-        }
-
-    @Test
-    fun `failed test connection returns to IDLE and blank key never calls the use case`() =
-        runTest {
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-
-            viewModel.onTestApiProviderConnection()
-            advanceUntilIdle()
-            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
-            assertEquals(0, fakeFetchModels.calls.size)
-
-            fakeFetchModels.failure = RuntimeException("401")
-            viewModel.onApiKeyChanged("sk-bad")
-            viewModel.onTestApiProviderConnection()
-            advanceUntilIdle()
-            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
-            assertEquals(1, fakeFetchModels.calls.size)
-        }
-
-    @Test
-    fun `provider switch resets drafts and applies Zai and DeepSeek base URL defaults`() =
-        runTest {
-            fakeFetchModels.result =
-                ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-test")
-            viewModel.onDiscoverModels()
-            advanceUntilIdle()
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "gpt-4o"),
-            )
-
-            viewModel.onProviderSelected(ApiProviderUi.ZAI)
-
-            val zaiState = viewModel.uiState.value
-            assertEquals(ApiProviderUi.ZAI, zaiState.selectedProvider)
-            assertEquals("", zaiState.apiKey)
-            assertEquals("", zaiState.apiModelPresetDraft.modelId)
-            assertTrue(zaiState.apiModelDiscovery.models.isEmpty())
-            assertEquals(ZaiEndpoint.PUBLIC.baseUrl, zaiState.apiModelAssetDraft.baseUrl)
-
-            viewModel.onProviderSelected(ApiProviderUi.DEEPSEEK)
-            assertEquals(DeepSeekEndpoint.OFFICIAL.baseUrl, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
-        }
-
-    @Test
-    fun `showOpenRouterProvidersSheet opens with empty endpoints and dismiss closes`() =
-        runTest {
-            // ENC-1168 (F7): the endpoints leg was deleted; the sheet
-            // opens directly on the empty state with no fetch.
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-test")
-            viewModel.onApiModelConfigFieldChange(
-                viewModel.uiState.value.apiModelPresetDraft.copy(modelId = "openrouter/gpt-4o"),
-            )
-
-            viewModel.onShowOpenRouterProvidersSheet(true)
-            advanceUntilIdle()
-
-            val openState = viewModel.uiState.value
-            assertTrue(openState.isOpenRouterProvidersSheetOpen)
-            assertTrue(openState.openRouterEndpointsState.endpoints.isEmpty())
-            assertFalse(openState.openRouterEndpointsState.isLoading)
-
-            viewModel.onShowOpenRouterProvidersSheet(false)
-            assertFalse(viewModel.uiState.value.isOpenRouterProvidersSheetOpen)
-        }
 
     // -------- ENC-725 shared media form state --------
 
@@ -1590,129 +1081,8 @@ class OnboardingViewModelTest {
             }
         }
 
-    @Test
-    fun `leaving Zai adopts the new provider default base URL`() =
-        runTest {
-            viewModel.onProviderSelected(ApiProviderUi.ZAI)
-            viewModel.onApiModelAssetFieldChange(viewModel.uiState.value.apiModelAssetDraft.copy(baseUrl = "https://api.z.ai/api/coding/paas/v4"))
 
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
 
-            assertEquals(null, viewModel.uiState.value.apiModelAssetDraft.baseUrl)
-        }
-    @Test
-    fun `stale discovery result is discarded after provider switch`() =
-        runTest {
-            fakeFetchModels.result =
-                ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o")))
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-test")
-            viewModel.onDiscoverModels()
-
-            // Switch provider before the in-flight discovery completes.
-            viewModel.onProviderSelected(ApiProviderUi.ANTHROPIC)
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertEquals(ApiProviderUi.ANTHROPIC, state.selectedProvider)
-            assertTrue(state.apiModelDiscovery.models.isEmpty())
-        }
-
-    @Test
-    fun `stale discovery result is discarded after api key change`() =
-        runTest {
-            val gatedFetch =
-                GatedFetchApiProviderModelsUseCase(
-                    ApiModelCatalogResult(models = listOf(DiscoveredApiModel(id = "gpt-4o"))),
-                )
-            val gatedViewModel =
-                OnboardingViewModel(
-                    completionDeps = OnboardingCompletionDeps(
-                    confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
-                    setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
-                    completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                    bulkAssignApiProviderUseCase = fakeBulkAssign,
-                    saveTtsProviderUseCase = saveTts,
-                    ),
-                    discoveryDeps = OnboardingDiscoveryDeps(
-                    discoverApiModelsUseCase = DiscoverApiModelsUseCase(gatedFetch, fakeFetchDetail),
-                    saveMediaProviderUseCase = saveMedia,
-                    setDefaultModelUseCase = fakeSetDefaultModel,
-                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
-                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                    skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
-                    observeProvidedRoster =
-                        ObserveProvidedRosterUseCase(
-                            FakeProvidedCatalogPort(
-                                initialRoster =
-                                    listOf(
-                                        ProvidedRosterModel(
-                                            modelId = "google/gemini-3-flash-preview",
-                                            displayName = "Google: Gemini 3 Flash Preview",
-                                            isMultimodal = true,
-                                            contextLength = 0,
-                                            promptUsdPerMillion = 0.0,
-                                            completionUsdPerMillion = 0.0,
-                                            supportsReasoning = false,
-                                        ),
-                                    ),
-                            ),
-                        FakeLiveProvidedCatalogPort(
-                            initialCatalog =
-                                listOf(
-                                    ProvidedRosterModel(
-                                        modelId = "google/gemini-3-flash-preview",
-                                        displayName = "Google: Gemini 3 Flash Preview",
-                                        isMultimodal = true,
-                                        contextLength = 0,
-                                        promptUsdPerMillion = 0.0,
-                                        completionUsdPerMillion = 0.0,
-                                        supportsReasoning = false,
-                                    ),
-                                ),
-                        ),
-                        ),
-                        seedEnabledModels = seedEnabledModelsUseCase(),
-                        observeEnabledModels = observeEnabledModelsUseCase(),
-                        setModelEnabled = setModelEnabledUseCase(),
-                    ),
-                    connectionDeps = OnboardingConnectionDeps(
-                    testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
-                    applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-                        fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                    ),
-                    accountDeps = accountDeps(),
-                errorHandler = errorHandler,
-                )
-            gatedViewModel.onModelChoiceSelected(ModelChoice.API)
-            gatedViewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            gatedViewModel.onApiKeyChanged("sk-first")
-            gatedViewModel.onDiscoverModels()
-
-            // Change the key while discovery is in flight, then let it complete.
-            gatedViewModel.onApiKeyChanged("sk-second")
-            gatedFetch.gate.complete(Unit)
-            advanceUntilIdle()
-
-            val state = gatedViewModel.uiState.value
-            assertTrue(state.apiModelDiscovery.models.isEmpty())
-            assertFalse(state.apiModelDiscovery.isLoading)
-        }
-
-    @Test
-    fun `stale connection test result does not mark success after key change`() =
-        runTest {
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENAI)
-            viewModel.onApiKeyChanged("sk-first")
-            viewModel.onTestApiProviderConnection()
-
-            viewModel.onApiKeyChanged("sk-second")
-            advanceUntilIdle()
-
-            assertEquals(ApiConnectionTestStatus.IDLE, viewModel.uiState.value.connectionTestStatus)
-        }
 
     @Test
     fun `fal TTS completion is rejected and persists nothing after fal TTS deletion`() =
@@ -1721,7 +1091,6 @@ class OnboardingViewModelTest {
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
             viewModel.onNextStep()
             advanceUntilIdle()
 
@@ -1812,42 +1181,17 @@ class OnboardingViewModelTest {
             assertFalse(viewModel.uiState.value.isTtsConfigured)
         }
 
-    @Test
-    fun `discovery failure sets deliberate discoveryError and records handler error`() =
-        runTest {
-            fakeFetchModels.failure = RuntimeException("catalog boom")
 
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.onModelChoiceSelected(ModelChoice.API)
-            viewModel.onProviderSelected(ApiProviderUi.OPENROUTER)
-            viewModel.onApiKeyChanged("sk-test")
-            viewModel.onDiscoverModels()
-            advanceUntilIdle()
-
-            val state = viewModel.uiState.value
-            assertFalse(state.apiModelDiscovery.isLoading)
-            assertEquals("Model discovery failed", state.discoveryError)
-            assertEquals(listOf("onboarding.model.discovery"), errorHandler.handledOperationNames)
-            assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-            assertEquals(listOf("onboarding_model_discovery_failed"), errorHandler.handledMessages)
-            assertEquals(listOf(""), errorHandler.handledUserMessages)
-        }
-
-    // -------- OB-24..OB-27 — optional setup deferred to Settings (ENC-860) --------
+    // -------- OB-24 — step walk to completion --------
 
     @Test
-    @DisplayName("OB-24 — SET_UP_LATER advances to optional offers, then completion")
-    fun `OB-24 set up later advances to optional offers then completion`() =
+    @DisplayName("OB-24 — Advances through plan and media to completion")
+    fun `OB-24 advancing steps reaches completion`() =
         runTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
 
             viewModel.onNextStep()
             advanceUntilIdle()
@@ -1865,175 +1209,17 @@ class OnboardingViewModelTest {
             assertEquals(4, viewModel.uiState.value.currentStep)
         }
 
-    @Test
-    @DisplayName("OB-25 — SET_UP_LATER completion records not-chosen and skips bulk-assign")
-    fun `OB-25 set up later completion records not chosen and skips bulk assign`() =
-        runTest {
-            fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
-            fakeOptionalPackDecisions.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
-            fakeOptionalPackDecisions.setDecision(
-                "asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}",
-                OptionalPackDecision.CHOSEN,
-            )
 
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
 
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                assertEquals(0, fakeBulkAssign.callCount)
-                assertTrue(fakeSettingsRepository.onboardingCompleted)
-                assertEquals(OptionalPackDecision.NOT_CHOSEN, fakeOptionalPackDecisions.getDecision(ModelPackTestFixtures.PACK_ID))
-                assertEquals(
-                    OptionalPackDecision.NOT_CHOSEN,
-                    fakeOptionalPackDecisions.getDecision("asset:${ModelPackTestFixtures.STANDALONE_OPTIONAL_FILE}"),
-                )
-                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
 
     @Test
-    @DisplayName("OB-26 — SET_UP_LATER completion survives a decision-store failure")
-    fun `OB-26 set up later completion survives decision store failure`() =
-        runTest {
-            fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
-            viewModel =
-                OnboardingViewModel(
-                    completionDeps = OnboardingCompletionDeps(
-                    confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
-                    setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
-                    completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                    bulkAssignApiProviderUseCase = fakeBulkAssign,
-                    saveTtsProviderUseCase = saveTts,
-                    ),
-                    discoveryDeps = OnboardingDiscoveryDeps(
-                    discoverApiModelsUseCase = discoverModels,
-                    saveMediaProviderUseCase = saveMedia,
-                    setDefaultModelUseCase = fakeSetDefaultModel,
-                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
-                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                    skipOnboardingOptionalSetup =
-                        SkipOnboardingOptionalSetupUseCase(
-                            fakeModelConfigFetcher,
-                            FailingOptionalPackDecisionPort(),
-                        ),
-                    observeProvidedRoster =
-                        ObserveProvidedRosterUseCase(
-                            FakeProvidedCatalogPort(
-                                initialRoster =
-                                    listOf(
-                                        ProvidedRosterModel(
-                                            modelId = "google/gemini-3-flash-preview",
-                                            displayName = "Google: Gemini 3 Flash Preview",
-                                            isMultimodal = true,
-                                            contextLength = 0,
-                                            promptUsdPerMillion = 0.0,
-                                            completionUsdPerMillion = 0.0,
-                                            supportsReasoning = false,
-                                        ),
-                                    ),
-                            ),
-                        FakeLiveProvidedCatalogPort(
-                            initialCatalog =
-                                listOf(
-                                    ProvidedRosterModel(
-                                        modelId = "google/gemini-3-flash-preview",
-                                        displayName = "Google: Gemini 3 Flash Preview",
-                                        isMultimodal = true,
-                                        contextLength = 0,
-                                        promptUsdPerMillion = 0.0,
-                                        completionUsdPerMillion = 0.0,
-                                        supportsReasoning = false,
-                                    ),
-                                ),
-                        ),
-                        ),
-                        seedEnabledModels = seedEnabledModelsUseCase(),
-                        observeEnabledModels = observeEnabledModelsUseCase(),
-                        setModelEnabled = setModelEnabledUseCase(),
-                ),
-                    connectionDeps = OnboardingConnectionDeps(
-                    testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
-                    applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
-                        fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                    ),
-                    accountDeps = accountDeps(),
-                errorHandler = errorHandler,
-                )
-
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                assertTrue(fakeSettingsRepository.onboardingCompleted)
-                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-                assertEquals(listOf("onboarding.optionalSetup.skip"), errorHandler.handledOperationNames)
-                assertEquals(listOf(FailureClassification.EXPECTED), errorHandler.handledClassifications)
-                assertEquals(listOf(""), errorHandler.handledUserMessages)
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
-    @DisplayName("OB-27 — LOCAL completion leaves stored pack decisions untouched")
-    fun `OB-27 local completion leaves stored pack decisions untouched`() =
-        runTest {
-            fakeModelConfigFetcher.persistedCatalogResult = Result.success(optionalCatalog())
-            fakeOptionalPackDecisions.setDecision(ModelPackTestFixtures.PACK_ID, OptionalPackDecision.DECLINED)
-
-            viewModel.onAgeConfirmedChange(true)
-            viewModel.onTosAcceptedChange(true)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
-            viewModel.onNextStep()
-            advanceUntilIdle()
-            viewModel.onNextStep()
-            advanceUntilIdle()
-
-            viewModel.events.test {
-                viewModel.onCompleteOnboarding()
-                advanceUntilIdle()
-
-                assertEquals(OptionalPackDecision.DECLINED, fakeOptionalPackDecisions.getDecision(ModelPackTestFixtures.PACK_ID))
-                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
-                cancelAndIgnoreRemainingEvents()
-            }
-        }
-
-    @Test
-    @DisplayName("OB-29 - SET_UP_LATER backs out of completion to media then plan")
-    fun `OB-29 set up later backs out of completion to media then plan step`() =
+    @DisplayName("OB-29 - Backs out of completion to media then plan")
+    fun `OB-29 backs out of completion to media then plan step`() =
         runTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.SET_UP_LATER)
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onNextStep()
@@ -2059,7 +1245,6 @@ class OnboardingViewModelTest {
             viewModel.onTosAcceptedChange(true)
             viewModel.onNextStep()
             advanceUntilIdle()
-            viewModel.onModelChoiceSelected(ModelChoice.LOCAL)
             viewModel.onNextStep()
             advanceUntilIdle()
             viewModel.onNextStep()
@@ -2222,7 +1407,6 @@ class OnboardingViewModelTest {
                             confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
                             setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
                             completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                            bulkAssignApiProviderUseCase = fakeBulkAssign,
                             saveTtsProviderUseCase = saveTts,
                         ),
                     discoveryDeps =
@@ -2232,7 +1416,6 @@ class OnboardingViewModelTest {
                             setDefaultModelUseCase = fakeSetDefaultModel,
                             getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
                             resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                            skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                             observeProvidedRoster =
                                 ObserveProvidedRosterUseCase(
                                     FakeProvidedCatalogPort(
@@ -2289,8 +1472,6 @@ class OnboardingViewModelTest {
                         ),
                     connectionDeps =
                         OnboardingConnectionDeps(
-                            testApiProviderConnectionUseCase = TestApiProviderConnectionUseCase(fakeFetchModels),
-                            applyApiModelMetadataDefaultsUseCase = ApplyApiModelMetadataDefaultsUseCase(),
                             fetchApiProviderModelDetailUseCase = fakeFetchDetail,
                         ),
                     accountDeps = accountDeps(),
@@ -2758,7 +1939,6 @@ class OnboardingViewModelTest {
 
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 assertTrue(fakeSetDefaultModel.calls.isEmpty())
-                assertEquals(0, fakeBulkAssign.callCount)
                 cancelAndIgnoreRemainingEvents()
             }
         }
@@ -2885,11 +2065,5 @@ class OnboardingViewModelTest {
             runCurrent()
             assertFalse(viewModel.uiState.value.isRefreshingPlan)
         }
-
-    private fun optionalCatalog(): ParsedModelCatalog =
-        ParsedModelCatalog(
-            assets = listOf(ModelPackTestFixtures.diffusionAsset(), ModelPackTestFixtures.standaloneOptionalAsset()),
-            packs = listOf(ModelPackTestFixtures.sd15Pack()),
-        )
 
 }

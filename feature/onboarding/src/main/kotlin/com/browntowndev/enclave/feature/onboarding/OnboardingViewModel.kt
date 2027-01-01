@@ -8,9 +8,7 @@ import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
 import com.browntowndev.enclave.application.usecase.media.SaveMediaProviderUseCase
 import com.browntowndev.enclave.application.usecase.byok.SetDefaultModelUseCase
-import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProviderUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.DiscoverApiModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
@@ -26,19 +24,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
-import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
-import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
-import com.browntowndev.enclave.core.ui.component.byok.ApiModelDiscoveryUiState
 import com.browntowndev.enclave.core.ui.component.byok.filterDiscoveredModels
-import com.browntowndev.enclave.core.ui.component.byok.freshApiPresetDraft
-import com.browntowndev.enclave.core.ui.component.assignment.normalizeFromDiscoveredModels
 import com.browntowndev.enclave.core.ui.component.assignment.toUi
-import com.browntowndev.enclave.application.usecase.settings.ApplyApiModelMetadataDefaultsUseCase
-import com.browntowndev.enclave.application.usecase.settings.TestApiProviderConnectionUseCase
 import com.browntowndev.enclave.application.usecase.byok.FetchApiProviderModelDetailUseCase
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 
@@ -58,8 +47,6 @@ class OnboardingViewModel
             get() = completionDeps.setAutomaticErrorTracking
         private val completeOnboarding: CompleteOnboardingUseCase
             get() = completionDeps.completeOnboarding
-        private val bulkAssignApiProviderUseCase: BulkAssignApiProviderUseCase
-            get() = completionDeps.bulkAssignApiProviderUseCase
         private val saveTtsProviderUseCase: SaveTtsProviderUseCase
             get() = completionDeps.saveTtsProviderUseCase
         internal val discoverApiModelsUseCase: DiscoverApiModelsUseCase
@@ -72,14 +59,8 @@ class OnboardingViewModel
             get() = discoveryDeps.getDefaultModelsUseCase
         private val resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase
             get() = discoveryDeps.resolveOnboardingFlowModeUseCase
-        private val skipOnboardingOptionalSetup: SkipOnboardingOptionalSetupUseCase
-            get() = discoveryDeps.skipOnboardingOptionalSetup
         private val observeProvidedRoster: com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
             get() = discoveryDeps.observeProvidedRoster
-        internal val testApiProviderConnectionUseCase: TestApiProviderConnectionUseCase
-            get() = connectionDeps.testApiProviderConnectionUseCase
-        internal val applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase
-            get() = connectionDeps.applyApiModelMetadataDefaultsUseCase
         private val fetchApiProviderModelDetailUseCase: FetchApiProviderModelDetailUseCase
             get() = connectionDeps.fetchApiProviderModelDetailUseCase
         internal val loginWithGoogleUseCase: com.browntowndev.enclave.application.usecase.auth.LoginWithGoogleUseCase
@@ -129,12 +110,10 @@ class OnboardingViewModel
                 confirmAge = confirmAge,
                 setAutomaticErrorTracking = setAutomaticErrorTracking,
                 completeOnboarding = completeOnboarding,
-                bulkAssignApiProviderUseCase = bulkAssignApiProviderUseCase,
                 saveTtsProviderUseCase = saveTtsProviderUseCase,
                 setDefaultModelUseCase = setDefaultModelUseCase,
                 getDefaultModelsUseCase = getDefaultModelsUseCase,
                 resolveOnboardingFlowModeUseCase = resolveOnboardingFlowModeUseCase,
-                skipOnboardingOptionalSetup = skipOnboardingOptionalSetup,
                 mediaCoordinator = mediaCoordinator,
                 observeProvidedRoster = observeProvidedRoster,
                 seedEnabledModels = discoveryDeps.seedEnabledModels,
@@ -142,27 +121,6 @@ class OnboardingViewModel
                 setModelEnabled = discoveryDeps.setModelEnabled,
                 errorHandler = errorHandler,
                 currentPlanUi = { _uiState.value.planState },
-            )
-
-        // Bumped on every discovery launch and whenever provider/key/baseUrl inputs
-        // change mid-flight, so stale discovery completions are discarded.
-        internal val discoveryGeneration = OnboardingDiscoveryGeneration()
-
-        internal val apiProviderCoordinator =
-            OnboardingApiProviderCoordinator(
-                uiState = _uiState,
-                discoveryGeneration = discoveryGeneration,
-                applyApiModelMetadataDefaultsUseCase = applyApiModelMetadataDefaultsUseCase,
-            )
-
-        internal val modelDiscoveryCoordinator =
-            OnboardingModelDiscoveryCoordinator(
-                scope = viewModelScope,
-                uiState = _uiState,
-                discoveryGeneration = discoveryGeneration,
-                discoverApiModelsUseCase = discoverApiModelsUseCase,
-                testApiProviderConnectionUseCase = testApiProviderConnectionUseCase,
-                errorHandler = errorHandler,
             )
 
         internal val ttsCoordinator =
@@ -216,103 +174,6 @@ class OnboardingViewModel
 
     }
 
-internal data class IsStaleDiscoveryArgs(
-    val state: OnboardingUiState,
-    val generation: Int,
-    val currentGeneration: Int,
-    val providerUi: ApiProviderUi,
-    val apiKeyAtLaunch: String,
-    val baseUrlAtLaunch: String?,
-)
-
-/**
- * A discovery completion is stale when a newer launch or a
- * provider/key/baseUrl change superseded it ([generation] !=
- * [currentGeneration]), or when the current inputs no longer match the
- * launch fingerprint. Top-level so the ViewModel stays under the
- * TooManyFunctions threshold after the ENC-723 discovery-guard helpers
- * merged onto the ENC-724 handlers.
- */
-internal fun isStaleDiscovery(
-    isStaleDiscoveryArgs: IsStaleDiscoveryArgs,
-): Boolean {
-    return isStaleDiscoveryArgs.generation != isStaleDiscoveryArgs.currentGeneration ||
-        !isStaleDiscoveryArgs.state.hasSelectedProvider ||
-        isStaleDiscoveryArgs.state.apiModelAssetDraft.provider != isStaleDiscoveryArgs.providerUi ||
-        isStaleDiscoveryArgs.state.apiKey != isStaleDiscoveryArgs.apiKeyAtLaunch ||
-        isStaleDiscoveryArgs.state.apiModelAssetDraft.baseUrl != isStaleDiscoveryArgs.baseUrlAtLaunch
-}
-
-/**
- * Shared reset for provider changes: fresh preset/discovery drafts, empty-model
- * parameter support (invoked here in the ViewModel), idle connection status,
- * and cleared key/error. [asset] already carries the switched provider/baseUrl.
- */
-internal fun resetByokDraftsForProvider(
-    state: OnboardingUiState,
-    asset: ApiModelAssetUi,
-    applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
-): OnboardingUiState =
-    state.copy(
-        hasSelectedProvider = true,
-        apiModelAssetDraft = asset,
-        apiModelPresetDraft = freshApiPresetDraft(asset.provider),
-        apiModelDiscovery = ApiModelDiscoveryUiState(),
-        apiModelParameterSupport =
-            applyApiModelMetadataDefaultsUseCase
-                .parameterSupport(provider = asset.provider.toDomain(), modelId = "")
-                .toUi(),
-        connectionTestStatus = ApiConnectionTestStatus.IDLE,
-        apiKey = "",
-        discoveryError = null,
-    )
-
-internal fun applyConfigChange(
-    config: ApiModelConfigUi,
-    uiState: MutableStateFlow<OnboardingUiState>,
-    applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
-) {
-    uiState.update { state ->
-        val modelChanged = config.modelId != state.apiModelPresetDraft.modelId
-        val normalized =
-            if (modelChanged) {
-                config.copy(isFreshPreset = false).normalizeFromDiscoveredModels(state.apiModelDiscovery.models)
-            } else {
-                config.copy(isFreshPreset = false)
-            }
-        val updated = if (modelChanged) applyMetadataDefaults(normalized, state, applyApiModelMetadataDefaultsUseCase) else normalized
-        state.copy(
-            apiModelPresetDraft = updated,
-            apiModelParameterSupport =
-                applyApiModelMetadataDefaultsUseCase
-                    .parameterSupport(provider = state.apiModelAssetDraft.provider.toDomain(), modelId = updated.modelId)
-                    .toUi(),
-        )
-    }
-}
-
-internal fun applyMetadataDefaults(
-    preset: ApiModelConfigUi,
-    state: OnboardingUiState,
-    applyApiModelMetadataDefaultsUseCase: ApplyApiModelMetadataDefaultsUseCase,
-): ApiModelConfigUi {
-    val provider = state.apiModelAssetDraft.provider.toDomain()
-    val discovered = state.apiModelDiscovery.models.find { it.modelId == preset.modelId }
-    val defaults =
-        applyApiModelMetadataDefaultsUseCase(
-            provider = provider,
-            modelId = preset.modelId,
-            currentReasoningEffort = preset.reasoningEffort?.toDomain(),
-            currentMaxTokens = preset.maxTokens.toIntOrNull(),
-            currentContextWindow = preset.contextWindow.toIntOrNull(),
-            discoveredModel = discovered?.toDomain(),
-        )
-    return preset.copy(
-        reasoningEffort = defaults.reasoningEffort?.toAssignmentUi(),
-        maxTokens = defaults.maxTokens?.toString() ?: preset.maxTokens,
-        contextWindow = defaults.contextWindow?.toString() ?: preset.contextWindow,
-    )
-}
 
 internal fun launchFetchTtsModels(
     scope: CoroutineScope,
@@ -427,68 +288,3 @@ internal fun ttsDiscoveryFailureState(
     )
 }
 
-internal data class ApiDiscoveryLaunch(
-    val generation: Int,
-    val providerUi: ApiProviderUi,
-    val apiKeyAtLaunch: String,
-    val baseUrlAtLaunch: String?,
-)
-
-internal fun apiDiscoverySuccessState(
-    current: OnboardingUiState,
-    launch: ApiDiscoveryLaunch,
-    currentGeneration: Int,
-    models: List<com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi>,
-    isTruncated: Boolean,
-): OnboardingUiState {
-    if (
-        isStaleDiscovery(
-            isStaleDiscoveryArgs = IsStaleDiscoveryArgs(
-                state = current,
-                generation = launch.generation,
-                currentGeneration = currentGeneration,
-                providerUi = launch.providerUi,
-                apiKeyAtLaunch = launch.apiKeyAtLaunch,
-                baseUrlAtLaunch = launch.baseUrlAtLaunch,
-            ),
-        )
-    ) {
-        return current
-    }
-    return current.copy(
-        apiModelDiscovery =
-            current.apiModelDiscovery.copy(
-                models = models,
-                filteredModels = filterDiscoveredModels(models, current.apiModelDiscovery),
-                isLoading = false,
-                isTruncated = isTruncated,
-            ),
-        apiModelPresetDraft = current.apiModelPresetDraft.normalizeFromDiscoveredModels(models),
-        discoveryError = null,
-    )
-}
-
-internal fun apiDiscoveryFailureState(
-    current: OnboardingUiState,
-    launch: ApiDiscoveryLaunch,
-    currentGeneration: Int,
-): OnboardingUiState {
-    if (
-        isStaleDiscovery(
-            isStaleDiscoveryArgs = IsStaleDiscoveryArgs(
-                state = current,
-                generation = launch.generation,
-                currentGeneration = currentGeneration,
-                providerUi = launch.providerUi,
-                apiKeyAtLaunch = launch.apiKeyAtLaunch,
-                baseUrlAtLaunch = launch.baseUrlAtLaunch,
-            ),
-        )
-    ) {
-        return current
-    }
-    return current.copy(
-        apiModelDiscovery = current.apiModelDiscovery.copy(isLoading = false),
-        discoveryError = "Model discovery failed",
-    )
-}
