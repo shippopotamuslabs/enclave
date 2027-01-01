@@ -34,7 +34,6 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionStateResult
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFile
-import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFileStatus
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
@@ -43,7 +42,6 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacChangeRowUi
-import com.browntowndev.enclave.feature.chat.CacChangeStatusUi
 import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
@@ -136,21 +134,16 @@ class CacSessionCoordinator
         private var dockSessionId: String? = null
         private var dockBranch: String? = null
         // Retained change rows (ENC-1427): one store fed by the same fetch
-        // as the pill; pill totals derive from these rows. A successful
-        // clean diff latches [dockChangesLoaded] with no rows (pill "0").
-        private var dockChangeRows: List<CacChangeRowUi> = emptyList()
-        private var dockChangesClean: Boolean = false
-        private var dockChangesLoaded: Boolean = false
+        // as the pill; pill totals derive from these rows. Null means never
+        // loaded; empty means a successful clean diff (pill "0").
+        private var dockChangeRows: List<CacChangeRowUi>? = null
         private val dockChanges: CacDockChangesUi?
             get() =
-                when {
-                    dockChangeRows.isNotEmpty() ->
-                        CacDockChangesUi(
-                            additions = dockChangeRows.sumOf { it.additions },
-                            deletions = dockChangeRows.sumOf { it.deletions },
-                        )
-                    dockChangesLoaded -> CacDockChangesUi(additions = 0, deletions = 0)
-                    else -> null
+                dockChangeRows?.let { rows ->
+                    CacDockChangesUi(
+                        additions = rows.sumOf { it.additions },
+                        deletions = rows.sumOf { it.deletions },
+                    )
                 }
         // Todos captured at the last branch change (ENC-1425 correction):
         // while fetched todos still equal this snapshot they belong to the
@@ -614,9 +607,7 @@ class CacSessionCoordinator
 
         private fun clearDockCounts() {
             dockBranch = null
-            dockChangeRows = emptyList()
-            dockChangesClean = false
-            dockChangesLoaded = false
+            dockChangeRows = null
             dockStepsSnapshot = null
             dockStepsSnapshotPending = false
             dockStepRows = emptyList()
@@ -748,8 +739,6 @@ class CacSessionCoordinator
             }
             if (diff != null) {
                 dockChangeRows = diff.files.map { it.toChangeRowUi() }
-                dockChangesClean = diff.clean
-                dockChangesLoaded = true
             }
             publishDockOutcome()
         }
@@ -775,9 +764,8 @@ class CacSessionCoordinator
                         stepsSheet = state.stepsSheet.copy(branch = dockBranch, rows = dockStepRows),
                         changesSheet =
                             state.changesSheet.copy(
-                                branch = dockBranch,
-                                rows = dockChangeRows,
-                                clean = dockChangesClean,
+                                rows = dockChangeRows ?: emptyList(),
+                                clean = dockChangeRows?.isEmpty() == true,
                             ),
                     )
                 if (docked != null && state.access == CacAccessUi.Live && state.banner != null) {
@@ -867,28 +855,16 @@ private fun CacTodoItem.toStepRowUi(): CacStepRowUi =
 
 /**
  * Working-diff file to changes-sheet row (ENC-1427), derived once here so
- * no domain status reaches the sheet: a distinct old path is a rename.
+ * no domain type reaches the sheet.
  */
-private fun CacWorkingDiffFile.toChangeRowUi(): CacChangeRowUi {
-    val renamedFrom = oldPath?.takeIf { it != path }
-    return CacChangeRowUi(
+private fun CacWorkingDiffFile.toChangeRowUi(): CacChangeRowUi =
+    CacChangeRowUi(
         path = path,
         fileName = path.substringAfterLast('/'),
         directory = path.substringBeforeLast('/', "").takeIf { it.isNotBlank() },
-        status =
-            if (renamedFrom != null) {
-                CacChangeStatusUi.RENAMED
-            } else {
-                when (status) {
-                    CacWorkingDiffFileStatus.ADDED -> CacChangeStatusUi.ADDED
-                    CacWorkingDiffFileStatus.DELETED -> CacChangeStatusUi.REMOVED
-                    CacWorkingDiffFileStatus.MODIFIED -> CacChangeStatusUi.MODIFIED
-                }
-            },
         additions = additions,
         deletions = deletions,
     )
-}
 
 /** One dock fetch cycle identity (ENC-1425): re-emissions with the same signature dedupe. */
 private data class CacDockSignature(

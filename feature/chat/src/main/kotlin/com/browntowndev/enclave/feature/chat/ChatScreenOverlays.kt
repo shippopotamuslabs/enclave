@@ -119,7 +119,7 @@ internal fun CacChangesSheetIfVisible(
     uiState: ChatUiState,
     cacSessionActions: CacSessionActions,
 ) {
-    uiState.cacSession.changesSheet.takeIf { it.visible }?.let { changes ->
+    uiState.cacSession.changesSheet.takeIf { it.visible && uiState.cacSession.access == CacAccessUi.Live }?.let { changes ->
         CacChangesBottomSheet(
             changes = changes,
             onDismiss = cacSessionActions.onChangesSheetDismiss,
@@ -133,7 +133,7 @@ internal fun CacStepsSheetIfVisible(
     uiState: ChatUiState,
     cacSessionActions: CacSessionActions,
 ) {
-    uiState.cacSession.stepsSheet.takeIf { it.visible }?.let { steps ->
+    uiState.cacSession.stepsSheet.takeIf { it.visible && uiState.cacSession.access == CacAccessUi.Live }?.let { steps ->
         CacStepsBottomSheet(
             steps = steps,
             onDismiss = cacSessionActions.onStepsSheetDismiss,

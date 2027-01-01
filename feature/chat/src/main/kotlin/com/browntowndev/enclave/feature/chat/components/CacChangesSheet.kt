@@ -23,7 +23,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
+import com.browntowndev.enclave.core.ui.cac.diffCountsText
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 import com.browntowndev.enclave.feature.chat.CacChangeRowUi
 import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
 import com.browntowndev.enclave.feature.chat.R
@@ -86,15 +88,12 @@ private fun CacChangesSheetHeader(changes: CacChangesSheetUiState) {
         if (changes.rows.isNotEmpty()) {
             Text(
                 text =
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(color = EnclaveThemeAccessor.colors.success)) {
-                            append("+${changes.additions}")
-                        }
-                        append(" ")
-                        withStyle(SpanStyle(color = EnclaveThemeAccessor.colors.error)) {
-                            append("−${changes.deletions}")
-                        }
-                    },
+                    diffCountsText(
+                        additions = changes.additions,
+                        deletions = changes.deletions,
+                        additionsColor = EnclaveThemeAccessor.colors.success,
+                        deletionsColor = EnclaveThemeAccessor.colors.error,
+                    ),
                 style = EnclaveThemeAccessor.spec.typography.bodyLarge,
             )
         }
@@ -127,14 +126,14 @@ private fun CacChangesSheetBody(
                 text = stringResource(R.string.cac_working_diff_clean),
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 color = EnclaveThemeAccessor.colors.textMuted,
-                modifier = Modifier.padding(vertical = 16.dp),
+                modifier = Modifier.padding(vertical = ShippopotamusSpacing.s16),
             )
         else ->
             Text(
                 text = stringResource(R.string.cac_working_diff_error_daemon),
                 style = EnclaveThemeAccessor.spec.typography.bodyMedium,
                 color = EnclaveThemeAccessor.colors.textMuted,
-                modifier = Modifier.padding(vertical = 16.dp),
+                modifier = Modifier.padding(vertical = ShippopotamusSpacing.s16),
             )
     }
 }
@@ -150,7 +149,7 @@ private fun CacChangeRow(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .clickable(role = Role.Button, onClick = onFileClick)
-                .padding(vertical = 10.dp),
+                .padding(vertical = ShippopotamusSpacing.s8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -173,15 +172,12 @@ private fun CacChangeRow(
         }
         Text(
             text =
-                buildAnnotatedString {
-                    withStyle(SpanStyle(color = EnclaveThemeAccessor.colors.success)) {
-                        append("+${row.additions}")
-                    }
-                    append(" ")
-                    withStyle(SpanStyle(color = EnclaveThemeAccessor.colors.error)) {
-                        append("−${row.deletions}")
-                    }
-                },
+                diffCountsText(
+                    additions = row.additions,
+                    deletions = row.deletions,
+                    additionsColor = EnclaveThemeAccessor.colors.success,
+                    deletionsColor = EnclaveThemeAccessor.colors.error,
+                ),
             style = EnclaveThemeAccessor.spec.typography.bodyMedium,
             maxLines = 1,
             softWrap = false,

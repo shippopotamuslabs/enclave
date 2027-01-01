@@ -110,6 +110,8 @@ internal val gitHubPrFileDiffListCopy =
         loading = "Loading diff",
         empty = "No diff to show",
         truncated = "This diff is truncated",
+        expandAction = "Show diff",
+        collapseAction = "Hide diff",
         statusLabel = { status ->
             when (status) {
                 GitHubPrFileStatusUi.Added -> "Added"

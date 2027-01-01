@@ -4,13 +4,15 @@ import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 
 /** Maps a session PR detail snapshot onto the assembled viewer model (ENC-1427). */
 fun GitHubSessionPullRequestDetail.toViewerUi(expandedPaths: Set<String> = emptySet()): GitHubPrViewerContentUi {
-    val diffsByPath = diffs.associateBy { it.path }
-    val filePaths = pullRequest.files.map { it.path }.toSet()
+    val uniqueFiles = pullRequest.files.distinctBy { it.path }
+    val uniqueDiffs = diffs.distinctBy { it.path }
+    val diffsByPath = uniqueDiffs.associateBy { it.path }
+    val filePaths = uniqueFiles.map { it.path }.toSet()
     val rows =
-        pullRequest.files.map { file ->
+        uniqueFiles.map { file ->
             file.toRowUi(diff = diffsByPath[file.path], expanded = file.path in expandedPaths)
         } +
-            diffs.filter { it.path !in filePaths }.map { it.toRowUi(expanded = it.path in expandedPaths) }
+            uniqueDiffs.filter { it.path !in filePaths }.map { it.toRowUi(expanded = it.path in expandedPaths) }
     return GitHubPrViewerContentUi(
         header = pullRequest.toHeaderUi(),
         checks = checksAndReview.checks.toUi(),

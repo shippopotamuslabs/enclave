@@ -15,6 +15,8 @@ internal fun gitHubPrFileDiffListCopy(empty: String): GitHubPrFileDiffListCopy {
         loading = stringResource(R.string.cac_working_diff_loading),
         empty = empty,
         truncated = stringResource(R.string.cac_working_diff_file_truncated),
+        expandAction = stringResource(R.string.cac_working_diff_expand),
+        collapseAction = stringResource(R.string.cac_working_diff_collapse),
         statusLabel = { status ->
             resources.getString(
                 when (status) {

@@ -54,8 +54,8 @@ internal fun stateForAccess(
         pendingEnvironmentApproval =
             if (access == CacAccessUi.Live) state.pendingEnvironmentApproval else null,
         pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
-        stepsSheet = if (access == CacAccessUi.Live) state.stepsSheet else CacStepsSheetUiState(),
-        changesSheet = if (access == CacAccessUi.Live) state.changesSheet else CacChangesSheetUiState(),
+        // Sheets keep their copies (ENC-1427): hosting gates on Live access,
+        // so rows and visibility resync with the pill when access returns.
     )
 
 /**

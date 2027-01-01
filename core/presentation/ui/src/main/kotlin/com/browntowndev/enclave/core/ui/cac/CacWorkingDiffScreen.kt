@@ -30,8 +30,8 @@ fun CacWorkingDiffScreen(
     copy: CacWorkingDiffCopy,
     actions: CacWorkingDiffActions,
     onBackClick: () -> Unit,
-    modifier: Modifier = Modifier,
     environment: String? = null,
+    modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier,

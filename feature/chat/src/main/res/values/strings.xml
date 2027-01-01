@@ -137,6 +137,8 @@
     <string name="cac_working_diff_vs_tree_on">vs. working tree on %1$s</string>
     <string name="cac_working_diff_files_count">%1$d files</string>
     <string name="cac_working_diff_file_truncated">This diff is truncated</string>
+    <string name="cac_working_diff_expand">Show diff</string>
+    <string name="cac_working_diff_collapse">Hide diff</string>
     <string name="cac_working_diff_renamed">Renamed from %1$s</string>
     <string name="cac_working_diff_status_added">Added</string>
     <string name="cac_working_diff_status_removed">Removed</string>

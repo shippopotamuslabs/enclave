@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
@@ -28,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -35,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveDivider
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
@@ -54,19 +59,15 @@ fun GitHubPrFileDiffList(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        when (state) {
+        when (val ready = state.readyOrEmpty()) {
             GitHubPrLoadUi.Loading -> GitHubPrSurfaceStatus(copy.loading)
             GitHubPrLoadUi.Empty -> GitHubPrSurfaceStatus(copy.empty)
-            is GitHubPrLoadUi.Failed -> GitHubPrSurfaceStatus(state.message, error = true)
+            is GitHubPrLoadUi.Failed -> GitHubPrSurfaceStatus(ready.message, error = true)
             is GitHubPrLoadUi.Ready ->
-                if (state.value.isEmpty()) {
-                    GitHubPrSurfaceStatus(copy.empty)
-                } else {
-                    state.value.forEachIndexed { index, row ->
-                        GitHubPrFileDiffRow(row = row, copy = copy, actions = actions)
-                        if (index < state.value.lastIndex) {
-                            EnclaveDivider(color = EnclaveThemeAccessor.colors.borderSubtle)
-                        }
+                ready.value.forEachIndexed { index, row ->
+                    GitHubPrFileDiffRow(row = row, copy = copy, actions = actions)
+                    if (index < ready.value.lastIndex) {
+                        EnclaveDivider(color = EnclaveThemeAccessor.colors.borderSubtle)
                     }
                 }
         }
@@ -78,6 +79,8 @@ data class GitHubPrFileDiffListCopy(
     val loading: String,
     val empty: String,
     val truncated: String,
+    val expandAction: String,
+    val collapseAction: String,
     val statusLabel: (GitHubPrFileStatusUi) -> String,
     val renamedLine: (String) -> String,
 )
@@ -107,11 +110,13 @@ private fun GitHubPrFileDiffRowHeader(
     copy: GitHubPrFileDiffListCopy,
     actions: GitHubPrFileDiffListActions,
 ) {
+    val stateDescription = if (row.expanded) copy.collapseAction else copy.expandAction
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .semantics(mergeDescendants = true) { this.stateDescription = stateDescription }
                 .clickable(role = Role.Button) { actions.onToggleExpanded(row.path) }
                 .padding(vertical = ShippopotamusSpacing.s8),
         verticalAlignment = Alignment.CenterVertically,
@@ -220,9 +225,8 @@ private fun GitHubPrStatusPill(label: String) {
     }
 }
 
-/** "+a −d" counts with semantic success/error spans, shared by rows and headers. */
-@Composable
-internal fun diffCountsText(
+/** "+a −d" counts with semantic success/error spans, shared by rows, headers, sheet, and dock pill. */
+fun diffCountsText(
     additions: Int,
     deletions: Int,
     additionsColor: Color,
@@ -253,26 +257,35 @@ private fun GitHubPrDiffHunk(hunk: GitHubPrDiffHunkUi) {
                 softWrap = false,
             )
         }
-        Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-            hunk.lines.forEach { line -> GitHubPrDiffLine(line = line) }
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val viewportWidth = maxWidth
+            Column(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                hunk.lines.forEach { line ->
+                    GitHubPrDiffLine(line = line, minContentWidth = viewportWidth)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun GitHubPrDiffLine(line: GitHubPrDiffLineUi) {
+private fun GitHubPrDiffLine(
+    line: GitHubPrDiffLineUi,
+    minContentWidth: Dp,
+) {
     val style = diffLineStyle(line.kind)
     Row(
         modifier =
             Modifier
+                .widthIn(min = minContentWidth)
                 .fillMaxWidth()
                 .background(style.background)
-                .padding(horizontal = ShippopotamusSpacing.s8, vertical = 1.dp),
+                .padding(horizontal = ShippopotamusSpacing.s8, vertical = ShippopotamusSpacing.s1),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = diffLineNumber(line)?.toString().orEmpty(),
-            modifier = Modifier.width(GUTTER_WIDTH),
+            modifier = Modifier.widthIn(min = GUTTER_WIDTH),
             textAlign = TextAlign.End,
             style = EnclaveThemeAccessor.spec.typography.bodySmall,
             fontFamily = FontFamily.Monospace,

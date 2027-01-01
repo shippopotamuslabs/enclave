@@ -1,7 +1,12 @@
 package com.browntowndev.enclave.core.ui.cac
 
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
+import com.browntowndev.enclave.domain.model.cac.DiffHunk
+import com.browntowndev.enclave.domain.model.cac.DiffLine
+import com.browntowndev.enclave.domain.model.cac.DiffLineKind
 import com.browntowndev.enclave.domain.model.cac.GitHubFileDiff
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestFile
+import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestFileStatus
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -42,20 +47,65 @@ class GitHubPrViewerUiMapperTest {
     }
 
     @Test
-    fun orphan_diff_without_file_entry_appends_a_modified_row() {
+    fun orphan_diff_without_file_entry_appends_a_modified_row_with_hunk_counts() {
         val detail =
             mergeReadyDetail().copy(
                 diffs =
                     GitHubPrFixtures.mergeReadyDiffs +
-                        GitHubFileDiff(path = "orphan.kt", hunks = emptyList(), truncated = false),
+                        GitHubFileDiff(
+                            path = "orphan.kt",
+                            truncated = false,
+                            hunks =
+                                listOf(
+                                    DiffHunk(
+                                        "@@ -1,2 +1,3 @@",
+                                        listOf(
+                                            DiffLine(DiffLineKind.CONTEXT, "same"),
+                                            DiffLine(DiffLineKind.REMOVED, "gone"),
+                                            DiffLine(DiffLineKind.ADDED, "one"),
+                                            DiffLine(DiffLineKind.ADDED, "two"),
+                                        ),
+                                    ),
+                                ),
+                        ),
             )
         val ui = detail.toViewerUi()
         assertEquals(3, ui.rows.size)
         val orphan = ui.rows.last()
         assertEquals("orphan.kt", orphan.path)
         assertEquals(GitHubPrFileStatusUi.Modified, orphan.status)
-        assertEquals(0, orphan.additions)
-        assertEquals(0, orphan.deletions)
+        assertEquals(2, orphan.additions)
+        assertEquals(1, orphan.deletions)
+    }
+
+    @Test
+    fun duplicate_file_and_diff_paths_dedupe_first_wins() {
+        val pullRequest =
+            GitHubPrFixtures.mergeReadyPullRequest.copy(
+                files =
+                    listOf(
+                        GitHubPullRequestFile("dup.kt", GitHubPullRequestFileStatus.ADDED, 5, 0),
+                        GitHubPullRequestFile("dup.kt", GitHubPullRequestFileStatus.ADDED, 99, 0),
+                        GitHubPullRequestFile("README.md", GitHubPullRequestFileStatus.MODIFIED, 2, 1),
+                    ),
+            )
+        val detail =
+            mergeReadyDetail().copy(
+                pullRequest = pullRequest,
+                diffs =
+                    GitHubPrFixtures.mergeReadyDiffs +
+                        listOf(
+                            GitHubFileDiff(path = "dup.kt", hunks = emptyList(), truncated = true),
+                            GitHubFileDiff(path = "dup.kt", hunks = emptyList(), truncated = false),
+                            GitHubFileDiff(path = "orphan.kt", hunks = emptyList(), truncated = false),
+                            GitHubFileDiff(path = "orphan.kt", hunks = emptyList(), truncated = false),
+                        ),
+            )
+        val ui = detail.toViewerUi()
+        assertEquals(listOf("dup.kt", "README.md", "core/domain/GitHubPullRequest.kt", "orphan.kt"), ui.rows.map { it.path })
+        val dup = ui.rows.first()
+        assertEquals(5, dup.additions)
+        assertTrue(dup.truncated)
     }
 
     @Test

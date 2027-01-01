@@ -21,7 +21,6 @@ import com.browntowndev.enclave.domain.model.cac.GitHubConnectionState
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacChangeRowUi
-import com.browntowndev.enclave.feature.chat.CacChangeStatusUi
 import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
@@ -1927,7 +1926,6 @@ class CacSessionCoordinatorTest {
 
             val sheet = coordinator.uiState.value.changesSheet
             assertEquals(true, sheet.visible)
-            assertEquals("enc-1425-dock", sheet.branch)
             assertEquals(false, sheet.clean)
             assertEquals(
                 listOf(
@@ -1935,7 +1933,6 @@ class CacSessionCoordinatorTest {
                         path = "README.md",
                         fileName = "README.md",
                         directory = null,
-                        status = CacChangeStatusUi.MODIFIED,
                         additions = 3,
                         deletions = 1,
                     ),
@@ -1943,7 +1940,6 @@ class CacSessionCoordinatorTest {
                         path = "New.kt",
                         fileName = "New.kt",
                         directory = null,
-                        status = CacChangeStatusUi.ADDED,
                         additions = 2,
                         deletions = 1,
                     ),
@@ -1955,7 +1951,7 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
-    fun `changes sheet rows derive directory and rename status`() =
+    fun `changes sheet rows derive directory from nested paths`() =
         runTest {
             seedDockData()
             fixture.workingDiffPort.seed(
@@ -2016,10 +2012,9 @@ class CacSessionCoordinatorTest {
             val rows = coordinator.uiState.value.changesSheet.rows
             assertEquals("CacThing.kt", rows[0].fileName)
             assertEquals("core/data/cac", rows[0].directory)
-            assertEquals(CacChangeStatusUi.MODIFIED, rows[0].status)
-            assertEquals(CacChangeStatusUi.RENAMED, rows[1].status)
             assertEquals("feature/chat", rows[1].directory)
-            assertEquals(CacChangeStatusUi.REMOVED, rows[2].status)
+            assertEquals("feature/chat/NewName.kt", rows[1].path)
+            assertEquals(null, rows[2].directory)
         }
 
     @Test
@@ -2210,6 +2205,37 @@ class CacSessionCoordinatorTest {
             sheet = coordinator.uiState.value.changesSheet
             assertEquals(listOf("README.md", "New.kt"), sheet.rows.map { it.fileName })
             assertEquals(CacDockChangesUi(additions = 5, deletions = 2), coordinator.uiState.value.banner?.changes)
+        }
+
+    @Test
+    fun `sheets survive access loss and regain with rows and visibility intact`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onChangesClick()
+            coordinator.onStepsClick()
+            assertEquals(true, coordinator.uiState.value.changesSheet.visible)
+            assertEquals(true, coordinator.uiState.value.stepsSheet.visible)
+
+            fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner)
+
+            fixture.entitlementPort.setEntitlementState(EntitlementState.Entitled())
+            runCurrent()
+
+            val changes = coordinator.uiState.value.changesSheet
+            assertEquals(true, changes.visible)
+            assertEquals(listOf("README.md", "New.kt"), changes.rows.map { it.fileName })
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), coordinator.uiState.value.banner?.changes)
+            val steps = coordinator.uiState.value.stepsSheet
+            assertEquals(true, steps.visible)
+            assertEquals(listOf("one", "two", "three"), steps.rows.map { it.text })
+            assertEquals(CacDockStepsUi(done = 2, total = 3), coordinator.uiState.value.banner?.steps)
         }
 
 }

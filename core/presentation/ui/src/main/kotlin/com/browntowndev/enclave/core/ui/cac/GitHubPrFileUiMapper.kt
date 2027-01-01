@@ -31,15 +31,15 @@ fun GitHubPullRequestFile.toRowUi(
         hunks = diff?.hunks?.map { it.toUi() } ?: emptyList(),
     )
 
-/** Unified row for a diff with no matching file entry (ENC-1427). */
+/** Unified row for a diff with no matching file entry (ENC-1427): counts derive from hunk lines. */
 fun GitHubFileDiff.toRowUi(expanded: Boolean = false): GitHubPrFileDiffRowUi =
     GitHubPrFileDiffRowUi(
         path = path,
         fileName = fileNameOf(path),
         directory = directoryOf(path),
         status = GitHubPrFileStatusUi.Modified,
-        additions = 0,
-        deletions = 0,
+        additions = hunks.sumOf { hunk -> hunk.lines.count { it.kind == DiffLineKind.ADDED } },
+        deletions = hunks.sumOf { hunk -> hunk.lines.count { it.kind == DiffLineKind.REMOVED } },
         expanded = expanded,
         truncated = truncated,
         hunks = hunks.map { it.toUi() },

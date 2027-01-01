@@ -677,21 +677,12 @@ data class CacStepsSheetUiState(
         get() = rows.size
 }
 
-/** Presentation status of one changes-sheet row (ENC-1427): derived once in the coordinator. */
-enum class CacChangeStatusUi {
-    ADDED,
-    REMOVED,
-    MODIFIED,
-    RENAMED,
-}
-
 /** One changes-sheet row (ENC-1427): presentation fields only; no domain type reaches the sheet. */
 @Immutable
 data class CacChangeRowUi(
     val path: String,
     val fileName: String,
     val directory: String? = null,
-    val status: CacChangeStatusUi,
     val additions: Int,
     val deletions: Int,
 )
@@ -704,7 +695,6 @@ data class CacChangeRowUi(
 @Immutable
 data class CacChangesSheetUiState(
     val visible: Boolean = false,
-    val branch: String? = null,
     val rows: List<CacChangeRowUi> = emptyList(),
     val clean: Boolean = false,
 ) {
