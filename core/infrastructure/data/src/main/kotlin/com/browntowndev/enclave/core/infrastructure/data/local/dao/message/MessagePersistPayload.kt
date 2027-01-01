@@ -16,6 +16,7 @@ data class MessagePersistPayload(
     val content: String,
     val messageState: MessageState,
     val failureKind: String? = null,
+    val failureCorrelationId: String? = null,
     val pipelineStep: PipelineStep?,
     val webSearchSources: List<WebSearchSourceEntity> = emptyList(),
     val mediaUrisJson: String? = null,

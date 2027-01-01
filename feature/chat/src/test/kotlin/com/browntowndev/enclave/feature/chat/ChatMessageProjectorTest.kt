@@ -636,15 +636,21 @@ class ChatMessageProjectorTest {
         assertTrue(localProjector.drainNotices().isEmpty())
 
         // The live turn settles FAILED in the DB before any terminal snapshot
-        // is consumed (observe key retired to null): the notice still fires.
+        // is consumed (observe key retired to null): the notice still fires,
+        // carrying the persisted correlation reference (ENC-1474).
         val failedRow =
             dbMessage(assistantId, createdAt = 3L, state = MessageState.FAILED)
-                .copy(content = Content(""), failureKind = ChatInferenceFailureKind.UNKNOWN.name)
+                .copy(
+                    content = Content(""),
+                    failureKind = ChatInferenceFailureKind.UNKNOWN.name,
+                    failureCorrelationId = "A7F3-92C1",
+                )
         val result = localProjector.project(listOf(userRow, failedRow), null, null)
 
         assertEquals(listOf(userId), result.messages.map { it.id })
         val notice = localProjector.drainNotices().single()
         assertEquals(userId.value, notice.targetMessageId)
+        assertEquals("A7F3-92C1", notice.correlationId)
         assertFalse(notice.isPartialStream)
 
         // Re-projection does not re-notify.

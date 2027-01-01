@@ -59,6 +59,7 @@ interface ChatPort {
         messageId: MessageId,
         messageState: MessageState,
         failureKind: String?,
+        failureCorrelationId: String?,
     )
 
     /**
@@ -216,6 +217,7 @@ interface ChatPort {
         transcriptSegments: List<MessageTranscriptSegment> = emptyList(),
         telemetry: List<TurnTelemetry> = emptyList(),
         failureKind: String? = null,
+        failureCorrelationId: String? = null,
     )
 
     /**

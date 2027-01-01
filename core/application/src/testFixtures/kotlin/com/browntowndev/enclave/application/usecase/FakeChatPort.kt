@@ -63,6 +63,7 @@ class FakeChatPort : ChatPort {
         messageId: MessageId,
         messageState: MessageState,
         failureKind: String?,
+        failureCorrelationId: String?,
     ) {
         // No-op for testing
     }
@@ -250,6 +251,7 @@ class FakeChatPort : ChatPort {
         transcriptSegments: List<MessageTranscriptSegment>,
         telemetry: List<com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry>,
         failureKind: String?,
+        failureCorrelationId: String?,
     ) {
         persistedMessageData.add(
             PersistedMessageData(
@@ -270,6 +272,7 @@ class FakeChatPort : ChatPort {
                 transcriptSegments = transcriptSegments,
                 telemetry = telemetry,
                 failureKind = failureKind,
+                failureCorrelationId = failureCorrelationId,
             ),
         )
     }
@@ -297,6 +300,7 @@ class FakeChatPort : ChatPort {
                 transcriptSegments = request.transcriptSegments,
                 telemetry = request.telemetry,
                 failureKind = request.failureKind,
+                failureCorrelationId = request.failureCorrelationId,
             )
         }
     }
@@ -319,6 +323,7 @@ class FakeChatPort : ChatPort {
         val transcriptSegments: List<com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment> = emptyList(),
         val telemetry: List<com.browntowndev.enclave.domain.model.telemetry.TurnTelemetry> = emptyList(),
         val failureKind: String? = null,
+        val failureCorrelationId: String? = null,
     )
 
     override suspend fun markWebSearchSourcesExtracted(urls: List<String>) {

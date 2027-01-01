@@ -311,7 +311,7 @@ internal class ChatMessageProjector {
         enqueueFailureNotice(
             assistantMessageId = dbMessage.id,
             kind = failureKindFromCode(dbMessage.failureKind),
-            correlationId = null,
+            correlationId = dbMessage.failureCorrelationId,
             hasPartialOutput = dbMessage.content.text.isNotBlank(),
             hasBlankThinking = dbMessage.thinkingRaw.isNullOrBlank(),
             latestUserMessage = latestUserMessage,
@@ -425,6 +425,7 @@ private fun MessageSnapshot.toMessage(
         createdAt = createdAt,
         messageState = messageState,
         failureKind = failureKindCode ?: failureKind?.name,
+        failureCorrelationId = failureCorrelationId,
         modelType = modelType,
         webSearchSources = webSearchSources,
         transcriptSegments = transcriptSegments,

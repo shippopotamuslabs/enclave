@@ -41,6 +41,12 @@ data class Message(
      * `ChatInferenceFailureKind` name. Null for every non-FAILED row.
      */
     val failureKind: String? = null,
+    /**
+     * Support correlation reference for a FAILED row (ENC-1474), persisted
+     * alongside [failureKind] so a DB-row failure notice can show the same
+     * Reference the live snapshot showed. Null for every non-FAILED row.
+     */
+    val failureCorrelationId: String? = null,
 ) {
     /**
      * Computed duration in seconds from timestamps.
