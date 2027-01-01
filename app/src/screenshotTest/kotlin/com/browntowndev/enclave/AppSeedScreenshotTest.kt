@@ -33,7 +33,9 @@ fun AppSeedTonalDarkPreview() {
 
 @Composable
 private fun AppSeedSurface() {
-    EnclavePanel {
+    // Bottom padding keeps the button fully inside the preview frame; without
+    // it the pill's bottom corners clip at the frame edge and anti-alias unstably.
+    EnclavePanel(modifier = Modifier.padding(bottom = 16.dp)) {
         Text(text = "Enclave", modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurface)
         EnclavePrimaryButton(text = "Continue", onClick = {})
     }
