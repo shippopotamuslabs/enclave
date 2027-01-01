@@ -15,6 +15,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.components.CacSessionBanner
 import com.browntowndev.enclave.feature.chat.components.CacSessionBannerCallbacks
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserContent
+import com.browntowndev.enclave.feature.chat.components.CacStepsSheetContent
 
 /**
  * ENC-384 goldens for the CAC remote-session banner and chooser.
@@ -396,6 +397,60 @@ fun CacChooserEmptyEnvironmentsTonalLightPreview() {
 fun CacChooserEmptyEnvironmentsTonalDarkPreview() {
     EnclaveTheme(darkTheme = true) {
         EnclaveGlassHost { CacChooserEmptyEnvironmentsSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacStepsSheetMixed Tonal Light", showBackground = true)
+@Composable
+fun CacStepsSheetMixedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacStepsSheetMixedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacStepsSheetMixed Tonal Dark", showBackground = true)
+@Composable
+fun CacStepsSheetMixedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacStepsSheetMixedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacStepsSheetAllComplete Tonal Light", showBackground = true)
+@Composable
+fun CacStepsSheetAllCompleteTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacStepsSheetAllCompleteSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacStepsSheetAllComplete Tonal Dark", showBackground = true)
+@Composable
+fun CacStepsSheetAllCompleteTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacStepsSheetAllCompleteSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacStepsSheetSingle Tonal Light", showBackground = true)
+@Composable
+fun CacStepsSheetSingleTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacStepsSheetSingleSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacStepsSheetSingle Tonal Dark", showBackground = true)
+@Composable
+fun CacStepsSheetSingleTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacStepsSheetSingleSample() }
     }
 }
 
@@ -812,6 +867,102 @@ private fun CacChooserConnectSample() {
                 ),
             onEnvironmentSelected = {},
             onStartClick = {},
+        )
+    }
+}
+
+@Composable
+private fun CacStepsSheetMixedSample() {
+    EnclaveStagedSheet {
+        CacStepsSheetContent(
+            steps =
+                CacStepsSheetUiState(
+                    visible = true,
+                    branch = "enc-1032-gateway",
+                    rows =
+                        listOf(
+                            CacStepRowUi(
+                                text = "Read contracts, ticket, and current CAC settings/client code",
+                                kind = CacStepKindUi.DONE,
+                            ),
+                            CacStepRowUi(
+                                text = "Set ENC-1032 In Progress and create feature branch",
+                                kind = CacStepKindUi.DONE,
+                            ),
+                            CacStepRowUi(
+                                text = "Remove CAC config UI and wire gateway + auth/entitlement gating",
+                                kind = CacStepKindUi.DONE,
+                            ),
+                            CacStepRowUi(
+                                text = "Update CacEndpointResolver to gateway-only path",
+                                kind = CacStepKindUi.DONE,
+                            ),
+                            CacStepRowUi(
+                                text = "Splitting PR under Chomp 2,000-line gate",
+                                kind = CacStepKindUi.IN_PROGRESS,
+                            ),
+                            CacStepRowUi(
+                                text = "Run goldens + CI, open stacked PR",
+                                kind = CacStepKindUi.PENDING,
+                            ),
+                            CacStepRowUi(
+                                text = "Write the branch-scoped steps sheet and wire the dock tap",
+                                kind = CacStepKindUi.PENDING,
+                            ),
+                            CacStepRowUi(
+                                text = "Record goldens and verify Light and Dark variants",
+                                kind = CacStepKindUi.PENDING,
+                            ),
+                        ),
+                ),
+        )
+    }
+}
+
+@Composable
+private fun CacStepsSheetAllCompleteSample() {
+    EnclaveStagedSheet {
+        CacStepsSheetContent(
+            steps =
+                CacStepsSheetUiState(
+                    visible = true,
+                    branch = "enc-1032-gateway",
+                    rows =
+                        listOf(
+                            CacStepRowUi(
+                                text = "Read contracts, ticket, and current CAC settings/client code",
+                                kind = CacStepKindUi.DONE,
+                            ),
+                            CacStepRowUi(
+                                text = "Remove CAC config UI and wire gateway + auth/entitlement gating",
+                                kind = CacStepKindUi.DONE,
+                            ),
+                            CacStepRowUi(
+                                text = "Run goldens + CI, open stacked PR",
+                                kind = CacStepKindUi.DONE,
+                            ),
+                        ),
+                ),
+        )
+    }
+}
+
+@Composable
+private fun CacStepsSheetSingleSample() {
+    EnclaveStagedSheet {
+        CacStepsSheetContent(
+            steps =
+                CacStepsSheetUiState(
+                    visible = true,
+                    branch = "enc-1032-gateway",
+                    rows =
+                        listOf(
+                            CacStepRowUi(
+                                text = "Splitting PR under Chomp 2,000-line gate",
+                                kind = CacStepKindUi.IN_PROGRESS,
+                            ),
+                        ),
+                ),
         )
     }
 }

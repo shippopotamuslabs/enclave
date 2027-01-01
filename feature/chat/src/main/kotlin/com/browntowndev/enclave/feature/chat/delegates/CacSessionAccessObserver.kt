@@ -15,6 +15,7 @@ import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
+import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
 import com.browntowndev.enclave.feature.chat.toUi
 import kotlinx.coroutines.CancellationException
@@ -52,6 +53,7 @@ internal fun stateForAccess(
         pendingEnvironmentApproval =
             if (access == CacAccessUi.Live) state.pendingEnvironmentApproval else null,
         pendingPaywall = access == CacAccessUi.Paywall && state.pendingPaywall,
+        stepsSheet = if (access == CacAccessUi.Live) state.stepsSheet else CacStepsSheetUiState(),
     )
 
 /**
@@ -136,6 +138,7 @@ internal class CacSessionAccessObserver(
                 chooser = null,
                 pendingStartConfirm = null,
                 pendingEnvironmentApproval = null,
+                stepsSheet = CacStepsSheetUiState(),
                 isStarting = false,
                 isPendingStop = false,
             )

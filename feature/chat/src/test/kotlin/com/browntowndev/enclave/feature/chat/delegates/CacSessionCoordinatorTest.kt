@@ -23,6 +23,9 @@ import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
 import com.browntowndev.enclave.feature.chat.CacDockStepsUi
+import com.browntowndev.enclave.feature.chat.CacStepKindUi
+import com.browntowndev.enclave.feature.chat.CacStepRowUi
+import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import com.browntowndev.enclave.core.testing.GitHubPrFixtures
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
@@ -1619,6 +1622,222 @@ class CacSessionCoordinatorTest {
             assertEquals(CacDockChangesUi(additions = 5, deletions = 2), banner?.changes)
             assertEquals(CacDockStepsUi(done = 2, total = 3), banner?.steps)
             assertEquals(CacDockPullRequestsUi(total = 2, open = 1), banner?.pullRequests)
+        }
+
+    // Steps sheet (ENC-1426): rows ride the same dock fetch as the pill
+    // counts and follow the same branch snapshot rule.
+    @Test
+    fun `steps sheet opens with rows mapped by kind`() =
+        runTest {
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos =
+                        listOf(
+                            CacTodoItem(text = "first", status = CacTodoItem.STATUS_DONE),
+                            CacTodoItem(text = "second", status = "in_progress"),
+                            CacTodoItem(text = "third"),
+                            CacTodoItem(text = "fourth", status = "waiting"),
+                        ),
+                ),
+            )
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockStepsUi(done = 1, total = 4), coordinator.uiState.value.banner?.steps)
+
+            coordinator.onStepsClick()
+
+            val sheet = coordinator.uiState.value.stepsSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(null, sheet.branch)
+            assertEquals(listOf("first", "second", "third", "fourth"), sheet.rows.map { it.text })
+            assertEquals(
+                listOf(
+                    CacStepKindUi.DONE,
+                    CacStepKindUi.IN_PROGRESS,
+                    CacStepKindUi.PENDING,
+                    CacStepKindUi.PENDING,
+                ),
+                sheet.rows.map { it.kind },
+            )
+            assertEquals(1, sheet.done)
+            assertEquals(4, sheet.total)
+        }
+
+    @Test
+    fun `steps sheet dismiss hides and retains rows for the next open`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+
+            coordinator.onStepsClick()
+            assertEquals(true, coordinator.uiState.value.stepsSheet.visible)
+
+            coordinator.onStepsSheetDismiss()
+
+            val sheet = coordinator.uiState.value.stepsSheet
+            assertEquals(false, sheet.visible)
+            assertEquals(listOf("one", "two", "three"), sheet.rows.map { it.text })
+
+            coordinator.onStepsClick()
+            assertEquals(true, coordinator.uiState.value.stepsSheet.visible)
+            assertEquals(3, coordinator.uiState.value.stepsSheet.rows.size)
+        }
+
+    @Test
+    fun `steps sheet open without a steps pill is a no-op`() =
+        runTest {
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+
+            coordinator.onStepsClick()
+
+            assertEquals(CacStepsSheetUiState(), coordinator.uiState.value.stepsSheet)
+        }
+
+    @Test
+    fun `steps sheet opening triggers a fresh dock fetch`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            val fetchesBefore = sessionPort.calls.count { it == "getState:session-1" }
+
+            coordinator.onStepsClick()
+            runCurrent()
+
+            assertTrue(sessionPort.calls.count { it == "getState:session-1" } > fetchesBefore)
+            assertEquals(true, coordinator.uiState.value.stepsSheet.visible)
+        }
+
+    @Test
+    fun `steps sheet resets on chat switch`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onStepsClick()
+            assertEquals(true, coordinator.uiState.value.stepsSheet.visible)
+
+            chatIdFlow.value = "chat-2"
+            runCurrent()
+
+            assertEquals(CacStepsSheetUiState(), coordinator.uiState.value.stepsSheet)
+        }
+
+    @Test
+    fun `steps sheet keeps last rows when the state fetch fails`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onStepsClick()
+
+            sessionPort.getStateFailure = CacRemoteException.Unreachable()
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 11L))
+            runCurrent()
+            runCurrent()
+
+            val sheet = coordinator.uiState.value.stepsSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(listOf("one", "two", "three"), sheet.rows.map { it.text })
+            assertEquals(
+                listOf(CacStepKindUi.DONE, CacStepKindUi.DONE, CacStepKindUi.PENDING),
+                sheet.rows.map { it.kind },
+            )
+        }
+
+    @Test
+    fun `steps sheet clears rows on empty success while staying open`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onStepsClick()
+
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos = emptyList(),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 12L))
+            runCurrent()
+            runCurrent()
+
+            val sheet = coordinator.uiState.value.stepsSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(emptyList<CacStepRowUi>(), sheet.rows)
+            assertEquals(0, sheet.done)
+            assertEquals(0, sheet.total)
+            assertEquals(null, coordinator.uiState.value.banner?.steps)
+        }
+
+    @Test
+    fun `steps sheet rows hide under the branch snapshot until a differing set arrives`() =
+        runTest {
+            seedDockData(branch = "branch-a")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onStepsClick()
+            assertEquals(3, coordinator.uiState.value.stepsSheet.rows.size)
+
+            fixture.pullRequestPort.seed(
+                "session-1",
+                GitHubPrFixtures.mergeReadyPullRequest.copy(
+                    ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 42),
+                    state = GitHubPullRequestState.OPEN,
+                    headBranch = "branch-b",
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 42L))
+            runCurrent()
+            runCurrent()
+
+            var sheet = coordinator.uiState.value.stepsSheet
+            assertEquals("branch-b", coordinator.uiState.value.banner?.branch)
+            assertEquals(null, coordinator.uiState.value.banner?.steps)
+            assertEquals(emptyList<CacStepRowUi>(), sheet.rows)
+
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos = listOf(CacTodoItem(text = "new-branch-step")),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 43L))
+            runCurrent()
+            runCurrent()
+
+            sheet = coordinator.uiState.value.stepsSheet
+            assertEquals(listOf("new-branch-step"), sheet.rows.map { it.text })
+            assertEquals(listOf(CacStepKindUi.PENDING), sheet.rows.map { it.kind })
+            assertEquals(CacDockStepsUi(done = 0, total = 1), coordinator.uiState.value.banner?.steps)
         }
 
 }

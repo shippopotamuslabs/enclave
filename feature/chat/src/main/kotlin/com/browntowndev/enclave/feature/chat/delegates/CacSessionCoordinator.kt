@@ -43,6 +43,9 @@ import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
 import com.browntowndev.enclave.feature.chat.CacDockStepsUi
+import com.browntowndev.enclave.feature.chat.CacStepKindUi
+import com.browntowndev.enclave.feature.chat.CacStepRowUi
+import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
@@ -134,6 +137,9 @@ class CacSessionCoordinator
         // previous branch, so the Steps pill stays hidden. A differing set
         // clears the snapshot and shows.
         private var dockStepsSnapshot: List<CacTodoItem>? = null
+        // Full sheet rows (ENC-1426) from the same fetch as the pill counts;
+        // emptied whenever the snapshot rule hides the pill.
+        private var dockStepRows: List<CacStepRowUi> = emptyList()
         private var dockPullRequests: CacDockPullRequestsUi? = null
         private var dockSignature: CacDockSignature? = null
         private var dockGeneration: Int = 0
@@ -436,7 +442,37 @@ class CacSessionCoordinator
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
             resetDock()
-            _uiState.update { it.copy(banner = null) }
+            _uiState.update { it.copy(banner = null, stepsSheet = CacStepsSheetUiState()) }
+        }
+
+        /**
+         * Steps pill tap (ENC-1426): opens the sheet with the rows already
+         * retained from the dock fetch, then forces one refresh cycle so the
+         * list is fresh. A no-op while no Steps pill is published.
+         */
+        fun onStepsClick() {
+            _uiState.update { state ->
+                if (state.banner?.steps == null) {
+                    state
+                } else {
+                    val sheet = state.stepsSheet.copy(visible = true, branch = dockBranch, rows = dockStepRows)
+                    state.copy(stepsSheet = sheet)
+                }
+            }
+            if (_uiState.value.stepsSheet.visible) {
+                dockSignature = null
+                shared.lastBinding?.let { triggerDockRefresh(it) }
+            }
+        }
+
+        /** Steps sheet dismissed (ENC-1426): hides only; retained rows serve the next open. */
+        fun onStepsSheetDismiss() {
+            _uiState.update { it.copy(stepsSheet = it.stepsSheet.copy(visible = false)) }
+        }
+
+        /** Full sheet reset for chat/session switches (ENC-1426): hidden, no rows, no branch. */
+        private fun resetStepsSheetState() {
+            _uiState.update { it.copy(stepsSheet = CacStepsSheetUiState()) }
         }
 
         /**
@@ -471,8 +507,10 @@ class CacSessionCoordinator
             shared.lastBinding = binding
             if (binding == null) {
                 resetDock()
+                resetStepsSheetState()
             } else if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) {
                 clearDockCounts()
+                resetStepsSheetState()
                 dockChatId = binding.chatId
                 dockSessionId = binding.sessionId
             }
@@ -520,6 +558,7 @@ class CacSessionCoordinator
             dockChanges = null
             dockSteps = null
             dockStepsSnapshot = null
+            dockStepRows = emptyList()
             dockPullRequests = null
         }
 
@@ -647,7 +686,19 @@ class CacSessionCoordinator
                         deletions = diff.files.sumOf { it.deletions },
                     )
             }
+            syncStepsSheet()
             mergeDockIntoPublishedBanner()
+        }
+
+        /**
+         * Publishes the retained sheet rows and branch (ENC-1426) without
+         * touching visibility: an open sheet follows fresh fetches, snapshot
+         * hides, and failures (rows untouched upstream) keep the last set.
+         */
+        private fun syncStepsSheet() {
+            _uiState.update { state ->
+                state.copy(stepsSheet = state.stepsSheet.copy(branch = dockBranch, rows = dockStepRows))
+            }
         }
 
         private fun applyDockSteps(
@@ -660,14 +711,17 @@ class CacSessionCoordinator
                 // pill stays hidden until a differing set is fetched.
                 dockStepsSnapshot = todos
                 dockSteps = null
+                dockStepRows = emptyList()
                 return
             }
             val snapshot = dockStepsSnapshot
             if (snapshot != null && todos == snapshot) {
                 dockSteps = null
+                dockStepRows = emptyList()
                 return
             }
             dockStepsSnapshot = null
+            dockStepRows = todos.map { it.toStepRowUi() }
             dockSteps =
                 if (todos.isEmpty()) {
                     null
@@ -722,6 +776,22 @@ private data class CacDockOutcomes(
     val pullRequests: GitHubPrResult<List<GitHubPullRequest>>,
     val diff: CacWorkingDiffResult<CacWorkingDiff>,
 )
+
+/**
+ * Daemon todo status to sheet row kind (ENC-1426), derived once here so no
+ * status logic reaches the composable: done wins, then the in-progress
+ * literal; every other status (pending, unknown) is pending.
+ */
+private fun CacTodoItem.toStepRowUi(): CacStepRowUi =
+    CacStepRowUi(
+        text = text,
+        kind =
+            when {
+                isDone -> CacStepKindUi.DONE
+                status == CacTodoItem.STATUS_IN_PROGRESS -> CacStepKindUi.IN_PROGRESS
+                else -> CacStepKindUi.PENDING
+            },
+    )
 
 /** One dock fetch cycle identity (ENC-1425): re-emissions with the same signature dedupe. */
 private data class CacDockSignature(

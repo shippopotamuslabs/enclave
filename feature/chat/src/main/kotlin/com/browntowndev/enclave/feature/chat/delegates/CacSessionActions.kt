@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
  * navigation, and session stop. Session state lives in
  * [CacSessionCoordinator].
  */
+// ENC-1426 (TooManyFunctions): one-line coordinator forwards; the holder is the session action surface the route wires.
+@Suppress("TooManyFunctions")
 class CacSessionActions(
     private val sessionDeps: ChatSessionDeps,
     private val scope: CoroutineScope,
@@ -41,6 +43,10 @@ class CacSessionActions(
     fun onCacSessionStopClick() = cacSessionCoordinator.stopSession(scope)
 
     fun onCacSessionBannerDismiss() = cacSessionCoordinator.dismissBanner()
+
+    fun onCacStepsClick() = cacSessionCoordinator.onStepsClick()
+
+    fun onCacStepsSheetDismiss() = cacSessionCoordinator.onStepsSheetDismiss()
 
     fun onCacEnvironmentApprovalHandled() = cacSessionCoordinator.clearPendingEnvironmentApproval()
 }
