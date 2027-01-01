@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import kotlinx.coroutines.Dispatchers
 
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.usecase.FakeInferenceLockManager
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -80,9 +82,15 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
                 )
             val publishedSnapshots = activeChatTurnSnapshotPort.published.map { it.second }
 
-            // The session publishes its start snapshot first; every later
-            // publish mirrors the flow emission for that state.
+            // The session publishes its start snapshot first. The generating
+            // emission advances the phase LOADING -> GENERATING, which is a
+            // structural change, so it publishes despite the coalescing
+            // window; the terminal emission publishes after it with the
+            // final accumulated content.
             assertEquals(emissions, publishedSnapshots.drop(1))
+            val generating = emissions.first().messages.getValue(assistantMessageId)
+            assertEquals("final chunk", generating.content)
+            assertFalse(generating.isComplete)
             assertTrue(activeChatTurnSnapshotPort.published.all { it.first == key })
             assertEquals(
                 "final chunk",
@@ -391,7 +399,8 @@ class GenerateChatResponseUseCaseBackgroundServicePersistenceTest {
             )
         val extractedUrlTracker = noOpExtractedUrlTracker()
         val embeddingEngine = FakeEmbeddingEngine()
-        val clock = SystemClock()
+        // Static test clock: the generating publish coalesces deterministically.
+        val clock = TestClock()
         return GenerateChatResponseUseCase(
             pipelineExecutor = FakePipelineExecutor(),
             chatRepository = chatRepository,

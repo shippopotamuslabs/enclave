@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FatalTestError
+import com.browntowndev.enclave.domain.model.chat.AccumulatedMessages
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -15,9 +16,11 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Mode
+import com.browntowndev.enclave.domain.model.chat.SNAPSHOT_COALESCE_WINDOW_MS
 import com.browntowndev.enclave.domain.model.chat.ToolCallStatus
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
@@ -29,6 +32,8 @@ import com.browntowndev.enclave.domain.model.chat.TurnStage
 import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.inference.AgentToolCall
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -684,9 +689,11 @@ class TurnSessionTest {
 
             // The fence outcome stands; the aborted settle overwrote nothing.
             assertEquals(TurnPhase.Terminal(TurnOutcome.Cancelled), sessionA.phaseFor(assistantMessageId))
-            // Only the start and generating publishes happened; no terminal
-            // publish after eviction.
+            // The generating publish went through on the LOADING-to-
+            // GENERATING phase change (structural bypass); no publish
+            // followed the eviction (fenced sessions never publish).
             assertEquals(2, snapshotPort.publishes.size)
+            assertFalse(snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).isComplete)
             assertSame(sessionB, registry.sessionFor(key))
         }
 
@@ -930,6 +937,193 @@ class TurnSessionTest {
             finishing.await()
         }
 
+    @Test
+    fun `rapid non-terminal publishes coalesce and terminal bypasses the window`() =
+        runTest {
+            val clock = TestClock()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session =
+                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
+            session.start()
+            // First publish is the start snapshot at t=0.
+            assertEquals(1, snapshotPort.publishes.size)
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("a", ModelType.DEFAULT))
+                // Stage advance LOADING -> GENERATING is structural: it
+                // publishes despite the window (start + this publish).
+                assertEquals(2, snapshotPort.publishes.size)
+                applyGenerationState(MessageGenerationState.GeneratingText("b", ModelType.DEFAULT))
+                // Inside the window: pure text growth still coalesces.
+                assertEquals(2, snapshotPort.publishes.size)
+                // Structural change inside the window publishes immediately:
+                // a tool-call row must not wait for the next generation event.
+                applyGenerationState(
+                    MessageGenerationState.ToolCallsStarted(
+                        calls =
+                            listOf(
+                                AgentToolCall(
+                                    callId = "c1",
+                                    name = "web_search",
+                                    argumentsJson = """{"query":"cats"}""",
+                                ),
+                            ),
+                        modelType = ModelType.DEFAULT,
+                    ),
+                )
+                assertEquals(3, snapshotPort.publishes.size)
+                assertTrue(
+                    snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+                        .transcriptSegments.any { it is MessageTranscriptSegment.ToolCalls },
+                )
+                // An in-place tool-call status change is structural too: it
+                // bypasses the window instead of stranding a stale RUNNING row.
+                applyGenerationState(
+                    MessageGenerationState.ToolCallFinished(
+                        callId = "c1",
+                        toolName = "web_search",
+                        resultJson = """{"results":[]}""",
+                        softFailure = false,
+                        truncated = false,
+                        modelType = ModelType.DEFAULT,
+                    ),
+                )
+                assertEquals(4, snapshotPort.publishes.size)
+                val finishedCalls =
+                    snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+                        .transcriptSegments.filterIsInstance<MessageTranscriptSegment.ToolCalls>()
+                assertEquals(ToolCallStatus.COMPLETED, finishedCalls.single().calls.single().status)
+                // A media attach changes no segment or phase, but it is
+                // structural too: it bypasses the window.
+                applyGenerationState(
+                    MessageGenerationState.MediaAttached(
+                        mediaUris = listOf("content://media-1"),
+                        modelType = ModelType.DEFAULT,
+                    ),
+                )
+                assertEquals(5, snapshotPort.publishes.size)
+                assertEquals(
+                    listOf("content://media-1"),
+                    snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).generatedMediaUris,
+                )
+                // A sources attach is structural too: it bypasses the window.
+                applyGenerationState(
+                    MessageGenerationState.WebSearchSourcesAttached(
+                        sources =
+                            listOf(
+                                WebSearchSource(
+                                    messageId = assistantMessageId,
+                                    title = "Example",
+                                    url = "https://example.com/a",
+                                    content = "snippet",
+                                ),
+                            ),
+                        modelType = ModelType.DEFAULT,
+                    ),
+                )
+                assertEquals(6, snapshotPort.publishes.size)
+                clock.advanceTime(SNAPSHOT_COALESCE_WINDOW_MS)
+                applyGenerationState(MessageGenerationState.GeneratingText("c", ModelType.DEFAULT))
+                // Window elapsed: exactly one more live publish.
+                assertEquals(7, snapshotPort.publishes.size)
+                assertEquals(
+                    "abc",
+                    snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
+                )
+                applyGenerationState(MessageGenerationState.GeneratingText("d", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            // Terminal bypassed the fresh window and carries the final content.
+            assertEquals(8, snapshotPort.publishes.size)
+            val terminal = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+            assertTrue(terminal.isComplete)
+            assertEquals("abcd", terminal.content)
+        }
+
+    @Test
+    fun `extracted-flag flip inside the window publishes immediately`() =
+        runTest {
+            val clock = TestClock()
+            val tracker = FakeExtractedUrlTracker()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session =
+                session(
+                    chatPort = FakeChatPort(),
+                    snapshotPort = snapshotPort,
+                    clock = clock,
+                    extractedUrlTracker = tracker,
+                )
+            session.start()
+            // First publish is the start snapshot at t=0.
+            assertEquals(1, snapshotPort.publishes.size)
+            val source =
+                WebSearchSource(
+                    messageId = assistantMessageId,
+                    title = "Example",
+                    url = "https://example.com/a",
+                    content = "snippet",
+                )
+
+            session.execute {
+                // A sources attach is structural: it publishes immediately.
+                applyGenerationState(
+                    MessageGenerationState.WebSearchSourcesAttached(
+                        sources = listOf(source),
+                        modelType = ModelType.DEFAULT,
+                    ),
+                )
+                assertEquals(2, snapshotPort.publishes.size)
+                // Stage advance LOADING -> GENERATING is structural too.
+                applyGenerationState(MessageGenerationState.GeneratingText("a", ModelType.DEFAULT))
+                assertEquals(3, snapshotPort.publishes.size)
+                // Pure text growth inside the window still coalesces.
+                applyGenerationState(MessageGenerationState.GeneratingText("b", ModelType.DEFAULT))
+                assertEquals(3, snapshotPort.publishes.size)
+                // The extract completes out of band: the next delta syncs
+                // the extracted flag before reduce. That flip alone is
+                // structural, so it publishes inside the window.
+                tracker.add(source.url)
+                applyGenerationState(MessageGenerationState.GeneratingText("c", ModelType.DEFAULT))
+                assertEquals(4, snapshotPort.publishes.size)
+                val published = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+                assertEquals("abc", published.content)
+                assertEquals(listOf(true), published.webSearchSources.map { source -> source.extracted })
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+            // Terminal bypassed the window as before.
+            assertEquals(5, snapshotPort.publishes.size)
+        }
+
+    @Test
+    fun `coalescer treats a backwards wall-clock step as elapsed`() {
+        val clock = TestClock(initialTime = 1_000L)
+        val coalescer = TurnPublishCoalescer(clock)
+        val snapshot =
+            AccumulatedMessages(
+                messages =
+                    mapOf(
+                        assistantMessageId to
+                            MessageSnapshot(
+                                messageId = assistantMessageId,
+                                modelType = ModelType.DEFAULT,
+                                content = "live",
+                                thinkingRaw = "",
+                            ),
+                    ),
+            )
+
+        assertTrue(coalescer.tryClaim(snapshot))
+        // Same instant, same structure: inside the window, rejected.
+        assertFalse(coalescer.tryClaim(snapshot))
+        // Wall clock steps backwards by more than the window: the step
+        // counts as elapsed and the publish proceeds.
+        clock.setTime(1_000L - SNAPSHOT_COALESCE_WINDOW_MS - 1L)
+        assertTrue(coalescer.tryClaim(snapshot))
+        // The window restarts from the stepped-back time.
+        assertFalse(coalescer.tryClaim(snapshot))
+    }
+
     private fun session(
         chatPort: FakeChatPort,
         snapshotPort: FakeActiveChatTurnSnapshotPort,
@@ -940,12 +1134,16 @@ class TurnSessionTest {
         embeddingEngine: FakeEmbeddingEngine = FakeEmbeddingEngine(),
         messagePort: FakeMessagePort = FakeMessagePort(),
         extractedUrlTracker: FakeExtractedUrlTracker = FakeExtractedUrlTracker(),
+        // Static test clock by default: non-terminal publishes coalesce
+        // deterministically, and the terminal publish always carries the
+        // final state. Coalescing-specific tests pass an advancing clock.
+        clock: Clock = TestClock(),
     ): TurnSession {
         val factory =
             TurnSessionFactory(
                 chatPort = chatPort,
                 snapshotPort = snapshotPort,
-                clock = SystemClock(),
+                clock = clock,
                 embeddingEngine = embeddingEngine,
                 messagePort = messagePort,
                 extractedUrlTracker = extractedUrlTracker,

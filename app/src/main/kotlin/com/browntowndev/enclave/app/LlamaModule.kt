@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.app
 
 import com.browntowndev.enclave.application.port.inference.LlamaEnginePort
+import com.browntowndev.enclave.application.qualifier.ChatReducerDispatcher
 import com.browntowndev.enclave.application.qualifier.DefaultDispatcher
 import com.browntowndev.enclave.core.infrastructure.inference.llama.JniLlamaEngine
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
@@ -10,6 +11,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import javax.inject.Singleton
 
 /**
@@ -26,6 +28,12 @@ object LlamaDispatchersModule {
     @Singleton
     @DefaultDispatcher
     fun provideDefaultDispatcher(): CoroutineDispatcher = Dispatchers.Default
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Provides
+    @Singleton
+    @ChatReducerDispatcher
+    fun provideChatReducerDispatcher(): CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
 }
 
 /**

@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.browntowndev.enclave.feature.chat.ArtifactCardUiModel
 import com.browntowndev.enclave.feature.chat.ChatMessage
@@ -44,21 +40,34 @@ fun AssistantResponse(
     val pipelineStep = message.content.pipelineStep
     val isStreaming = assistantResponseIsStreaming(message = message, isPreview = isPreview)
 
-    var selectedToolWaveOrdinal by remember(message.id) { mutableStateOf<Int?>(null) }
-    var showStepDetails by remember { mutableStateOf(false) }
-    var selectedStepName by remember { mutableStateOf("") }
-    var showSources by remember { mutableStateOf(false) }
+    val state = rememberAssistantResponseLocalState(message.id)
     val detailSheetController = rememberDetailBottomSheetController(usePreviewStub = isPreview)
+    val callbacks =
+        rememberStableAssistantResponseCallbacks(
+            state = state,
+            callbacks =
+                AssistantResponseCallbacks(
+                    onPlayAudio = onPlayAudio,
+                    onPauseAudio = onPauseAudio,
+                    onArtifactCardClick = onArtifactCardClick,
+                    onNavigateToStudio = onNavigateToStudio,
+                    onShareClick = onShareClick,
+                    onStatsClick = onStatsClick,
+                    onShowSources = state.onShowSources,
+                    onOpenToolCallsSheet = state.onOpenToolCallsSheet,
+                ),
+        )
 
     AssistantResponseDetailEffects(
         controller = detailSheetController,
         stepDetailsArgs =
             AssistantResponseStepDetailsEffectArgs(
-                controller = detailSheetController, showStepDetails = showStepDetails,
-                selectedStepName = selectedStepName, contentText = contentText,
-                isStreaming = isStreaming, onDismissStep = { showStepDetails = false },
+                controller = detailSheetController, showStepDetails = state.showStepDetails.value,
+                selectedStepName = state.selectedStepName.value, contentText = contentText,
+                isStreaming = isStreaming, onDismissStep = state.onDismissStep,
             ),
-        showSources = showSources, sources = message.webSearchSources, onDismissSources = { showSources = false },
+        showSources = state.showSources.value, sources = message.webSearchSources,
+        onDismissSources = state.onDismissSources,
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -69,10 +78,7 @@ fun AssistantResponse(
             contentText = contentText,
             indicatorState = message.indicatorState,
             onCouncilSeatClick = onCouncilSeatClick,
-            onShowDetails = { stepName ->
-                selectedStepName = stepName
-                showStepDetails = true
-            },
+            onShowDetails = state.onShowDetails,
         )
 
         if (!isCompletedStep) {
@@ -87,20 +93,10 @@ fun AssistantResponse(
                         isPausedTts = isPausedTts,
                     ),
                 trailingStatusIndicator = trailingStatusIndicator,
-                callbacks =
-                    AssistantResponseCallbacks(
-                        onPlayAudio = onPlayAudio,
-                        onPauseAudio = onPauseAudio,
-                        onArtifactCardClick = onArtifactCardClick,
-                        onNavigateToStudio = onNavigateToStudio,
-                        onShareClick = onShareClick,
-                        onStatsClick = onStatsClick,
-                        onShowSources = { showSources = true },
-                        onOpenToolCallsSheet = { wave -> selectedToolWaveOrdinal = wave.ordinal },
-                    ),
+                callbacks = callbacks,
             )
         }
-        ToolCallsSheetHost(message.transcriptSegments, selectedToolWaveOrdinal) { selectedToolWaveOrdinal = null }
+        ToolCallsSheetHost(message.transcriptSegments, state.selectedToolWaveOrdinal.value, state.onDismissToolCalls)
     }
 }
 

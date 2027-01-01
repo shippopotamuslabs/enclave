@@ -21,19 +21,19 @@ class StreamingResponseHapticEffectLifecycleTest {
     val composeExtension = ComposeRuleExtension(androidComposeRule)
 
     @Test
-    fun appBackgrounded_stopsActiveThinkingPulse() {
+    fun appBackgrounded_stopsActiveBuzz() {
         val controller = FakeStreamingResponseHapticController()
 
         composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
-                phase = ResponseHapticPhase.ThinkingPulse,
+                phase = ResponseHapticPhase.GeneratingBuzz,
                 controller = controller,
             )
         }
         composeExtension.waitForIdle()
 
-        assertEquals(1, controller.startThinkingPulseCount)
+        assertEquals(1, controller.startGeneratingBuzzCount)
 
         androidComposeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         composeExtension.waitForIdle()
@@ -43,13 +43,13 @@ class StreamingResponseHapticEffectLifecycleTest {
     }
 
     @Test
-    fun appForegrounded_afterBackground_resumesThinkingPulseWhenStillThinking() {
+    fun appForegrounded_afterBackground_doesNotRestartBuzz() {
         val controller = FakeStreamingResponseHapticController()
 
         composeExtension.setContent {
             StreamingResponseHapticEffect(
                 hapticsEnabled = true,
-                phase = ResponseHapticPhase.ThinkingPulse,
+                phase = ResponseHapticPhase.GeneratingBuzz,
                 controller = controller,
             )
         }
@@ -60,37 +60,10 @@ class StreamingResponseHapticEffectLifecycleTest {
         androidComposeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         composeExtension.waitForIdle()
 
-        assertEquals(2, controller.startThinkingPulseCount)
-        assertEquals("thinking-pulse", controller.activePattern)
+        // The buzz already played for this phase entry; returning to the
+        // foreground must not replay it.
+        assertEquals(1, controller.startGeneratingBuzzCount)
+        assertEquals("none", controller.activePattern)
     }
 
-    private class FakeStreamingResponseHapticController : StreamingResponseHapticController {
-        var startThinkingPulseCount = 0
-            private set
-        var startGeneratingBuzzCount = 0
-            private set
-        var stopCount = 0
-            private set
-        var activePattern = "none"
-            private set
-
-        override fun startThinkingPulse() {
-            if (activePattern != "thinking-pulse") {
-                startThinkingPulseCount += 1
-                activePattern = "thinking-pulse"
-            }
-        }
-
-        override fun startGeneratingBuzz() {
-            startGeneratingBuzzCount += 1
-            activePattern = "generating-buzz"
-        }
-
-        override fun stop() {
-            if (activePattern != "none") {
-                stopCount += 1
-                activePattern = "none"
-            }
-        }
-    }
 }

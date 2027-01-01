@@ -24,7 +24,6 @@ import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
 import com.browntowndev.enclave.core.testing.FakeExtractedUrlTracker
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
-import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -36,12 +35,14 @@ import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Mode
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SNAPSHOT_COALESCE_WINDOW_MS
 import com.browntowndev.enclave.domain.model.chat.SteeringEnvelope
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.google.ai.edge.litertlm.Content as LiteRtContent
 import com.google.ai.edge.litertlm.Role as LiteRtRole
@@ -800,7 +801,7 @@ class LiteRtSteerTest {
         val key = ActiveChatTurnKey(chatId = chatId, assistantMessageId = assistantId)
         val registry = TurnSessionRegistry()
         val session = TurnSessionFactory(
-            chatPort = chatPort, snapshotPort = snapshots, clock = TestClock(),
+            chatPort = chatPort, snapshotPort = snapshots, clock = AdvancingTestClock(),
             embeddingEngine = FakeEmbeddingEngine(), messagePort = FakeMessagePort(),
             extractedUrlTracker = FakeExtractedUrlTracker(),
         ).start(
@@ -1019,6 +1020,20 @@ class LiteRtSteerTest {
         const val TOOL_NAME_B: String = "tavily_extract"
         const val TOOL_ARGS_B: String = """{"urls":"[]"}"""
         const val TOOL_RESULT_B: String = """{"pages":1}"""
+    }
+}
+
+/**
+ * Advances past the publish-coalesce window on every read so each publish
+ * claims its slot: harness snapshot assertions observe every applied chunk.
+ * (A static clock would coalesce mid-turn text away, leaving stale snapshots.)
+ */
+private class AdvancingTestClock : Clock {
+    private var nowMs = 0L
+
+    override fun currentTimeMillis(): Long {
+        nowMs += SNAPSHOT_COALESCE_WINDOW_MS
+        return nowMs
     }
 }
 

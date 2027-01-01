@@ -30,7 +30,9 @@ import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.QueuedSteerUi
+import com.browntowndev.enclave.feature.chat.components.ChatActionCallbacks
 import com.browntowndev.enclave.feature.chat.components.QueuedSteerBubble
+import com.browntowndev.enclave.feature.chat.components.rememberStableChatActionDelegates
 import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorRowUi
 import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 import kotlinx.coroutines.launch
@@ -82,12 +84,17 @@ fun MessageList(
 ) {
     val onCouncilSeatClickRef = rememberUpdatedState(onCouncilSeatClick)
     val onEditMessageRef = rememberUpdatedState(onEditMessage)
-    val onPlayAudioRef = rememberUpdatedState(onPlayAudio)
-    val onPauseAudioRef = rememberUpdatedState(onPauseAudio)
-    val onArtifactCardClickRef = rememberUpdatedState(onArtifactCardClick)
-    val onNavigateToStudioRef = rememberUpdatedState(onNavigateToStudio)
-    val onShareClickRef = rememberUpdatedState(onShareClick)
-    val onStatsClickRef = rememberUpdatedState(onStatsClick)
+    val actionDelegates =
+        rememberStableChatActionDelegates(
+            ChatActionCallbacks(
+                onPlayAudio = onPlayAudio,
+                onPauseAudio = onPauseAudio,
+                onArtifactCardClick = onArtifactCardClick,
+                onNavigateToStudio = onNavigateToStudio,
+                onShareClick = onShareClick,
+                onStatsClick = onStatsClick,
+            ),
+        )
     val onTurnErrorActionRef = rememberUpdatedState(onTurnErrorAction)
     val onTurnErrorDismissRef = rememberUpdatedState(onTurnErrorDismiss)
     val callbacks =
@@ -101,13 +108,13 @@ fun MessageList(
                             onCouncilSeatClickRef.value?.invoke(seat)
                         }
                     },
-                onEditMessage = { onEditMessageRef.value(it) }, onPlayAudio = { onPlayAudioRef.value(it) },
-                onPauseAudio = { onPauseAudioRef.value() },
-                onArtifactCardClick = { messageId, card -> onArtifactCardClickRef.value(messageId, card) },
-                onNavigateToStudio = { ids, uris, types, prompts ->
-                    onNavigateToStudioRef.value(ids, uris, types, prompts)
-                },
-                onShareClick = { onShareClickRef.value(it) }, onStatsClick = { onStatsClickRef.value(it) },
+                onEditMessage = { onEditMessageRef.value(it) },
+                onPlayAudio = actionDelegates.onPlayAudio,
+                onPauseAudio = actionDelegates.onPauseAudio,
+                onArtifactCardClick = actionDelegates.onArtifactCardClick,
+                onNavigateToStudio = actionDelegates.onNavigateToStudio,
+                onShareClick = actionDelegates.onShareClick,
+                onStatsClick = actionDelegates.onStatsClick,
                 onTurnErrorAction = { id, action -> onTurnErrorActionRef.value(id, action) },
                 onTurnErrorDismiss = { id -> onTurnErrorDismissRef.value(id) },
             )

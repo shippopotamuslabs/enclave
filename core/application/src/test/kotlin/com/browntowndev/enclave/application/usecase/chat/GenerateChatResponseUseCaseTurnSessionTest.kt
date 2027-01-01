@@ -2,7 +2,8 @@ package com.browntowndev.enclave.application.usecase.chat
 
 import kotlinx.coroutines.Dispatchers
 
-import com.browntowndev.enclave.domain.util.SystemClock
+import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
@@ -23,6 +24,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageState
 import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.chat.SNAPSHOT_COALESCE_WINDOW_MS
 import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
@@ -107,14 +109,21 @@ class GenerateChatResponseUseCaseTurnSessionTest {
     @Test
     fun `streaming cell emits active generating snapshots before the terminal`() =
         runTest {
+            val clock = TestClock()
             val harness =
                 Harness(
                     executorFlow =
                         flow {
+                            // Move past the publish-coalescing window (opened
+                            // by the start publish) so the live "hel" snapshot
+                            // publishes; the rapid "lo" delta then coalesces
+                            // into the terminal publish.
+                            clock.advanceTime(SNAPSHOT_COALESCE_WINDOW_MS)
                             emit(MessageGenerationState.GeneratingText("hel", ModelType.DEFAULT))
                             emit(MessageGenerationState.GeneratingText("lo", ModelType.DEFAULT))
                             emit(MessageGenerationState.Finished(ModelType.DEFAULT))
                         },
+                    clock = clock,
                 )
 
             val emissions = harness.useCase.invokeFast(userMessageId, assistantMessageId, chatId).toList()
@@ -126,8 +135,14 @@ class GenerateChatResponseUseCaseTurnSessionTest {
             val last = emissions.last().messages.getValue(assistantMessageId)
             assertTrue(last.isComplete)
             assertEquals("hello", last.content)
-            // Session start publish is first; every later publish mirrors an emission.
-            assertEquals(emissions, harness.snapshotPort.publishes.drop(1).map { it.second })
+            // Session start publish is first. Live publishes mirror emissions,
+            // but the rapid "lo" emission coalesces at the publish side, so
+            // exactly the first live emission and the terminal emission
+            // publish — the terminal still carries the full "hello".
+            assertEquals(
+                listOf(emissions.first(), emissions.last()),
+                harness.snapshotPort.publishes.drop(1).map { it.second },
+            )
         }
 
     private fun GenerateChatResponseUseCase.invokeFast(
@@ -145,7 +160,10 @@ class GenerateChatResponseUseCaseTurnSessionTest {
         )
 
     /** Wires the use case to fakes and captures the registered session at first publish. */
-    private inner class Harness(executorFlow: Flow<MessageGenerationState>) {
+    private inner class Harness(
+        executorFlow: Flow<MessageGenerationState>,
+        clock: Clock = TestClock(),
+    ) {
         val chatPort = FakeChatPort()
         val snapshotPort = CapturingSnapshotPort()
         private val registry = TurnSessionRegistry()
@@ -172,7 +190,7 @@ class GenerateChatResponseUseCaseTurnSessionTest {
                 TurnSessionFactory(
                     chatPort = chatPort,
                     snapshotPort = snapshotPort,
-                    clock = SystemClock(),
+                    clock = clock,
                     embeddingEngine = embeddingEngine,
                     messagePort = messageRepository,
                     extractedUrlTracker = extractedUrlTracker,
@@ -188,7 +206,7 @@ class GenerateChatResponseUseCaseTurnSessionTest {
                     embeddingEngine = embeddingEngine,
                     activeChatTurnSnapshotPort = snapshotPort,
                     inferenceLockManager = FakeInferenceLockManager(),
-                    clock = SystemClock(),
+                    clock = clock,
                     ioDispatcher = Dispatchers.IO,
                     defaultDispatcher = Dispatchers.Default,
                     turnSessionFactory = factory,

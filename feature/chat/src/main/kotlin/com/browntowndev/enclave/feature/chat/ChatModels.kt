@@ -246,6 +246,7 @@ sealed class TranscriptSegmentUi {
     ) : TranscriptSegmentUi()
 }
 
+@Immutable
 data class ChatMessage(
     val id: String,
     val chatId: String,
@@ -258,6 +259,7 @@ data class ChatMessage(
     val transcriptSegments: List<TranscriptSegmentUi> = emptyList(),
 )
 
+@Immutable
 data class ChatUiState(
     val messages: List<ChatMessage> = emptyList(),
     val inputText: String = "",
@@ -273,7 +275,6 @@ data class ChatUiState(
     val shieldReason: String? = null,
     val hapticResponse: Boolean = false,
     val responseHapticPhase: ResponseHapticPhase = ResponseHapticPhase.None,
-    val responseHapticPulseKey: Long = 0L,
     val chatId: String? = null,
     val isGenerating: Boolean = false,
     val canStop: Boolean = true,
@@ -317,6 +318,7 @@ data class ChatUiState(
         get() = if (isReadOnly) null else cacSession.codingEnvironmentMenu
 }
 
+@Immutable
 sealed interface ShareState {
     data object Idle : ShareState
 
@@ -324,14 +326,17 @@ sealed interface ShareState {
 
     data object Loading : ShareState
 
+    @Immutable
     data class Success(
         val shareUrl: String,
     ) : ShareState
 
+    @Immutable
     data class Error(
         val message: String,
     ) : ShareState
 
+    @Immutable
     data class PendingImportConfirmation(
         val messageCount: Int,
         val isImporting: Boolean = false,
@@ -585,6 +590,7 @@ internal fun CacEnvironmentStatus.toReviewStatusUi(): CacEnvironmentReviewStatus
         CacEnvironmentStatus.UNKNOWN -> CacEnvironmentReviewStatusUi.Unknown
     }
 
+@Immutable
 data class CacSessionUiState(
     val isStarting: Boolean = false,
     val isPendingStop: Boolean = false,
@@ -628,6 +634,7 @@ internal fun CacSessionPhaseUi.isTerminalPhase(): Boolean =
         this == CacSessionPhaseUi.FAILED ||
         this == CacSessionPhaseUi.STOPPED
 
+@Immutable
 data class CacSessionBannerUi(
     val phase: CacSessionPhaseUi,
     val environment: String,
@@ -639,18 +646,21 @@ data class CacSessionBannerUi(
 )
 
 /** Dock changes pill counts (ENC-1425): presentation-only totals; clean diff is 0/0. */
+@Immutable
 data class CacDockChangesUi(
     val additions: Int,
     val deletions: Int,
 )
 
 /** Dock steps pill (ENC-1425): done of total current-branch todos. */
+@Immutable
 data class CacDockStepsUi(
     val done: Int,
     val total: Int,
 )
 
 /** Dock PRs pill (ENC-1425): total session-linked PRs and the open subset. */
+@Immutable
 data class CacDockPullRequestsUi(
     val total: Int,
     val open: Int,
@@ -809,15 +819,19 @@ internal fun List<WorkbenchEnvironmentRowUi>.filteredByChooserQuery(query: Strin
  * picker step owns its bind state, so invalid combinations (binding while
  * browsing, a picker query on the browse step) are unrepresentable.
  */
+@Immutable
 sealed interface CacChooserStepUi {
+    @Immutable
     data class Browse(
         val searchQuery: String = "",
     ) : CacChooserStepUi
 
+    @Immutable
     data class RepoPicker(
         val searchQuery: String = "",
         val binding: BindState = BindState.Idle,
     ) : CacChooserStepUi {
+        @Immutable
         sealed interface BindState {
             data object Idle : BindState
 
@@ -828,6 +842,7 @@ sealed interface CacChooserStepUi {
     }
 }
 
+@Immutable
 data class CacSessionChooserUiState(
     val isLoadingEnvironments: Boolean = false,
     val environments: List<WorkbenchEnvironmentRowUi> = emptyList(),
@@ -868,6 +883,7 @@ data class CacSessionChooserUiState(
                 selectedEnvironment.isNotBlank()
 }
 
+@Immutable
 data class CacSessionStartConfirmUi(
     val environment: String,
     val project: String,

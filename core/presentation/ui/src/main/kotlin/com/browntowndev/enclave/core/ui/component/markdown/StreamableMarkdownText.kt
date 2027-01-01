@@ -11,7 +11,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -22,8 +25,10 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveMarkdownTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeSpec
 import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.markdownTheme
+import com.browntowndev.enclave.domain.model.chat.SNAPSHOT_COALESCE_WINDOW_MS
 import com.mikepenz.markdown.compose.Markdown
 import com.mikepenz.markdown.model.rememberStreamingMarkdownState
+import kotlinx.coroutines.delay
 
 /**
  * A composable that renders streaming markdown text with mikepenz
@@ -133,28 +138,37 @@ private data class StreamableMarkdownArgs(
     val components: com.mikepenz.markdown.compose.components.MarkdownComponents,
 )
 
+// Append spacing reuses the shared snapshot coalesce window (domain
+// SNAPSHOT_COALESCE_WINDOW_MS carries the stacked latency budget); this
+// stage is leading-edge plus one trailing feed of the latest value.
+private const val NANOS_PER_MS = 1_000_000L
+
 @Composable
 private fun StreamableMarkdown(args: StreamableMarkdownArgs, modifier: Modifier) {
-    val markdown = args.markdown
-    val isStreaming = args.isStreaming
     val theme = args.theme
     var fedMarkdown by remember { mutableStateOf("") }
     var generation by remember { mutableIntStateOf(0) }
+    val latestMarkdown = rememberUpdatedState(args.markdown)
+    val latestIsStreaming = rememberUpdatedState(args.isStreaming)
 
     key(generation) {
         val streamingState = rememberStreamingMarkdownState()
-        LaunchedEffect(markdown, generation, isStreaming) {
-            if (markdown == fedMarkdown) return@LaunchedEffect
-            if (markdown.startsWith(fedMarkdown)) {
-                val delta = markdown.removePrefix(fedMarkdown)
-                if (delta.isNotEmpty()) {
-                    streamingState.append(delta)
-                }
-                fedMarkdown = markdown
-            } else {
-                fedMarkdown = ""
-                generation++
-            }
+        // One collector per generation: snapshotFlow observes every token
+        // without relaunching an effect per append. While streaming, appends
+        // coalesce to at most one per SNAPSHOT_COALESCE_WINDOW_MS (leading-edge
+        // feed plus one trailing feed of the latest value); when streaming
+        // ends, the latest markdown flushes immediately.
+        LaunchedEffect(generation) {
+            collectStreamableMarkdownAppends(
+                feeder = MarkdownAppendFeeder { delta -> streamingState.append(delta) },
+                latestMarkdown = latestMarkdown,
+                latestIsStreaming = latestIsStreaming,
+                fedMarkdown = { fedMarkdown },
+                onFed = { outcome, newFed ->
+                    fedMarkdown = newFed
+                    if (outcome == MarkdownFeedOutcome.Reseeded) generation++
+                },
+            )
         }
         SelectionContainer(modifier = modifier) {
             Markdown(
@@ -169,6 +183,72 @@ private fun StreamableMarkdown(args: StreamableMarkdownArgs, modifier: Modifier)
         }
     }
 }
+
+private suspend fun collectStreamableMarkdownAppends(
+    feeder: MarkdownAppendFeeder,
+    latestMarkdown: State<String>,
+    latestIsStreaming: State<Boolean>,
+    fedMarkdown: () -> String,
+    onFed: (MarkdownFeedOutcome, String) -> Unit,
+) {
+    var lastFeedNanos: Long? = null
+
+    suspend fun applyFeed(candidate: String) {
+        val (outcome, newFed) = feeder.feed(candidate, fedMarkdown(), candidate == latestMarkdown.value)
+        onFed(outcome, newFed)
+        if (outcome != MarkdownFeedOutcome.Ignored) lastFeedNanos = System.nanoTime()
+    }
+
+    snapshotFlow { latestMarkdown.value to latestIsStreaming.value }
+        .collect { (candidate, streaming) ->
+            when {
+                !streaming -> applyFeed(candidate)
+                candidate == fedMarkdown() -> Unit
+                appendCooldownElapsed(lastFeedNanos) -> applyFeed(candidate)
+                else -> {
+                    delay(appendCooldownRemainingMs(lastFeedNanos))
+                    if (latestIsStreaming.value) applyFeed(latestMarkdown.value)
+                }
+            }
+        }
+}
+
+private enum class MarkdownFeedOutcome {
+    Fed,
+    Reseeded,
+    Ignored,
+}
+
+/**
+ * Append-only feeder for the streaming markdown state. A candidate that
+ * extends the fed text appends its delta; a non-append candidate reseeds
+ * only when it is still the latest value (a buffered frame overtaken by a
+ * newer feed is ignored instead of reseeding with stale text).
+ */
+private class MarkdownAppendFeeder(
+    private val appendDelta: suspend (String) -> Unit,
+) {
+    suspend fun feed(
+        candidate: String,
+        fedMarkdown: String,
+        isLatestValue: Boolean,
+    ): Pair<MarkdownFeedOutcome, String> =
+        when {
+            candidate == fedMarkdown -> MarkdownFeedOutcome.Ignored to fedMarkdown
+            candidate.startsWith(fedMarkdown) -> {
+                candidate.removePrefix(fedMarkdown).takeIf { it.isNotEmpty() }?.let { appendDelta(it) }
+                MarkdownFeedOutcome.Fed to candidate
+            }
+            isLatestValue -> MarkdownFeedOutcome.Reseeded to ""
+            else -> MarkdownFeedOutcome.Ignored to fedMarkdown
+        }
+}
+
+private fun appendCooldownElapsed(lastFeedNanos: Long?): Boolean =
+    lastFeedNanos == null || (System.nanoTime() - lastFeedNanos) / NANOS_PER_MS >= SNAPSHOT_COALESCE_WINDOW_MS
+
+private fun appendCooldownRemainingMs(lastFeedNanos: Long?): Long =
+    SNAPSHOT_COALESCE_WINDOW_MS - ((System.nanoTime() - (lastFeedNanos ?: 0L)) / NANOS_PER_MS)
 
 @Composable
 private fun rememberStreamableTheme(
