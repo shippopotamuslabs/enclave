@@ -346,6 +346,15 @@ class LiteRtSteerTest {
             throw IllegalStateException("envelope send failed")
         }
         harness.session.submitSteer(STEER_A)
+        // Same collector-thread race as the first test (ENC-1374): the
+        // producer flushes the held "<" chunk, then consumes the steer,
+        // which appends the USER_STEER segment from the producer thread.
+        // Hold setHistory (the last producer step before consume) until
+        // the collector has applied "<", or the steer segment can land
+        // between "Hi" and "<" and split the partial into [Hi, <, Go].
+        val flushedApplied = CompletableDeferred<Unit>()
+        harness.onPartialResponseApplied = { chunk -> if (chunk == "<") flushedApplied.complete(Unit) }
+        harness.manager.onSetHistory = { withTimeoutOrNull(10_000) { flushedApplied.await() } }
         val events = harness.collect("Hello")
         assertEquals("envelope send failed", events.filterIsInstance<InferenceEvent.Error>().single().cause.message)
         assertTrue(events.none { it is InferenceEvent.Finished })
