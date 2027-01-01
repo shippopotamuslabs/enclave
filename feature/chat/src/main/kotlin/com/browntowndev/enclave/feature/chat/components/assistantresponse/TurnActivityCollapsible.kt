@@ -52,8 +52,10 @@ import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.mapping.TurnActivityEntry
 import com.browntowndev.enclave.feature.chat.mapping.TurnActivityLabel
 import com.browntowndev.enclave.feature.chat.mapping.TurnActivitySummary
+import com.browntowndev.enclave.feature.chat.mapping.activeTurnActivityEntry
 import com.browntowndev.enclave.feature.chat.mapping.filesTouchedLabel
 import com.browntowndev.enclave.feature.chat.mapping.finishedTurnActivityHeaderLabel
+import com.browntowndev.enclave.feature.chat.mapping.liveTurnActivityHeaderLabel
 import com.browntowndev.enclave.feature.chat.mapping.streamingThoughtEntryLabel
 import com.browntowndev.enclave.feature.chat.mapping.thoughtEntryLabel
 import com.browntowndev.enclave.feature.chat.mapping.toolsEntryLabel
@@ -77,10 +79,10 @@ private val treeLineBottomInset = 24.dp
 
 /**
  * The per-run activity collapsible (ENC-1446): a lightbulb header over one
- * run's thinking and tool waves in order. Live runs start expanded
- * under a "Thinking" header; finished turns start collapsed under the
- * aggregate header. Sub-rows open the existing thinking and tool-call
- * sheets; no new detail surface exists behind this row.
+ * run's thinking and tool waves in order. Live runs start expanded under a
+ * header that names the active entry (ENC-1463); finished turns start
+ * collapsed under the aggregate header. Sub-rows open the existing thinking
+ * and tool-call sheets; no new detail surface exists behind this row.
  */
 internal data class TurnActivityCollapsibleArgs(
     val summary: TurnActivitySummary,
@@ -120,27 +122,17 @@ internal fun TurnActivityCollapsible(
             keepTreeLine = false
         }
     }
-    val border = EnclaveThemeAccessor.colors.borderSubtle
+    val liveState = rememberLiveTurnActivityState(args.summary, args.live, args.isPreview)
     Box(modifier = modifier.fillMaxWidth()) {
-        if (expanded || keepTreeLine) {
-            Canvas(modifier = Modifier.matchParentSize()) {
-                val lineX = (bulbSlotWidth / 2).toPx()
-                val startY = treeLineTopOffset.toPx()
-                val endY = size.height - treeLineBottomInset.toPx()
-                if (endY > startY) {
-                    drawLine(
-                        color = border,
-                        start = androidx.compose.ui.geometry.Offset(lineX, startY),
-                        end = androidx.compose.ui.geometry.Offset(lineX, endY),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-            }
-        }
+        TurnActivityTreeLine(
+            visible = expanded || keepTreeLine,
+            modifier = Modifier.matchParentSize(),
+        )
         Column {
             TurnActivityHeader(
                 summary = args.summary,
                 live = args.live,
+                liveState = liveState,
                 expanded = expanded,
                 onToggle = { expanded = !expanded },
             )
@@ -158,8 +150,32 @@ internal fun TurnActivityCollapsible(
                     isPreview = args.isPreview,
                     onOpenToolCallsSheet = args.onOpenToolCallsSheet,
                     onOpenThinkingSheet = args.onOpenThinkingSheet,
+                    liveState = liveState,
                 )
             }
+        }
+    }
+}
+
+/** Vertical tree line behind the header and sub-rows, while [visible]. */
+@Composable
+private fun TurnActivityTreeLine(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (!visible) return
+    val border = EnclaveThemeAccessor.colors.borderSubtle
+    Canvas(modifier = modifier) {
+        val lineX = (bulbSlotWidth / 2).toPx()
+        val startY = treeLineTopOffset.toPx()
+        val endY = size.height - treeLineBottomInset.toPx()
+        if (endY > startY) {
+            drawLine(
+                color = border,
+                start = androidx.compose.ui.geometry.Offset(lineX, startY),
+                end = androidx.compose.ui.geometry.Offset(lineX, endY),
+                strokeWidth = 1.dp.toPx(),
+            )
         }
     }
 }
@@ -168,6 +184,7 @@ internal fun TurnActivityCollapsible(
 private fun TurnActivityHeader(
     summary: TurnActivitySummary,
     live: Boolean,
+    liveState: LiveTurnActivityState,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -193,7 +210,7 @@ private fun TurnActivityHeader(
         Spacer(modifier = Modifier.width(5.dp))
         if (live) {
             Text(
-                text = "Thinking",
+                text = liveTurnActivityHeaderLabel(liveState.activeEntry, liveState.elapsedSeconds),
                 style = EnclaveThemeAccessor.spec.typography.chatIndicator,
                 color = colors.textMuted,
             )
@@ -249,6 +266,7 @@ private fun TurnActivityTree(
         streaming: Boolean,
         elapsedForComplete: Int,
     ) -> Unit,
+    liveState: LiveTurnActivityState = LiveTurnActivityState(),
 ) {
     Column {
         summary.entries.forEach { entry ->
@@ -259,6 +277,12 @@ private fun TurnActivityTree(
                             entry = entry,
                             isPreview = isPreview,
                             onOpenThinkingSheet = onOpenThinkingSheet,
+                            sharedElapsedSeconds =
+                                if (entry.ordinal == liveState.sharedStreamingThoughtOrdinal) {
+                                    liveState.elapsedSeconds
+                                } else {
+                                    null
+                                },
                         )
                     is TurnActivityEntry.Tools ->
                         ToolsActivitySubRow(
@@ -281,8 +305,17 @@ private fun ThoughtActivitySubRow(
         streaming: Boolean,
         elapsedForComplete: Int,
     ) -> Unit,
+    sharedElapsedSeconds: Int? = null,
 ) {
-    val elapsedSeconds = rememberStreamingThoughtElapsed(entry, isPreview)
+    // When the collapsible hoisted the ticker for this same entry, the
+    // shared elapsed wins and this row starts no ticker of its own (the
+    // null entry below launches no effect); otherwise it tickers as before.
+    val ownElapsedSeconds =
+        rememberStreamingThoughtElapsed(
+            if (sharedElapsedSeconds == null) entry else null,
+            isPreview,
+        )
+    val elapsedSeconds = sharedElapsedSeconds ?: ownElapsedSeconds
     val label =
         if (entry.isStreaming) {
             streamingThoughtEntryLabel(elapsedSeconds)
@@ -369,16 +402,54 @@ private fun ActivitySubRow(
     }
 }
 
-/** Live tick for a streaming thought sub-row, as the retired live row did. */
+/**
+ * What the live header and tree share (ENC-1463): the active entry, its
+ * elapsed seconds, and the ordinal of the streaming thought that owns
+ * the hoisted ticker. All defaults mean "nothing is live".
+ */
+private data class LiveTurnActivityState(
+    val activeEntry: TurnActivityEntry? = null,
+    val elapsedSeconds: Int = 0,
+    val sharedStreamingThoughtOrdinal: Int? = null,
+)
+
+/**
+ * One ticker for the active streaming thought (ENC-1463): hoisted here so
+ * the live header and that thought's sub-row share the same elapsed value
+ * instead of running two tickers for the same entry. Null-safe: with no
+ * active thought the tick returns 0 and starts no effect.
+ */
+@Composable
+private fun rememberLiveTurnActivityState(
+    summary: TurnActivitySummary,
+    live: Boolean,
+    isPreview: Boolean,
+): LiveTurnActivityState {
+    val activeEntry = if (live) activeTurnActivityEntry(summary) else null
+    val activeThoughtEntry = activeEntry as? TurnActivityEntry.Thought
+    val elapsedSeconds = rememberStreamingThoughtElapsed(activeThoughtEntry, isPreview)
+    return LiveTurnActivityState(
+        activeEntry = activeEntry,
+        elapsedSeconds = elapsedSeconds,
+        sharedStreamingThoughtOrdinal = activeThoughtEntry?.ordinal,
+    )
+}
+
+/**
+ * Live tick for a streaming thought, as the retired live row did. A null
+ * or finished [entry] returns 0 and starts no ticker, so callers can
+ * hoist this unconditionally and pass the active thought only.
+ */
 @Composable
 private fun rememberStreamingThoughtElapsed(
-    entry: TurnActivityEntry.Thought,
+    entry: TurnActivityEntry.Thought?,
     isPreview: Boolean,
 ): Int {
-    val startMs = entry.thinkingStartTimeMs ?: 0L
-    var elapsedSeconds by remember(entry.ordinal, startMs) { mutableIntStateOf(0) }
-    if (entry.isStreaming && startMs > 0L && !isPreview) {
-        LaunchedEffect(entry.ordinal, startMs) {
+    val streamingEntry = entry?.takeIf { it.isStreaming }
+    val startMs = streamingEntry?.thinkingStartTimeMs ?: 0L
+    var elapsedSeconds by remember(streamingEntry?.ordinal, startMs) { mutableIntStateOf(0) }
+    if (streamingEntry != null && startMs > 0L && !isPreview) {
+        LaunchedEffect(streamingEntry.ordinal, startMs) {
             while (true) {
                 elapsedSeconds = ((System.currentTimeMillis() - startMs) / 1000).toInt()
                 delay(1.seconds)

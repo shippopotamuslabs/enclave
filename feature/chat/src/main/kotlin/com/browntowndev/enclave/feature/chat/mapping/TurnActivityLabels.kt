@@ -27,6 +27,45 @@ internal fun finishedTurnActivityHeaderLabel(summary: TurnActivitySummary): Stri
 internal fun calledToolsLabel(count: Int): String =
     if (count == 1) "Called 1 tool" else "Called $count tools"
 
+/**
+ * The run's active entry (ENC-1463): the last entry in turn order that is
+ * still running — a streaming thought or a running tool wave. Null when
+ * every entry has finished.
+ */
+internal fun activeTurnActivityEntry(summary: TurnActivitySummary): TurnActivityEntry? =
+    summary.entries.lastOrNull { entry ->
+        when (entry) {
+            is TurnActivityEntry.Thought -> entry.isStreaming
+            is TurnActivityEntry.Tools -> entry.wave.isRunning
+        }
+    }
+
+/**
+ * Live header for the active entry (ENC-1463): "Thinking 12s" while a
+ * thought streams, "Calling 3 tools" while a tool wave runs. A null or
+ * finished entry falls back to the bare "Thinking"; the header only
+ * calls this for live runs.
+ */
+internal fun liveTurnActivityHeaderLabel(
+    entry: TurnActivityEntry?,
+    elapsedSeconds: Int,
+): String =
+    when (entry) {
+        is TurnActivityEntry.Thought ->
+            if (entry.isStreaming) {
+                "Thinking ${formatTurnActivityDuration(elapsedSeconds.toLong().coerceAtLeast(0L))}"
+            } else {
+                "Thinking"
+            }
+        is TurnActivityEntry.Tools ->
+            if (entry.wave.isRunning) {
+                if (entry.wave.calls.size == 1) "Calling 1 tool" else "Calling ${entry.wave.calls.size} tools"
+            } else {
+                "Thinking"
+            }
+        null -> "Thinking"
+    }
+
 /** "6 files touched" / "1 file touched"; null when nothing was touched. */
 internal fun filesTouchedLabel(count: Int): String? =
     when (count) {

@@ -65,7 +65,11 @@ internal fun AssistantResponseTranscript(
                             args =
                                 TurnActivityCollapsibleArgs(
                                     summary = runSummary,
-                                    live = isStreaming || runSummary.hasRunningActivity,
+                                    // Per-run live (ENC-1463): only this run's own
+                                    // streaming thought or running wave counts.
+                                    // Message-level isStreaming would mark every
+                                    // finished run in a streaming turn as live.
+                                    live = runSummary.hasRunningActivity,
                                     isPreview = isPreview,
                                     onOpenToolCallsSheet = onOpenToolCallsSheet,
                                     onOpenThinkingSheet = onOpenThinkingSheet,
