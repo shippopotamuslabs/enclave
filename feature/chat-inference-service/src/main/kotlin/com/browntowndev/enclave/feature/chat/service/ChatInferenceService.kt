@@ -26,6 +26,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.ChatModelOverride
 import com.browntowndev.enclave.domain.model.chat.MessageGenerationState
 import com.browntowndev.enclave.domain.model.chat.MessageId
+import com.browntowndev.enclave.domain.model.chat.TurnFailureKind
 import com.browntowndev.enclave.domain.model.chat.TurnOutcome
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
@@ -399,6 +400,22 @@ class ChatInferenceService : Service() {
                 "applied evt=${mappedState::class.simpleName} " +
                     "phase=${session.phaseFor(assistantMessageId)}",
             )
+            // ENC-1474: a Failed value (not a throw) never reaches
+            // logServiceFailure; log its cause here so an UNKNOWN
+            // classification is never silent.
+            val failedOutcome =
+                ((session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome as? TurnOutcome.Failed)
+                    ?.takeIf { outcome ->
+                        (outcome.failureKind as? TurnFailureKind.Classified)?.kind ==
+                            ChatInferenceFailureKind.UNKNOWN
+                    }
+            if (failedOutcome != null) {
+                DebugLog.e(
+                    TAG,
+                    "Unknown chat turn failure Reference: ${failedOutcome.correlationId}",
+                    (mappedState as? MessageGenerationState.Failed)?.error,
+                )
+            }
         }
     }
 

@@ -611,4 +611,44 @@ class ChatMessageProjectorTest {
         val notice = localProjector.drainNotices().single()
         assertEquals(userId.value, notice.targetMessageId)
     }
+
+    @Test
+    fun `db FAILED row settling after priming drains one notice without a snapshot (ENC-1474)`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user-1474")
+        val assistantId = MessageId("assistant-1474")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("hello"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+
+        // First projection primes against history: the pre-existing FAILED
+        // row stays silent.
+        val historicalRow =
+            dbMessage(MessageId("assistant-old"), createdAt = 2L, state = MessageState.FAILED)
+                .copy(failureKind = ChatInferenceFailureKind.UNKNOWN.name)
+        localProjector.project(listOf(userRow, historicalRow), null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+
+        // The live turn settles FAILED in the DB before any terminal snapshot
+        // is consumed (observe key retired to null): the notice still fires.
+        val failedRow =
+            dbMessage(assistantId, createdAt = 3L, state = MessageState.FAILED)
+                .copy(content = Content(""), failureKind = ChatInferenceFailureKind.UNKNOWN.name)
+        val result = localProjector.project(listOf(userRow, failedRow), null, null)
+
+        assertEquals(listOf(userId), result.messages.map { it.id })
+        val notice = localProjector.drainNotices().single()
+        assertEquals(userId.value, notice.targetMessageId)
+        assertFalse(notice.isPartialStream)
+
+        // Re-projection does not re-notify.
+        localProjector.project(listOf(userRow, failedRow), null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
 }

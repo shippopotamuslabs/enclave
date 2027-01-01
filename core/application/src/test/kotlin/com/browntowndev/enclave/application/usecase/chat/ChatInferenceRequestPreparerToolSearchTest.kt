@@ -23,6 +23,7 @@ import com.browntowndev.enclave.domain.model.chat.ResolvedImageTarget
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
@@ -519,6 +520,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
         isLocalModel: Boolean = true,
         visionConfig: ActiveModelConfiguration? = null,
         monotonicToolActivation: FakeMonotonicToolActivationPort = FakeMonotonicToolActivationPort(),
+        embeddingFailure: Throwable? = null,
     ): ChatInferenceRequestPreparer {
         val fastConfig =
             ActiveModelConfiguration(
@@ -596,7 +598,10 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 ),
             embeddingEnginePort =
                 FakeEmbeddingEngine().apply {
-                    uniformEmbedding = ToolSearchTestFixtures.genericTestEmbedding()
+                    failure = embeddingFailure
+                    if (embeddingFailure == null) {
+                        uniformEmbedding = ToolSearchTestFixtures.genericTestEmbedding()
+                    }
                 },
             promptComposer = FakePromptComposer(),
             monotonicToolActivation = monotonicToolActivation,
@@ -604,6 +609,30 @@ class ChatInferenceRequestPreparerToolSearchTest {
                 TurnContextContributors.defaults(dependencies = turnContextDependencies),
             clock = SystemClock(),)
     }
+
+    @Test
+    fun `preparer degrades when embedding model is not ready instead of failing the turn (ENC-1474)`() =
+        runTest {
+            val preparer =
+                preparer(
+                    searchEnabled = true,
+                    imageTarget = null,
+                    embeddingFailure =
+                        EmbeddingModelNotReadyException("Utility ONNX unsupported on this ABI [x86_64]"),
+                )
+
+            val request =
+                preparer(
+                    prompt = "Hello",
+                    chatId = ChatId("chat"),
+                    userMessageId = MessageId("user"),
+                    assistantMessageId = MessageId("assistant"),
+                    modelType = ModelType.DEFAULT,
+                )
+
+            assertTrue(request.options.activeTools.isNotEmpty())
+            assertTrue(request.options.toolSearchIndex?.embeddingsByToolName.isNullOrEmpty())
+        }
 
     private fun apiVisionConfig(): ActiveModelConfiguration =
         ActiveModelConfiguration(

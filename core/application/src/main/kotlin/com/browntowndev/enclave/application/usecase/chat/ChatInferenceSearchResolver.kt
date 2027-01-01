@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ModelSource
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -290,9 +291,22 @@ internal class ChatInferenceSearchResolver(
         historyMessages?.firstOrNull { it.id == userMessageId }
             ?: turnContextDependencies.messageRepository.getMessageById(userMessageId)
 
-    /** Prompt embedding for intent/memory retrieval; null for blank prompts. */
+    /**
+     * Prompt embedding for intent/memory retrieval; null for blank prompts.
+     * A not-ready embedding model (missing model or unsupported ABI) degrades
+     * to null — the intent policy already handles a missing embedding, so the
+     * turn must not fail here (ENC-1474).
+     */
     internal suspend fun resolveEmbedding(prompt: String): FloatArray? =
-        if (prompt.isNotBlank()) embeddingEnginePort.getEmbedding(prompt) else null
+        if (prompt.isBlank()) {
+            null
+        } else {
+            try {
+                embeddingEnginePort.getEmbedding(prompt)
+            } catch (_: EmbeddingModelNotReadyException) {
+                null
+            }
+        }
 
     /**
      * Runs turn-context contributors: LOCAL lane first (failures abort before any

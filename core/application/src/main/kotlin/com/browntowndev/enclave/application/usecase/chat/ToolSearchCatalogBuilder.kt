@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.usecase.chat
 
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
@@ -23,6 +24,18 @@ object ToolSearchCatalogBuilder {
         catalog: List<ToolCatalogEntry>,
         embeddingEngine: EmbeddingEnginePort,
         embeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
+    ): ToolSearchIndexSnapshot =
+        try {
+            buildWithEmbeddings(catalog, embeddingEngine, embeddingCache)
+        } catch (_: EmbeddingModelNotReadyException) {
+            // Missing model or unsupported ABI (ENC-1474): BM25-only stays usable.
+            buildBm25Only(catalog)
+        }
+
+    private suspend fun buildWithEmbeddings(
+        catalog: List<ToolCatalogEntry>,
+        embeddingEngine: EmbeddingEnginePort,
+        embeddingCache: ToolSearchEmbeddingCachePort,
     ): ToolSearchIndexSnapshot {
         embeddingCache.ensureStaticToolsWarmed(embeddingEngine)
         val documents = catalog.map { entry -> entry.toSearchDocument() }
