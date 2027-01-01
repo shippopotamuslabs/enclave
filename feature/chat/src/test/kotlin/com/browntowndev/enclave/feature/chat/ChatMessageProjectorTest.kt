@@ -485,6 +485,99 @@ class ChatMessageProjectorTest {
     }
 
     @Test
+    fun `durable blank failed interrupted row is kept and binds its notice to the user message`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user-1")
+        val assistantId = MessageId("dead-assistant")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("Write my essay"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val deadRow =
+            dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
+                .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name)
+
+        val result = localProjector.project(listOf(userRow, deadRow), null, null)
+
+        assertEquals(listOf(userId, assistantId), result.messages.map { it.id })
+        val notice = localProjector.drainNotices().single()
+        assertEquals(userId.value, notice.targetMessageId)
+        assertFalse(notice.isPartialStream)
+        assertEquals("The response didn't finish", notice.title)
+    }
+
+    @Test
+    fun `durable partial failed interrupted row binds its notice to the assistant row`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user-1")
+        val assistantId = MessageId("dead-assistant")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("Write my essay"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val deadRow =
+            dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
+                .copy(content = Content("Halfway there"), failureKind = ChatInferenceFailureKind.INTERRUPTED.name)
+
+        val result = localProjector.project(listOf(userRow, deadRow), null, null)
+
+        assertEquals(listOf(userId, assistantId), result.messages.map { it.id })
+        val notice = localProjector.drainNotices().single()
+        assertEquals(assistantId.value, notice.targetMessageId)
+        assertTrue(notice.isPartialStream)
+        assertEquals("The response didn't finish", notice.title)
+    }
+
+    @Test
+    fun `durable failed notice fires once across projections`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user-1")
+        val assistantId = MessageId("dead-assistant")
+        val rows =
+            listOf(
+                Message(
+                    id = userId,
+                    chatId = chatId,
+                    role = Role.USER,
+                    content = Content("Write my essay"),
+                    messageState = MessageState.COMPLETE,
+                    createdAt = 1L,
+                ),
+                dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
+                    .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name),
+            )
+
+        localProjector.project(rows, null, null)
+        assertEquals(1, localProjector.drainNotices().size)
+
+        localProjector.project(rows.map { it.copy() }, null, null)
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
+
+    @Test
+    fun `durable failed row without a failure kind is still dropped without a notice`() {
+        val localProjector = ChatMessageProjector()
+        val assistantId = MessageId("dead-assistant")
+        val deadRow =
+            dbMessage(assistantId, state = MessageState.FAILED).copy(content = Content(""), failureKind = null)
+
+        val result = localProjector.project(listOf(deadRow), null, null)
+
+        assertTrue(result.messages.isEmpty())
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
+
+    @Test
     fun `stateless blank persisted assistant row is excluded without a snapshot`() {
         val localProjector = ChatMessageProjector()
         val blankId = MessageId("blank-assistant")

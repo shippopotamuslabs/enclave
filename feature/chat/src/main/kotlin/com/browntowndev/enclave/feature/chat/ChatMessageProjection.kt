@@ -122,6 +122,17 @@ internal class ChatMessageProjector {
         activeMessagesMap.forEach { (messageId, snapshot) ->
             collectFailureNotice(messageId, snapshot, dbMessages)
         }
+        collectDurableFailureNotices(
+            dbMessages = dbMessages,
+            activeMessagesMap = activeMessagesMap,
+            state =
+                DurableNoticeState(
+                    notifiedTurnKeys = notifiedTurnKeys,
+                    notifiedFailureIds = notifiedFailureIds,
+                    pendingNotices = pendingNotices,
+                    allocateNoticeId = { nextNoticeId++ },
+                ),
+        )
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
         val projectedMap = LinkedHashMap<MessageId, ProjectedMessage>(dbMessages.size + activeMessagesMap.size)
 
@@ -166,7 +177,8 @@ internal class ChatMessageProjector {
                 message.messageState.isTerminal &&
                 message.id !in activeMessagesMap &&
                 message.content.text.isBlank() &&
-                message.transcriptSegments.all { it.isBlankText() })
+                message.transcriptSegments.all { it.isBlankText() } &&
+                !message.isDurableFailure())
 
     // A terminal DB row always wins over a live snapshot for content and
     // state; web-search sources still merge as additive metadata only.
@@ -245,6 +257,79 @@ internal class ChatMessageProjector {
         pendingNotices.clear()
         return drained
     }
+}
+
+/**
+ * ENC-1467: a durably FAILED row carrying a failure kind (e.g. a dead turn
+ * reconciled to FAILED+INTERRUPTED after process death) must stay in the
+ * transcript so its failure notice has a visible anchor, instead of
+ * vanishing like a blank legacy row.
+ */
+private fun Message.isDurableFailure(): Boolean =
+    messageState == MessageState.FAILED && !failureKind.isNullOrBlank()
+
+/**
+ * ENC-1467: durable FAILED rows whose live failure was never noticed in
+ * this process (e.g. a turn killed with the app, reconciled to
+ * FAILED+INTERRUPTED on chat open) collect the same notice the live
+ * snapshot path would have raised, anchored like it: blank failures to the
+ * preceding user row, partials to the assistant row. Rows still in the
+ * active snapshot are owned by the live path; the shared notified sets
+ * keep a live-then-durable hand-off from notifying twice in one projector
+ * lifetime. Top-level (with the projector's notice state passed in) so the
+ * projector stays under the function-count threshold.
+ */
+/** Projector notice state shared with the durable-failure collector (ENC-1467). */
+private class DurableNoticeState(
+    val notifiedTurnKeys: MutableSet<MessageId>,
+    val notifiedFailureIds: MutableSet<MessageId>,
+    val pendingNotices: MutableList<ChatNotice>,
+    val allocateNoticeId: () -> Long,
+)
+
+private fun collectDurableFailureNotices(
+    dbMessages: List<Message>,
+    activeMessagesMap: Map<MessageId, MessageSnapshot>,
+    state: DurableNoticeState,
+) {
+    dbMessages.forEachIndexed { index, row ->
+        durableFailureNotice(row, index, dbMessages, activeMessagesMap, state)
+    }
+}
+
+private fun durableFailureNotice(
+    row: Message,
+    index: Int,
+    dbMessages: List<Message>,
+    activeMessagesMap: Map<MessageId, MessageSnapshot>,
+    state: DurableNoticeState,
+) {
+    if (row.role != Role.ASSISTANT || !row.isDurableFailure() || row.id in activeMessagesMap) return
+    val kind =
+        ChatInferenceFailureKind.entries.firstOrNull { it.name == row.failureKind } ?: return
+    val hasPartialOutput = row.content.text.isNotBlank()
+    val precedingUser = dbMessages.subList(0, index).lastOrNull { it.role == Role.USER }
+    if (!hasPartialOutput && precedingUser == null) return
+    val alreadyNotified =
+        if (precedingUser != null) {
+            !state.notifiedTurnKeys.add(precedingUser.id)
+        } else {
+            !state.notifiedFailureIds.add(row.id)
+        }
+    if (alreadyNotified) return
+    state.pendingNotices.add(
+        ChatNoticeMapper.noticeFor(
+            id = state.allocateNoticeId(),
+            kind = kind,
+            retryText = precedingUser?.content?.text,
+            context =
+                ChatNoticeContext(
+                    targetMessageId = if (hasPartialOutput) row.id.value else precedingUser?.id?.value,
+                    isPartialStream = hasPartialOutput,
+                    correlationId = null,
+                ),
+        ),
+    )
 }
 
 private fun MessageTranscriptSegment.isBlankText(): Boolean =
