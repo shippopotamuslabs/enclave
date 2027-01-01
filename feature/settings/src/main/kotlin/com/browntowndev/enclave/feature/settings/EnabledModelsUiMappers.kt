@@ -1,4 +1,4 @@
-// ENC-943 (TooManyFunctions, 11 functions): Enabled Models UI mappers surface; grouping rejected: extracting would scatter this cohesive mapper surface across files callers must reach through.
+// ENC-1438 (TooManyFunctions): Enabled Models UI mappers hold format helpers, buildEnabledModelsUiState assembly, and per-kind row builders sharing SortableEnabledModelRow and the transient filter inputs; extraction would scatter one mapping pipeline
 @file:Suppress("TooManyFunctions")
 
 package com.browntowndev.enclave.feature.settings
@@ -10,9 +10,9 @@ import com.browntowndev.enclave.domain.model.config.EnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsPolicy
 import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
+import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
-import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.util.Locale
@@ -38,7 +38,10 @@ internal fun formatEnabledModelsLastFetched(
     builtAtMillis: Long,
     zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
 ): String {
-    val dateTime = java.time.Instant.ofEpochMilli(builtAtMillis).atZone(zone)
+    val dateTime =
+        java.time.Instant
+            .ofEpochMilli(builtAtMillis)
+            .atZone(zone)
     val formatted =
         java.time.format.DateTimeFormatter
             .ofPattern("MMM dd, yyyy, h:mm a", java.util.Locale.US)
@@ -51,8 +54,7 @@ internal fun formatEnabledModelsLastFetched(
  * behind both the row's assigned-slot line and the toggle blocked message,
  * so both surfaces list slots in the same order.
  */
-internal fun sortedAssignedSlotLabels(slots: Collection<ModelType>): List<String> =
-    slots.map { it.displayLabel }.sorted()
+internal fun sortedAssignedSlotLabels(slots: Collection<ModelType>): List<String> = slots.map { it.displayLabel }.sorted()
 
 internal fun capabilityLabelFor(
     isMultimodal: Boolean,
@@ -90,7 +92,7 @@ internal data class LocalEnabledModelCatalogEntry(
     val contextLength: Int = 0,
 )
 
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1438 (LongParameterList): assembly inputs across Provided (enabledState, defaultModels, catalog, defaultEnabledIds, catalogState), BYOK, Local, and Media subsections plus accountPresence; per-kind holders were rejected at the ENC-1075/1159 seams where transient search/lab/available-only filtering applies across all three row sets
 @Suppress("LongParameterList")
 /**
  * Builds the Enabled Models section state from the catalog, the persisted
@@ -122,7 +124,10 @@ internal fun buildEnabledModelsUiState(
 ): EnabledModelsUiState {
     val rows =
         providedSortableRows(
-            catalog = catalog, enabledState = enabledState, defaultEnabledIds = defaultEnabledIds, defaultModels = defaultModels,
+            catalog = catalog,
+            enabledState = enabledState,
+            defaultEnabledIds = defaultEnabledIds,
+            defaultModels = defaultModels,
         )
     val query = transient.searchQuery.trim().lowercase(Locale.US)
     // The lab filter stays Provided-scoped: labs are the OpenRouter vendor
@@ -151,7 +156,10 @@ internal fun buildEnabledModelsUiState(
     val localEnabledCount = localSortableRows.count { it.ui.isEnabled }
     val mediaBlock =
         buildMediaEnabledUiBlock(
-            mediaSortableRows = mediaSortableRows, transient = transient, mediaState = mediaState, mediaCatalogState = mediaCatalogState,
+            mediaSortableRows = mediaSortableRows,
+            transient = transient,
+            mediaState = mediaState,
+            mediaCatalogState = mediaCatalogState,
         )
     return EnabledModelsUiState(
         accountPresence = accountPresence,
@@ -167,13 +175,21 @@ internal fun buildEnabledModelsUiState(
         blockedMessage = transient.blockedMessage,
         cloud =
             cloudSection(
-                rows = rows, labAndAvailableRows = labAndAvailableRows, catalogState = catalogState, transient = transient, query = query,
+                rows = rows,
+                labAndAvailableRows = labAndAvailableRows,
+                catalogState = catalogState,
+                transient = transient,
+                query = query,
             ),
         byok = sourceSection(rows = byokSortableRows, transient = transient, query = query, enabledCount = byokEnabledCount),
         local = sourceSection(rows = localSortableRows, transient = transient, query = query, enabledCount = localEnabledCount),
         media =
             mediaSection(
-                mediaBlock = mediaBlock, rows = mediaSortableRows, transient = transient, query = query, catalogState = mediaCatalogState,
+                mediaBlock = mediaBlock,
+                rows = mediaSortableRows,
+                transient = transient,
+                query = query,
+                catalogState = mediaCatalogState,
             ),
     )
 }

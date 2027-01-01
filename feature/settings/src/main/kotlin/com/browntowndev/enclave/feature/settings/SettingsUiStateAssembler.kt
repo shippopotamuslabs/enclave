@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
+import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.auth.isNoAccount
 import com.browntowndev.enclave.application.port.auth.toAccountPresence
-import com.browntowndev.enclave.application.port.auth.AuthState
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.modelconfig.LocalModelPresenceRow
 import com.browntowndev.enclave.application.usecase.modelconfig.ModelPackSettingsRow
@@ -23,15 +23,14 @@ import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ByokEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
-import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderAsset
+import com.browntowndev.enclave.domain.model.config.LocalEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.LocalModelAsset
 import com.browntowndev.enclave.domain.model.config.MediaProviderAsset
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
 import com.browntowndev.enclave.domain.model.config.TtsProviderAsset
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.inference.ApiModelParameterSupport
-import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.sync.SyncIndexingStatus
@@ -95,7 +94,8 @@ internal data class SettingsUiStateCreateArgs(
     val byokEnabledModelsState: ByokEnabledModelsState = ByokEnabledModelsState(),
     val localEnabledModelsState: LocalEnabledModelsState = LocalEnabledModelsState(),
     val providedMediaEnabledModelsState: com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState =
-        com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState(),
+        com.browntowndev.enclave.domain.model.config
+            .ProvidedMediaEnabledModelsState(),
     val providedMediaCatalogState: com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState =
         com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadState.Loading,
 )
@@ -103,7 +103,7 @@ internal data class SettingsUiStateCreateArgs(
 // ENC-943 (LargeClass, 582 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("LargeClass")
 class SettingsUiStateAssembler
-    // ENC-943 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1438 (LongParameterList, 9 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -117,7 +117,7 @@ class SettingsUiStateAssembler
         private val usageSpendUiMapper: UsageSpendUiMapper,
         private val modelPackUiMapper: ModelPackUiMapper,
     ) {
-        // ENC-943 (LongParameterList, 8 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        // ENC-1438 (LongParameterList): secondary constructor mirrors the primary @Inject constructor minus liveVoiceProviderAssetUiMapper (defaulted) for existing test/fake call sites; the 8-arg shape is the recorded construction contract
         @Suppress("LongParameterList")
         constructor(
             localModelAssetUiMapper: LocalModelAssetUiMapper,

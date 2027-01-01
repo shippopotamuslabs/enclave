@@ -1,13 +1,11 @@
 package com.browntowndev.enclave.feature.history
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -17,9 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveAppBarChrome
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTabScaffold
-import com.browntowndev.enclave.core.ui.component.EnclaveShimmer
 import com.browntowndev.enclave.core.ui.component.rememberEnclaveShimmer
 
 internal const val HISTORY_SKELETON_CONTENT_TYPE = "history_skeleton"
@@ -40,7 +38,7 @@ internal sealed interface HistoryOptionsState {
     ) : HistoryOptionsState
 }
 
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,38 +87,41 @@ fun HistoryScreen(
         horizontalPadding = 0.dp,
     ) { chrome ->
         HistoryListSection(
-            historyListSectionArgs = HistoryListSectionArgs(
-                uiState = uiState,
-                shimmer = shimmer,
-                topPadding = chrome.top,
-                navCallbacks = HistoryNavCallbacks(
-                    onNewChatClick = onNewChatClick,
-                    onStudioClick = onStudioClick,
-                    onLibraryClick = onLibraryClick,
-                    onDocumentClick = onDocumentClick,
-                    onUnpinDocument = onUnpinDocument,
+            historyListSectionArgs =
+                HistoryListSectionArgs(
+                    uiState = uiState,
+                    shimmer = shimmer,
+                    topPadding = chrome.top,
+                    navCallbacks =
+                        HistoryNavCallbacks(
+                            onNewChatClick = onNewChatClick,
+                            onStudioClick = onStudioClick,
+                            onLibraryClick = onLibraryClick,
+                            onDocumentClick = onDocumentClick,
+                            onUnpinDocument = onUnpinDocument,
+                        ),
+                    onChatClick = onChatClick,
+                    onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
                 ),
-                onChatClick = onChatClick,
-                onShowOptions = { optionsState = HistoryOptionsState.Sheet(it) },
-            ),
         )
     }
 
     HistoryOptionsHost(
-        historyOptionsHostArgs = HistoryOptionsHostArgs(
-            optionsState = optionsState,
-            sheetState = sheetState,
-            onDismissSheet = {
-            if (optionsState is HistoryOptionsState.Sheet) {
-                optionsState = HistoryOptionsState.Hidden
-            }
-        },
-            onOptionsStateChange = { optionsState = it },
-            onRenameChat = onRenameChat,
-            onUnpinChat = onUnpinChat,
-            onPinChat = onPinChat,
-            onDeleteChat = onDeleteChat,
-        ),
+        historyOptionsHostArgs =
+            HistoryOptionsHostArgs(
+                optionsState = optionsState,
+                sheetState = sheetState,
+                onDismissSheet = {
+                    if (optionsState is HistoryOptionsState.Sheet) {
+                        optionsState = HistoryOptionsState.Hidden
+                    }
+                },
+                onOptionsStateChange = { optionsState = it },
+                onRenameChat = onRenameChat,
+                onUnpinChat = onUnpinChat,
+                onPinChat = onPinChat,
+                onDeleteChat = onDeleteChat,
+            ),
     )
 }
 
@@ -134,9 +135,7 @@ private data class HistoryListSectionArgs(
 )
 
 @Composable
-private fun HistoryListSection(
-    historyListSectionArgs: HistoryListSectionArgs,
-) {
+private fun HistoryListSection(historyListSectionArgs: HistoryListSectionArgs) {
     val navigationBarsBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

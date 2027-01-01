@@ -26,32 +26,23 @@ import com.browntowndev.enclave.feature.settings.steps.FileImportStepArgs
 import com.browntowndev.enclave.feature.settings.steps.ModelSelectStep
 import com.browntowndev.enclave.feature.settings.steps.ReviewEditStep
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ProfileBuilderScreen(
     uiState: ProfileBuilderUiState,
-    onBack: () -> Unit,
-    onModelSelected: (String) -> Unit,
-    onFilesSelected: (uris: List<String>, names: List<String>) -> Unit,
-    onProceedFromFiles: () -> Unit,
-    onStartAnalysis: () -> Unit,
-    onProfileEdited: (String) -> Unit,
-    onSaveProfile: () -> Unit,
-    onGoToStep: (Int) -> Unit,
+    callbacks: ProfileBuilderScreenCallbacks,
 ) {
     val pagerState = rememberProfilePagerState(uiState.currentStep)
     ProfilePagerSyncEffect(pagerState = pagerState, currentStep = uiState.currentStep)
-    val filePicker = rememberProfileFilePicker(onFilesSelected)
-    val callbacks =
+    val filePicker = rememberProfileFilePicker(callbacks.onFilesSelected)
+    val stepCallbacks =
         ProfileBuilderCallbacks(
-            onModelSelected = onModelSelected,
-            onProceedFromFiles = onProceedFromFiles,
-            onStartAnalysis = onStartAnalysis,
-            onProfileEdited = onProfileEdited,
-            onSaveProfile = onSaveProfile,
-            onGoToStep = onGoToStep,
+            onModelSelected = callbacks.onModelSelected,
+            onProceedFromFiles = callbacks.onProceedFromFiles,
+            onStartAnalysis = callbacks.onStartAnalysis,
+            onProfileEdited = callbacks.onProfileEdited,
+            onSaveProfile = callbacks.onSaveProfile,
+            onGoToStep = callbacks.onGoToStep,
         )
 
     // Glass-host detail route (ENC-438, ENC-431..437 seam): with an
@@ -66,7 +57,7 @@ internal fun ProfileBuilderScreen(
         horizontalPadding = EnclaveThemeAccessor.screenHorizontalPadding,
         overlayTopBar = true,
         topBar = {
-            ProfileBuilderTopBar(currentStep = uiState.currentStep, onBack = onBack)
+            ProfileBuilderTopBar(currentStep = uiState.currentStep, onBack = callbacks.onBack)
         },
     ) { chrome ->
         Column(
@@ -85,7 +76,7 @@ internal fun ProfileBuilderScreen(
                 ProfileBuilderPagerPage(
                     page = page,
                     uiState = uiState,
-                    callbacks = callbacks,
+                    callbacks = stepCallbacks,
                     onPickFiles = { filePicker.launch(arrayOf("application/zip", "application/x-zip-compressed")) },
                 )
             }

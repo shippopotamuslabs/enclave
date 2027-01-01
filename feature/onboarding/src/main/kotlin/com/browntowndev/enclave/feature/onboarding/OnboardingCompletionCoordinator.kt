@@ -8,8 +8,8 @@ import com.browntowndev.enclave.application.usecase.onboarding.BulkAssignApiProv
 import com.browntowndev.enclave.application.usecase.onboarding.CompleteOnboardingUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ConfirmAgeUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.ResolveOnboardingFlowModeUseCase
-import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.onboarding.SetAutomaticErrorTrackingUseCase
+import com.browntowndev.enclave.application.usecase.onboarding.SkipOnboardingOptionalSetupUseCase
 import com.browntowndev.enclave.application.usecase.provided.ObserveProvidedRosterUseCase
 import com.browntowndev.enclave.application.usecase.settings.ObserveEnabledModelsUseCase
 import com.browntowndev.enclave.application.usecase.settings.SaveTtsProviderUseCase
@@ -59,7 +59,7 @@ internal const val PROVIDED_PICK_ATTEMPTS = 2
  * and media saves, then the navigate-to-chat event. Extracted from
  * [OnboardingViewModel] so that class stays under the LargeClass threshold.
  */
-// ENC-943 (LongParameterList, 19 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): constructor takes the onboarding state flow, event channel, and scope plus confirm-age, automatic-error-tracking, complete-onboarding, bulk-assign, TTS/default-model, flow-mode, roster/seed, and entitlement use cases; each is a distinct port wired at the ViewModel provision site
 @Suppress("LongParameterList")
 internal class OnboardingCompletionCoordinator(
     private val uiState: MutableStateFlow<OnboardingUiState>,
@@ -241,7 +241,9 @@ internal class OnboardingCompletionCoordinator(
         val draft = latestState.ttsProviderAssetDraft
         val ttsDraft =
             TtsProviderDraft(
-                id = com.browntowndev.enclave.domain.model.config.TtsProviderId(draft.id),
+                id =
+                    com.browntowndev.enclave.domain.model.config
+                        .TtsProviderId(draft.id),
                 displayName = draft.displayName,
                 provider = draft.provider.toDomain(),
                 voiceName = draft.voiceName,
@@ -249,7 +251,10 @@ internal class OnboardingCompletionCoordinator(
                 baseUrl = draft.baseUrl,
                 credentialAlias =
                     draft.credentialAlias.takeIf { it.isNotBlank() }
-                        ?: draft.provider.toDomain().name.lowercase(),
+                        ?: draft.provider
+                            .toDomain()
+                            .name
+                            .lowercase(),
                 apiKey = latestState.ttsApiKey,
                 sourceCredentialAlias = null,
             )
@@ -268,7 +273,9 @@ internal class OnboardingCompletionCoordinator(
             val outcome =
                 setDefaultModelUseCase(
                     modelType = ModelType.TTS,
-                    target = com.browntowndev.enclave.domain.model.config.DefaultModelTarget.Tts(result.getOrThrow()),
+                    target =
+                        com.browntowndev.enclave.domain.model.config.DefaultModelTarget
+                            .Tts(result.getOrThrow()),
                 )
             val failure = outcome.failureOrNull()
             if (failure != null) {
@@ -499,9 +506,7 @@ private suspend fun pickFromSeededAllowlist(
     }
 }
 
-private fun ttsModelNameForDraft(
-    draft: com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi,
-): String? =
+private fun ttsModelNameForDraft(draft: com.browntowndev.enclave.core.ui.component.assignment.TtsProviderAssetUi): String? =
     draft.modelName?.takeIf { it.isNotBlank() }
         ?: if (TtsProviderPolicy.supportsModelDiscovery(draft.provider.toDomain())) {
             TtsProviderPolicy.defaultModelId(draft.provider.toDomain())

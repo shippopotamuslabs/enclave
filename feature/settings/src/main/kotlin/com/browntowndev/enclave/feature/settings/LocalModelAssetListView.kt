@@ -19,36 +19,46 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+internal data class LocalModelAssetLists(
+    val modelPacks: List<ModelPackUi>,
+    val localModels: List<LocalModelAssetUi>,
+    val availableToDownloadModels: List<LocalModelAssetUi>,
+)
+
+internal data class ReDownloadProgressStates(
+    val reDownloadStates: Map<String, ReDownloadProgressUi>,
+    val packReDownloadStates: Map<String, ReDownloadProgressUi>,
+)
+
+internal data class LocalModelAssetListCallbacks(
+    val onDismiss: () -> Unit,
+    val onSelectAsset: (LocalModelAssetUi) -> Unit,
+    val onRequestDeleteAsset: (LocalModelAssetUi) -> Unit,
+    val onReDownloadModel: (String) -> Unit,
+    val onDownloadModelPack: (String) -> Unit,
+    val onRequestDeleteModelPack: (ModelPackUi) -> Unit,
+)
+
 @Composable
 internal fun LocalModelAssetListView(
-    modelPacks: List<ModelPackUi>,
-    localModels: List<LocalModelAssetUi>,
-    availableToDownloadModels: List<LocalModelAssetUi>,
-    reDownloadStates: Map<String, ReDownloadProgressUi>,
-    packReDownloadStates: Map<String, ReDownloadProgressUi>,
-    onDismiss: () -> Unit,
-    onSelectAsset: (LocalModelAssetUi) -> Unit,
-    onRequestDeleteAsset: (LocalModelAssetUi) -> Unit,
-    onReDownloadModel: (String) -> Unit,
-    onDownloadModelPack: (String) -> Unit,
-    onRequestDeleteModelPack: (ModelPackUi) -> Unit,
+    lists: LocalModelAssetLists,
+    reDownloadProgress: ReDownloadProgressStates,
+    callbacks: LocalModelAssetListCallbacks,
 ) {
     val displayedLocalModels =
-        remember(localModels) {
-            localModels.filter { !it.isImageGenerationCapable }
+        remember(lists.localModels) {
+            lists.localModels.filter { !it.isImageGenerationCapable }
         }
     val displayedAvailableToDownloadModels =
-        remember(availableToDownloadModels) {
-            availableToDownloadModels.filter { !it.isImageGenerationCapable }
+        remember(lists.availableToDownloadModels) {
+            lists.availableToDownloadModels.filter { !it.isImageGenerationCapable }
         }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         EnclaveSheetHeader(
             title = "Local AI Models",
             subtitle = "Manage your model packs, local models, and tuning presets.",
-            onDismiss = onDismiss,
+            onDismiss = callbacks.onDismiss,
         )
 
         LazyColumn(
@@ -56,27 +66,27 @@ internal fun LocalModelAssetListView(
             verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s4),
         ) {
             modelPacksSection(
-                modelPacks = modelPacks,
-                packReDownloadStates = packReDownloadStates,
-                onDownloadModelPack = onDownloadModelPack,
-                onRequestDeleteModelPack = onRequestDeleteModelPack,
+                modelPacks = lists.modelPacks,
+                packReDownloadStates = reDownloadProgress.packReDownloadStates,
+                onDownloadModelPack = callbacks.onDownloadModelPack,
+                onRequestDeleteModelPack = callbacks.onRequestDeleteModelPack,
             )
 
             localModelsSection(
                 displayedLocalModels = displayedLocalModels,
-                reDownloadStates = reDownloadStates,
-                onSelectAsset = onSelectAsset,
-                onRequestDeleteAsset = onRequestDeleteAsset,
-                onReDownloadModel = onReDownloadModel,
+                reDownloadStates = reDownloadProgress.reDownloadStates,
+                onSelectAsset = callbacks.onSelectAsset,
+                onRequestDeleteAsset = callbacks.onRequestDeleteAsset,
+                onReDownloadModel = callbacks.onReDownloadModel,
             )
 
             availableDownloadsSection(
                 displayedAvailableToDownloadModels = displayedAvailableToDownloadModels,
-                reDownloadStates = reDownloadStates,
-                onReDownloadModel = onReDownloadModel,
+                reDownloadStates = reDownloadProgress.reDownloadStates,
+                onReDownloadModel = callbacks.onReDownloadModel,
             )
 
-            if (isLocalModelListEmpty(modelPacks, displayedLocalModels, displayedAvailableToDownloadModels)) {
+            if (isLocalModelListEmpty(lists.modelPacks, displayedLocalModels, displayedAvailableToDownloadModels)) {
                 item {
                     Text(
                         text = "No local models or packs yet.",

@@ -13,6 +13,8 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.ApiProviderConfigureStep
+import com.browntowndev.enclave.feature.onboarding.steps.ConfigureStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.ConfigureStepState
 import com.browntowndev.enclave.feature.onboarding.steps.MediaConfigureStep
 import com.browntowndev.enclave.feature.onboarding.steps.TtsConfigureStep
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
@@ -82,50 +84,57 @@ private fun OnboardingSheetsSample(content: @Composable () -> Unit) {
 @Composable
 private fun OnboardingApiConfigureSample() {
     ApiProviderConfigureStep(
-        asset =
-            ApiModelAssetUi(
-                credentialsId = "",
-                displayName = "OpenRouter",
-                provider = ApiProviderUi.OPENROUTER,
-                baseUrl = "https://openrouter.ai/api/v1",
-                credentialAlias = "",
-                configurations = emptyList(),
-            ),
-        preset =
-            ApiModelConfigUi(
-                displayName = "Creative",
-                modelId = "openrouter/gpt-4o",
-                contextWindow = "128000",
-            ),
-        parameterSupport = ApiModelParameterSupportUi.DEFAULT,
-        discovery =
-            ApiModelDiscoveryUiState(
-                models =
-                    listOf(
-                        DiscoveredApiModelUi(modelId = "openrouter/gpt-4o", name = "GPT-4o", contextWindowTokens = 128000),
-                        DiscoveredApiModelUi(modelId = "openrouter/claude-sonnet", name = "Claude Sonnet"),
+        state =
+            ConfigureStepState(
+                asset =
+                    ApiModelAssetUi(
+                        credentialsId = "",
+                        displayName = "OpenRouter",
+                        provider = ApiProviderUi.OPENROUTER,
+                        baseUrl = "https://openrouter.ai/api/v1",
+                        credentialAlias = "",
+                        configurations = emptyList(),
                     ),
+                preset =
+                    ApiModelConfigUi(
+                        displayName = "Creative",
+                        modelId = "openrouter/gpt-4o",
+                        contextWindow = "128000",
+                    ),
+                parameterSupport = ApiModelParameterSupportUi.DEFAULT,
+                discovery =
+                    ApiModelDiscoveryUiState(
+                        models =
+                            listOf(
+                                DiscoveredApiModelUi(modelId = "openrouter/gpt-4o", name = "GPT-4o", contextWindowTokens = 128000),
+                                DiscoveredApiModelUi(modelId = "openrouter/claude-sonnet", name = "Claude Sonnet"),
+                            ),
+                    ),
+                connectionTestStatus = ApiConnectionTestStatus.IDLE,
+                apiKey = "sk-test",
+                discoveryError = null,
+                openRouterEndpointsState = OpenRouterEndpointsUiState(),
+                isOpenRouterProvidersSheetOpen = false,
             ),
-        connectionTestStatus = ApiConnectionTestStatus.IDLE,
-        apiKey = "sk-test",
-        discoveryError = null,
-        openRouterEndpointsState = OpenRouterEndpointsUiState(),
-        isOpenRouterProvidersSheetOpen = false,
-        discoveryCallbacks =
-            ModelDiscoveryFieldCallbacks(
-                onFetchModels = {},
-                onUpdateSearchQuery = {},
-                onToggleProviderFilter = {},
-                onClearProviderFilters = {},
-                onUpdateSortOption = {},
-            ),
-        onAssetChange = {},
-        onApiKeyChange = {},
-        onConfigChange = {},
-        onTestConnection = {},
-        onShowOpenRouterProvidersSheet = {},
-        onConfirm = {},
-        onBack = {},
+        callbacks =
+            ConfigureStepCallbacks(
+                discoveryCallbacks =
+                    ModelDiscoveryFieldCallbacks(
+                        onFetchModels = {},
+                        onUpdateSearchQuery = {},
+                        onToggleProviderFilter = {},
+                        onClearProviderFilters = {},
+                        onUpdateSortOption = {},
+                    ),
+                onAssetChange = {},
+                onApiKeyChange = {},
+                onConfigChange = {},
+                onTestConnection = {},
+                onShowOpenRouterProvidersSheet = {},
+                onConfirm = {},
+                onBack = {},
+                onNavigateToCustomHeaders = {},
+            )
     )
 }
 

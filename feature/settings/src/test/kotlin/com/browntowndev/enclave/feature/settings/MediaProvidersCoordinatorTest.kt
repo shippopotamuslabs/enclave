@@ -427,10 +427,13 @@ class MediaProvidersCoordinatorTest {
             val draft = mediaAsset(id = "media-9", tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE))
             val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
             coordinator.onMediaAssetFieldChange(
-                this,
-                state,
-                MutableStateFlow(ApiProvidersTransientState()),
-                MutableStateFlow("k"),
+                session =
+                    MediaProviderEditingSession(
+                        scope = this,
+                        mediaState = state,
+                        apiState = MutableStateFlow(ApiProvidersTransientState()),
+                        currentApiKey = MutableStateFlow("k"),
+                    ),
                 assignments,
                 draft.copy(useAsDefault = true),
             )
@@ -459,10 +462,13 @@ class MediaProvidersCoordinatorTest {
             val draft = mediaAsset(id = "media-9", tasks = setOf(MediaTask.TEXT_TO_IMAGE), useAsDefault = true)
             val state = MutableStateFlow(MediaProvidersTransientState(assetDraft = draft))
             coordinator.onMediaAssetFieldChange(
-                this,
-                state,
-                MutableStateFlow(ApiProvidersTransientState()),
-                MutableStateFlow("k"),
+                session =
+                    MediaProviderEditingSession(
+                        scope = this,
+                        mediaState = state,
+                        apiState = MutableStateFlow(ApiProvidersTransientState()),
+                        currentApiKey = MutableStateFlow("k"),
+                    ),
                 assignments,
                 draft.copy(useAsDefault = false),
             )
@@ -482,10 +488,13 @@ class MediaProvidersCoordinatorTest {
                     MediaProvidersTransientState(assetDraft = draft, selectedReusableApiCredentialAlias = "reuse"),
                 )
             coordinator.onMediaAssetFieldChange(
-                this,
-                state,
-                apiState,
-                MutableStateFlow("k"),
+                session =
+                    MediaProviderEditingSession(
+                        scope = this,
+                        mediaState = state,
+                        apiState = apiState,
+                        currentApiKey = MutableStateFlow("k"),
+                    ),
                 FakeSettingsAssignmentUseCases(),
                 draft.copy(capability = MediaCapability.VIDEO.toAssignmentUi()),
             )
@@ -509,10 +518,13 @@ class MediaProvidersCoordinatorTest {
                     tasks = setOf(MediaTask.TEXT_TO_IMAGE, MediaTask.EDIT_IMAGE),
                 )
             coordinator.onMediaAssetFieldChange(
-                this,
-                state,
-                MutableStateFlow(ApiProvidersTransientState()),
-                MutableStateFlow("k"),
+                session =
+                    MediaProviderEditingSession(
+                        scope = this,
+                        mediaState = state,
+                        apiState = MutableStateFlow(ApiProvidersTransientState()),
+                        currentApiKey = MutableStateFlow("k"),
+                    ),
                 FakeSettingsAssignmentUseCases(),
                 draft.copy(modelName = "fal-ai/flux-pro/kontext"),
             )
@@ -535,10 +547,13 @@ class MediaProvidersCoordinatorTest {
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
 
             coordinator.onMediaAssetFieldChange(
-                scope,
-                state,
-                MutableStateFlow(ApiProvidersTransientState()),
-                MutableStateFlow("k"),
+                session =
+                    MediaProviderEditingSession(
+                        scope = scope,
+                        mediaState = state,
+                        apiState = MutableStateFlow(ApiProvidersTransientState()),
+                        currentApiKey = MutableStateFlow("k"),
+                    ),
                 FakeSettingsAssignmentUseCases(),
                 draft.copy(modelName = "fal-ai/flux-pro/kontext"),
             )

@@ -185,7 +185,7 @@ private fun byokDeleteVaultCredentialAction(
     }
 
 @OptIn(ExperimentalMaterial3Api::class)
-// ENC-943 (LongParameterList, 25 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList, 25 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
 @Suppress("LongParameterList")
 @Composable
 internal fun ByokConfigureScreen(
@@ -281,7 +281,7 @@ internal data class ByokConfigureDerived(
     val draftAsset: ApiModelAssetUi,
 )
 
-// ENC-943 (LongParameterList, 19 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): ByokConfigureCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 internal class ByokConfigureCallbacks(
     val onApiModelAssetFieldChange: (ApiModelAssetUi) -> Unit,

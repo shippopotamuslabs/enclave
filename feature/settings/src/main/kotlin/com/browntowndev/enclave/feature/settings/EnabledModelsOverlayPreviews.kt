@@ -9,10 +9,13 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 internal fun PreviewEnabledModelsPickerHost(state: EnabledModelsUiState) {
     PreviewEnabledModelsHost(state = state, overlay = {
         EnabledProviderPickerContent(
-            labs = state.labs,
-            selectedLabs = state.selectedLabs,
-            onToggleLab = {},
-            onSelectAllLabs = {},
+            selection =
+                ProviderLabSelection(
+                    labs = state.labs,
+                    selectedLabs = state.selectedLabs,
+                    onToggleLab = {},
+                    onSelectAllLabs = {},
+                ),
             onDismiss = {},
         )
     })

@@ -257,11 +257,14 @@ private fun ByokAssetListSample() {
     EnclaveStagedSheet {
         ByokAssetListView(
             apiModels = MockSettingsData.apiModels,
-            onDismiss = {},
-            onSelectAsset = {},
-            onEditAsset = {},
-            onRequestDeleteAsset = {},
-            onAddAsset = {},
+            callbacks =
+                ByokAssetListCallbacks(
+                onDismiss = {},
+                onSelectAsset = {},
+                onEditAsset = {},
+                onRequestDeleteAsset = {},
+                onAddAsset = {},
+                ),
         )
     }
 }
@@ -271,13 +274,16 @@ private fun ByokConfigListSample() {
     EnclaveStagedSheet {
         ByokConfigListView(
             asset = MockSettingsData.apiModels[0],
-            onDismiss = {},
-            onBack = {},
-            onEditAsset = {},
-            onRequestDeleteAsset = {},
-            onEditConfig = {},
-            onRequestDeleteConfig = {},
-            onAddConfig = {},
+            callbacks =
+                ByokConfigListCallbacks(
+                onDismiss = {},
+                onBack = {},
+                onEditAsset = {},
+                onRequestDeleteAsset = {},
+                onEditConfig = {},
+                onRequestDeleteConfig = {},
+                onAddConfig = {},
+                ),
         )
     }
 }

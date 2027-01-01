@@ -45,6 +45,27 @@ private data class SaveVaultedCredentialsNowArgs(
     val onShowSnackbar: (String) -> Unit,
 )
 
+/** Launch scope plus the save-session state flows one vault save runs against (ENC-1438 grouping). */
+internal data class VaultSaveSession(
+    val scope: CoroutineScope,
+    val apiState: MutableStateFlow<ApiProvidersTransientState>,
+    val currentApiKey: MutableStateFlow<String>,
+)
+
+/** Success/snackbar callbacks one vault save reports through (ENC-1438 grouping). */
+internal data class VaultSaveCallbacks(
+    val onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
+    val onShowSnackbar: (String) -> Unit,
+)
+
+/** Existing vault row one re-save targets: provider, row shape, and prior credential ids (ENC-1438 grouping). */
+internal data class VaultSaveTarget(
+    val provider: ApiProvider,
+    val rowShape: VaultRowShape,
+    val existingCredentialsId: String?,
+    val existingVaultCredentialId: String?,
+)
+
 /**
  * Outcome of the vault-save gate (ENC-1165 review F10): [blockedSaveReason]
  * in ByokVaultUi.kt owns the gate conditions and computes
@@ -93,14 +114,14 @@ internal fun resolveVaultDeleteProvider(
     vaultCredentialId: String,
 ): ApiProvider? =
     candidates.firstOrNull { it.credentialsId == credentialsId }?.provider?.toDomain()
-        ?: candidates.firstOrNull {
-            it.draftVaultValues().existingVaultCredentialId == vaultCredentialId
-        }?.provider?.toDomain()
+        ?: candidates
+            .firstOrNull {
+                it.draftVaultValues().existingVaultCredentialId == vaultCredentialId
+            }?.provider
+            ?.toDomain()
 
 // ByokProvidersCoordinator is the composition root that constructs this
 // sub-coordinator manually, so it declares no @Inject constructor.
-// ENC-943 (LongParameterList, 6 params): each parameter is a distinct port/use case.
-@Suppress("LongParameterList")
 internal class ByokVaultProvidersCoordinator(
     private val apiProviderUseCases: SettingsApiProviderUseCases,
     private val apiModelAssetUiMapper: ApiModelAssetUiMapper,
@@ -153,16 +174,11 @@ internal class ByokVaultProvidersCoordinator(
      * [VaultedCredentialSaveOutcome.NotApplicable] and the caller
      * handles the blank-key edit / vault-marker sharing salvage.
      */
-    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     fun onSaveVaultedCredentialsIfWanted(
-        scope: CoroutineScope,
-        apiState: MutableStateFlow<ApiProvidersTransientState>,
-        currentApiKey: MutableStateFlow<String>,
+        session: VaultSaveSession,
         assetDraft: ApiModelAssetUi,
         isSignedIn: Boolean,
-        onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
-        onShowSnackbar: (String) -> Unit,
+        callbacks: VaultSaveCallbacks,
     ): VaultedCredentialSaveOutcome {
         val provider = assetDraft.provider.toDomain()
         val existingCredentialsId = assetDraft.credentialsId.takeIf { it.isNotEmpty() }
@@ -172,7 +188,7 @@ internal class ByokVaultProvidersCoordinator(
                 existingCredentialsId = existingCredentialsId,
                 isVaulted = draftVaultValues.isVaulted,
             )
-        if (currentApiKey.value.isBlank()) {
+        if (session.currentApiKey.value.isBlank()) {
             return VaultedCredentialSaveOutcome.NotApplicable(provider = provider, rowShape = rowShape)
         }
         // One owner (ENC-1168): the code-only gate defines refusal;
@@ -191,17 +207,17 @@ internal class ByokVaultProvidersCoordinator(
             return VaultedCredentialSaveOutcome.Blocked(blockedSaveReason(blockedCode, provider, rowShape))
         }
         onSaveVaultedCredentials(
-            scope = scope,
-            apiState = apiState,
-            currentApiKey = currentApiKey,
+            session = session,
             assetDraft = assetDraft,
-            provider = provider,
-            rowShape = rowShape,
-            existingCredentialsId = existingCredentialsId,
-            existingVaultCredentialId = draftVaultValues.existingVaultCredentialId,
+            target =
+                VaultSaveTarget(
+                    provider = provider,
+                    rowShape = rowShape,
+                    existingCredentialsId = existingCredentialsId,
+                    existingVaultCredentialId = draftVaultValues.existingVaultCredentialId,
+                ),
             isSignedIn = isSignedIn,
-            onSuccess = onSuccess,
-            onShowSnackbar = onShowSnackbar,
+            callbacks = callbacks,
         )
         return VaultedCredentialSaveOutcome.Handled
     }
@@ -214,33 +230,26 @@ internal class ByokVaultProvidersCoordinator(
      * Re-enrolling an already-vaulted asset updates its row in place,
      * then removes the old server credential best-effort.
      */
-    @Suppress("LongParameterList")
     fun onSaveVaultedCredentials(
-        scope: CoroutineScope,
-        apiState: MutableStateFlow<ApiProvidersTransientState>,
-        currentApiKey: MutableStateFlow<String>,
+        session: VaultSaveSession,
         assetDraft: ApiModelAssetUi,
-        provider: ApiProvider,
-        rowShape: VaultRowShape,
-        existingCredentialsId: String?,
-        existingVaultCredentialId: String?,
+        target: VaultSaveTarget,
         isSignedIn: Boolean,
-        onSuccess: (ApiModelAssetUi, ApiModelConfigUi?) -> Unit,
-        onShowSnackbar: (String) -> Unit,
+        callbacks: VaultSaveCallbacks,
     ) {
-        scope.launch {
+        session.scope.launch {
             val args =
                 SaveVaultedCredentialsNowArgs(
-                    apiState = apiState,
-                    currentApiKey = currentApiKey,
+                    apiState = session.apiState,
+                    currentApiKey = session.currentApiKey,
                     assetDraft = assetDraft,
-                    provider = provider,
-                    rowShape = rowShape,
-                    existingCredentialsId = existingCredentialsId,
-                    existingVaultCredentialId = existingVaultCredentialId,
+                    provider = target.provider,
+                    rowShape = target.rowShape,
+                    existingCredentialsId = target.existingCredentialsId,
+                    existingVaultCredentialId = target.existingVaultCredentialId,
                     isSignedIn = isSignedIn,
-                    onSuccess = onSuccess,
-                    onShowSnackbar = onShowSnackbar,
+                    onSuccess = callbacks.onSuccess,
+                    onShowSnackbar = callbacks.onShowSnackbar,
                 )
             // ENC-1165: finally clears the in-flight flag (set by the parent
             // coordinator) on success, handled failure, and cancellation.
@@ -267,9 +276,7 @@ internal class ByokVaultProvidersCoordinator(
     // carries SAVE_FAILED with its unwrapped cause as the error.
     // Returns the enrolled metadata, or null when the failure was
     // already handled here.
-    private suspend fun enrollVaultCredentialOrNull(
-        args: SaveVaultedCredentialsNowArgs,
-    ): ByokVaultCredential? =
+    private suspend fun enrollVaultCredentialOrNull(args: SaveVaultedCredentialsNowArgs): ByokVaultCredential? =
         try {
             // ENC-1345: the shared BYOK save owns the enroll call (and
             // its baseUrl=null rule below via the enroll impl); this

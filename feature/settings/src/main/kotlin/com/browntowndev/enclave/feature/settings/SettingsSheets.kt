@@ -84,11 +84,14 @@ internal fun TtsSheetSection(ttsSheetSectionArgs: TtsSheetSectionArgs) {
     if (ttsSheetSectionArgs.uiState.home.isTtsProvidersSheetOpen) {
         TtsProvidersBottomSheet(
             uiState = ttsSheetSectionArgs.uiState,
-            onDismiss = { ttsSheetSectionArgs.onShowTtsProvidersSheet(false) },
-            onNavigateToTtsConfigure = ttsSheetSectionArgs.onNavigateToTtsConfigure,
-            onStartCreateTtsProviderAsset = ttsSheetSectionArgs.onStartCreateTtsProviderAsset,
-            onSelectTtsProviderAsset = ttsSheetSectionArgs.onSelectTtsProviderAsset,
-            onDeleteTtsProviderAsset = ttsSheetSectionArgs.onDeleteTtsProviderAsset,
+            callbacks =
+                TtsProviderSheetCallbacks(
+                    onDismiss = { ttsSheetSectionArgs.onShowTtsProvidersSheet(false) },
+                    onNavigateToTtsConfigure = ttsSheetSectionArgs.onNavigateToTtsConfigure,
+                    onStartCreateTtsProviderAsset = ttsSheetSectionArgs.onStartCreateTtsProviderAsset,
+                    onSelectTtsProviderAsset = ttsSheetSectionArgs.onSelectTtsProviderAsset,
+                    onDeleteTtsProviderAsset = ttsSheetSectionArgs.onDeleteTtsProviderAsset,
+                ),
         )
     }
 }
@@ -108,11 +111,14 @@ internal fun LiveVoiceSheetSection(liveVoiceSheetSectionArgs: LiveVoiceSheetSect
     if (liveVoiceSheetSectionArgs.uiState.home.isLiveVoiceProvidersSheetOpen) {
         LiveVoiceProvidersBottomSheet(
             uiState = liveVoiceSheetSectionArgs.uiState,
-            onDismiss = { liveVoiceSheetSectionArgs.onShowLiveVoiceProvidersSheet(false) },
-            onNavigateToLiveVoiceConfigure = liveVoiceSheetSectionArgs.onNavigateToLiveVoiceConfigure,
-            onStartCreateLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onStartCreateLiveVoiceProviderAsset,
-            onSelectLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onSelectLiveVoiceProviderAsset,
-            onDeleteLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onDeleteLiveVoiceProviderAsset,
+            callbacks =
+                LiveVoiceProviderSheetCallbacks(
+                    onDismiss = { liveVoiceSheetSectionArgs.onShowLiveVoiceProvidersSheet(false) },
+                    onNavigateToLiveVoiceConfigure = liveVoiceSheetSectionArgs.onNavigateToLiveVoiceConfigure,
+                    onStartCreateLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onStartCreateLiveVoiceProviderAsset,
+                    onSelectLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onSelectLiveVoiceProviderAsset,
+                    onDeleteLiveVoiceProviderAsset = liveVoiceSheetSectionArgs.onDeleteLiveVoiceProviderAsset,
+                ),
         )
     }
 }
@@ -178,15 +184,18 @@ internal fun LocalModelsSheetSection(localModelsSheetSectionArgs: LocalModelsShe
     if (localModelsSheetSectionArgs.uiState.home.isLocalModelsSheetOpen) {
         LocalModelsSheetRoute(
             uiState = localModelsSheetSectionArgs.uiState,
-            onDismiss = { localModelsSheetSectionArgs.onShowLocalModelsSheet(false) },
-            onNavigateToLocalModelConfigure = localModelsSheetSectionArgs.onNavigateToLocalModelConfigure,
-            onSelectLocalModelAsset = localModelsSheetSectionArgs.onSelectLocalModelAsset,
-            onSelectLocalModelConfig = localModelsSheetSectionArgs.onSelectLocalModelConfig,
-            onDeleteLocalModelAsset = localModelsSheetSectionArgs.onDeleteLocalModelAsset,
-            onDeleteLocalModelConfig = localModelsSheetSectionArgs.onDeleteLocalModelConfig,
-            onConfirmDeletionWithReassignment = localModelsSheetSectionArgs.onConfirmDeletionWithReassignment,
-            onDismissDeletionSafety = localModelsSheetSectionArgs.onDismissDeletionSafety,
-            onDeleteModelPack = localModelsSheetSectionArgs.onDeleteModelPack,
+            callbacks =
+                LocalModelsSheetCallbacks(
+                    onDismiss = { localModelsSheetSectionArgs.onShowLocalModelsSheet(false) },
+                    onNavigateToLocalModelConfigure = localModelsSheetSectionArgs.onNavigateToLocalModelConfigure,
+                    onSelectLocalModelAsset = localModelsSheetSectionArgs.onSelectLocalModelAsset,
+                    onSelectLocalModelConfig = localModelsSheetSectionArgs.onSelectLocalModelConfig,
+                    onDeleteLocalModelAsset = localModelsSheetSectionArgs.onDeleteLocalModelAsset,
+                    onDeleteLocalModelConfig = localModelsSheetSectionArgs.onDeleteLocalModelConfig,
+                    onConfirmDeletionWithReassignment = localModelsSheetSectionArgs.onConfirmDeletionWithReassignment,
+                    onDismissDeletionSafety = localModelsSheetSectionArgs.onDismissDeletionSafety,
+                    onDeleteModelPack = localModelsSheetSectionArgs.onDeleteModelPack,
+                ),
         )
     }
 }
@@ -206,11 +215,14 @@ internal fun MediaProvidersSheetSection(mediaProvidersSheetSectionArgs: MediaPro
     if (mediaProvidersSheetSectionArgs.uiState.home.isMediaProvidersSheetOpen) {
         MediaProvidersBottomSheet(
             uiState = mediaProvidersSheetSectionArgs.uiState,
-            onDismiss = { mediaProvidersSheetSectionArgs.onShowMediaProvidersSheet(false) },
-            onNavigateToMediaConfigure = mediaProvidersSheetSectionArgs.onNavigateToMediaConfigure,
-            onStartCreateMediaProviderAsset = mediaProvidersSheetSectionArgs.onStartCreateMediaProviderAsset,
-            onSelectMediaProviderAsset = mediaProvidersSheetSectionArgs.onSelectMediaProviderAsset,
-            onDeleteMediaProviderAsset = mediaProvidersSheetSectionArgs.onDeleteMediaProviderAsset,
+            callbacks =
+                MediaProviderSheetCallbacks(
+                    onDismiss = { mediaProvidersSheetSectionArgs.onShowMediaProvidersSheet(false) },
+                    onNavigateToMediaConfigure = mediaProvidersSheetSectionArgs.onNavigateToMediaConfigure,
+                    onStartCreateMediaProviderAsset = mediaProvidersSheetSectionArgs.onStartCreateMediaProviderAsset,
+                    onSelectMediaProviderAsset = mediaProvidersSheetSectionArgs.onSelectMediaProviderAsset,
+                    onDeleteMediaProviderAsset = mediaProvidersSheetSectionArgs.onDeleteMediaProviderAsset,
+                ),
         )
     }
 }

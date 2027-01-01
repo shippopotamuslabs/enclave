@@ -20,13 +20,16 @@ internal fun ProfileBuilderRoute(
 
     ProfileBuilderScreen(
         uiState = uiState,
-        onBack = onBack,
-        onModelSelected = viewModel::onModelSelected,
-        onFilesSelected = viewModel::onFilesSelected,
-        onProceedFromFiles = viewModel::onProceedFromFiles,
-        onStartAnalysis = viewModel::startAnalysis,
-        onProfileEdited = viewModel::onProfileContentEdited,
-        onSaveProfile = viewModel::saveProfile,
-        onGoToStep = viewModel::goToStep,
+        callbacks =
+            ProfileBuilderScreenCallbacks(
+                onBack = onBack,
+                onModelSelected = viewModel::onModelSelected,
+                onFilesSelected = viewModel::onFilesSelected,
+                onProceedFromFiles = viewModel::onProceedFromFiles,
+                onStartAnalysis = viewModel::startAnalysis,
+                onProfileEdited = viewModel::onProfileContentEdited,
+                onSaveProfile = viewModel::saveProfile,
+                onGoToStep = viewModel::goToStep,
+            ),
     )
 }

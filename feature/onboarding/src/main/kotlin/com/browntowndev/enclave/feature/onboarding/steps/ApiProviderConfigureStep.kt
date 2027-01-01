@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.onboarding.steps
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,9 +72,9 @@ internal fun apiProviderConfigureConfirmEnabled(
  * long discovered-model lists. Confirming returns to model choice without
  * advancing the pager. Custom headers open as an inline sub-view.
  */
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): ConfigureStepState is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
-private class ConfigureStepState(
+internal data class ConfigureStepState(
     val asset: ApiModelAssetUi,
     val preset: ApiModelConfigUi,
     val parameterSupport: ApiModelParameterSupportUi,
@@ -86,9 +86,9 @@ private class ConfigureStepState(
     val isOpenRouterProvidersSheetOpen: Boolean,
 )
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): ConfigureStepCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
-private class ConfigureStepCallbacks(
+internal data class ConfigureStepCallbacks(
     val onAssetChange: (ApiModelAssetUi) -> Unit,
     val onApiKeyChange: (String) -> Unit,
     val onConfigChange: (ApiModelConfigUi) -> Unit,
@@ -100,69 +100,31 @@ private class ConfigureStepCallbacks(
     val onNavigateToCustomHeaders: () -> Unit,
 )
 
-@Suppress("LongParameterList")
 @Composable
-fun ApiProviderConfigureStep(
-    asset: ApiModelAssetUi,
-    preset: ApiModelConfigUi,
-    parameterSupport: ApiModelParameterSupportUi,
-    discovery: ApiModelDiscoveryUiState,
-    connectionTestStatus: ApiConnectionTestStatus,
-    apiKey: String,
-    discoveryError: String?,
-    openRouterEndpointsState: OpenRouterEndpointsUiState,
-    isOpenRouterProvidersSheetOpen: Boolean,
-    discoveryCallbacks: ModelDiscoveryFieldCallbacks,
-    onAssetChange: (ApiModelAssetUi) -> Unit,
-    onApiKeyChange: (String) -> Unit,
-    onConfigChange: (ApiModelConfigUi) -> Unit,
-    onTestConnection: () -> Unit,
-    onShowOpenRouterProvidersSheet: (Boolean) -> Unit,
-    onConfirm: () -> Unit,
-    onBack: () -> Unit,
+internal fun ApiProviderConfigureStep(
+    state: ConfigureStepState,
+    callbacks: ConfigureStepCallbacks,
     modifier: Modifier = Modifier,
 ) {
     var showCustomHeaders by rememberSaveable { mutableStateOf(false) }
-    val stepState =
-        ConfigureStepState(
-            asset = asset,
-            preset = preset,
-            parameterSupport = parameterSupport,
-            discovery = discovery,
-            connectionTestStatus = connectionTestStatus,
-            apiKey = apiKey,
-            discoveryError = discoveryError,
-            openRouterEndpointsState = openRouterEndpointsState,
-            isOpenRouterProvidersSheetOpen = isOpenRouterProvidersSheetOpen,
-        )
     val stepCallbacks =
-        ConfigureStepCallbacks(
-            onAssetChange = onAssetChange,
-            onApiKeyChange = onApiKeyChange,
-            onConfigChange = onConfigChange,
-            onTestConnection = onTestConnection,
-            onShowOpenRouterProvidersSheet = onShowOpenRouterProvidersSheet,
-            onConfirm = onConfirm,
-            onBack = onBack,
-            discoveryCallbacks = discoveryCallbacks,
-            onNavigateToCustomHeaders = { showCustomHeaders = true },
-        )
+        callbacks.copy(onNavigateToCustomHeaders = { showCustomHeaders = true })
 
     BackHandler(enabled = showCustomHeaders) { showCustomHeaders = false }
 
     if (showCustomHeaders) {
         ConfigureCustomHeadersSection(
             modifier = modifier,
-            preset = preset,
-            onConfigChange = onConfigChange,
+            preset = state.preset,
+            onConfigChange = callbacks.onConfigChange,
             onClose = { showCustomHeaders = false },
         )
         return
     }
 
-    BackHandler(enabled = !showCustomHeaders) { onBack() }
+    BackHandler(enabled = !showCustomHeaders) { callbacks.onBack() }
 
-    ConfigureStepMain(modifier = modifier, state = stepState, callbacks = stepCallbacks)
+    ConfigureStepMain(modifier = modifier, state = state, callbacks = stepCallbacks)
 }
 
 @Composable

@@ -23,9 +23,12 @@ fun PreviewDefaultAssignmentsCard() {
                     MockSettingsData.baseUiState.assignments.assignments
                         .take(3),
                 onEditAssignment = {},
-                isLoading = false,
-                shimmer = EnclaveShimmer.fixed(progressState = remember { mutableStateOf(0f) }),
-                skeletonCount = 2,
+                loading =
+                    DefaultAssignmentLoading(
+                        isLoading = false,
+                        shimmer = EnclaveShimmer.fixed(progressState = remember { mutableStateOf(0f) }),
+                        skeletonCount = 2,
+                    ),
             )
         }
     }
@@ -79,9 +82,12 @@ fun PreviewProvidedAssignmentCard() {
                         ),
                     ),
                 onEditAssignment = {},
-                isLoading = false,
-                shimmer = EnclaveShimmer.fixed(progressState = remember { mutableStateOf(0f) }),
-                skeletonCount = 1,
+                loading =
+                    DefaultAssignmentLoading(
+                        isLoading = false,
+                        shimmer = EnclaveShimmer.fixed(progressState = remember { mutableStateOf(0f) }),
+                        skeletonCount = 1,
+                    ),
             )
         }
     }

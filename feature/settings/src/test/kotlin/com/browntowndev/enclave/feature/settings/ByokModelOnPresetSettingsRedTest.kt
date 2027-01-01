@@ -18,7 +18,6 @@ import com.browntowndev.enclave.domain.model.config.ApiModelAsset
 import com.browntowndev.enclave.domain.model.config.ApiModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.util.SystemClock
-import kotlin.reflect.full.memberProperties
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -29,6 +28,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import kotlin.reflect.full.memberProperties
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(MainDispatcherRule::class)
@@ -254,7 +254,16 @@ class ByokModelOnPresetSettingsRedTest {
                 )
             val currentApiKey = MutableStateFlow("")
 
-            coordinator.onSaveApiCredentials(this, apiState, currentApiKey, onSuccess = { _, _ -> }, onShowSnackbar = {})
+            coordinator.onSaveApiCredentials(
+                this,
+                apiState,
+                currentApiKey,
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> },
+                        onShowSnackbar = {},
+                    ),
+            )
             advanceUntilIdle()
 
             assertEquals(1, saveDraft.calls.size)

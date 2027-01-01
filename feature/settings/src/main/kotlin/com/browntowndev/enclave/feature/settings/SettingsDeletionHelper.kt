@@ -15,6 +15,18 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+/** Failure/user copy pair for one deletion launch error (ENC-1438 grouping). */
+internal data class DeletionErrorContext(
+    val failureMessage: String,
+    val userMessage: String,
+)
+
+/** Success hooks for one deletion: immediate callback plus post-execute step (ENC-1438 grouping). */
+internal data class DeletionSuccessCallbacks(
+    val onImmediateSuccess: (() -> Unit)? = null,
+    val afterExecute: (suspend () -> Boolean)? = null,
+)
+
 internal class SettingsDeletionHelper
     @Inject
     constructor(
@@ -27,16 +39,12 @@ internal class SettingsDeletionHelper
         // success callback. Cleared on dismiss/confirm.
         private var pendingAfterExecute: (suspend () -> Boolean)? = null
 
-        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun prepareDeletion(
             scope: CoroutineScope,
             deletionState: MutableStateFlow<DeletionTransientState>,
             target: ModelDeletionTarget,
-            failureMessage: String,
-            userMessage: String,
-            onImmediateSuccess: (() -> Unit)? = null,
-            afterExecute: (suspend () -> Boolean)? = null,
+            errorContext: DeletionErrorContext,
+            successCallbacks: DeletionSuccessCallbacks = DeletionSuccessCallbacks(),
         ) {
             // The prepare step itself is handler-covered (ENC-843): a failure
             // here never reaches the handled execute launches below, so the
@@ -44,8 +52,8 @@ internal class SettingsDeletionHelper
             scope.launch(
                 errorHandler.settingsCoroutineExceptionHandler(
                     "settings.model.delete",
-                    failureMessage,
-                    userMessage,
+                    errorContext.failureMessage,
+                    errorContext.userMessage,
                 ),
             ) {
                 when (val preparedDeletion = deletionUseCases.prepareModelDeletion(target)) {
@@ -58,8 +66,8 @@ internal class SettingsDeletionHelper
                             scope.launch(
                                 errorHandler.settingsCoroutineExceptionHandler(
                                     "settings.model.delete",
-                                    failureMessage,
-                                    userMessage,
+                                    errorContext.failureMessage,
+                                    errorContext.userMessage,
                                 ),
                             ) {
                                 deletionUseCases
@@ -70,12 +78,12 @@ internal class SettingsDeletionHelper
                                         replacementApiConfigId = null,
                                         replacementMediaProviderId = null,
                                     ).getOrThrow()
-                                if (afterExecute?.invoke() ?: true) {
-                                    onImmediateSuccess?.invoke()
+                                if (successCallbacks.afterExecute?.invoke() ?: true) {
+                                    successCallbacks.onImmediateSuccess?.invoke()
                                 }
                             }
                         } else {
-                            pendingAfterExecute = afterExecute
+                            pendingAfterExecute = successCallbacks.afterExecute
                             deletionState.value =
                                 DeletionTransientState(
                                     pendingTarget = preparedDeletion.target.toUi(),

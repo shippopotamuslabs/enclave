@@ -116,10 +116,12 @@ internal class ByokConfigureViewModel
             ) {
                 val reusableCredential =
                     findReusableCredentialMatch(
-                        apiModelAssetsFlow,
-                        mediaProviderAssetsFlow,
-                        ttsProviderAssetsFlow,
-                        liveVoiceProviderAssetsFlow,
+                        CredentialAssetFlows(
+                            apiAssets = apiModelAssetsFlow,
+                            mediaAssets = mediaProviderAssetsFlow,
+                            ttsAssets = ttsProviderAssetsFlow,
+                            liveVoiceAssets = liveVoiceProviderAssetsFlow,
+                        ),
                         provider,
                         credentialAlias,
                     )
@@ -159,8 +161,10 @@ internal class ByokConfigureViewModel
                 viewModelScope,
                 byokState.apiState,
                 byokState.currentApiKey,
-                onSuccess,
-                { byokState.snackbarChannel.trySend(it) },
+                VaultSaveCallbacks(
+                    onSuccess = onSuccess,
+                    onShowSnackbar = { byokState.snackbarChannel.trySend(it) },
+                ),
                 isSignedIn = getAuthStateUseCase().value is AuthState.Authenticated,
             )
 
@@ -172,10 +176,14 @@ internal class ByokConfigureViewModel
                 viewModelScope,
                 persistedSettingsFlow,
                 byokState.searchSkillState,
-                byokState.currentTavilyApiKey,
-                byokState.currentExaApiKey,
-                { getAuthStateUseCase().value is AuthState.Authenticated },
-                onSuccess,
+                SearchSkillKeyFlows(
+                    currentTavilyApiKey = byokState.currentTavilyApiKey,
+                    currentExaApiKey = byokState.currentExaApiKey,
+                ),
+                SearchSkillPersistedSaveCallbacks(
+                    isSignedInProvider = { getAuthStateUseCase().value is AuthState.Authenticated },
+                    onSuccess = onSuccess,
+                ),
             )
 
         fun onDeleteVaultedApiModelAsset(

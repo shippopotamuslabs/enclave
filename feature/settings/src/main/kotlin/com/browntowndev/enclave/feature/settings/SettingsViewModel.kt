@@ -21,9 +21,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
-// ENC-943 (TooManyFunctions, 97 functions): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-1438 (TooManyFunctions): pre-existing ENC-897 allowlisted settings screen facade (97 functions, 24 injected collaborators) over the delegate/coordinator surface; splitting it was rejected as it would scatter the settings screen lifecycle across delegates
 // ENC-943 (LargeClass, 392 lines): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
-// ENC-943 (LongParameterList, 24 params): SettingsViewModel is the pre-existing ENC-897 allowlisted settings screen facade over delegates; grouping rejected: splitting would scatter the settings screen lifecycle across delegates.
+// ENC-1438 (LongParameterList): pre-existing ENC-897 allowlisted settings screen facade (97 functions, 24 injected collaborators) over the delegate/coordinator surface; splitting it was rejected as it would scatter the settings screen lifecycle across delegates
 @Suppress("TooManyFunctions", "LargeClass", "LongParameterList")
 @HiltViewModel
 internal class SettingsViewModel
@@ -68,7 +68,6 @@ internal class SettingsViewModel
         fun onDictationStyleChange(style: DictationStyleUi) = generalDelegate.onDictationStyleChange(viewModelScope, style.toDomain())
 
         fun onLoginWithGoogle() = generalDelegate.onLoginWithGoogle(viewModelScope)
-
 
         fun onConfirmAccountSwitchWipe() = generalDelegate.onConfirmAccountSwitchWipe(viewModelScope)
 
@@ -137,7 +136,6 @@ internal class SettingsViewModel
                 byokState.snackbarChannel.trySend(it)
             }
 
-
         fun onConfirmDeleteAccount() = dataControlsDelegate.onConfirmDeleteAccount(viewModelScope, transientState.dataControlsState)
 
         fun onShowMemoriesSheet(show: Boolean) =
@@ -163,8 +161,7 @@ internal class SettingsViewModel
         fun onDeleteAllMemories(memories: List<StoredMemory>) = memoriesDelegate.onDeleteAllMemories(viewModelScope, memories)
 
         // --- Local Models ---
-        fun onShowModelConfigSheet(show: Boolean) =
-            localModelsDelegate.onShowModelConfigSheet(localModelHolder.localModelsState, show)
+        fun onShowModelConfigSheet(show: Boolean) = localModelsDelegate.onShowModelConfigSheet(localModelHolder.localModelsState, show)
 
         fun onSelectLocalModelAsset(asset: LocalModelAssetUi?) =
             localModelsDelegate.onSelectLocalModelAsset(localModelHolder.localModelsState, asset)
@@ -217,8 +214,7 @@ internal class SettingsViewModel
 
         fun onStartCreateTtsProviderAsset() = apiProvidersDelegate.onStartCreateTtsProviderAsset(ttsHolder.ttsState)
 
-        fun onStartCreateLiveVoiceProviderAsset() =
-            apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(liveVoiceHolder.liveVoiceState)
+        fun onStartCreateLiveVoiceProviderAsset() = apiProvidersDelegate.onStartCreateLiveVoiceProviderAsset(liveVoiceHolder.liveVoiceState)
 
         fun onSelectTtsProviderAsset(asset: TtsProviderAssetUi?) =
             apiProvidersDelegate.onSelectTtsProviderAsset(viewModelScope, ttsHolder.ttsState, byokState.currentApiKey, asset)
@@ -234,11 +230,9 @@ internal class SettingsViewModel
         fun onDeleteLiveVoiceProviderAsset(id: com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId) =
             apiProvidersDelegate.onDeleteLiveVoiceProviderAsset(viewModelScope, id, uiStateProvider.assignments)
 
-        fun onShowMediaProvidersSheet(show: Boolean) =
-            apiProvidersDelegate.onShowMediaProvidersSheet(mediaHolder.mediaState, show)
+        fun onShowMediaProvidersSheet(show: Boolean) = apiProvidersDelegate.onShowMediaProvidersSheet(mediaHolder.mediaState, show)
 
-        fun onStartCreateMediaProviderAsset() =
-            apiProvidersDelegate.onStartCreateMediaProviderAsset(mediaHolder.mediaState)
+        fun onStartCreateMediaProviderAsset() = apiProvidersDelegate.onStartCreateMediaProviderAsset(mediaHolder.mediaState)
 
         fun onSelectMediaProviderAsset(asset: MediaProviderAssetUi?) =
             apiProvidersDelegate.onSelectMediaProviderAsset(
@@ -308,10 +302,14 @@ internal class SettingsViewModel
                 viewModelScope,
                 uiStateProvider.persistedSettings,
                 byokState.searchSkillState,
-                byokState.currentTavilyApiKey,
-                byokState.currentExaApiKey,
-                { uiStateProvider.isAuthenticated() },
-                onSuccess,
+                SearchSkillKeyFlows(
+                    currentTavilyApiKey = byokState.currentTavilyApiKey,
+                    currentExaApiKey = byokState.currentExaApiKey,
+                ),
+                SearchSkillPersistedSaveCallbacks(
+                    isSignedInProvider = { uiStateProvider.isAuthenticated() },
+                    onSuccess = onSuccess,
+                ),
             )
 
         fun onXSearchEnabledChange(enabled: Boolean) = searchDelegate.onXSearchEnabledChange(transientState.xSearchState, enabled)
@@ -326,8 +324,10 @@ internal class SettingsViewModel
                 uiStateProvider.persistedSettings,
                 transientState.xSearchState,
                 transientState.currentXApiKey,
-                { uiStateProvider.isAuthenticated() },
-                onSuccess,
+                XSearchPersistedSaveCallbacks(
+                    isSignedInProvider = { uiStateProvider.isAuthenticated() },
+                    onSuccess = onSuccess,
+                ),
             )
 
         // --- Assignments ---
@@ -383,4 +383,3 @@ internal class SettingsViewModel
             super.onCleared()
         }
     }
-

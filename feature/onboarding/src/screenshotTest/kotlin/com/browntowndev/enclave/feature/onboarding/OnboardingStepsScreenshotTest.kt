@@ -10,8 +10,13 @@ import com.android.tools.screenshot.PreviewTest
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.steps.MediaStep
+import com.browntowndev.enclave.feature.onboarding.steps.MediaStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.PlanStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.SignInStepCallbacks
 import com.browntowndev.enclave.feature.onboarding.steps.PlanStep
 import com.browntowndev.enclave.feature.onboarding.steps.SignInStep
+import com.browntowndev.enclave.feature.onboarding.steps.ConfigureStepCallbacks
+import com.browntowndev.enclave.feature.onboarding.steps.ConfigureStepState
 import com.browntowndev.enclave.feature.onboarding.steps.ModelChoiceStep
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.byok.DiscoveredApiModelUi
@@ -157,30 +162,38 @@ private fun OnboardingModelChoiceSample(
         ModelChoiceStep(
             selectedModelChoice = selectedModelChoice,
             selectedProvider = selectedProvider,
-            apiModelAssetDraft = apiModelAssetDraft,
-            apiModelPresetDraft = apiModelPresetDraft,
-            apiModelDiscovery = apiModelDiscovery,
-            apiModelParameterSupport = ApiModelParameterSupportUi.DEFAULT,
-            connectionTestStatus = ApiConnectionTestStatus.IDLE,
-            apiKey = apiKey,
-            discoveryError = null,
-            openRouterEndpointsState = OpenRouterEndpointsUiState(),
-            isOpenRouterProvidersSheetOpen = false,
+            configureState =
+                ConfigureStepState(
+                    asset = apiModelAssetDraft,
+                    preset = apiModelPresetDraft,
+                    discovery = apiModelDiscovery,
+                    parameterSupport = ApiModelParameterSupportUi.DEFAULT,
+                    connectionTestStatus = ApiConnectionTestStatus.IDLE,
+                    apiKey = apiKey,
+                    discoveryError = null,
+                    openRouterEndpointsState = OpenRouterEndpointsUiState(),
+                    isOpenRouterProvidersSheetOpen = false,
+                ),
             onModelChoiceSelected = {},
             onProviderSelected = {},
-            onApiKeyChanged = {},
-            onApiModelAssetFieldChange = {},
-            onApiModelConfigFieldChange = {},
-            onTestApiProviderConnection = {},
-            discoveryCallbacks =
-                ModelDiscoveryFieldCallbacks(
+            configureCallbacks =
+                ConfigureStepCallbacks(
+                    onApiKeyChange = {},
+                    onAssetChange = {},
+                    onConfigChange = {},
+                    onTestConnection = {},
+                    discoveryCallbacks = ModelDiscoveryFieldCallbacks(
                     onFetchModels = {},
                     onUpdateSearchQuery = {},
                     onToggleProviderFilter = {},
                     onClearProviderFilters = {},
                     onUpdateSortOption = {},
                 ),
-            onShowOpenRouterProvidersSheet = {},
+                    onShowOpenRouterProvidersSheet = {},
+                    onConfirm = {},
+                    onBack = {},
+                    onNavigateToCustomHeaders = {},
+                ),
             onNext = {},
             onPrevious = {},
         )
@@ -251,8 +264,11 @@ private fun OnboardingMediaSample(
                     callbacks =
                         MediaConfigureCallbacks.PREVIEW,
                 ),
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                MediaStepCallbacks(
+                onNext = {},
+                onPrevious = {},
+                ),
         )
     }
 }
@@ -288,10 +304,13 @@ private fun OnboardingSignInSample() {
         SignInStep(
             signInState = OnboardingSignInUi.SIGNED_OUT,
             signInError = null,
-            onSignInClick = {},
-            onContinueWithoutAccount = {},
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                SignInStepCallbacks(
+                onSignInClick = {},
+                onContinueWithoutAccount = {},
+                onNext = {},
+                onPrevious = {},
+                ),
         )
     }
 }
@@ -327,10 +346,13 @@ private fun OnboardingPlanSample(planState: OnboardingPlanUi) {
         PlanStep(
             planState = planState,
             isRefreshingPlan = false,
-            onSubscribeClick = {},
-            onRefreshClick = {},
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                PlanStepCallbacks(
+                onSubscribeClick = {},
+                onRefreshClick = {},
+                onNext = {},
+                onPrevious = {},
+                ),
         )
     }
 }

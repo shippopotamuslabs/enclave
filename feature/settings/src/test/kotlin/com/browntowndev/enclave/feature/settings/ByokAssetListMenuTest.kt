@@ -32,11 +32,14 @@ class ByokAssetListMenuTest {
             EnclaveTheme {
                 ByokAssetListView(
                     apiModels = listOf(asset),
-                    onDismiss = {},
-                    onSelectAsset = onSelectAsset,
-                    onEditAsset = onEditAsset,
-                    onRequestDeleteAsset = onRequestDeleteAsset,
-                    onAddAsset = {},
+                    callbacks =
+                        ByokAssetListCallbacks(
+                            onDismiss = {},
+                            onSelectAsset = onSelectAsset,
+                            onEditAsset = onEditAsset,
+                            onRequestDeleteAsset = onRequestDeleteAsset,
+                            onAddAsset = {},
+                        ),
                 )
             }
         }

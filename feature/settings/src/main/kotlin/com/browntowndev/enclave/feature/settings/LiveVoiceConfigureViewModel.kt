@@ -123,10 +123,12 @@ internal class LiveVoiceConfigureViewModel
             ) {
                 val reusableCredential =
                     findReusableCredentialMatch(
-                        apiModelAssetsFlow,
-                        mediaProviderAssetsFlow,
-                        ttsProviderAssetsFlow,
-                        liveVoiceProviderAssetsFlow,
+                        CredentialAssetFlows(
+                            apiAssets = apiModelAssetsFlow,
+                            mediaAssets = mediaProviderAssetsFlow,
+                            ttsAssets = ttsProviderAssetsFlow,
+                            liveVoiceAssets = liveVoiceProviderAssetsFlow,
+                        ),
                         provider,
                         credentialAlias,
                     )

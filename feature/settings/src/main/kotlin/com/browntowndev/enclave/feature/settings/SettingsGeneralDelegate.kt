@@ -1,8 +1,8 @@
 package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.application.port.auth.AuthState
-import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
 import com.browntowndev.enclave.application.usecase.security.LocalDataOwner
+import com.browntowndev.enclave.application.usecase.security.VaultReconcileResult
 import com.browntowndev.enclave.application.usecase.security.VaultReconciler
 import com.browntowndev.enclave.application.usecase.settings.SettingsAuthUseCases
 import com.browntowndev.enclave.application.usecase.settings.SettingsPreferencesUseCases
@@ -31,7 +31,7 @@ import javax.inject.Inject
  * [VaultReconciler]; this delegate only maps results to failure reports.
  */
 // ENC-943 (LargeClass, 382 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
-// ENC-943 (TooManyFunctions, 28 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1438 (TooManyFunctions): general-settings facade (theme/haptics/background-inference/storage/account-presence handlers) called as one surface by SettingsViewModel; extracting individual toggles would scatter one settings-screen lifecycle
 @Suppress("LargeClass", "TooManyFunctions")
 internal class SettingsGeneralDelegate
     @Inject
@@ -237,7 +237,9 @@ internal class SettingsGeneralDelegate
                         result is VaultReconcileResult.SyncSubscriptionRequired
                     ) {
                         // The wipe succeeded: local data now belongs to the signed-in account.
-                        (authUseCases.getAuthState().value as? AuthState.Authenticated)?.user?.uid
+                        (authUseCases.getAuthState().value as? AuthState.Authenticated)
+                            ?.user
+                            ?.uid
                             ?.let { localDataOwner.setOwnerUid(it) }
                         transientState.pendingAccountSwitchWipe.value = false
                         transientState.accountSwitchWipeLocalDataMayBeDeleted.value = false
@@ -326,18 +328,24 @@ internal class SettingsGeneralDelegate
                 is VaultReconcileResult.SyncStarted -> null
                 is VaultReconcileResult.SyncSubscriptionRequired ->
                     failureSignal(
-                        "vault_sync_subscription_required", null,
-                        "Cloud sync needs an Enclave subscription.", OperationErrorType.AUTH_NOT_ENTITLED,
+                        "vault_sync_subscription_required",
+                        null,
+                        "Cloud sync needs an Enclave subscription.",
+                        OperationErrorType.AUTH_NOT_ENTITLED,
                     )
                 is VaultReconcileResult.SyncFailed ->
                     failureSignal("vault_sync_failed", result.cause, "Failed to start cloud sync")
                 is VaultReconcileResult.WipeFailedBeforeDestructive ->
                     failureSignal(
-                        "vault_wipe_failed", result.cause, "Failed to delete local data on this device",
+                        "vault_wipe_failed",
+                        result.cause,
+                        "Failed to delete local data on this device",
                     )
                 is VaultReconcileResult.WipeFailedAfterDestructiveStart ->
                     failureSignal(
-                        "vault_wipe_failed", result.cause, "Failed to delete local data on this device",
+                        "vault_wipe_failed",
+                        result.cause,
+                        "Failed to delete local data on this device",
                     )
             }
 
@@ -361,6 +369,7 @@ internal class SettingsGeneralDelegate
                 errorTypeForCause = { signal.errorType },
             )
         }
+
         fun onRetrySyncAndIndexing(scope: CoroutineScope) {
             // ENC-1371: launching retry clears the retained gated-start flag;
             // retrySyncAndIndexing re-checks the entitlement gate itself.
@@ -500,4 +509,3 @@ private data class VaultSyncFailureSignal(
     val userMessage: String,
     val errorType: OperationErrorType,
 )
-

@@ -45,7 +45,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
 // ENC-943 (LongMethod, 66 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
-// ENC-943 (LongParameterList, 78 params): Cohesive input contract for this single operation; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1438 (LongParameterList): SettingsScreen hoists (uiState, onCloseClick, onNavigateToProfileBuilder, onLoginClick, onLogoutClick, onOpenSubscription, onThemeChange, onHapticResponseChange (+79 more)) as its state/callback surface; grouping was rejected because the callers would have to unpack a holder for this one surface
 @Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -301,7 +301,7 @@ internal fun SettingsScreen(
     }
 }
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): SettingsListHolders is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 private class SettingsListHolders(
     val account: SettingsAccountCallbacks,
@@ -315,7 +315,7 @@ private class SettingsListHolders(
     val about: SettingsAboutCallbacks,
 )
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): SettingsSheetHolders is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 internal class SettingsSheetHolders(
     val vision: SettingsVisionCallbacks,
@@ -428,7 +428,7 @@ internal class SettingsVisionCallbacks(
     ) -> Unit,
 )
 
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): SettingsProviderCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 internal class SettingsProviderCallbacks(
     val onShowTtsProvidersSheet: (Boolean) -> Unit,
@@ -448,7 +448,7 @@ internal class SettingsProviderCallbacks(
     val onDeleteMediaProviderAsset: (String) -> Unit,
 )
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): SettingsLocalModelsCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 internal class SettingsLocalModelsCallbacks(
     val onShowLocalModelsSheet: (Boolean) -> Unit,
@@ -462,7 +462,7 @@ internal class SettingsLocalModelsCallbacks(
     val onDeleteModelPack: (String) -> Unit,
 )
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): SettingsMemoriesCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 internal class SettingsMemoriesCallbacks(
     val onShowMemoriesSheet: (Boolean) -> Unit,
@@ -474,7 +474,7 @@ internal class SettingsMemoriesCallbacks(
     val onDeleteMemory: (String) -> Unit,
 )
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1438 (LongParameterList): SettingsInfoCallbacks is itself the grouping holder for its screen/route surface; its fields are the grouped state/callback context, so grouping it further would nest a holder in a holder
 @Suppress("LongParameterList")
 internal class SettingsInfoCallbacks(
     val onShowOssLicensesSheet: (Boolean) -> Unit,

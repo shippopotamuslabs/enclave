@@ -26,16 +26,11 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.onboarding.OnboardingSignInUi
 
 /** Sign-in step (ENC-588): optional Google sign-in. Skipping keeps local mode working. */
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 fun SignInStep(
     signInState: OnboardingSignInUi,
     signInError: String?,
-    onSignInClick: () -> Unit,
-    onContinueWithoutAccount: () -> Unit,
-    onNext: () -> Unit,
-    onPrevious: () -> Unit,
+    callbacks: SignInStepCallbacks,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -50,14 +45,14 @@ fun SignInStep(
             SignInBody(
                 signInState = signInState,
                 signInError = signInError,
-                onSignInClick = onSignInClick,
+                onSignInClick = callbacks.onSignInClick,
             )
         }
         SignInBottomBar(
             signInState = signInState,
-            onContinueWithoutAccount = onContinueWithoutAccount,
-            onNext = onNext,
-            onPrevious = onPrevious,
+            onContinueWithoutAccount = callbacks.onContinueWithoutAccount,
+            onNext = callbacks.onNext,
+            onPrevious = callbacks.onPrevious,
         )
     }
 }
@@ -100,7 +95,9 @@ private fun SignInBody(
                 OnboardingSignInUi.SIGNED_IN -> {
                     Text(
                         text = "You're signed in",
-                        style = EnclaveThemeAccessor.spec.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style =
+                            EnclaveThemeAccessor.spec.typography.titleMedium
+                                .copy(fontWeight = FontWeight.Bold),
                         color = EnclaveThemeAccessor.colors.textPrimary,
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -182,10 +179,13 @@ internal fun SignInStepLightPreview() {
         SignInStep(
             signInState = OnboardingSignInUi.SIGNED_OUT,
             signInError = null,
-            onSignInClick = {},
-            onContinueWithoutAccount = {},
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                SignInStepCallbacks(
+                    onSignInClick = {},
+                    onContinueWithoutAccount = {},
+                    onNext = {},
+                    onPrevious = {},
+                ),
         )
     }
 }
@@ -197,10 +197,13 @@ internal fun SignInStepDarkPreview() {
         SignInStep(
             signInState = OnboardingSignInUi.SIGNED_IN,
             signInError = null,
-            onSignInClick = {},
-            onContinueWithoutAccount = {},
-            onNext = {},
-            onPrevious = {},
+            callbacks =
+                SignInStepCallbacks(
+                    onSignInClick = {},
+                    onContinueWithoutAccount = {},
+                    onNext = {},
+                    onPrevious = {},
+                ),
         )
     }
 }

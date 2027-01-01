@@ -14,6 +14,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.feature.chat.ChatRoute
 import com.browntowndev.enclave.feature.chat.ChatViewModel
 import com.browntowndev.enclave.feature.history.HistoryRoute
+import com.browntowndev.enclave.feature.history.HistoryRouteNavCallbacks
 
 fun NavGraphBuilder.chatNavGraph(
     actions: ChatNavActions,
@@ -72,12 +73,15 @@ private fun NavGraphBuilder.historyDestination(historyActions: HistoryNavActions
         // the Neo family ignores it (glass disabled in spec).
         EnclaveGlassHost {
             HistoryRoute(
-                onNavigateBack = historyActions.onNavigateBack,
-                onNavigateToChat = historyActions.onNavigateToChat,
-                onNavigateToStudio = historyActions.onNavigateToStudio,
-                onNavigateToLibrary = historyActions.onNavigateToLibrary,
-                onNavigateToSettings = historyActions.onNavigateToSettings,
-                onNavigateToDocumentItem = historyActions.onNavigateToDocumentItem,
+                callbacks =
+                    HistoryRouteNavCallbacks(
+                        onNavigateBack = historyActions.onNavigateBack,
+                        onNavigateToChat = historyActions.onNavigateToChat,
+                        onNavigateToStudio = historyActions.onNavigateToStudio,
+                        onNavigateToLibrary = historyActions.onNavigateToLibrary,
+                        onNavigateToSettings = historyActions.onNavigateToSettings,
+                        onNavigateToDocumentItem = historyActions.onNavigateToDocumentItem,
+                    ),
             )
         }
     }

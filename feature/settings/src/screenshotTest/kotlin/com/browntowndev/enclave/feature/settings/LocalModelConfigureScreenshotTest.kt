@@ -160,7 +160,9 @@ private fun LocalModelsSheetSample() {
     // inside EnclaveStagedSheet.
     EnclaveStagedSheet {
         LocalModelAssetListView(
-            modelPacks =
+            lists =
+                LocalModelAssetLists(
+                modelPacks =
                 listOf(
                     ModelPackUi(
                         packId = "sd15-t2i",
@@ -196,25 +198,32 @@ private fun LocalModelsSheetSample() {
                         statusLabel = "Download failed",
                     ),
                 ),
-            localModels = MockSettingsData.localModels,
-            availableToDownloadModels =
+                localModels = MockSettingsData.localModels,
+                availableToDownloadModels =
                 listOf(
                     MockSettingsData.localModels[1].copy(
                         metadataId = "removed-1",
                     ),
                 ),
-            reDownloadStates =
+                ),
+            reDownloadProgress =
+                ReDownloadProgressStates(
+                reDownloadStates =
                 mapOf(
                     MockSettingsData.localModels[0].metadataId to ReDownloadProgressUi.Complete,
                     MockSettingsData.localModels[1].metadataId to ReDownloadProgressUi.Downloading(0.5f),
                 ),
-            packReDownloadStates = emptyMap(),
-            onDismiss = {},
-            onSelectAsset = {},
-            onRequestDeleteAsset = {},
-            onReDownloadModel = {},
-            onDownloadModelPack = {},
-            onRequestDeleteModelPack = {},
+                packReDownloadStates = emptyMap(),
+                ),
+            callbacks =
+                LocalModelAssetListCallbacks(
+                onDismiss = {},
+                onSelectAsset = {},
+                onRequestDeleteAsset = {},
+                onReDownloadModel = {},
+                onDownloadModelPack = {},
+                onRequestDeleteModelPack = {},
+                ),
         )
     }
 }
@@ -224,12 +233,15 @@ private fun LocalModelConfigListSheetSample() {
     EnclaveStagedSheet {
         LocalModelConfigListView(
             asset = MockSettingsData.localModels[0],
-            onDismiss = {},
-            onBack = {},
-            onEditConfig = {},
-            onRequestDeleteAsset = {},
-            onRequestDeleteConfig = {},
-            onAddConfig = {},
+            callbacks =
+                LocalModelConfigListCallbacks(
+                onDismiss = {},
+                onBack = {},
+                onEditConfig = {},
+                onRequestDeleteAsset = {},
+                onRequestDeleteConfig = {},
+                onAddConfig = {},
+                ),
         )
     }
 }

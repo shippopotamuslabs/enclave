@@ -45,17 +45,26 @@ class LocalModelsSheetPresenceTest {
         composeExtension.setContent {
             EnclaveTheme {
                 LocalModelAssetListView(
-                    modelPacks = emptyList(),
-                    localModels = listOf(absentConfiguredAsset),
-                    availableToDownloadModels = emptyList(),
-                    reDownloadStates = emptyMap(),
-                    packReDownloadStates = emptyMap(),
-                    onDismiss = {},
-                    onSelectAsset = {},
-                    onRequestDeleteAsset = {},
-                    onReDownloadModel = {},
-                    onDownloadModelPack = {},
-                    onRequestDeleteModelPack = {},
+                    lists =
+                        LocalModelAssetLists(
+                            modelPacks = emptyList(),
+                            localModels = listOf(absentConfiguredAsset),
+                            availableToDownloadModels = emptyList(),
+                        ),
+                    reDownloadProgress =
+                        ReDownloadProgressStates(
+                            reDownloadStates = emptyMap(),
+                            packReDownloadStates = emptyMap(),
+                        ),
+                    callbacks =
+                        LocalModelAssetListCallbacks(
+                            onDismiss = {},
+                            onSelectAsset = {},
+                            onRequestDeleteAsset = {},
+                            onReDownloadModel = {},
+                            onDownloadModelPack = {},
+                            onRequestDeleteModelPack = {},
+                        ),
                 )
             }
         }
@@ -72,17 +81,26 @@ class LocalModelsSheetPresenceTest {
         composeExtension.setContent {
             EnclaveTheme {
                 LocalModelAssetListView(
-                    modelPacks = emptyList(),
-                    localModels = listOf(absentConfiguredAsset),
-                    availableToDownloadModels = emptyList(),
-                    reDownloadStates = emptyMap(),
-                    packReDownloadStates = emptyMap(),
-                    onDismiss = {},
-                    onSelectAsset = { selected += it },
-                    onRequestDeleteAsset = {},
-                    onReDownloadModel = { downloads += it },
-                    onDownloadModelPack = {},
-                    onRequestDeleteModelPack = {},
+                    lists =
+                        LocalModelAssetLists(
+                            modelPacks = emptyList(),
+                            localModels = listOf(absentConfiguredAsset),
+                            availableToDownloadModels = emptyList(),
+                        ),
+                    reDownloadProgress =
+                        ReDownloadProgressStates(
+                            reDownloadStates = emptyMap(),
+                            packReDownloadStates = emptyMap(),
+                        ),
+                    callbacks =
+                        LocalModelAssetListCallbacks(
+                            onDismiss = {},
+                            onSelectAsset = { selected += it },
+                            onRequestDeleteAsset = {},
+                            onReDownloadModel = { downloads += it },
+                            onDownloadModelPack = {},
+                            onRequestDeleteModelPack = {},
+                        ),
                 )
             }
         }

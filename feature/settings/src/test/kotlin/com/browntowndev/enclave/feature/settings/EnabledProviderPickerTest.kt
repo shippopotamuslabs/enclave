@@ -28,10 +28,13 @@ class EnabledProviderPickerTest {
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledProviderPickerContent(
-                    labs = labs,
-                    selectedLabs = labs.toSet(),
-                    onToggleLab = { toggled.add(it) },
-                    onSelectAllLabs = {},
+                    selection =
+                        ProviderLabSelection(
+                            labs = labs,
+                            selectedLabs = labs.toSet(),
+                            onToggleLab = { toggled.add(it) },
+                            onSelectAllLabs = {},
+                        ),
                     onDismiss = {},
                 )
             }
@@ -53,10 +56,13 @@ class EnabledProviderPickerTest {
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledProviderPickerContent(
-                    labs = labs,
-                    selectedLabs = setOf("anthropic"),
-                    onToggleLab = {},
-                    onSelectAllLabs = { selectAllCalls.add(it) },
+                    selection =
+                        ProviderLabSelection(
+                            labs = labs,
+                            selectedLabs = setOf("anthropic"),
+                            onToggleLab = {},
+                            onSelectAllLabs = { selectAllCalls.add(it) },
+                        ),
                     onDismiss = {},
                 )
             }
@@ -73,10 +79,13 @@ class EnabledProviderPickerTest {
         composeExtension.setContent {
             EnclaveTheme {
                 EnabledProviderPickerContent(
-                    labs = labs,
-                    selectedLabs = labs.toSet(),
-                    onToggleLab = {},
-                    onSelectAllLabs = { selectAllCalls.add(it) },
+                    selection =
+                        ProviderLabSelection(
+                            labs = labs,
+                            selectedLabs = labs.toSet(),
+                            onToggleLab = {},
+                            onSelectAllLabs = { selectAllCalls.add(it) },
+                        ),
                     onDismiss = {},
                 )
             }

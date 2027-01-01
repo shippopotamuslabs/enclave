@@ -36,25 +36,14 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusShapeScale
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 internal fun EnabledProviderPickerIfVisible(
     show: Boolean,
-    labs: List<String>,
-    selectedLabs: Set<String>,
-    onToggleLab: (String) -> Unit,
-    onSelectAllLabs: (Boolean) -> Unit,
+    selection: ProviderLabSelection,
     onDismiss: () -> Unit,
 ) {
     if (show) {
-        EnabledProviderPickerSheet(
-            labs = labs,
-            selectedLabs = selectedLabs,
-            onToggleLab = onToggleLab,
-            onSelectAllLabs = onSelectAllLabs,
-            onDismiss = onDismiss,
-        )
+        EnabledProviderPickerSheet(selection = selection, onDismiss = onDismiss)
     }
 }
 
@@ -72,20 +61,11 @@ internal fun EnabledModelsSheet(
 
 @Composable
 private fun EnabledProviderPickerSheet(
-    labs: List<String>,
-    selectedLabs: Set<String>,
-    onToggleLab: (String) -> Unit,
-    onSelectAllLabs: (Boolean) -> Unit,
+    selection: ProviderLabSelection,
     onDismiss: () -> Unit,
 ) {
     EnabledModelsSheet(onDismiss = onDismiss) {
-        EnabledProviderPickerContent(
-            labs = labs,
-            selectedLabs = selectedLabs,
-            onToggleLab = onToggleLab,
-            onSelectAllLabs = onSelectAllLabs,
-            onDismiss = onDismiss,
-        )
+        EnabledProviderPickerContent(selection = selection, onDismiss = onDismiss)
     }
 }
 
@@ -96,32 +76,27 @@ private val PROVIDER_DIVIDER_INSET = ShippopotamusSpacing.s16 + 20.dp + Shippopo
  * [labs]; checkboxes toggle labs in [selectedLabs] (the effective set).
  * Select all acts on the full [labs] list, not the filtered subset.
  */
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 internal fun EnabledProviderPickerContent(
-    labs: List<String>,
-    selectedLabs: Set<String>,
-    onToggleLab: (String) -> Unit,
-    onSelectAllLabs: (Boolean) -> Unit,
+    selection: ProviderLabSelection,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var query by remember { mutableStateOf("") }
     val filteredLabs =
-        remember(labs, query) {
+        remember(selection.labs, query) {
             val trimmed = query.trim()
             if (trimmed.isEmpty()) {
-                labs
+                selection.labs
             } else {
-                labs.filter { it.contains(trimmed, ignoreCase = true) }
+                selection.labs.filter { it.contains(trimmed, ignoreCase = true) }
             }
         }
-    val allSelected = labs.isNotEmpty() && selectedLabs == labs.toSet()
+    val allSelected = selection.labs.isNotEmpty() && selection.selectedLabs == selection.labs.toSet()
     val triState =
         when {
             allSelected -> ToggleableState.On
-            selectedLabs.isEmpty() -> ToggleableState.Off
+            selection.selectedLabs.isEmpty() -> ToggleableState.Off
             else -> ToggleableState.Indeterminate
         }
     Column(
@@ -140,27 +115,21 @@ internal fun EnabledProviderPickerContent(
         )
         ProviderLabGroupedContainer(
             filteredLabs = filteredLabs,
-            selectedLabs = selectedLabs,
+            selection = selection,
             allSelected = allSelected,
             triState = triState,
             showNoMatch = query.isNotBlank() && filteredLabs.isEmpty(),
-            onToggleLab = onToggleLab,
-            onSelectAllLabs = onSelectAllLabs,
         )
     }
 }
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 private fun ProviderLabGroupedContainer(
     filteredLabs: List<String>,
-    selectedLabs: Set<String>,
+    selection: ProviderLabSelection,
     allSelected: Boolean,
     triState: ToggleableState,
     showNoMatch: Boolean,
-    onToggleLab: (String) -> Unit,
-    onSelectAllLabs: (Boolean) -> Unit,
 ) {
     val groupShape = RoundedCornerShape(ShippopotamusShapeScale.large)
     Column(
@@ -173,7 +142,7 @@ private fun ProviderLabGroupedContainer(
         ProviderSelectAllRow(
             allSelected = allSelected,
             triState = triState,
-            onClick = { onSelectAllLabs(!allSelected) },
+            onClick = { selection.onSelectAllLabs(!allSelected) },
         )
         EnclaveDivider(modifier = Modifier.padding(start = PROVIDER_DIVIDER_INSET))
         if (showNoMatch) {
@@ -200,8 +169,8 @@ private fun ProviderLabGroupedContainer(
                     }
                     ProviderLabRow(
                         lab = lab,
-                        checked = lab in selectedLabs,
-                        onToggle = { onToggleLab(lab) },
+                        checked = lab in selection.selectedLabs,
+                        onToggle = { selection.onToggleLab(lab) },
                     )
                 }
             }
