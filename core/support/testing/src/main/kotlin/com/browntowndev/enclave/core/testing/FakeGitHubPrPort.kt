@@ -25,6 +25,8 @@ class FakeGitHubPrPort : GitHubPrPort {
         private set
     var linkedFetchGate: CompletableDeferred<Unit>? = null
     var throwOnDetail: Boolean = false
+    /** List-only failure (ENC-1428): detail fetches stay healthy while the linked list fails. */
+    var linkedFetchFailure: GitHubPrResult.Failure? = null
     private val pullRequests = linkedMapOf<GitHubSessionPullRequestRef, GitHubPullRequest>()
     private val diffs = mutableMapOf<GitHubSessionPullRequestRef, List<GitHubFileDiff>>()
     private val reviews = mutableMapOf<GitHubSessionPullRequestRef, GitHubPullRequestReviewSnapshot>()
@@ -47,6 +49,7 @@ class FakeGitHubPrPort : GitHubPrPort {
         linkedFetchCount = 0
         mergeCallCount = 0
         throwOnDetail = false
+        linkedFetchFailure = null
         seed(
             GitHubPrFixtures.SESSION_ID,
             GitHubPrFixtures.mergeReadyPullRequest,
@@ -87,6 +90,7 @@ class FakeGitHubPrPort : GitHubPrPort {
     override suspend fun fetchSessionLinkedPullRequests(sessionId: String): GitHubPrResult<List<GitHubPullRequest>> {
         linkedFetchCount++
         linkedFetchGate?.await()
+        linkedFetchFailure?.let { return it }
         unavailable()?.let { return it }
         val numbers = sessionLinks[sessionId] ?: return GitHubPrResult.NotFound
         return GitHubPrResult.Success(

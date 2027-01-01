@@ -6,7 +6,7 @@ import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestMergeability
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 
 /** Maps Slice 1 PR domain values onto presentation models for the viewer components. */
-fun GitHubPullRequest.toHeaderUi(): GitHubPrHeaderContentUi =
+fun GitHubPullRequest.toHeaderUi(position: GitHubPrPositionUi? = null): GitHubPrHeaderContentUi =
     GitHubPrHeaderContentUi(
         title = title,
         body = body,
@@ -16,6 +16,7 @@ fun GitHubPullRequest.toHeaderUi(): GitHubPrHeaderContentUi =
         number = ref.number,
         baseBranch = baseBranch,
         headBranch = headBranch,
+        position = position,
     )
 
 fun GitHubPullRequest.toMergeUi(): GitHubPrMergeContentUi =

@@ -378,6 +378,9 @@ class ChatViewModel
         // collaborators stay internal to this module.
         fun onLoadSharedChat(shareId: String) = chatShareActions.onLoadSharedChat(shareId)
 
+        // Public seam for the :app chat destination switcher result (ENC-1428).
+        fun onPrSheetOpenRequested() = cacSessionActions.onCacPrSheetOpenRequested()
+
         override fun onCleared() {
             super.onCleared()
             inferenceOrchestrator.detachOnViewModelCleared()

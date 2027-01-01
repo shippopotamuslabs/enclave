@@ -25,6 +25,9 @@ import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
 import com.browntowndev.enclave.feature.chat.CacDockStepsUi
+import com.browntowndev.enclave.feature.chat.CacPrSheetUiState
+import com.browntowndev.enclave.feature.chat.CacPrStateKindUi
+import com.browntowndev.enclave.feature.chat.CacPrTabUi
 import com.browntowndev.enclave.feature.chat.CacStepKindUi
 import com.browntowndev.enclave.feature.chat.CacStepRowUi
 import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
@@ -2207,6 +2210,237 @@ class CacSessionCoordinatorTest {
             assertEquals(CacDockChangesUi(additions = 5, deletions = 2), coordinator.uiState.value.banner?.changes)
         }
 
+    // PR sheet (ENC-1428): rows ride the same dock fetch as the pill;
+    // the pill routes single-PR straight to detail, many/zero to the sheet.
+    private fun seedPrSheetData() {
+        seedDockData()
+        fixture.pullRequestPort.seed(
+            "session-1",
+            GitHubPrFixtures.mergeReadyPullRequest.copy(
+                ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 46),
+                title = "draft work",
+                state = GitHubPullRequestState.OPEN,
+                isDraft = true,
+                additions = 2,
+                deletions = 0,
+                headBranch = "enc-1425-dock",
+            ),
+        )
+        fixture.pullRequestPort.seed(
+            "session-1",
+            GitHubPrFixtures.mergeReadyPullRequest.copy(
+                ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 47),
+                title = "merged work",
+                state = GitHubPullRequestState.MERGED,
+                additions = 409,
+                deletions = 111,
+                headBranch = "enc-1425-dock",
+            ),
+        )
+    }
+
+    @Test
+    fun `pr sheet opens with rows mapped by kind including draft`() =
+        runTest {
+            seedPrSheetData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockPullRequestsUi(total = 4, open = 2), coordinator.uiState.value.banner?.pullRequests)
+
+            coordinator.onPrsClick {}
+
+            val sheet = coordinator.uiState.value.prSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(CacPrTabUi.ALL, sheet.selectedTab)
+            assertEquals(listOf(42, 43, 46, 47), sheet.rows.map { it.number })
+            assertEquals(
+                listOf(
+                    CacPrStateKindUi.OPEN,
+                    CacPrStateKindUi.CLOSED,
+                    CacPrStateKindUi.DRAFT,
+                    CacPrStateKindUi.MERGED,
+                ),
+                sheet.rows.map { it.stateKind },
+            )
+            assertEquals(409, sheet.rows[3].additions)
+            assertEquals(111, sheet.rows[3].deletions)
+        }
+
+    @Test
+    fun `prs pill with one PR navigates to its detail instead of the sheet`() =
+        runTest {
+            fixture.pullRequestPort.seed(
+                "session-1",
+                GitHubPrFixtures.mergeReadyPullRequest.copy(
+                    ref = GitHubPullRequestRef(GitHubPrFixtures.REPO_SLUG, 42),
+                    state = GitHubPullRequestState.OPEN,
+                    headBranch = "enc-1425-dock",
+                ),
+            )
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockPullRequestsUi(total = 1, open = 1), coordinator.uiState.value.banner?.pullRequests)
+
+            var navigatedTo: Int? = null
+            coordinator.onPrsClick { number -> navigatedTo = number }
+
+            assertEquals(42, navigatedTo)
+            assertEquals(false, coordinator.uiState.value.prSheet.visible)
+        }
+
+    @Test
+    fun `prs pill with zero PRs opens the empty sheet`() =
+        runTest {
+            fixture.pullRequestPort.unlinkAllPullRequests("session-1")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockPullRequestsUi(total = 0, open = 0), coordinator.uiState.value.banner?.pullRequests)
+
+            var navigated = false
+            coordinator.onPrsClick { navigated = true }
+            runCurrent()
+
+            assertEquals(false, navigated)
+            val sheet = coordinator.uiState.value.prSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(emptyList<Int>(), sheet.rows.map { it.number })
+        }
+
+    @Test
+    fun `pr sheet tabs filter rows by kind without refetching`() =
+        runTest {
+            seedPrSheetData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onPrsClick {}
+            val fetchesBefore = fixture.pullRequestPort.linkedFetchCount
+
+            coordinator.onPrSheetTabSelected(CacPrTabUi.DRAFT)
+            assertEquals(listOf(46), coordinator.uiState.value.prSheet.filteredRows.map { it.number })
+
+            coordinator.onPrSheetTabSelected(CacPrTabUi.OPEN)
+            assertEquals(listOf(42), coordinator.uiState.value.prSheet.filteredRows.map { it.number })
+
+            coordinator.onPrSheetTabSelected(CacPrTabUi.MERGED)
+            assertEquals(listOf(47), coordinator.uiState.value.prSheet.filteredRows.map { it.number })
+
+            coordinator.onPrSheetTabSelected(CacPrTabUi.ALL)
+            assertEquals(listOf(42, 43, 46, 47), coordinator.uiState.value.prSheet.filteredRows.map { it.number })
+            assertEquals(fetchesBefore, fixture.pullRequestPort.linkedFetchCount)
+        }
+
+    @Test
+    fun `pr sheet row click dismisses and resets the tab`() =
+        runTest {
+            seedPrSheetData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onPrsClick {}
+            coordinator.onPrSheetTabSelected(CacPrTabUi.MERGED)
+            assertEquals(true, coordinator.uiState.value.prSheet.visible)
+
+            coordinator.onPrSheetRowClick()
+
+            val sheet = coordinator.uiState.value.prSheet
+            assertEquals(false, sheet.visible)
+            assertEquals(CacPrTabUi.ALL, sheet.selectedTab)
+            assertEquals(4, sheet.rows.size)
+        }
+
+    @Test
+    fun `pr sheet dismiss hides and resets the tab`() =
+        runTest {
+            seedPrSheetData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onPrsClick {}
+            coordinator.onPrSheetTabSelected(CacPrTabUi.CLOSED)
+
+            coordinator.onPrSheetDismiss()
+
+            val sheet = coordinator.uiState.value.prSheet
+            assertEquals(false, sheet.visible)
+            assertEquals(CacPrTabUi.ALL, sheet.selectedTab)
+        }
+
+    @Test
+    fun `pr sheet keeps last rows when the PR fetch fails`() =
+        runTest {
+            seedPrSheetData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onPrsClick {}
+
+            fixture.pullRequestPort.failure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 11L))
+            runCurrent()
+            runCurrent()
+
+            val sheet = coordinator.uiState.value.prSheet
+            assertEquals(true, sheet.visible)
+            assertEquals(listOf(42, 43, 46, 47), sheet.rows.map { it.number })
+            assertEquals(CacDockPullRequestsUi(total = 4, open = 2), coordinator.uiState.value.banner?.pullRequests)
+        }
+
+    @Test
+    fun `pr sheet opening triggers a fresh dock fetch`() =
+        runTest {
+            seedPrSheetData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            val fetchesBefore = fixture.pullRequestPort.linkedFetchCount
+
+            coordinator.onPrsClick {}
+            runCurrent()
+
+            assertTrue(fixture.pullRequestPort.linkedFetchCount > fetchesBefore)
+            assertEquals(true, coordinator.uiState.value.prSheet.visible)
+        }
+
+    @Test
+    fun `pr sheet resets on chat switch`() =
+        runTest {
+            seedPrSheetData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            coordinator.onPrsClick {}
+            coordinator.onPrSheetTabSelected(CacPrTabUi.MERGED)
+            assertEquals(true, coordinator.uiState.value.prSheet.visible)
+
+            chatIdFlow.value = "chat-2"
+            runCurrent()
+
+            assertEquals(CacPrSheetUiState(), coordinator.uiState.value.prSheet)
+        }
+
     @Test
     fun `sheets survive access loss and regain with rows and visibility intact`() =
         runTest {
@@ -2218,8 +2452,10 @@ class CacSessionCoordinatorTest {
             runCurrent()
             coordinator.onChangesClick()
             coordinator.onStepsClick()
+            coordinator.onPrsClick {}
             assertEquals(true, coordinator.uiState.value.changesSheet.visible)
             assertEquals(true, coordinator.uiState.value.stepsSheet.visible)
+            assertEquals(true, coordinator.uiState.value.prSheet.visible)
 
             fixture.entitlementPort.setEntitlementState(EntitlementState.SignedOut)
             runCurrent()
@@ -2236,6 +2472,9 @@ class CacSessionCoordinatorTest {
             assertEquals(true, steps.visible)
             assertEquals(listOf("one", "two", "three"), steps.rows.map { it.text })
             assertEquals(CacDockStepsUi(done = 2, total = 3), coordinator.uiState.value.banner?.steps)
+            val prSheet = coordinator.uiState.value.prSheet
+            assertEquals(true, prSheet.visible)
+            assertEquals(listOf(42, 43), prSheet.rows.map { it.number })
         }
 
 }

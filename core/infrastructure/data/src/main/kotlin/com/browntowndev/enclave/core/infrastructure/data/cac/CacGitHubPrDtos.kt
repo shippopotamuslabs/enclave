@@ -21,6 +21,8 @@ internal data class CacSessionPullRequestSummaryDto(
     val author: String = "",
     @SerialName("base_ref") val baseRef: String,
     @SerialName("head_ref") val headRef: String,
+    @SerialName("additions") val additions: Int = 0,
+    @SerialName("deletions") val deletions: Int = 0,
 )
 
 @Serializable

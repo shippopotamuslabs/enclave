@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequ
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.MergeChatSessionPullRequestUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
+import com.browntowndev.enclave.core.ui.cac.GitHubPrPositionUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrViewerContentUi
 import com.browntowndev.enclave.core.ui.cac.reportCacFailure
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
@@ -13,7 +14,6 @@ import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
 import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.cac.GitHubSessionPullRequestDetail
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
@@ -81,10 +81,11 @@ class GitHubPrViewerViewModel
                 .launchIn(viewModelScope)
         }
 
-        private fun isLive(): Boolean = observeEntitlementState().value.toCacAccess() == CacAccess.Live
-
-        fun load(chatId: String?) {
-            if (!isLive()) return
+        fun load(
+            chatId: String?,
+            prNumber: Int?,
+        ) {
+            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) return
             val normalized = chatId?.trim().orEmpty()
             if (normalized.isEmpty()) {
                 loadJob?.cancel()
@@ -92,12 +93,12 @@ class GitHubPrViewerViewModel
                 return
             }
             val current = sessionPublisher.session.value
-            if (normalized == current.chatId && current !is GitHubPrViewerSession.Failed) {
+            if (normalized == current.chatId && prNumber == current.prNumber && current !is GitHubPrViewerSession.Failed) {
                 return
             }
             loadJob?.cancel()
-            sessionPublisher.publish(GitHubPrViewerSession.Loading(normalized))
-            loadJob = viewModelScope.launch { loadSession(normalized) }
+            sessionPublisher.publish(GitHubPrViewerSession.Loading(normalized, prNumber))
+            loadJob = viewModelScope.launch { loadSession(normalized, prNumber) }
         }
 
         fun onToggleExpanded(path: String) {
@@ -112,7 +113,7 @@ class GitHubPrViewerViewModel
         }
 
         fun onMerge() {
-            if (!isLive()) return
+            if (observeEntitlementState().value.toCacAccess() != CacAccess.Live) return
             val loaded = sessionPublisher.session.value as? GitHubPrViewerSession.Loaded ?: return
             if (loaded.merging || !loaded.detail.pullRequest.canMerge()) {
                 return
@@ -130,7 +131,7 @@ class GitHubPrViewerViewModel
                                     chatId = loaded.chatId,
                                     number = loaded.detail.pullRequest.ref.number,
                                     expandedPaths = loaded.expandedPaths,
-                                    expandAllIfUninitialized = false,
+                                    position = loaded.position,
                                 )
                             GitHubPrResult.InvalidInput,
                             GitHubPrResult.NotFound,
@@ -154,25 +155,25 @@ class GitHubPrViewerViewModel
                 }
         }
 
-        private suspend fun onListedSuccess(
+        /**
+         * Numbered loads fetch the detail first (its failure mapping is
+         * unchanged), then best-effort fetch the list for the position
+         * subtitle (ENC-1428): a list failure leaves the detail loaded
+         * with no position. Legacy number-less loads resolve through the
+         * list: exactly one PR loads it, zero or many show Empty — no
+         * silent preferred selection remains.
+         */
+        private suspend fun loadSession(
             chatId: String,
-            requests: List<GitHubPullRequest>,
+            prNumber: Int?,
         ) {
-            val selected = requests.preferredPullRequest()
-            if (selected == null) {
-                if (sessionPublisher.session.value.chatId != chatId) return
-                sessionPublisher.publish(GitHubPrViewerSession.Empty(chatId))
-            } else {
-                loadDetail(
-                    chatId = chatId,
-                    number = selected.ref.number,
-                    expandedPaths = emptySet(),
-                    expandAllIfUninitialized = true,
-                )
+            if (prNumber != null) {
+                loadDetail(chatId = chatId, number = prNumber, expandedPaths = emptySet(), position = null)
+                if (sessionPublisher.session.value is GitHubPrViewerSession.Loaded) {
+                    publishPosition(chatId, prNumber)
+                }
+                return
             }
-        }
-
-        private suspend fun loadSession(chatId: String) {
             try {
                 when (val listed = fetchChatPullRequests(chatId)) {
                     is GitHubPrResult.Success -> onListedSuccess(chatId, listed.value)
@@ -198,26 +199,68 @@ class GitHubPrViewerViewModel
             }
         }
 
+        private suspend fun onListedSuccess(
+            chatId: String,
+            requests: List<GitHubPullRequest>,
+        ) {
+            if (sessionPublisher.session.value.chatId != chatId) return
+            val single = requests.singleOrNull()
+            if (single == null) {
+                sessionPublisher.publish(GitHubPrViewerSession.Empty(chatId))
+            } else {
+                loadDetail(
+                    chatId = chatId,
+                    number = single.ref.number,
+                    expandedPaths = emptySet(),
+                    position = null,
+                )
+            }
+        }
+
+        /** Best-effort position publish (ENC-1428): any list failure keeps the loaded detail without a subtitle. */
+        private suspend fun publishPosition(
+            chatId: String,
+            number: Int,
+        ) {
+            val listed =
+                try {
+                    fetchChatPullRequests(chatId)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // Position is best-effort: report the unexpected list
+                    // failure, but keep the loaded detail on screen.
+                    reportUnexpected(
+                        GITHUB_PR_LIST_LOAD_OPERATION,
+                        chatId,
+                        error,
+                        "GitHub PR list load failed unexpectedly",
+                    )
+                    return
+                }
+            val requests = (listed as? GitHubPrResult.Success)?.value ?: return
+            val index = requests.indexOfFirst { it.ref.number == number }
+            if (index < 0 || requests.size <= 1) return
+            val loaded = sessionPublisher.session.value as? GitHubPrViewerSession.Loaded ?: return
+            if (loaded.chatId != chatId || loaded.detail.pullRequest.ref.number != number) return
+            sessionPublisher.publish(loaded.copy(position = GitHubPrPositionUi(index = index + 1, total = requests.size)))
+        }
+
         private suspend fun loadDetail(
             chatId: String,
             number: Int,
             expandedPaths: Set<String>,
-            expandAllIfUninitialized: Boolean,
+            position: GitHubPrPositionUi?,
         ) {
             try {
                 when (val detail = fetchChatPullRequestDetail(chatId, number)) {
                     is GitHubPrResult.Success -> {
                         if (sessionPublisher.session.value.chatId != chatId) return
-                        val expanded =
-                            if (expandAllIfUninitialized) {
-                                detail.value.diffs.map { it.path }.toSet()
-                            } else {
-                                expandedPaths
-                            }
                         sessionPublisher.publish(GitHubPrViewerSession.Loaded(
                                 chatId = chatId,
                                 detail = detail.value,
-                                expandedPaths = expanded,
+                                expandedPaths = expandedPaths,
+                                position = position,
                             ),
                         )
                     }
@@ -299,9 +342,6 @@ data class GitHubPrViewerUiState(
     val screen: GitHubPrViewerScreenState = GitHubPrViewerScreenState.Loading,
 )
 
-private fun List<GitHubPullRequest>.preferredPullRequest(): GitHubPullRequest? =
-    firstOrNull { it.state == GitHubPullRequestState.OPEN } ?: firstOrNull()
-
 private fun GitHubPrResult<*>.toFailure(): GitHubPrViewerFailureUi =
     when (this) {
         GitHubPrResult.InvalidInput -> GitHubPrViewerFailureUi.MissingChat
@@ -317,13 +357,16 @@ private fun GitHubPrResult<*>.toFailure(): GitHubPrViewerFailureUi =
 
 internal sealed interface GitHubPrViewerSession {
     val chatId: String?
+    val prNumber: Int?
 
     data class Loading(
         override val chatId: String? = null,
+        override val prNumber: Int? = null,
     ) : GitHubPrViewerSession
 
     data class Empty(
         override val chatId: String,
+        override val prNumber: Int? = null,
     ) : GitHubPrViewerSession
 
     data class Loaded(
@@ -331,12 +374,19 @@ internal sealed interface GitHubPrViewerSession {
         val detail: GitHubSessionPullRequestDetail,
         val expandedPaths: Set<String>,
         val merging: Boolean = false,
-    ) : GitHubPrViewerSession
+        /** 1-based list position for the subtitle switcher (ENC-1428); null when unknown or single. */
+        val position: GitHubPrPositionUi? = null,
+    ) : GitHubPrViewerSession {
+        override val prNumber: Int
+            get() = detail.pullRequest.ref.number
+    }
 
     data class Failed(
         val reason: GitHubPrViewerFailureUi,
         override val chatId: String? = null,
-    ) : GitHubPrViewerSession
+    ) : GitHubPrViewerSession {
+        override val prNumber: Int? = null
+    }
 }
 
 sealed interface GitHubPrViewerScreenState {

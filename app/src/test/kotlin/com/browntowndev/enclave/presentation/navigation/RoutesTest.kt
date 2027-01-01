@@ -15,6 +15,16 @@ import org.robolectric.junit.jupiter.RobolectricExtension
 @Tag("slow")
 class RoutesTest {
     @Test
+    fun `github pr route carries chat id and nullable pr number`() {
+        assertEquals(
+            "github-pr?chatId={chatId}&prNumber={prNumber}",
+            Routes.GITHUB_PR,
+        )
+        assertEquals("github-pr?chatId=chat-1&prNumber=579", Routes.gitHubPr("chat-1", 579))
+        assertEquals("github-pr?chatId=chat-1&prNumber=", Routes.gitHubPr("chat-1", null))
+    }
+
+    @Test
     fun `chat route declares notification deep link pattern`() {
         assertEquals(ChatNotificationDeepLink.URI_PATTERN, Routes.CHAT_DEEP_LINK_PATTERN)
     }

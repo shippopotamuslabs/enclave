@@ -32,4 +32,5 @@ data class GitHubPrViewerCopy(
 data class GitHubPrViewerActions(
     val merge: GitHubPrMergeActions = GitHubPrMergeActions(),
     val diffList: GitHubPrFileDiffListActions = GitHubPrFileDiffListActions(),
+    val header: GitHubPrHeaderActions = GitHubPrHeaderActions(),
 )

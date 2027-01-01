@@ -29,6 +29,8 @@ internal val headerCopy =
                 GitHubPrLifecycleUi.Merged -> "Merged"
             }
         },
+        positionLine = { index, total -> "Pull request · $index of $total" },
+        switcherLabel = "Show all pull requests",
     )
 
 internal val checksCopy =

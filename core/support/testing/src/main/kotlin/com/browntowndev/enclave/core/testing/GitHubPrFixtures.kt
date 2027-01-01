@@ -48,6 +48,8 @@ object GitHubPrFixtures {
                     GitHubPullRequestFile("core/domain/GitHubPullRequest.kt", GitHubPullRequestFileStatus.ADDED, 12, 0),
                     GitHubPullRequestFile("README.md", GitHubPullRequestFileStatus.MODIFIED, 2, 1),
                 ),
+            additions = 14,
+            deletions = 1,
         )
 
     val mergeBlockedPullRequest =

@@ -1,3 +1,6 @@
+// ENC-1428 (TooManyFunctions): one cohesive chat-overlays surface (share, chooser, CAC sheets, council, swap); splitting would scatter one host's sections.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,6 +16,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.feature.chat.LiveVoiceUiState
 import com.browntowndev.enclave.feature.chat.components.CacSessionChooserBottomSheet
 import com.browntowndev.enclave.feature.chat.components.CacChangesBottomSheet
+import com.browntowndev.enclave.feature.chat.components.CacPrListBottomSheet
 import com.browntowndev.enclave.feature.chat.components.CacStepsBottomSheet
 import com.browntowndev.enclave.feature.chat.components.LiveVoiceOverlay
 import com.browntowndev.enclave.feature.chat.components.ShareBottomSheet
@@ -112,6 +116,22 @@ internal fun CacSheetsIfVisible(
 ) {
     CacStepsSheetIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
     CacChangesSheetIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
+    CacPrSheetIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
+}
+
+@Composable
+internal fun CacPrSheetIfVisible(
+    uiState: ChatUiState,
+    cacSessionActions: CacSessionActions,
+) {
+    uiState.cacSession.prSheet.takeIf { it.visible && uiState.cacSession.access == CacAccessUi.Live }?.let { prSheet ->
+        CacPrListBottomSheet(
+            prSheet = prSheet,
+            onDismiss = cacSessionActions.onPrSheetDismiss,
+            onTabSelected = cacSessionActions.onPrSheetTabSelected,
+            onRowClick = { number -> cacSessionActions.onPullRequestClick(number) },
+        )
+    }
 }
 
 @Composable

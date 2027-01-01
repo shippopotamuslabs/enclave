@@ -23,7 +23,12 @@ object Routes {
     const val WORKBENCH = "workbench"
     const val WORKBENCH_WITH_ARGS = "workbench?environmentName={environmentName}"
     const val WORKING_DIFF = "working-diff?" + ChatNavArgs.CHAT_ID + "={" + ChatNavArgs.CHAT_ID + "}"
-    const val GITHUB_PR = "github-pr?" + ChatNavArgs.CHAT_ID + "={" + ChatNavArgs.CHAT_ID + "}"
+    const val GITHUB_PR =
+        "github-pr?" + ChatNavArgs.CHAT_ID + "={" + ChatNavArgs.CHAT_ID + "}" +
+            "&" + ChatNavArgs.PR_NUMBER + "={" + ChatNavArgs.PR_NUMBER + "}"
+
+    /** Saved-state result key the PR detail switcher sets on the chat entry (ENC-1428). */
+    const val OPEN_PR_SHEET_RESULT = "openPrSheet"
     const val SETTINGS_GRAPH = "settings_graph"
     const val SETTINGS_MAIN = "settings_main"
     const val MODEL_DOWNLOAD = "model_download"
@@ -65,6 +70,15 @@ object Routes {
         LIBRARY_DETAIL
             .replace("{albumId}", albumId?.let { android.net.Uri.encode(it) }.orEmpty())
             .replace("{assetId}", android.net.Uri.encode(assetId))
+
+    /** PR detail route (ENC-1428): a null [prNumber] keeps the legacy resolve-by-list entry. */
+    fun gitHubPr(
+        chatId: String,
+        prNumber: Int?,
+    ): String =
+        GITHUB_PR
+            .replace("{${ChatNavArgs.CHAT_ID}}", android.net.Uri.encode(chatId))
+            .replace("{${ChatNavArgs.PR_NUMBER}}", prNumber?.toString().orEmpty())
 
     fun studioWithEditAsset(assetId: String): String = "$STUDIO?editAssetId=$assetId"
 

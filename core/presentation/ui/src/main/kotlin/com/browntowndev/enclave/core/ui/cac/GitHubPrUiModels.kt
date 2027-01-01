@@ -14,6 +14,15 @@ data class GitHubPrHeaderContentUi(
     val number: Int,
     val baseBranch: String,
     val headBranch: String,
+    /** 1-based position in the session PR list (ENC-1428); null when the list has one PR or position is unknown. */
+    val position: GitHubPrPositionUi? = null,
+)
+
+/** Position of the shown PR inside its session list (ENC-1428): [index] is 1-based in returned list order. */
+@Immutable
+data class GitHubPrPositionUi(
+    val index: Int,
+    val total: Int,
 )
 
 enum class GitHubPrChecksOverallUi { None, Pending, Passing, Failing }

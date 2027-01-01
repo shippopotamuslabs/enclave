@@ -1,3 +1,6 @@
+// ENC-1428 (TooManyFunctions): one cohesive chat-route surface (route entry, sheets/dialog hosts, CAC action wiring); splitting would scatter one route's sections.
+@file:Suppress("TooManyFunctions")
+
 package com.browntowndev.enclave.feature.chat
 
 import androidx.compose.foundation.layout.Box
@@ -35,7 +38,7 @@ fun ChatRoute(
     onNavigateToWorkbench: () -> Unit = {},
     onNavigateToWorkbenchReview: (String) -> Unit = {},
     onNavigateToWorkingDiff: (String) -> Unit = {},
-    onNavigateToPullRequest: (String) -> Unit = {},
+    onNavigateToPullRequest: (chatId: String, prNumber: Int?) -> Unit = { _, _ -> },
     navigationChatId: String? = null,
     onNavigateToImportedChat: (String) -> Unit = {},
     onSharedChatImportCancelled: () -> Unit = {},
@@ -140,7 +143,7 @@ private class ChatRouteNavCallbacks(
     val onNavigateToWorkbench: () -> Unit,
     val onNavigateToWorkbenchReview: (String) -> Unit,
     val onNavigateToWorkingDiff: (String) -> Unit,
-    val onNavigateToPullRequest: (String) -> Unit,
+    val onNavigateToPullRequest: (chatId: String, prNumber: Int?) -> Unit,
 )
 
 @Composable
@@ -260,10 +263,21 @@ private data class ChatCacSessionActionsArgs(
     val context: android.content.Context,
     val getChatId: () -> String?,
     val onNavigateToWorkingDiff: (String) -> Unit,
-    val onNavigateToPullRequest: (String) -> Unit,
+    val onNavigateToPullRequest: (chatId: String, prNumber: Int?) -> Unit,
     val onNavigateToWorkbench: () -> Unit,
     val onNavigateToWorkbenchReview: (String) -> Unit,
 )
+
+/** Dock pill (null) routes via the coordinator; a sheet row (number) dismisses then navigates (ENC-1428). */
+private fun pullRequestClickHandler(
+    args: ChatCacSessionActionsArgs,
+): (Int?) -> Unit = { number ->
+    if (number == null) {
+        args.viewModel.cacSessionActions.onCacPrsClick(args.getChatId(), args.onNavigateToPullRequest)
+    } else {
+        args.viewModel.cacSessionActions.onCacPrSheetRowClick(number, args.getChatId(), args.onNavigateToPullRequest)
+    }
+}
 
 private fun chatCacSessionActions(
     chatCacSessionActionsArgs: ChatCacSessionActionsArgs,
@@ -280,9 +294,9 @@ private fun chatCacSessionActions(
                 chatCacSessionActionsArgs.onNavigateToWorkingDiff,
             )
         },
-        onPullRequestClick = {
-            chatCacSessionActionsArgs.getChatId()?.let(chatCacSessionActionsArgs.onNavigateToPullRequest)
-        },
+        onPullRequestClick = pullRequestClickHandler(chatCacSessionActionsArgs),
+        onPrSheetDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacPrSheetDismiss,
+        onPrSheetTabSelected = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacPrSheetTabSelected,
         onStepsClick = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStepsClick,
         onStepsSheetDismiss = chatCacSessionActionsArgs.viewModel.cacSessionActions::onCacStepsSheetDismiss,
         onChooserEnvironmentSelected = chatCacSessionActionsArgs.viewModel.cacChooserActions::onCacChooserEnvironmentSelected,

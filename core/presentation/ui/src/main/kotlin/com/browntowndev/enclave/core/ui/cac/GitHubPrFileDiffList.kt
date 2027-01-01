@@ -63,13 +63,24 @@ fun GitHubPrFileDiffList(
             GitHubPrLoadUi.Loading -> GitHubPrSurfaceStatus(copy.loading)
             GitHubPrLoadUi.Empty -> GitHubPrSurfaceStatus(copy.empty)
             is GitHubPrLoadUi.Failed -> GitHubPrSurfaceStatus(ready.message, error = true)
-            is GitHubPrLoadUi.Ready ->
+            is GitHubPrLoadUi.Ready -> {
+                copy.headingLine?.let { headingLine ->
+                    Text(
+                        text = headingLine(ready.value.size),
+                        style =
+                            EnclaveThemeAccessor.spec.typography.titleMedium
+                                .copy(fontWeight = FontWeight.SemiBold),
+                        color = EnclaveThemeAccessor.colors.textPrimary,
+                        modifier = Modifier.padding(bottom = ShippopotamusSpacing.s8),
+                    )
+                }
                 ready.value.forEachIndexed { index, row ->
                     GitHubPrFileDiffRow(row = row, copy = copy, actions = actions)
                     if (index < ready.value.lastIndex) {
                         EnclaveDivider(color = EnclaveThemeAccessor.colors.borderSubtle)
                     }
                 }
+            }
         }
     }
 }
@@ -83,6 +94,8 @@ data class GitHubPrFileDiffListCopy(
     val collapseAction: String,
     val statusLabel: (GitHubPrFileStatusUi) -> String,
     val renamedLine: (String) -> String,
+    /** Optional "Files changed · N" heading (ENC-1428); null keeps the bare list (working diff). */
+    val headingLine: ((Int) -> String)? = null,
 )
 
 @Immutable

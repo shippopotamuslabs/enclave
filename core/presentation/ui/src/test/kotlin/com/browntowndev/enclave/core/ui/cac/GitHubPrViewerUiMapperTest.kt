@@ -27,6 +27,14 @@ class GitHubPrViewerUiMapperTest {
     }
 
     @Test
+    fun position_passes_through_toHeader() {
+        val position = GitHubPrPositionUi(index = 3, total = 6)
+        val ui = mergeReadyDetail().toViewerUi(position = position)
+        assertEquals(position, ui.header.position)
+        assertEquals(null, mergeReadyDetail().toViewerUi().header.position)
+    }
+
+    @Test
     fun rows_join_file_facts_with_diff_hunks() {
         val ui = mergeReadyDetail().toViewerUi(expandedPaths = setOf("README.md"))
         val readme = ui.rows.single { it.path == "README.md" }

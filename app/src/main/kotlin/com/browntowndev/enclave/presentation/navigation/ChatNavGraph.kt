@@ -2,7 +2,10 @@ package com.browntowndev.enclave.presentation.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
@@ -52,10 +55,13 @@ private fun NavGraphBuilder.chatDestination(actions: ChatNavActions) {
             backStackEntry.arguments
                 ?.getString(ChatNavArgs.CHAT_ID)
                 ?.let { chatIdValue -> ChatId(chatIdValue) }
+        val chatViewModel = hiltViewModel<ChatViewModel>()
+        OpenPrSheetResultEffect(backStackEntry.savedStateHandle, chatViewModel)
         HostedChatRoute(
             actions = actions,
             onNewChat = actions.onNewChatFromChat,
             state = HostedChatRouteState(navigationChatId = navigationChatId?.value),
+            viewModel = chatViewModel,
         )
     }
 }
@@ -109,6 +115,27 @@ private fun NavGraphBuilder.sharedChatDestination(
             actions = actions,
             isImportAllowed = isSharedChatImportAllowed,
         )
+    }
+}
+
+/**
+ * PR-detail switcher return (ENC-1428): the detail sets
+ * [Routes.OPEN_PR_SHEET_RESULT] on this entry and pops; observe, clear,
+ * and open the sheet on the chat ViewModel.
+ */
+@Composable
+private fun OpenPrSheetResultEffect(
+    savedStateHandle: SavedStateHandle,
+    chatViewModel: ChatViewModel,
+) {
+    val openPrSheet by savedStateHandle
+        .getStateFlow<Boolean?>(Routes.OPEN_PR_SHEET_RESULT, null)
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(openPrSheet) {
+        if (openPrSheet == true) {
+            savedStateHandle[Routes.OPEN_PR_SHEET_RESULT] = null
+            chatViewModel.onPrSheetOpenRequested()
+        }
     }
 }
 

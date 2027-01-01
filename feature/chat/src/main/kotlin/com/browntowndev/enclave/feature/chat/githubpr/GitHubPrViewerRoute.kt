@@ -14,6 +14,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubPrCheckStatusUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrChecksOverallUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrFileDiffListActions
+import com.browntowndev.enclave.core.ui.cac.GitHubPrHeaderActions
 import com.browntowndev.enclave.core.ui.cac.GitHubPrHeaderCopy
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLifecycleUi
 import com.browntowndev.enclave.core.ui.cac.GitHubPrLoadUi
@@ -29,19 +30,21 @@ import com.browntowndev.enclave.feature.chat.CacAccessGate
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.R
 
-/** Hosts the in-app pull-request viewer for the active chat's CAC session. */
+/** Hosts the in-app pull-request viewer for the active chat's CAC session (ENC-1428: [prNumber] selects the PR). */
 @Composable
 fun GitHubPrViewerRoute(
     chatId: String?,
+    prNumber: Int?,
     onNavigateBack: () -> Unit,
+    onOpenPrSwitcher: () -> Unit = {},
     viewModel: GitHubPrViewerViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(uiState.signedOut) {
         if (uiState.signedOut) onNavigateBack()
     }
-    LaunchedEffect(chatId, uiState.access) {
-        if (uiState.access == CacAccessUi.Live) viewModel.load(chatId)
+    LaunchedEffect(chatId, prNumber, uiState.access) {
+        if (uiState.access == CacAccessUi.Live) viewModel.load(chatId, prNumber)
     }
     CacAccessGate(
         access = uiState.access,
@@ -63,6 +66,7 @@ fun GitHubPrViewerRoute(
                 GitHubPrViewerActions(
                     merge = GitHubPrMergeActions(onMerge = viewModel::onMerge),
                     diffList = GitHubPrFileDiffListActions(onToggleExpanded = viewModel::onToggleExpanded),
+                    header = GitHubPrHeaderActions(onOpenPrSwitcher = onOpenPrSwitcher),
                 ),
             onBackClick = onNavigateBack,
         )
@@ -82,7 +86,11 @@ private fun gitHubPrViewerCopy(): GitHubPrViewerCopy {
         checks = checksCopy(resources),
         review = reviewCopy(resources),
         merge = mergeCopy(resources),
-        diffList = gitHubPrFileDiffListCopy(stringResource(R.string.cac_github_pr_diff_empty)),
+        diffList =
+            gitHubPrFileDiffListCopy(
+                empty = stringResource(R.string.cac_github_pr_diff_empty),
+                headingLine = { count -> resources.getString(R.string.cac_github_pr_files_changed, count) },
+            ),
     )
 }
 
@@ -104,6 +112,8 @@ private fun headerCopy(resources: Resources): GitHubPrHeaderCopy =
                 },
             )
         },
+        positionLine = { index, total -> resources.getString(R.string.cac_github_pr_position, index, total) },
+        switcherLabel = stringResource(R.string.cac_github_pr_switcher),
     )
 
 @Composable

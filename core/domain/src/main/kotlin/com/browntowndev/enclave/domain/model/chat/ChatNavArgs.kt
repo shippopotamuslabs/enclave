@@ -12,4 +12,7 @@ package com.browntowndev.enclave.domain.model.chat
  */
 object ChatNavArgs {
     const val CHAT_ID = "chatId"
+
+    /** Pull-request number argument of the GitHub PR destination (ENC-1428); nullable for legacy entries. */
+    const val PR_NUMBER = "prNumber"
 }

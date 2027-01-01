@@ -22,6 +22,6 @@ private fun GitHubPrViewerSession.toScreenState(): GitHubPrViewerScreenState =
         is GitHubPrViewerSession.Loading -> GitHubPrViewerScreenState.Loading
         is GitHubPrViewerSession.Empty -> GitHubPrViewerScreenState.Empty
         is GitHubPrViewerSession.Loaded ->
-            GitHubPrViewerScreenState.Ready(detail.toViewerUi(expandedPaths))
+            GitHubPrViewerScreenState.Ready(detail.toViewerUi(expandedPaths, position))
         is GitHubPrViewerSession.Failed -> GitHubPrViewerScreenState.Failed(reason)
     }
