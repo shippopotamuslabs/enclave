@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  * test-controlled [similarMessageIds]; the text/vector plumbing above it (embedding
  * engine + use case) still runs for real.
  */
+// ENC-1436 (TooManyFunctions): Test fake mirrors MessagePort method-for-method; splitting scatters the substituted surface.
 @Suppress("TooManyFunctions")
 class FakeMessagePort(
     initial: List<Message> = emptyList(),

@@ -41,7 +41,7 @@ class FakeDownloadSpeedTracker : DownloadSpeedTrackerPort {
  * non-null fields) to the state, mirroring the visible contract of the real
  * orchestrator. [onStartDownloads] lets a test script side effects of a start.
  */
-// ENC-943 (TooManyFunctions, 11 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1436 (TooManyFunctions): Test fake mirrors ModelDownloadOrchestratorPort method-for-method; splitting scatters the substituted surface.
 @Suppress("TooManyFunctions")
 class FakeModelDownloadOrchestrator : ModelDownloadOrchestratorPort {
     val downloadStateFlow = MutableStateFlow(DownloadState(status = DownloadStatus.IDLE))

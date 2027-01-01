@@ -17,7 +17,7 @@ import javax.inject.Inject
  * Startup, auth, and update dependencies for [MainViewModel]. Grouped so
  * the ViewModel stays under the constructor-parameter threshold (ENC-1031).
  */
-// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-1436 (LongParameterList): Hilt @Inject holder already groups these use cases for MainViewModel; each param is a distinct injected use case.
 @Suppress("LongParameterList")
 class MainStartupDeps
     @Inject

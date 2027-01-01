@@ -9,29 +9,22 @@ import com.browntowndev.enclave.domain.model.chat.ChatNavArgs
 import com.browntowndev.enclave.domain.model.download.DownloadModelsResult
 import com.browntowndev.enclave.feature.download.DownloadPlanRefresher
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 @Composable
 fun EnclaveNavGraph(
     navController: NavHostController,
     onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
-    startDestination: String,
-    modelsResult: DownloadModelsResult?,
-    errorMessage: String? = null,
-    hasProvidedDefault: Boolean = false,
-    refreshDownloadPlan: DownloadPlanRefresher? = null,
-    isSharedChatImportAllowed: Boolean = false,
+    args: EnclaveNavGraphArgs,
 ) {
     // rememberUpdatedState so the once-built NavHost graph reads the current
     // flag at navigate time instead of the onboarding-time capture (ENC-588).
-    val hasProvidedDefaultState = rememberUpdatedState(hasProvidedDefault)
+    val hasProvidedDefaultState = rememberUpdatedState(args.hasProvidedDefault)
     val chatActions = chatNavActions(navController = navController, onShowSnackbar = onShowSnackbar)
     val historyActions = historyNavActions(navController)
     val studioActions = studioNavActions(navController = navController, onShowSnackbar = onShowSnackbar)
 
     NavHost(
         navController = navController,
-        startDestination = startDestination,
+        startDestination = args.startDestination,
         predictivePopEnterTransition = { swipeEdge -> predictivePopEnterTransition(swipeEdge) },
         predictivePopExitTransition = { swipeEdge -> predictivePopExitTransition(swipeEdge) },
     ) {
@@ -42,15 +35,25 @@ fun EnclaveNavGraph(
             studioActions = studioActions,
             args =
                 EnclaveNavHostArgs(
-                    modelsResult = modelsResult,
-                    errorMessage = errorMessage,
+                    modelsResult = args.modelsResult,
+                    errorMessage = args.errorMessage,
                     hasProvidedDefaultProvider = { hasProvidedDefaultState.value },
-                    refreshDownloadPlan = refreshDownloadPlan,
-                    isSharedChatImportAllowed = isSharedChatImportAllowed,
+                    refreshDownloadPlan = args.refreshDownloadPlan,
+                    isSharedChatImportAllowed = args.isSharedChatImportAllowed,
                 ),
         )
     }
 }
+
+/** Destination and download inputs for [EnclaveNavGraph], grouped from the app shell state (ENC-1436). */
+class EnclaveNavGraphArgs(
+    val startDestination: String,
+    val modelsResult: DownloadModelsResult?,
+    val errorMessage: String? = null,
+    val hasProvidedDefault: Boolean = false,
+    val refreshDownloadPlan: DownloadPlanRefresher? = null,
+    val isSharedChatImportAllowed: Boolean = false,
+)
 
 private class EnclaveNavHostArgs(
     val modelsResult: DownloadModelsResult?,

@@ -54,7 +54,7 @@ private fun NavGraphBuilder.chatDestination(actions: ChatNavActions) {
         HostedChatRoute(
             actions = actions,
             onNewChat = actions.onNewChatFromChat,
-            navigationChatId = navigationChatId?.value,
+            state = HostedChatRouteState(navigationChatId = navigationChatId?.value),
         )
     }
 }
@@ -125,14 +125,22 @@ private fun SharedChatRoute(
     HostedChatRoute(
         actions = actions,
         onNewChat = actions.onNewChatFromShared,
-        onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
-        onSharedChatImportCancelled = actions.onNewChatFromShared,
+        state =
+            HostedChatRouteState(
+                onNavigateToImportedChat = { chatIdValue -> actions.onNavigateToImportedChat(ChatId(chatIdValue)) },
+                onSharedChatImportCancelled = actions.onNewChatFromShared,
+            ),
         viewModel = chatViewModel,
     )
 }
 
-// ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Per-destination chat state for [HostedChatRoute], grouped from the nav destinations (ENC-1436). */
+private class HostedChatRouteState(
+    val navigationChatId: String? = null,
+    val onNavigateToImportedChat: (String) -> Unit = {},
+    val onSharedChatImportCancelled: () -> Unit = {},
+)
+
 // Glass host for the chat route (ENC-423, ENC-421 Studio precedent):
 // one shared HazeState for the glazed top bar and glass input dock;
 // the Neo family ignores it (glass disabled in spec).
@@ -140,9 +148,7 @@ private fun SharedChatRoute(
 private fun HostedChatRoute(
     actions: ChatNavActions,
     onNewChat: () -> Unit,
-    navigationChatId: String? = null,
-    onNavigateToImportedChat: (String) -> Unit = {},
-    onSharedChatImportCancelled: () -> Unit = {},
+    state: HostedChatRouteState = HostedChatRouteState(),
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     EnclaveGlassHost {
@@ -157,9 +163,9 @@ private fun HostedChatRoute(
             onNavigateToWorkingDiff = actions.onNavigateToWorkingDiff,
             onNavigateToPullRequest = actions.onNavigateToPullRequest,
             onShowSnackbar = actions.onShowSnackbar,
-            navigationChatId = navigationChatId,
-            onNavigateToImportedChat = onNavigateToImportedChat,
-            onSharedChatImportCancelled = onSharedChatImportCancelled,
+            navigationChatId = state.navigationChatId,
+            onNavigateToImportedChat = state.onNavigateToImportedChat,
+            onSharedChatImportCancelled = state.onSharedChatImportCancelled,
             viewModel = viewModel,
         )
     }

@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Assertions
  * the readable `onboardingCompleted`/`ageConfirmed` vars). The
  * testFixtures copy was deleted so the two cannot drift apart again.
  */
-// ENC-943 (TooManyFunctions, 27 functions): Test fake mirrors the port contract it substitutes.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1436 (TooManyFunctions): Test fake mirrors SettingsPort method-for-method; splitting scatters the substituted surface.
 @Suppress("TooManyFunctions")
 class FakeSettingsPort(
     initial: SettingsData = SettingsData(),

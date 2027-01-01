@@ -30,6 +30,7 @@ import java.util.UUID
  * operations (pin, delete, rename, search) carry real semantics; message-content
  * mutators update the stored message. Invocation lists are recorded for assertions.
  */
+// ENC-1436 (TooManyFunctions): Test fake mirrors ChatPort method-for-method; splitting scatters the substituted surface.
 @Suppress("TooManyFunctions")
 class FakeChatPort(
     initialChats: List<Chat> = emptyList(),
@@ -221,7 +222,6 @@ class FakeChatPort(
         }
     }
 
-    @Suppress("LongParameterList")
     /** Every persistAllMessageData call, recorded for assertions (ENC-28). */
     data class PersistedMessageData(
         val messageId: MessageId,
