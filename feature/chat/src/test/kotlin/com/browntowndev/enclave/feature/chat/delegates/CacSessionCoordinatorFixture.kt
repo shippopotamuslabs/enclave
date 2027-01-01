@@ -9,6 +9,7 @@ import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequ
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchSessionLinkedPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetCacSessionDockUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
@@ -95,21 +96,21 @@ class CacSessionCoordinatorFixture {
             stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
             // Dock lookups resolve through the lifecycle port's own store:
             // fixture bindings are seeded there via lifecyclePort.seed.
-            getCacSessionStateUseCase =
-                GetCacSessionStateUseCase(
-                    lifecyclePort.bindingStore,
-                    FetchCacSessionStateUseCase(sessionPort),
-                ),
-            fetchChatWorkingDiffUseCase =
-                FetchChatWorkingDiffUseCase(
-                    lifecyclePort.bindingStore,
-                    FetchCacWorkingDiffUseCase(workingDiffPort),
-                    entitlementPort,
-                ),
-            fetchChatSessionPullRequestsUseCase =
-                FetchChatSessionPullRequestsUseCase(
-                    lifecyclePort.bindingStore,
-                    FetchSessionLinkedPullRequestsUseCase(pullRequestPort),
+            getCacSessionDockUseCase =
+                GetCacSessionDockUseCase(
+                    GetCacSessionStateUseCase(
+                        lifecyclePort.bindingStore,
+                        FetchCacSessionStateUseCase(sessionPort),
+                    ),
+                    FetchChatSessionPullRequestsUseCase(
+                        lifecyclePort.bindingStore,
+                        FetchSessionLinkedPullRequestsUseCase(pullRequestPort),
+                    ),
+                    FetchChatWorkingDiffUseCase(
+                        lifecyclePort.bindingStore,
+                        FetchCacWorkingDiffUseCase(workingDiffPort),
+                        entitlementPort,
+                    ),
                 ),
             observeEntitlementStateUseCase = ObserveEntitlementStateUseCase(entitlementPort),
             activeChatIdOwner = activeChatIdOwner,

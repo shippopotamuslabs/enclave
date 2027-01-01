@@ -5,10 +5,8 @@ import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
-import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
-import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase
-import com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase
+import com.browntowndev.enclave.application.usecase.cac.GetCacSessionDockUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
@@ -73,7 +71,7 @@ import kotlinx.coroutines.launch
 // ENC-1437 (TooManyFunctions, kept): facade over the CacSession* collaborators; ChatViewModel reaches one cohesive session surface here, extraction would scatter it.
 @Suppress("LargeClass", "TooManyFunctions")
 class CacSessionCoordinator
-    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 18 parameters is a distinct CAC use case and a holder would hide the injected graph.
+    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 16 parameters is a distinct CAC use case and a holder would hide the injected graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -88,9 +86,7 @@ class CacSessionCoordinator
         internal val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
-        private val getCacSessionStateUseCase: GetCacSessionStateUseCase,
-        private val fetchChatWorkingDiffUseCase: FetchChatWorkingDiffUseCase,
-        private val fetchChatSessionPullRequestsUseCase: FetchChatSessionPullRequestsUseCase,
+        private val getCacSessionDockUseCase: GetCacSessionDockUseCase,
         internal val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
         internal val errorHandler: ViewModelErrorHandler,
@@ -151,9 +147,7 @@ class CacSessionCoordinator
                         derivedBannerProvider = { shared.lastDerivedBanner },
                         onDockedBanner = { shared.lastDerivedBanner = it },
                     ),
-                getCacSessionStateUseCase = getCacSessionStateUseCase,
-                fetchChatWorkingDiffUseCase = fetchChatWorkingDiffUseCase,
-                fetchChatSessionPullRequestsUseCase = fetchChatSessionPullRequestsUseCase,
+                getCacSessionDockUseCase = getCacSessionDockUseCase,
                 actionRunner = actionRunner,
             )
 
