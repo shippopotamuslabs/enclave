@@ -50,7 +50,7 @@ internal class ActiveChatTurnStoreCleanup(
             // Keep a terminal snapshot replayable (ENC-1194 chomp): a
             // watcher conflated away from the terminal emission would
             // otherwise suspend on flowOf(null) forever after retire.
-            val terminal = entry.flow.value?.takeIf { it.isTerminalSnapshot() }
+            val terminal = entry.flow.value?.takeIf { it.isStoreTerminalSnapshot() }
             entry.flow.update { null }
             entries.remove(key, entry)
             if (terminal != null) {
@@ -75,7 +75,7 @@ internal class ActiveChatTurnStoreCleanup(
             cleanupScope.launch {
                 delay(TERMINAL_CLEANUP_DELAY_MS)
                 entry.mutex.withLock {
-                    if (entries[key] === entry && entry.flow.value.isTerminalSnapshot()) {
+                    if (entries[key] === entry && entry.flow.value.isStoreTerminalSnapshot()) {
                         entry.flow.update { null }
                         entries.remove(key, entry)
                         entryKeysVersion.update { it + 1 }

@@ -157,7 +157,6 @@ class ChatViewModelHapticsStateTest {
             advanceUntilIdle()
 
             assertEquals(ResponseHapticPhase.None, viewModel.uiState.value.responseHapticPhase)
-            assertEquals(0L, viewModel.uiState.value.responseHapticPulseKey)
         }
 
     @Test
@@ -184,7 +183,6 @@ class ChatViewModelHapticsStateTest {
             advanceUntilIdle()
 
             assertEquals(ResponseHapticPhase.GeneratingBuzz, viewModel.uiState.value.responseHapticPhase)
-            assertEquals(1L, viewModel.uiState.value.responseHapticPulseKey)
         }
 
     @Test

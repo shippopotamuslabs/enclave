@@ -9,6 +9,7 @@ import com.browntowndev.enclave.core.ui.testing.EnclaveStagedSheet
 import com.browntowndev.enclave.core.ui.theme.EnclaveGlassHost
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.EnabledModelsState
 import com.browntowndev.enclave.domain.model.config.MediaTask
 import com.browntowndev.enclave.domain.model.config.ProvidedCatalogLoadState
@@ -16,6 +17,8 @@ import com.browntowndev.enclave.domain.model.config.ProvidedMediaCatalogLoadStat
 import com.browntowndev.enclave.domain.model.config.ProvidedMediaEnabledModelsState
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
+import com.browntowndev.enclave.domain.model.inference.ModelSource
+import com.browntowndev.enclave.domain.model.inference.ModelType
 import java.time.ZoneOffset
 
 private const val GOLDEN_BUILT_AT_MILLIS = 1_798_568_760_000L
@@ -91,12 +94,18 @@ private val goldenMediaCatalog =
 private fun goldenCloudState(
     enabledIds: Set<String> = setOf("anthropic/claude-sonnet-4.5", "google/gemini-2.5-flash"),
     trendingIds: List<String> = listOf("anthropic/claude-sonnet-4.5", "mistralai/mistral-large-3"),
+    blockedMessage: EnabledModelsBlockedReason? = null,
+    defaultModels: List<DefaultModelAssignment> = emptyList(),
 ): EnabledModelsUiState =
     buildEnabledModelsUiState(
         accountPresence = AccountPresenceUi.SIGNED_IN,
         enabledState = EnabledModelsState(enabledModelIds = enabledIds, isSeeded = true),
-        transient = EnabledModelsTransientState(sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD),
-        defaultModels = emptyList(),
+        transient =
+            EnabledModelsTransientState(
+                sourceTab = EnabledModelsSourceTabUi.ENCLAVE_CLOUD,
+                blockedMessage = blockedMessage,
+            ),
+        defaultModels = defaultModels,
         catalog = goldenCloudCatalog,
         catalogState =
             ProvidedCatalogLoadState.Loaded(
@@ -197,6 +206,72 @@ fun EnabledModelsCloudBrowseDarkPreview() {
                 ),
             )
         }
+    }
+}
+
+// ENC-1459: a toggle-blocked reason renders above the scrolling list
+// (under the source tabs), so it stays visible wherever the user tapped.
+@PreviewTest
+@Preview(name = "EnabledModels Toggle Blocked Light", showBackground = true)
+@Composable
+fun EnabledModelsToggleBlockedLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost {
+            StagedEnabledModelsScreen(
+                goldenCloudState(
+                    blockedMessage =
+                        EnabledModelsBlockedReason.ToggleBlocked(
+                            "Reassign this model from Default first, then disable it.",
+                        ),
+                ),
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Toggle Blocked Dark", showBackground = true)
+@Composable
+fun EnabledModelsToggleBlockedDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost {
+            StagedEnabledModelsScreen(
+                goldenCloudState(
+                    blockedMessage =
+                        EnabledModelsBlockedReason.ToggleBlocked(
+                            "Reassign this model from Default first, then disable it.",
+                        ),
+                ),
+            )
+        }
+    }
+}
+
+// ENC-1461: an assigned + enabled model renders its switch disabled.
+private val goldenAssignedModels =
+    listOf(
+        DefaultModelAssignment(
+            modelType = ModelType.DEFAULT,
+            source = ModelSource.PROVIDED,
+            providedModelId = "anthropic/claude-sonnet-4.5",
+        ),
+    )
+
+@PreviewTest
+@Preview(name = "EnabledModels Assigned Toggle Disabled Light", showBackground = true)
+@Composable
+fun EnabledModelsAssignedToggleDisabledLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { StagedEnabledModelsScreen(goldenCloudState(defaultModels = goldenAssignedModels)) }
+    }
+}
+
+@PreviewTest
+@Preview(name = "EnabledModels Assigned Toggle Disabled Dark", showBackground = true)
+@Composable
+fun EnabledModelsAssignedToggleDisabledDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { StagedEnabledModelsScreen(goldenCloudState(defaultModels = goldenAssignedModels)) }
     }
 }
 

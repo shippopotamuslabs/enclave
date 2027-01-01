@@ -352,6 +352,7 @@ class ChatSessionInteractor
                         observeActiveChatTurnSnapshot(key)
                             .conflate()
                             .distinctUntilChanged()
+                            .throttleNonTerminalSnapshotEmissions()
                             .collect { snapshot ->
                                 debugLog(
                                     "ChatVM",

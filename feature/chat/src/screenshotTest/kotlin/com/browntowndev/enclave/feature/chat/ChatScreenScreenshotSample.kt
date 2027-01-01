@@ -61,7 +61,7 @@ internal fun chatScreenSampleState(
                 ),
             ),
         selectedModeModelName = "Gemma 4 E4B",
-        isChatModelConfigured = true,
+        chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
         isReadOnly = isReadOnly,
     )
 
@@ -74,21 +74,7 @@ internal fun ChatScreenSample(
         Box(modifier = Modifier.width(360.dp).height(640.dp)) {
             ChatScreen(
                 uiState = uiState,
-                onNavigateToHistory = {},
-                onNewChat = {},
-                onSendMessage = {},
-                onStopGenerating = {},
-                onModeChange = {},
-                onInputChange = {},
-                onEditMessage = {},
-                onPlayAudio = {},
-                onPauseAudio = {},
-                onImagesSelected = {},
-                onRemoveImage = {},
-                onFileSelected = {},
-                onClearFile = {},
-                onShieldTap = {},
-                onMicClick = {},
+                callbacks = noopChatCallbackHolders(),
             )
         }
     }

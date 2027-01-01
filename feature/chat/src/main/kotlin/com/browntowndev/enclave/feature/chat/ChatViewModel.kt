@@ -66,10 +66,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingCommand
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
@@ -313,6 +316,7 @@ class ChatViewModel
                             buildReduceParams(
                                 inputs = inputs,
                                 hapticState = accumulator.hapticState,
+                                mediaReconcileMemo = accumulator.mediaReconcileMemo,
                             ),
                         )
                     // Enrol freshly detected failure notices for the inline error surface.
@@ -321,9 +325,11 @@ class ChatViewModel
                     }
                     ReduceAccumulator(
                         hapticState = reduceResult.hapticState,
+                        mediaReconcileMemo = reduceResult.mediaReconcileMemo,
                         reduceResult = reduceResult,
                     )
                 }.mapNotNull { accumulator -> accumulator.reduceResult }
+                .flowOn(coreDeps.reducerDispatcher)
                 .shareIn(
                     scope = viewModelScope,
                     started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
@@ -353,7 +359,7 @@ class ChatViewModel
                 state.copy(pendingNotices = notices)
             }.stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(SUBSCRIBE_TIMEOUT_MS),
+                started = ResettingWhileSubscribedSharingStarted(SUBSCRIBE_TIMEOUT_MS),
                 initialValue = ChatUiState(),
             )
 
@@ -395,8 +401,29 @@ class ChatViewModel
         }
     }
 
+/**
+ * WhileSubscribed variant that resets the replay cache on stop.
+ * After the stop timeout, the StateFlow returns to its initial value.
+ * A stale configured claim must not survive a long unsubscribe.
+ */
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+private class ResettingWhileSubscribedSharingStarted(
+    private val stopTimeoutMillis: Long,
+) : SharingStarted {
+    override fun command(subscriptionCount: StateFlow<Int>): Flow<SharingCommand> =
+        subscriptionCount.mapLatest { count ->
+            if (count > 0) {
+                SharingCommand.START
+            } else {
+                delay(stopTimeoutMillis)
+                SharingCommand.STOP_AND_RESET_REPLAY_CACHE
+            }
+        }
+}
+
 private data class ReduceAccumulator(
     val hapticState: ChatUiStateReducer.HapticReducerState = ChatUiStateReducer.HapticReducerState(),
+    val mediaReconcileMemo: ChatUiStateReducer.MediaReconcileMemo = ChatUiStateReducer.MediaReconcileMemo(),
     val reduceResult: ChatUiStateReducer.ReduceResult? = null,
 )
 
@@ -420,6 +447,7 @@ internal data class ChatUiCombineInputs(
 private fun buildReduceParams(
     inputs: ChatUiCombineInputs,
     hapticState: ChatUiStateReducer.HapticReducerState,
+    mediaReconcileMemo: ChatUiStateReducer.MediaReconcileMemo,
 ): ChatUiStateReducer.ReduceParams {
     val uiInputs = inputs.inputsWithPolicy.inputs
     return ChatUiStateReducer.ReduceParams(
@@ -450,6 +478,7 @@ private fun buildReduceParams(
         dictationNotices = uiInputs.dictationNotices,
         hasLiveVoiceProviderAssigned = inputs.hasLiveVoiceProviderAssigned,
         hapticState = hapticState,
+        mediaReconcileMemo = mediaReconcileMemo,
     )
 }
 

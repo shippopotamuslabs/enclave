@@ -1,6 +1,13 @@
 package com.browntowndev.enclave.feature.chat.components.assistantresponse
 
 import kotlin.time.Duration.Companion.seconds
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +58,8 @@ import com.browntowndev.enclave.feature.chat.mapping.streamingThoughtEntryLabel
 import com.browntowndev.enclave.feature.chat.mapping.thoughtEntryLabel
 import com.browntowndev.enclave.feature.chat.mapping.toolsEntryLabel
 
+private const val TURN_ACTIVITY_TOGGLE_ANIMATION_MILLIS = 200
+
 /** Bulb-slot width shared by the header row and the tree indent (ENC-1446). */
 private val bulbSlotWidth = 46.dp
 private val treeStubWidth = 16.dp
@@ -67,8 +76,8 @@ private val treeLineTopOffset =
 private val treeLineBottomInset = 24.dp
 
 /**
- * The one per-turn activity collapsible (ENC-1446): a lightbulb header over
- * the turn's thinking and tool waves in order. Live turns start expanded
+ * The per-run activity collapsible (ENC-1446): a lightbulb header over one
+ * run's thinking and tool waves in order. Live runs start expanded
  * under a "Thinking" header; finished turns start collapsed under the
  * aggregate header. Sub-rows open the existing thinking and tool-call
  * sheets; no new detail surface exists behind this row.
@@ -97,17 +106,35 @@ internal fun TurnActivityCollapsible(
     var expanded by remember(firstOrdinal, args.live) {
         mutableStateOf(args.initiallyExpanded ?: args.live)
     }
+    // Keeps the tree line drawn for the whole exit animation, not only
+    // while [expanded] is true: it drops one animation length after the
+    // collapse starts, when the tree has finished shrinking away.
+    var keepTreeLine by remember(firstOrdinal, args.live) {
+        mutableStateOf(args.initiallyExpanded ?: args.live)
+    }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            keepTreeLine = true
+        } else {
+            delay(TURN_ACTIVITY_TOGGLE_ANIMATION_MILLIS.toLong())
+            keepTreeLine = false
+        }
+    }
     val border = EnclaveThemeAccessor.colors.borderSubtle
     Box(modifier = modifier.fillMaxWidth()) {
-        if (expanded) {
+        if (expanded || keepTreeLine) {
             Canvas(modifier = Modifier.matchParentSize()) {
                 val lineX = (bulbSlotWidth / 2).toPx()
-                drawLine(
-                    color = border,
-                    start = androidx.compose.ui.geometry.Offset(lineX, treeLineTopOffset.toPx()),
-                    end = androidx.compose.ui.geometry.Offset(lineX, size.height - treeLineBottomInset.toPx()),
-                    strokeWidth = 1.dp.toPx(),
-                )
+                val startY = treeLineTopOffset.toPx()
+                val endY = size.height - treeLineBottomInset.toPx()
+                if (endY > startY) {
+                    drawLine(
+                        color = border,
+                        start = androidx.compose.ui.geometry.Offset(lineX, startY),
+                        end = androidx.compose.ui.geometry.Offset(lineX, endY),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+                }
             }
         }
         Column {
@@ -117,7 +144,15 @@ internal fun TurnActivityCollapsible(
                 expanded = expanded,
                 onToggle = { expanded = !expanded },
             )
-            if (expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter =
+                    expandVertically(tween(durationMillis = TURN_ACTIVITY_TOGGLE_ANIMATION_MILLIS)) +
+                        fadeIn(tween(durationMillis = TURN_ACTIVITY_TOGGLE_ANIMATION_MILLIS)),
+                exit =
+                    shrinkVertically(tween(durationMillis = TURN_ACTIVITY_TOGGLE_ANIMATION_MILLIS)) +
+                        fadeOut(tween(durationMillis = TURN_ACTIVITY_TOGGLE_ANIMATION_MILLIS)),
+            ) {
                 TurnActivityTree(
                     summary = args.summary,
                     isPreview = args.isPreview,
@@ -180,13 +215,27 @@ private fun TurnActivityHeader(
             )
         }
         Spacer(modifier = Modifier.width(6.dp))
-        Icon(
-            imageVector = if (expanded) Icons.Filled.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = colors.textMuted,
-            modifier = Modifier.size(18.dp),
-        )
+        TurnActivityChevron(expanded = expanded)
     }
+}
+
+@Composable
+private fun TurnActivityChevron(expanded: Boolean) {
+    val chevronRotation by
+        animateFloatAsState(
+            targetValue = if (expanded) 90f else 0f,
+            animationSpec = tween(durationMillis = TURN_ACTIVITY_TOGGLE_ANIMATION_MILLIS),
+            label = "turnActivityChevronRotation",
+        )
+    Icon(
+        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        contentDescription = null,
+        tint = EnclaveThemeAccessor.colors.textMuted,
+        modifier =
+            Modifier
+                .size(18.dp)
+                .graphicsLayer { rotationZ = chevronRotation },
+    )
 }
 
 @Composable

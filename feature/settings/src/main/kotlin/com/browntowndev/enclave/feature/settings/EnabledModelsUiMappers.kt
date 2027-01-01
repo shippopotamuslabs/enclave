@@ -300,6 +300,12 @@ private fun providedSortableRows(
 ): List<SortableEnabledModelRow> {
     val effectiveIds = enabledState.effectiveEnabledIds(defaultEnabledIds)
     return catalog.map { model ->
+        val isEnabled = model.modelId in effectiveIds
+        val assignedSlots =
+            EnabledModelsPolicy.activeProvidedSlotsForModel(
+                modelId = model.modelId,
+                assignments = defaultModels,
+            )
         SortableEnabledModelRow(
             ui =
                 EnabledModelUi(
@@ -310,16 +316,11 @@ private fun providedSortableRows(
                     priceLabel = formatPriceLabel(model.promptUsdPerMillion, model.completionUsdPerMillion),
                     contextLabel = formatContextLabel(model.contextLength),
                     capabilityLabel = capabilityLabelFor(model.isMultimodal, model.supportsReasoning),
-                    isEnabled = model.modelId in effectiveIds,
+                    isEnabled = isEnabled,
                     allProvidersDown = model.allProvidersDown,
                     requiresDataCollection = model.requiresDataCollection,
-                    assignedSlotLabels =
-                        sortedAssignedSlotLabels(
-                            EnabledModelsPolicy.activeProvidedSlotsForModel(
-                                modelId = model.modelId,
-                                assignments = defaultModels,
-                            ),
-                        ),
+                    assignedSlotLabels = sortedAssignedSlotLabels(assignedSlots),
+                    isToggleDisabled = isEnabled && assignedSlots.isNotEmpty(),
                 ),
             priceSortKey = model.promptUsdPerMillion + model.completionUsdPerMillion,
             contextSortKey = model.contextLength,
@@ -342,6 +343,8 @@ private fun buildByokEnabledModelRows(
 ): List<SortableEnabledModelRow> {
     val effectiveIds = state.effectiveEnabledIds(catalog.map { it.configId }.toSet())
     return catalog.map { entry ->
+        val isEnabled = entry.configId in effectiveIds
+        val assignedSlots = ByokEnabledModelsPolicy.activeApiSlotsForModel(entry.configId, defaultModels)
         SortableEnabledModelRow(
             ui =
                 EnabledModelUi(
@@ -351,11 +354,9 @@ private fun buildByokEnabledModelRows(
                     priceLabel = formatPriceLabel(entry.promptUsdPerMillion, entry.completionUsdPerMillion),
                     contextLabel = formatContextLabel(entry.contextLength),
                     capabilityLabel = if (entry.isMultimodal) "Vision" else "",
-                    isEnabled = entry.configId in effectiveIds,
-                    assignedSlotLabels =
-                        sortedAssignedSlotLabels(
-                            ByokEnabledModelsPolicy.activeApiSlotsForModel(entry.configId, defaultModels),
-                        ),
+                    isEnabled = isEnabled,
+                    assignedSlotLabels = sortedAssignedSlotLabels(assignedSlots),
+                    isToggleDisabled = isEnabled && assignedSlots.isNotEmpty(),
                 ),
             priceSortKey = entry.promptUsdPerMillion + entry.completionUsdPerMillion,
             contextSortKey = entry.contextLength,
@@ -374,6 +375,8 @@ private fun buildLocalEnabledModelRows(
 ): List<SortableEnabledModelRow> {
     val effectiveIds = state.effectiveEnabledIds(catalog.map { it.configId }.toSet())
     return catalog.map { entry ->
+        val isEnabled = entry.configId in effectiveIds
+        val assignedSlots = LocalEnabledModelsPolicy.activeLocalSlotsForModel(entry.configId, defaultModels)
         SortableEnabledModelRow(
             ui =
                 EnabledModelUi(
@@ -383,11 +386,9 @@ private fun buildLocalEnabledModelRows(
                     priceLabel = "",
                     contextLabel = formatContextLabel(entry.contextLength),
                     capabilityLabel = "",
-                    isEnabled = entry.configId in effectiveIds,
-                    assignedSlotLabels =
-                        sortedAssignedSlotLabels(
-                            LocalEnabledModelsPolicy.activeLocalSlotsForModel(entry.configId, defaultModels),
-                        ),
+                    isEnabled = isEnabled,
+                    assignedSlotLabels = sortedAssignedSlotLabels(assignedSlots),
+                    isToggleDisabled = isEnabled && assignedSlots.isNotEmpty(),
                 ),
             // Local rows carry no price, so the price sort key is a tie for
             // every row and the stable sort keeps catalog order.

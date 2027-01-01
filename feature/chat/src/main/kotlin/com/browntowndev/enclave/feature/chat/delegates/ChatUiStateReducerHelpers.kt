@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModeUi
+import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ChatUiState
 import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
@@ -114,11 +115,15 @@ internal fun buildChatUiState(
                         selectedModelOverride = null,
                     )
                 },
-        isChatModelConfigured = params.hasConfiguredChatModel || params.selectedModelOverride != null,
+        chatModelConfiguration =
+            if (params.hasConfiguredChatModel || params.selectedModelOverride != null) {
+                ChatModelConfigurationUi.CONFIGURED
+            } else {
+                ChatModelConfigurationUi.UNCONFIGURED
+            },
         isGlobalInferenceBlocked = params.isGlobalInferenceBlocked,
         hapticResponse = params.settings.hapticResponse,
         responseHapticPhase = hapticResolution.phase,
-        responseHapticPulseKey = hapticResolution.updatedState.responseHapticPulseKey,
         chatId = params.chatId?.value,
         isGenerating = screenActivity.isGenerating,
         canStop = screenActivity.canStop,
@@ -182,10 +187,7 @@ internal fun resolveResponseHapticPhase(
 
     return HapticResolution(
         phase = ResponseHapticPhase.GeneratingBuzz,
-        updatedState =
-            updatedState.copy(
-                responseHapticPulseKey = updatedState.responseHapticPulseKey + 1,
-            ),
+        updatedState = updatedState,
     )
 }
 

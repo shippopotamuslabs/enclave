@@ -179,6 +179,11 @@ class StreamableMarkdownTextRecompositionTest {
         }
 
         composeExtension.runOnIdle { markdown = prefixes.last() }
+        // Streaming appends coalesce (50ms window), so the final prefix may
+        // land after a throttle delay; wait for it instead of asserting instantly.
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension.onAllNodesWithText("val x = 1", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
         composeExtension.onNodeWithText("bold", substring = true).assertExists()
         composeExtension.onNodeWithText("val x = 1", substring = true).assertExists()
         composeExtension.onNodeWithText("End", substring = true).assertExists()

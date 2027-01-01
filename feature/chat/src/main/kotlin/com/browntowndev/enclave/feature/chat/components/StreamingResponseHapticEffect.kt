@@ -17,14 +17,10 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.browntowndev.enclave.feature.chat.ResponseHapticPhase
 
-private val THINKING_PULSE_TIMINGS_MS = longArrayOf(0L, 45L, 130L, 55L, 920L)
-private val THINKING_PULSE_AMPLITUDES = intArrayOf(0, 55, 0, 75, 0)
 private val GENERATING_BUZZ_TIMINGS_MS = longArrayOf(0L, 12L, 48L, 14L, 70L)
 private val GENERATING_BUZZ_AMPLITUDES = intArrayOf(0, 70, 0, 85, 0)
 
 interface StreamingResponseHapticController {
-    fun startThinkingPulse()
-
     fun startGeneratingBuzz()
 
     fun stop()
@@ -34,7 +30,6 @@ interface StreamingResponseHapticController {
 fun StreamingResponseHapticEffect(
     hapticsEnabled: Boolean,
     phase: ResponseHapticPhase,
-    pulseKey: Long = 0L,
     controller: StreamingResponseHapticController = rememberStreamingResponseHapticController(),
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -63,24 +58,58 @@ fun StreamingResponseHapticEffect(
         }
     }
 
-    LaunchedEffect(hapticsEnabled, phase, pulseKey, controller, isForeground) {
-        if (!isForeground) {
-            controller.stop()
-            return@LaunchedEffect
-        }
-        when {
-            !hapticsEnabled -> controller.stop()
-            phase == ResponseHapticPhase.ThinkingPulse -> {
+    // The started guard ensures exactly one buzz plays per GeneratingBuzz
+    // entry. It is tied to the controller: a controller swap starts a fresh
+    // guard, so the new controller may buzz for the ongoing phase.
+    val buzzGuard = remember(controller) { HapticBuzzGuard(previousHapticsEnabled = hapticsEnabled) }
+    LaunchedEffect(hapticsEnabled, phase, controller, isForeground) {
+        applyStreamingHapticPhase(
+            hapticsEnabled = hapticsEnabled,
+            isForeground = isForeground,
+            phase = phase,
+            controller = controller,
+            guard = buzzGuard,
+        )
+    }
+}
+
+/** Per-controller buzz guard: whether the buzz already played, and the last seen enabled flag. */
+private class HapticBuzzGuard(
+    var buzzStarted: Boolean = false,
+    var previousHapticsEnabled: Boolean,
+)
+
+private fun applyStreamingHapticPhase(
+    hapticsEnabled: Boolean,
+    isForeground: Boolean,
+    phase: ResponseHapticPhase,
+    controller: StreamingResponseHapticController,
+    guard: HapticBuzzGuard,
+) {
+    if (!hapticsEnabled) {
+        // Toggling haptics off mid-generation re-arms the guard, so toggling
+        // back on buzzes again. Backgrounding does not reset: returning to
+        // the foreground must not replay the buzz.
+        if (guard.previousHapticsEnabled) guard.buzzStarted = false
+        controller.stop()
+    } else if (!isForeground) {
+        controller.stop()
+    } else {
+        when (phase) {
+            // Thinking never vibrates; stop only so a prior buzz cannot linger.
+            ResponseHapticPhase.ThinkingPulse, ResponseHapticPhase.None -> {
                 controller.stop()
-                controller.startThinkingPulse()
+                guard.buzzStarted = false
             }
-            phase == ResponseHapticPhase.GeneratingBuzz && pulseKey > 0L -> {
-                controller.stop()
-                controller.startGeneratingBuzz()
+            ResponseHapticPhase.GeneratingBuzz -> {
+                if (!guard.buzzStarted) {
+                    controller.startGeneratingBuzz()
+                    guard.buzzStarted = true
+                }
             }
-            else -> controller.stop()
         }
     }
+    guard.previousHapticsEnabled = hapticsEnabled
 }
 
 @Composable
@@ -98,20 +127,11 @@ private class AndroidStreamingResponseHapticController(
         context.getSystemService(VibratorManager::class.java).defaultVibrator
     private var activePattern: ResponseHapticPhase = ResponseHapticPhase.None
 
-    override fun startThinkingPulse() {
-        startPattern(
-            phase = ResponseHapticPhase.ThinkingPulse,
-            timings = THINKING_PULSE_TIMINGS_MS,
-            amplitudes = THINKING_PULSE_AMPLITUDES,
-        )
-    }
-
     override fun startGeneratingBuzz() {
         startPattern(
             phase = ResponseHapticPhase.GeneratingBuzz,
             timings = GENERATING_BUZZ_TIMINGS_MS,
             amplitudes = GENERATING_BUZZ_AMPLITUDES,
-            repeatIndex = NO_REPEAT,
         )
     }
 
@@ -125,18 +145,14 @@ private class AndroidStreamingResponseHapticController(
         phase: ResponseHapticPhase,
         timings: LongArray,
         amplitudes: IntArray,
-        repeatIndex: Int = REPEAT_FROM_START,
     ) {
         if (activePattern == phase) return
         activePattern = phase
-        vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, repeatIndex))
-        if (repeatIndex == NO_REPEAT) {
-            activePattern = ResponseHapticPhase.None
-        }
+        // One-shot: repeat index -1 plays the waveform exactly once.
+        vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, REPEAT_NONE))
     }
 
     private companion object {
-        private const val REPEAT_FROM_START = 0
-        private const val NO_REPEAT = -1
+        private const val REPEAT_NONE = -1
     }
 }

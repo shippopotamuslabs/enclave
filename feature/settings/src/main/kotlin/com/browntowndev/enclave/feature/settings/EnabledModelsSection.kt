@@ -57,8 +57,14 @@ private enum class EnabledModelsActiveSheet {
     SORT,
 }
 
-// Cloud/Media refresh failures must not render on BYOK or Local surfaces; only toggle blocks show there.
+// Toggle blocks render above the scrolling list on every tab (ENC-1459):
+// a block set while tapped deep in Browse must stay visible without
+// scrolling back to the top. Refresh failures keep their Cloud/Media
+// header placement and never render on BYOK or Local surfaces.
 internal fun EnabledModelsBlockedReason?.toggleBlockedMessage(): String? = (this as? EnabledModelsBlockedReason.ToggleBlocked)?.message
+
+internal fun EnabledModelsBlockedReason?.refreshFailedMessage(): String? =
+    (this as? EnabledModelsBlockedReason.RefreshFailed)?.displayText
 
 internal fun enabledModelsEmptyText(
     state: EnabledModelsUiState,
@@ -163,6 +169,14 @@ internal fun EnabledModelsList(
             onOptionSelected = { index -> actions.onSourceTabChange(sourceTabs[index]) },
             modifier = Modifier.fillMaxWidth(),
         )
+        state.blockedMessage.toggleBlockedMessage()?.let { blockedMessage ->
+            EnabledModelsCatalogHeaderBlock(
+                headerLabel = null,
+                partnerLine = null,
+                blockedMessage = blockedMessage,
+                onRefreshClick = null,
+            )
+        }
         when (state.sourceTab) {
             EnabledModelsSourceTabUi.ENCLAVE_CLOUD ->
                 EnclaveCloudModelsTab(
@@ -240,7 +254,7 @@ private fun LazyListScope.cloudTabItems(
         EnabledModelsCatalogHeaderBlock(
             headerLabel = state.builtAtMillis?.let { formatEnabledModelsLastFetched(it, lastFetchedZone) },
             partnerLine = ENABLED_MODELS_PARTNER_LINE,
-            blockedMessage = state.blockedMessage?.displayText,
+            blockedMessage = state.blockedMessage.refreshFailedMessage(),
             onRefreshClick = actions.onRefreshCatalog,
         )
     }
@@ -325,7 +339,7 @@ private fun LazyListScope.mediaTabItems(
         EnabledModelsCatalogHeaderBlock(
             headerLabel = "Model catalog",
             partnerLine = ENABLED_MODELS_MEDIA_PARTNER_LINE,
-            blockedMessage = state.blockedMessage?.displayText,
+            blockedMessage = state.blockedMessage.refreshFailedMessage(),
             onRefreshClick = actions.onRetryProvidedMediaCatalog,
         )
     }
@@ -426,7 +440,7 @@ private fun LazyListScope.sourceTabItems(
         EnabledModelsSourceTabUi.ENCLAVE_CLOUD -> error("Enclave Cloud does not use the source tab items.")
         EnabledModelsSourceTabUi.MEDIA -> error("Media does not use the source tab items.")
     }
-    sourcePinnedItems(state = state, section = section, keyPrefix = keyPrefix, onToggle = onToggle)
+    sourcePinnedItems(section = section, keyPrefix = keyPrefix, onToggle = onToggle)
     item(key = "${keyPrefix}browse-header") {
         EnabledModelsCountSectionHeader(title = "All models", count = section.totalCount)
     }
@@ -462,21 +476,10 @@ private fun LazyListScope.sourceTabItems(
 }
 
 private fun LazyListScope.sourcePinnedItems(
-    state: EnabledModelsUiState,
     section: EnabledModelsSectionRowsUi,
     keyPrefix: String,
     onToggle: (String, Boolean) -> Unit,
 ) {
-    state.blockedMessage.toggleBlockedMessage()?.let { blockedMessage ->
-        item(key = "${keyPrefix}blocked") {
-            EnabledModelsCatalogHeaderBlock(
-                headerLabel = null,
-                partnerLine = null,
-                blockedMessage = blockedMessage,
-                onRefreshClick = null,
-            )
-        }
-    }
     modelSection(
         header =
             EnabledModelsSectionHeader(
@@ -498,16 +501,29 @@ private fun EnabledModelsLocalOnlyList(
     onEnabledOnlyChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyColumn(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
-        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
+        verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s16),
     ) {
-        localOnlyTabItems(
-            state = state,
-            onToggleLocalModelEnabled = onToggleLocalModelEnabled,
-            onEnabledOnlyChange = onEnabledOnlyChange,
-        )
+        state.blockedMessage.toggleBlockedMessage()?.let { blockedMessage ->
+            EnabledModelsCatalogHeaderBlock(
+                headerLabel = null,
+                partnerLine = null,
+                blockedMessage = blockedMessage,
+                onRefreshClick = null,
+            )
+        }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(bottom = ShippopotamusSpacing.s24),
+            verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12),
+        ) {
+            localOnlyTabItems(
+                state = state,
+                onToggleLocalModelEnabled = onToggleLocalModelEnabled,
+                onEnabledOnlyChange = onEnabledOnlyChange,
+            )
+        }
     }
 }
 
@@ -516,16 +532,6 @@ private fun LazyListScope.localOnlyTabItems(
     onToggleLocalModelEnabled: (String, Boolean) -> Unit,
     onEnabledOnlyChange: (Boolean) -> Unit,
 ) {
-    state.blockedMessage.toggleBlockedMessage()?.let { blockedMessage ->
-        item(key = "local-blocked") {
-            EnabledModelsCatalogHeaderBlock(
-                headerLabel = null,
-                partnerLine = null,
-                blockedMessage = blockedMessage,
-                onRefreshClick = null,
-            )
-        }
-    }
     modelSection(
         header =
             EnabledModelsSectionHeader(

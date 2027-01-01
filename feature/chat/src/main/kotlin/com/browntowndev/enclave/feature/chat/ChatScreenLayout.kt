@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -99,6 +100,12 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
     onShieldTap: () -> Unit,
     callbacks: ChatMessageCallbacks,
 ) {
+    val turnErrorsByMessageId =
+        remember(uiState.pendingNotices) {
+            uiState.pendingNotices
+                .mapNotNull { notice -> notice.targetMessageId?.let { it to notice.toRowUi() } }
+                .toMap()
+        }
     // Message area — shrinks via weight(1f) when keyboard opens.
     // Under the glazed overlay the list's top content padding grows
     // by the measured chrome clearance so the first row rests below
@@ -113,7 +120,8 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
             isPlayingTts = uiState.isPlayingTts,
             isLoadingTts = uiState.isLoadingTts,
             isPausedTts = uiState.isPausedTts,
-            isChatModelConfigured = uiState.isChatModelConfigured || uiState.isReadOnly,
+            chatModelConfiguration =
+                if (uiState.isReadOnly) ChatModelConfigurationUi.CONFIGURED else uiState.chatModelConfiguration,
             chatMode = uiState.selectedMode,
             onEditMessage = callbacks.onEditMessage,
             onPlayAudio = callbacks.onPlayAudio,
@@ -124,10 +132,7 @@ internal fun androidx.compose.foundation.layout.ColumnScope.ChatMessageArea(
             onNavigateToSettings = callbacks.onNavigateToSettings,
             onStatsClick = callbacks.onStatsClick,
             onCouncilSeatClick = callbacks.onCouncilSeatClick,
-            turnErrorsByMessageId =
-                uiState.pendingNotices
-                    .mapNotNull { notice -> notice.targetMessageId?.let { it to notice.toRowUi() } }
-                    .toMap(),
+            turnErrorsByMessageId = turnErrorsByMessageId,
             onTurnErrorAction = callbacks.onTurnErrorAction,
             onTurnErrorDismiss = callbacks.onTurnErrorDismiss,
             queuedSteers = uiState.queuedSteers,
@@ -220,8 +225,11 @@ internal fun ChatInputDock(
             isGenerating = chatInputDockArgs.uiState.isGenerating,
             canStop = chatInputDockArgs.uiState.canStop,
             isGlobalInferenceBlocked =
-                chatInputDockArgs.uiState.isGlobalInferenceBlocked || !chatInputDockArgs.uiState.isChatModelConfigured,
-            isLiveVoiceEnabled = chatInputDockArgs.uiState.hasLiveVoiceProviderAssigned && chatInputDockArgs.uiState.isChatModelConfigured,
+                chatInputDockArgs.uiState.isGlobalInferenceBlocked ||
+                    chatInputDockArgs.uiState.chatModelConfiguration != ChatModelConfigurationUi.CONFIGURED,
+            isLiveVoiceEnabled =
+                chatInputDockArgs.uiState.hasLiveVoiceProviderAssigned &&
+                    chatInputDockArgs.uiState.chatModelConfiguration == ChatModelConfigurationUi.CONFIGURED,
             onInputChange = chatInputDockArgs.onInputChange,
             onSend = chatInputDockArgs.onSendMessage,
             onStopGenerating = chatInputDockArgs.onStopGenerating,

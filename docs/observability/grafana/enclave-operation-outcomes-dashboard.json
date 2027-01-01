@@ -1,7 +1,7 @@
 {
   "uid": "enclave-operation-outcomes",
   "apiVersion": "v2",
-  "version": 6,
+  "version": 7,
   "updated": "2026-12-29T22:00:10.000Z",
   "dashboard": {
     "annotations": [
@@ -48,7 +48,7 @@
                       "kind": "DataQuery",
                       "spec": {
                         "projectId": "enclave-497101",
-                        "queryText": "jsonPayload.event=\"otel_proxy_gate_rejected\""
+                        "queryText": "jsonPayload.event=\"otel_proxy_gate_rejected\" AND (jsonPayload.status=401 OR jsonPayload.status=403)"
                       },
                       "version": "v0"
                     },
@@ -60,10 +60,180 @@
               "transformations": []
             }
           },
-          "description": "Count of otelProxy gate rejections (event otel_proxy_gate_rejected) in the dashboard time window, from server logs only. Any count above 0 means client telemetry was rejected at otelProxy during this window: Operation Outcomes panels below may be blind for that period. Source: server logs (otel_proxy_gate_rejected), not client telemetry. 0 is the healthy state; 1 or more reads red.",
+          "description": "TRUE LOSS only: count of otelProxy gate rejections with status 401 (unauthenticated) or 403 (not entitled) in the dashboard time window, from server logs only (event otel_proxy_gate_rejected, jsonPayload.status). These rejections drop the upload: any count above 0 means client telemetry was lost at otelProxy in that window and the panels below may be blind for that period. 429 rate-limit rejections are retryable, not loss, so they are excluded here; see the adjacent 429 stat panel (id 1331) for those. Source: server logs, not client telemetry. 0 is the healthy state; 1 or more reads red.",
           "id": 1330,
           "links": [],
-          "title": "Telemetry ingestion rejections in window (server logs)",
+          "title": "Telemetry ingestion true loss in window — 401/403 (server logs)",
+          "vizConfig": {
+            "group": "stat",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "decimals": 0,
+                  "mappings": [],
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "red",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  "unit": "short"
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "count"
+                  ],
+                  "fields": "timestamp",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "auto",
+                "wideLayout": true
+              }
+            },
+            "version": "13.4.0-48246500147"
+          }
+        }
+      },
+      "otel-rejections-429-stat": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_GOOGLE_CLOUD_LOGGING}"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "projectId": "enclave-497101",
+                        "queryText": "jsonPayload.event=\"otel_proxy_gate_rejected\" AND jsonPayload.status=429"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Retryable rate-limit rejections only: count of otelProxy gate rejections with status 429 (resource-exhausted) in the dashboard time window, from server logs only (event otel_proxy_gate_rejected, jsonPayload.status). A 429 rejects the upload now but the client retries later, so this is delay, not loss; it is excluded from the adjacent true-loss stat (id 1330, 401/403). A rising 429 count still matters: it means uploads bunched up at the per-user rate limit and the panels below lag for that period. The per-user limit was raised 60 to 600 requests/hour (functions/src/security/callableGuard.ts OTEL_PROXY_RATE_LIMIT, landed with this spec change), so 429s after that change mean a much heavier sender than before. 0 is the healthy state; 1 or more reads red. Source: server logs, not client telemetry.",
+          "id": 1331,
+          "links": [],
+          "title": "Telemetry rate-limit rejections in window — 429 retryable (server logs)",
+          "vizConfig": {
+            "group": "stat",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "color": {
+                    "mode": "thresholds"
+                  },
+                  "decimals": 0,
+                  "mappings": [],
+                  "thresholds": {
+                    "mode": "absolute",
+                    "steps": [
+                      {
+                        "color": "green",
+                        "value": null
+                      },
+                      {
+                        "color": "red",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  "unit": "short"
+                },
+                "overrides": []
+              },
+              "options": {
+                "colorMode": "value",
+                "graphMode": "none",
+                "justifyMode": "auto",
+                "orientation": "auto",
+                "percentChangeColorMode": "standard",
+                "reduceOptions": {
+                  "calcs": [
+                    "count"
+                  ],
+                  "fields": "timestamp",
+                  "values": false
+                },
+                "showPercentChange": false,
+                "textMode": "auto",
+                "wideLayout": true
+              }
+            },
+            "version": "13.4.0-48246500147"
+          }
+        }
+      },
+      "otel-forward-failed-stat": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_GOOGLE_CLOUD_LOGGING}"
+                      },
+                      "group": "googlecloud-logging-datasource",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "projectId": "enclave-497101",
+                        "queryText": "jsonPayload.event=\"otel_proxy_forward_failed\""
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": []
+            }
+          },
+          "description": "Proxy upstream failures (the 502 blind spot): count of otel_proxy_forward_failed events in the dashboard time window, from server logs only. otelProxy returns a generic 502 to the client for every forward failure, so without this panel a total upload outage reads as silence below. Each log line carries jsonPayload.failureClass (endpoint_not_configured, instance_id_not_configured, upstream_request_failed, upstream_error_status, drop_counter_error_status, drop_counter_request_failed) and jsonPayload.upstreamStatus when the upstream answered; the Cloud Logging query returns raw rows, so split by jsonPayload.failureClass + jsonPayload.upstreamStatus at apply time via labelsToFields + Group by, exactly as the server-logs ENC-1330 panels do. Any count above 0 means accepted telemetry failed to reach Grafana Cloud in that window. 0 is the healthy state; 1 or more reads red. Source: server logs, not client telemetry.",
+          "id": 1332,
+          "links": [],
+          "title": "Telemetry upstream forward failures in window — proxy 502 (server logs)",
           "vizConfig": {
             "group": "stat",
             "kind": "VizConfig",
@@ -487,6 +657,123 @@
           }
         }
       },
+      "outbox-dropped-table": {
+        "kind": "Panel",
+        "spec": {
+          "data": {
+            "kind": "QueryGroup",
+            "spec": {
+              "queries": [
+                {
+                  "kind": "PanelQuery",
+                  "spec": {
+                    "hidden": false,
+                    "query": {
+                      "datasource": {
+                        "name": "${DS_PROMETHEUS}"
+                      },
+                      "group": "prometheus",
+                      "kind": "DataQuery",
+                      "spec": {
+                        "expr": "sum by (drop_reason, drop_source) (increase(enclave_telemetry_outbox_dropped_total[$__range]))",
+                        "format": "table",
+                        "queryType": "instant"
+                      },
+                      "version": "v0"
+                    },
+                    "refId": "A"
+                  }
+                }
+              ],
+              "queryOptions": {},
+              "transformations": [
+                {
+                  "group": "organize",
+                  "kind": "Transformation",
+                  "spec": {
+                    "options": {
+                      "excludeByName": {
+                        "Time": true
+                      },
+                      "indexByName": {
+                        "Value #A": 2,
+                        "drop_reason": 1,
+                        "drop_source": 0
+                      },
+                      "renameByName": {
+                        "Value": "Drops",
+                        "Value #A": "Drops",
+                        "drop_reason": "Drop reason",
+                        "drop_source": "Drop source"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Stale outbox drops (the silent-drop blind spot): records dropped because they were older than the 7-day Loki horizon, counted by drop_reason and drop_source (client or proxy) over the selected range. Instrument: enclave.telemetry.outbox.dropped (OTLP attrs drop.reason, drop.source), emitted by both the client upload adapter and otelProxy. UNVERIFIED LIVE: the Mimir series name enclave_telemetry_outbox_dropped_total and the sanitized label names drop_reason/drop_source are assumed from the usual dots-to-underscores plus _total-suffix sanitization and have not been confirmed in Explore yet; if the panel is empty, search Mimir for enclave_telemetry_outbox_dropped before trusting a zero. No alert rule covers this series yet for the same reason.",
+          "id": 1333,
+          "links": [],
+          "title": "Telemetry outbox stale drops by reason and source",
+          "vizConfig": {
+            "group": "table",
+            "kind": "VizConfig",
+            "spec": {
+              "fieldConfig": {
+                "defaults": {
+                  "custom": {
+                    "align": "auto",
+                    "cellOptions": {
+                      "type": "auto"
+                    }
+                  }
+                },
+                "overrides": [
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "Drops"
+                    },
+                    "properties": [
+                      {
+                        "id": "decimals",
+                        "value": 0
+                      },
+                      {
+                        "id": "color",
+                        "value": {
+                          "fixedColor": "orange",
+                          "mode": "fixed"
+                        }
+                      },
+                      {
+                        "id": "custom.cellOptions",
+                        "value": {
+                          "mode": "basic",
+                          "type": "gauge"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              "options": {
+                "cellHeight": "sm",
+                "showHeader": true,
+                "sortBy": [
+                  {
+                    "desc": true,
+                    "displayName": "Drops"
+                  }
+                ],
+                "zebraStriping": true
+              }
+            },
+            "version": ""
+          }
+        }
+      },
       "panel-100": {
         "kind": "Panel",
         "spec": {
@@ -529,7 +816,7 @@
                   "language": "plaintext",
                   "showLineNumbers": false
                 },
-                "content": "## Enclave operation outcomes\n\nSource instrument (OTLP): `enclave.operation.outcomes` counter, attrs `operation.name`, `operation.outcome`, `enclave.failure.class`, `error.type` only (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`). Successes carry no failure labels.\n\n**Assumed Mimir name (VERIFY on import, see README):** `enclave_operation_outcomes_total` with labels `operation_name`, `operation_outcome`, `enclave_failure_class`, `error_type` (dots to underscores, `_total` suffix on the counter). If Explore shows the series without `_total`, find-and-replace in every panel and alert before saving.\n\n- **Expected** ratio/rate = handled failure outcomes. Regression signal: route to a Linear issue, do not page unless the ratio is extreme.\n- **Exceptional** rate (`enclave_failure_class=\"exceptional\"` only) = paging-grade signal, kept in its own panel on purpose.\n- Loki panels are support lookup by `correlation.id` (Ref code) or `session.id`; they assume OTLP log attributes arrive as Loki structured metadata with dots sanitized to underscores, and stream selector `{service_name=\"enclave\"}`. Adjust the selector if Explore shows different stream labels.\n\nThresholds shown (5% yellow / 20% red) mirror the alert defaults and are TUNABLE, not measured SLOs.\n\nIf the top stat panel (Telemetry ingestion rejections in window) is above 0, client telemetry was rejected at otelProxy during this window and the panels below may be blind for that period.",
+                "content": "## Enclave operation outcomes\n\nSource instrument (OTLP): `enclave.operation.outcomes` counter, attrs `operation.name`, `operation.outcome`, `enclave.failure.class`, `error.type` only (`OtelTelemetryEmitter.OPERATION_OUTCOMES_INSTRUMENT`). Successes carry no failure labels.\n\n**Assumed Mimir name (VERIFY on import, see README):** `enclave_operation_outcomes_total` with labels `operation_name`, `operation_outcome`, `enclave_failure_class`, `error_type` (dots to underscores, `_total` suffix on the counter). If Explore shows the series without `_total`, find-and-replace in every panel and alert before saving.\n\n- **Expected** ratio/rate = handled failure outcomes. Regression signal: route to a Linear issue, do not page unless the ratio is extreme.\n- **Exceptional** rate (`enclave_failure_class=\"exceptional\"` only) = paging-grade signal, kept in its own panel on purpose.\n- Loki panels are support lookup by `correlation.id` (Ref code) or `session.id`; they assume OTLP log attributes arrive as Loki structured metadata with dots sanitized to underscores, and stream selector `{service_name=\"enclave\"}`. Adjust the selector if Explore shows different stream labels.\n\nThresholds shown (5% yellow / 20% red) mirror the alert defaults and are TUNABLE, not measured SLOs.\n\nIf the top true-loss stat panel (401/403) is above 0, client telemetry was lost at otelProxy during this window and the panels below may be blind for that period. The adjacent 429 stat counts retryable rate-limit rejections (delay, not loss), and the forward-failure stat counts proxy 502s where accepted telemetry never reached Grafana Cloud.",
                 "mode": "markdown",
                 "renderMode": "once"
               }
@@ -1268,8 +1555,34 @@
                   "name": "otel-rejections-stat"
                 },
                 "height": 4,
-                "width": 24,
+                "width": 8,
                 "x": 0,
+                "y": 0
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "otel-rejections-429-stat"
+                },
+                "height": 4,
+                "width": 8,
+                "x": 8,
+                "y": 0
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
+                  "name": "otel-forward-failed-stat"
+                },
+                "height": 4,
+                "width": 8,
+                "x": 16,
                 "y": 0
               }
             },
@@ -1291,7 +1604,7 @@
               "spec": {
                 "element": {
                   "kind": "ElementReference",
-                  "name": "panel-1"
+                  "name": "outbox-dropped-table"
                 },
                 "height": 8,
                 "width": 24,
@@ -1304,7 +1617,7 @@
               "spec": {
                 "element": {
                   "kind": "ElementReference",
-                  "name": "panel-2"
+                  "name": "panel-1"
                 },
                 "height": 8,
                 "width": 24,
@@ -1317,7 +1630,7 @@
               "spec": {
                 "element": {
                   "kind": "ElementReference",
-                  "name": "panel-3"
+                  "name": "panel-2"
                 },
                 "height": 8,
                 "width": 24,
@@ -1330,7 +1643,7 @@
               "spec": {
                 "element": {
                   "kind": "ElementReference",
-                  "name": "panel-4"
+                  "name": "panel-3"
                 },
                 "height": 8,
                 "width": 24,
@@ -1343,12 +1656,25 @@
               "spec": {
                 "element": {
                   "kind": "ElementReference",
+                  "name": "panel-4"
+                },
+                "height": 8,
+                "width": 24,
+                "x": 0,
+                "y": 40
+              }
+            },
+            {
+              "kind": "GridLayoutItem",
+              "spec": {
+                "element": {
+                  "kind": "ElementReference",
                   "name": "failures-over-time"
                 },
                 "height": 9,
                 "width": 24,
                 "x": 0,
-                "y": 40
+                "y": 48
               }
             },
             {
@@ -1361,7 +1687,7 @@
                 "height": 8,
                 "width": 24,
                 "x": 0,
-                "y": 49
+                "y": 57
               }
             },
             {
@@ -1374,7 +1700,7 @@
                 "height": 10,
                 "width": 24,
                 "x": 0,
-                "y": 57
+                "y": 65
               }
             },
             {
@@ -1387,7 +1713,7 @@
                 "height": 10,
                 "width": 12,
                 "x": 0,
-                "y": 67
+                "y": 75
               }
             },
             {
@@ -1400,7 +1726,7 @@
                 "height": 10,
                 "width": 12,
                 "x": 12,
-                "y": 67
+                "y": 75
               }
             }
           ]

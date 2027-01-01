@@ -41,21 +41,25 @@ class NativeLocalImageGenRuntime
         private val trimExecutor = Executors.newSingleThreadExecutor()
 
         init {
-            LocalImageGenNative.nativeInit(
-                nativeLibraryDir = context.applicationInfo.nativeLibraryDir,
-                qnnRuntimeDir = qnnRuntime.directory.absolutePath,
-            )
+            if (LocalImageGenNative.isLoaded) {
+                LocalImageGenNative.nativeInit(
+                    nativeLibraryDir = context.applicationInfo.nativeLibraryDir,
+                    qnnRuntimeDir = qnnRuntime.directory.absolutePath,
+                )
+            }
             context.registerComponentCallbacks(this)
         }
 
-        fun probe(backend: LocalImageGenerationBackendKind): Int =
-            when (backend) {
+        fun probe(backend: LocalImageGenerationBackendKind): Int {
+            if (!LocalImageGenNative.isLoaded) return 0
+            return when (backend) {
                 LocalImageGenerationBackendKind.QNN_NPU -> LocalImageGenNative.nativeProbeQnn()
                 LocalImageGenerationBackendKind.CPU_MNN -> LocalImageGenNative.nativeProbeMnn()
                 LocalImageGenerationBackendKind.GPU_EXPERIMENTAL,
                 LocalImageGenerationBackendKind.NONE,
                 -> 0
             }
+        }
 
         fun ensureQnnRuntimeForModel(modelId: LocalImageGenerationModelId) {
             if (qnnRuntime.usesJniLibs) {
@@ -75,14 +79,19 @@ class NativeLocalImageGenRuntime
         }
 
         fun cancel() {
-            LocalImageGenNative.nativeCancel()
+            if (LocalImageGenNative.isLoaded) {
+                LocalImageGenNative.nativeCancel()
+            }
         }
 
         /** Error text from the most recent failed generate call, or null after success. */
-        fun lastGenerationError(): String? =
-            LocalImageGenNative.nativeGetLastGenerationError()?.takeIf { it.isNotBlank() }
+        fun lastGenerationError(): String? {
+            if (!LocalImageGenNative.isLoaded) return "Native image generation unavailable on this device"
+            return LocalImageGenNative.nativeGetLastGenerationError()?.takeIf { it.isNotBlank() }
+        }
 
         fun currentGenerationProgress(): Pair<Int, Int>? {
+            if (!LocalImageGenNative.isLoaded) return null
             val values = LocalImageGenNative.nativeGetGenerationProgress() ?: return null
             if (values.size < 2) return null
             val total = values[1]
@@ -90,8 +99,9 @@ class NativeLocalImageGenRuntime
             return values[0] to total
         }
 
-        fun generate(params: NativeImageGenGenerateParams): Int =
-            when (params.backend) {
+        fun generate(params: NativeImageGenGenerateParams): Int {
+            if (!LocalImageGenNative.isLoaded) return -1
+            return when (params.backend) {
                 LocalImageGenerationBackendKind.QNN_NPU ->
                     LocalImageGenNative.nativeGenerateQnn(
                         params.modelDir,
@@ -130,11 +140,14 @@ class NativeLocalImageGenRuntime
                 LocalImageGenerationBackendKind.NONE,
                 -> -1
             }
+        }
 
         override fun onTrimMemory(level: Int) {
             // ComponentCallbacks2 runs on the main thread; native trim must not block on generation.
             trimExecutor.execute {
-                LocalImageGenNative.nativeOnTrimMemory(level)
+                if (LocalImageGenNative.isLoaded) {
+                    LocalImageGenNative.nativeOnTrimMemory(level)
+                }
             }
         }
 

@@ -3,11 +3,13 @@ package com.browntowndev.enclave.core.infrastructure.data.inference
 import ai.onnxruntime.OnnxTensor
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import android.os.Build
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.repository.UtilityModelFilePort
 import com.browntowndev.enclave.core.infrastructure.data.tokenizer.KotlinWordPieceTokenizer
 import com.browntowndev.enclave.domain.model.config.UtilityType
 import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
+import com.browntowndev.enclave.domain.model.inference.UtilityOnnxRuntimeRequirements
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -24,6 +26,16 @@ class MiniLMEmbeddingEngine
     constructor(
         private val utilityModelFilePort: UtilityModelFilePort,
     ) : EmbeddingEnginePort {
+        /** Test seam for the ABI gate; production uses `Build.SUPPORTED_ABIS`. */
+        internal constructor(
+            utilityModelFilePort: UtilityModelFilePort,
+            supportedAbisProvider: () -> List<String>,
+        ) : this(utilityModelFilePort) {
+            this.supportedAbisProvider = supportedAbisProvider
+        }
+
+        private var supportedAbisProvider: () -> List<String> = { Build.SUPPORTED_ABIS.toList() }
+
         private companion object {
             const val EMBEDDING_DIMENSION = 384
         }
@@ -36,6 +48,15 @@ class MiniLMEmbeddingEngine
         private suspend fun ensureInitialized() =
             mutex.withLock {
                 if (session != null) return@withLock
+
+                // Unsupported ABI (e.g. x86_64 emulator): fail exactly like a
+                // missing model so every caller keeps its existing fallback.
+                val supportedAbis = supportedAbisProvider()
+                if (!UtilityOnnxRuntimeRequirements.isSupportedAbi(supportedAbis)) {
+                    throw EmbeddingModelNotReadyException(
+                        "Utility ONNX unsupported on this ABI $supportedAbis",
+                    )
+                }
 
                 val modelPath =
                     utilityModelFilePort.resolveUtilityModelPath(UtilityType.ONNX_MODEL)

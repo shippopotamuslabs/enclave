@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.remote.telemetry
 
+import com.browntowndev.enclave.application.port.telemetry.TelemetryCorrelationContext
 import com.browntowndev.enclave.core.infrastructure.data.FakeTelemetryEventDao
 import com.browntowndev.enclave.core.infrastructure.data.local.TelemetryEventEntity
+import com.browntowndev.enclave.core.testing.FakeTelemetryCorrelationProvider
 import com.browntowndev.enclave.core.testing.withRecordingDebugLog
 import com.browntowndev.enclave.domain.util.Clock
 import kotlinx.coroutines.test.runTest
@@ -138,6 +140,37 @@ class TelemetryUploadAdapterTest {
                 assertEquals(listOf(listOf(fresh)), otlp.uploadedBatches)
                 assertTrue(logging.warningCalls.any { it.second.contains("Failed to record stale drop counter") })
             }
+        }
+
+    @Test
+    fun `fresh rows are retained when the SDK is not registered`() =
+        runTest {
+            val dao = FakeTelemetryEventDao()
+            val fresh = entity("fresh-retained", nowMs - 5_000L)
+            dao.pendingUploadsQueue.addLast(listOf(fresh))
+            // Real emitter with default (global) providers: no SDK is
+            // registered in this JVM, so the upload must fail and the
+            // adapter must retain the row instead of marking it uploaded.
+            val emitter =
+                OtelTelemetryEmitter(
+                    tokenCache = FirebaseIdTokenCache(FirebaseIdTokenProvider { "cached-token" }),
+                    correlationProvider =
+                        FakeTelemetryCorrelationProvider(
+                            TelemetryCorrelationContext(
+                                sessionId = "session-test-1",
+                                installIdHash = "install-hash-test-1",
+                                appVersion = "1.2.3-test",
+                            ),
+                        ),
+                )
+            val otlp = TelemetryOtlpClientImpl(emitter)
+
+            val result = TelemetryUploadAdapter(dao, otlp, clock).uploadPending()
+
+            assertTrue(result.isFailure)
+            assertTrue(dao.markUploadedCalls.isEmpty())
+            assertEquals(0, dao.deleteUploadedCallCount)
+            assertTrue(dao.deleteByIdsCalls.isEmpty())
         }
 
     @Test

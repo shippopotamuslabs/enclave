@@ -6,6 +6,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -128,7 +129,7 @@ private fun ChatProviderAuthHost(
 
 // ENC-1437 (LongParameterList, kept): already-grouped nav-callback holder; its 9 navigation lambdas are the distinct destinations ChatRoute dispatches.
 @Suppress("LongParameterList")
-private class ChatRouteNavCallbacks(
+internal class ChatRouteNavCallbacks(
     val onNavigateToHistory: () -> Unit,
     val onShowSnackbar: (message: String, actionLabel: String?, onActionClick: (() -> Unit)?) -> Unit,
     val onNewChat: () -> Unit,
@@ -159,60 +160,89 @@ private fun ChatScreenContent(
     nav: ChatRouteNavCallbacks,
 ) {
     with(viewModel) {
-        val assignment = chatModelAssignment
-        val optionalPack = chatOptionalPackActions
+        val routeActions = rememberChatRouteActions(viewModel, uiState, context, nav)
         Box(modifier = Modifier.fillMaxSize()) {
             ChatScreen(
                 uiState = uiState,
-                onNavigateToHistory = nav.onNavigateToHistory,
-                onNewChat = { chatGenerationActions.createNewChat(); nav.onNewChat() },
-                onSendMessage = { chatGenerationActions.onSendMessage() },
-                onStopGenerating = chatGenerationActions::stopGeneration, onQueuedSteerClick = chatSteerEditor::beginSteerEdit,
-                onSteerEditTextChange = chatSteerEditor::onSteerEditTextChange, onSaveSteerEdit = chatSteerEditor::saveSteerEdit,
-                onCancelSteerEdit = chatSteerEditor::cancelSteerEdit, onRemoveSteerFromQueue = chatSteerEditor::removeSteerFromQueue,
-                onModeChange = chatInputActions::onModeChange,
-                onOtherClick = assignment::onOtherClick, onDismissModelOverrideSheet = assignment::onDismissModelOverrideSheet,
-                onModelOverrideSelected = assignment::onModelOverrideSelected, onInputChange = chatInputActions::onInputChange,
-                onCouncilSeatClick = assignment::onCouncilSeatClick, onDismissCouncilSeatPicker = assignment::onDismissCouncilSeatPicker,
-                onCouncilSeatSelected = assignment::onCouncilSeatSelected,
-                onConfirmSeatDefault = assignment::onConfirmSeatDefault, onDismissSeatDefault = assignment::onDismissSeatDefault,
-                onConfirmSwapDefault = assignment::onConfirmSwapDefault,
-                onDismissSwapDefault = assignment::onDismissSwapDefault,
-                onUndoDictationCleanup = chatInputActions::onUndoDictationCleanup, onEditMessage = chatInputActions::onEditMessage,
-                onPlayAudio = chatVoiceActions::onPlayTts, onPauseAudio = chatVoiceActions::onPauseTts,
-                onImagesSelected = chatInputActions::onImagesSelected, onRemoveImage = chatInputActions::removeImage,
-                onFileSelected = chatInputActions::onFileSelected, onClearFile = chatInputActions::clearSelectedFile,
-                onShieldTap = shieldTapHandler(uiState.isGlobalInferenceBlocked, nav.onShowSnackbar),
-                onMicClick = chatVoiceActions::onMicClick, onStartLiveVoice = chatVoiceActions::onStartLiveVoice,
-                onEndLiveVoice = chatVoiceActions::onEndLiveVoice, onToggleLiveVoiceMute = chatVoiceActions::onToggleMute,
-                onArtifactCardClick = artifactCardClickHandler(nav = nav),
-                onNavigateToStudio = nav.onNavigateToStudio,
-                onShareClick = { chatShareActions.onShareClick(MessageId(it)) },
-                onShareTurn = chatShareActions::onShareTurn, onShareFullChat = chatShareActions::onShareFullChat,
-                onDismissShareSheet = chatShareActions::onDismissShareSheet,
-                onStatsClick = { chatStatsActions.onResponseStatsClick(MessageId(it)) },
-                onViewChatStatsClick = chatStatsActions::onChatStatsClick, onNavigateToSettings = nav.onNavigateToSettings,
-                onTurnErrorAction = { noticeId, action -> handleTurnErrorAction(viewModel, nav, noticeId, action) },
-                onTurnErrorDismiss = chatNoticeActions::dismissChatNoticeCard,
-                onNavigateToWorkbench = { cacSessionActions.onCacWorkbenchClick(nav.onNavigateToWorkbench) },
-                optionalPackActions = InFeatureOptionalPackActions(
-                        onDownload = optionalPack::onDownloadOptionalPack, onDecline = optionalPack::onDeclineOptionalPack,
-                        onRepair = optionalPack::onRepairOptionalPack, onUnassign = optionalPack::onUnassignBrokenOptionalPack,
-                    ),
-                cacSessionActions = chatCacSessionActions(
-                        chatCacSessionActionsArgs = ChatCacSessionActionsArgs(
-                            viewModel = viewModel,
-                            context = context,
-                            getChatId = { uiState.chatId },
-                            onNavigateToWorkingDiff = nav.onNavigateToWorkingDiff,
-                            onNavigateToPullRequest = nav.onNavigateToPullRequest,
-                            onNavigateToWorkbench = nav.onNavigateToWorkbench,
-                            onNavigateToWorkbenchReview = nav.onNavigateToWorkbenchReview,
-                        ),
+                callbacks = routeActions.callbacks,
+                sessionActions =
+                    ChatScreenSessionActions(
+                        cacSessionActions = routeActions.cacSessionActions,
+                        optionalPackActions = routeActions.optionalPackActions,
                     ),
             )
         }
     }
+}
+
+private data class ChatRouteActions(
+    val optionalPackActions: InFeatureOptionalPackActions,
+    val cacSessionActions: CacSessionActions,
+    val callbacks: ChatCallbackHolders,
+)
+
+@Composable
+private fun rememberChatRouteActions(
+    viewModel: ChatViewModel,
+    uiState: ChatUiState,
+    context: android.content.Context,
+    nav: ChatRouteNavCallbacks,
+): ChatRouteActions {
+    val optionalPack = viewModel.chatOptionalPackActions
+    val optionalPackActions =
+        remember(optionalPack) {
+            InFeatureOptionalPackActions(
+                onDownload = optionalPack::onDownloadOptionalPack, onDecline = optionalPack::onDeclineOptionalPack,
+                onRepair = optionalPack::onRepairOptionalPack, onUnassign = optionalPack::onUnassignBrokenOptionalPack,
+            )
+        }
+    val cacSessionActions =
+        remember(
+            viewModel, context, uiState.chatId,
+            nav.onNavigateToWorkingDiff, nav.onNavigateToPullRequest, nav.onNavigateToWorkbench,
+            nav.onNavigateToWorkbenchReview,
+        ) {
+            chatCacSessionActions(
+                chatCacSessionActionsArgs =
+                    ChatCacSessionActionsArgs(
+                        viewModel = viewModel,
+                        context = context,
+                        getChatId = { uiState.chatId },
+                        onNavigateToWorkingDiff = nav.onNavigateToWorkingDiff,
+                        onNavigateToPullRequest = nav.onNavigateToPullRequest,
+                        onNavigateToWorkbench = nav.onNavigateToWorkbench,
+                        onNavigateToWorkbenchReview = nav.onNavigateToWorkbenchReview,
+                    ),
+            )
+        }
+    val shieldTap =
+        remember(uiState.isGlobalInferenceBlocked, nav.onShowSnackbar) {
+            shieldTapHandler(uiState.isGlobalInferenceBlocked, nav.onShowSnackbar)
+        }
+    val artifactCardClick =
+        remember(nav.onNavigateToLibraryItem) { artifactCardClickHandler(nav.onNavigateToLibraryItem) }
+    // Callback holders are built once here at the route boundary, keyed on
+    // the stable delegates and the nav lambdas they capture; ChatScreen
+    // receives the holders as-is.
+    val assignment = viewModel.chatModelAssignment
+    val holders =
+        remember(
+            viewModel, cacSessionActions, optionalPackActions, shieldTap, artifactCardClick,
+            nav.onNewChat, nav.onNavigateToStudio, nav.onNavigateToSettings,
+            nav.onNavigateToWorkbench, nav.onNavigateToHistory,
+        ) {
+            ChatCallbackHolders(
+                messageCallbacks = chatMessageCallbacks(viewModel, nav, assignment, artifactCardClick),
+                topBarCallbacks = chatTopBarCallbacks(viewModel, nav, assignment, cacSessionActions),
+                dockCallbacks = chatDockCallbacks(viewModel, shieldTap),
+                overlayCallbacks = chatOverlayCallbacks(viewModel, assignment),
+            )
+        }
+    return ChatRouteActions(
+        optionalPackActions,
+        cacSessionActions,
+        holders,
+    )
 }
 
 private fun shieldTapHandler(
@@ -226,13 +256,13 @@ private fun shieldTapHandler(
 
 // ENC-1089: a Library-linked card deep-links to its Library item.
 private fun artifactCardClickHandler(
-    nav: ChatRouteNavCallbacks,
+    onNavigateToLibraryItem: (String) -> Unit,
 ): (String, ArtifactCardUiModel) -> Unit =
     { _, card ->
-        card.libraryItemId?.let { nav.onNavigateToLibraryItem(it) }
+        card.libraryItemId?.let { onNavigateToLibraryItem(it) }
     }
 
-private fun handleTurnErrorAction(
+internal fun handleTurnErrorAction(
     viewModel: ChatViewModel,
     nav: ChatRouteNavCallbacks,
     noticeId: Long,

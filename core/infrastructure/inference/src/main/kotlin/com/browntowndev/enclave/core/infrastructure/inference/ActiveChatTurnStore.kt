@@ -69,7 +69,7 @@ class ActiveChatTurnStore
             entry.mutex.withLock {
                 // E18 (ENC-1194 slice D): a late non-terminal publish for a
                 // terminal key is dropped and logged, never merged back.
-                if (entry.flow.value.isTerminalSnapshot() && !snapshot.isTerminalSnapshot()) {
+                if (entry.flow.value.isStoreTerminalSnapshot() && !snapshot.isStoreTerminalSnapshot()) {
                     logDrop("publish", key, null)
                     return@withLock
                 }
@@ -78,7 +78,7 @@ class ActiveChatTurnStore
                 // carries every message, so no field merge happens here.
                 val guarded = preserveTerminalMessages(key, entry.flow.value, snapshot)
                 entry.flow.update { guarded }
-                if (entry.flow.value.isTerminalSnapshot()) {
+                if (entry.flow.value.isStoreTerminalSnapshot()) {
                     cleanup.scheduleTerminalCleanup(key, entry)
                 } else {
                     cleanupJobs.remove(key)?.cancel()
@@ -94,7 +94,7 @@ class ActiveChatTurnStore
 
             val entry = entries[key] ?: return
             entry.mutex.withLock {
-                if (entry.flow.value.isTerminalSnapshot()) {
+                if (entry.flow.value.isStoreTerminalSnapshot()) {
                     logDrop("markWebSearchSourcesExtracted", key, null)
                     return@withLock
                 }
@@ -269,7 +269,14 @@ class ActiveChatTurnStore
 
     }
 
-internal fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
+/**
+ * Store guard: true when every stored message settled terminally by
+ * [MessageSnapshot.messageState] alone. Deliberately narrower than the
+ * domain `isTerminalSnapshot`, which also accepts a terminal turn phase
+ * or `isComplete`: the store must only treat entries it holds as closed
+ * once the persisted message state itself is terminal.
+ */
+internal fun AccumulatedMessages?.isStoreTerminalSnapshot(): Boolean =
     this != null &&
         messages.isNotEmpty() &&
         messages.values.all { snapshot ->

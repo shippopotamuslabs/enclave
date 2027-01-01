@@ -230,8 +230,6 @@ private fun SettingsMainSample(
         onConfirmDeleteAllMedia = {},
         onRequestDeleteAllMemories = {},
         onConfirmDeleteAllMemories = {},
-        onRequestDeleteAllArtifacts = {},
-        onConfirmDeleteAllArtifacts = {},
         onRequestDeleteAccount = {},
         onConfirmDeleteAccount = {},
         onDismissDataControlsConfirmation = {},

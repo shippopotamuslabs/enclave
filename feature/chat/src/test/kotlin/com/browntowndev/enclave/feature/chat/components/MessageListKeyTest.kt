@@ -12,6 +12,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.components.messagelist.MessageList
@@ -50,6 +51,7 @@ class MessageListKeyTest {
                             assistantMessage("a1", "Kotlin is a modern JVM language."),
                         ),
                     hasActiveIndicator = false,
+                    chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
                     isPreview = true,
                 )
             }
@@ -73,6 +75,7 @@ class MessageListKeyTest {
                 MessageList(
                     messages = messages,
                     hasActiveIndicator = true,
+                    chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
                     isPreview = true,
                 )
             }
@@ -114,6 +117,7 @@ class MessageListKeyTest {
                 MessageList(
                     messages = messages,
                     hasActiveIndicator = false,
+                    chatModelConfiguration = ChatModelConfigurationUi.CONFIGURED,
                     isPreview = true,
                 )
             }

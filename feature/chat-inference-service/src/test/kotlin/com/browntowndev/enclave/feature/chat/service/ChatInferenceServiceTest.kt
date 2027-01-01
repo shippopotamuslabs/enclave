@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.feature.chat.service
 
+import com.browntowndev.enclave.core.testing.TestClock
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import android.app.NotificationManager
@@ -43,6 +44,7 @@ import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.chat.MessageSnapshot
 import com.browntowndev.enclave.domain.model.chat.MessageState
+import com.browntowndev.enclave.domain.model.chat.SNAPSHOT_COALESCE_WINDOW_MS
 import com.browntowndev.enclave.domain.model.telemetry.SpanKind
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
@@ -115,11 +117,12 @@ class ChatInferenceServiceTest {
     private val getProviderCapabilitiesUseCase = GetProviderCapabilitiesUseCase()
     private val extractedUrlTracker = FakeExtractedUrlTracker()
     private val chatRepository = FakeChatPort()
+    private val turnSessionClock = TestClock()
     private val turnSessionFactory =
         TurnSessionFactory(
             chatPort = chatRepository,
             snapshotPort = activeChatTurnSnapshotPort,
-            clock = SystemClock(),
+            clock = turnSessionClock,
             embeddingEngine = embeddingEnginePort,
             messagePort = messageRepository,
             extractedUrlTracker = extractedUrlTracker,
@@ -266,7 +269,19 @@ class ChatInferenceServiceTest {
     @DisplayName("CIS2: userHasImage emits Processing before stream")
     fun cis2_userHasImageEmitsProcessingBeforeStream() =
         runTest(testDispatcher) {
+            // Hold the stream at the image-processing seam so the test can
+            // advance the shared clock after the start publish claims its
+            // coalescing slot and before the stream runs.
+            val streamGate = CompletableDeferred<Unit>()
+            llm.promptFlowOverride =
+                flow {
+                    streamGate.await()
+                    emit(InferenceEvent.Finished(ModelType.DEFAULT))
+                }
             service.onStartCommand(startIntent(userHasImage = true), 0, 1)
+            runCurrent()
+            turnSessionClock.advanceTime(SNAPSHOT_COALESCE_WINDOW_MS)
+            streamGate.complete(Unit)
             advanceUntilIdle()
 
             val snapshots = assistantSnapshots()
@@ -278,9 +293,16 @@ class ChatInferenceServiceTest {
                 snapshots.first().messageState,
                 "first published state should be EngineLoading from session start",
             )
+            // With the clock advanced past the coalesce window, a
+            // PROCESSING snapshot appears before the terminal COMPLETE one.
+            val processingIndex = snapshots.indexOfFirst { it.messageState == MessageState.PROCESSING }
+            assertTrue(processingIndex >= 0, "expected a PROCESSING snapshot; snapshots=$snapshots")
+            val terminal = snapshots.last()
+            assertTrue(terminal.isComplete, "expected terminal snapshot last; snapshots=$snapshots")
+            assertEquals(MessageState.COMPLETE, terminal.messageState)
             assertTrue(
-                snapshots.any { it.messageState == MessageState.PROCESSING },
-                "expected a Processing state before the stream; snapshots=$snapshots",
+                processingIndex < snapshots.lastIndex,
+                "PROCESSING should appear before the terminal snapshot; snapshots=$snapshots",
             )
         }
 

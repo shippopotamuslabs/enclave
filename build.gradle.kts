@@ -561,6 +561,11 @@ subprojects {
         // own Maven resolver, ignoring Gradle's repositories. Point it at the
         // same Google Maven Central mirror ENC-404 configured for the build so
         // test runs stop failing on Maven Central 429s from shared CI egress.
+        // ENC-1449: pin the test JVM zone so goldens that render a fixed
+        // epoch through ZoneId.systemDefault() formatters do not depend on
+        // the host zone (CI is UTC, goldens were recorded in America/New_York).
+        // Production formatters keep systemDefault(); only test JVMs pin it.
+        systemProperty("user.timezone", "America/New_York")
         systemProperty("robolectric.dependency.repo.id", "google-maven-central")
         systemProperty(
             "robolectric.dependency.repo.url",
