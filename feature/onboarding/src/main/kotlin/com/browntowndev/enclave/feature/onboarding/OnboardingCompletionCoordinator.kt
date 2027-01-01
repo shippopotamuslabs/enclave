@@ -16,6 +16,7 @@ import com.browntowndev.enclave.application.usecase.settings.SetModelEnabledUseC
 import com.browntowndev.enclave.application.usecase.settings.TtsProviderDraft
 import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.config.DefaultModelAssignment
 import com.browntowndev.enclave.domain.model.config.DefaultModelTarget
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterSnapshot
@@ -38,10 +39,18 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Upper bound for the post-seed defaults wait in
  * [OnboardingCompletionCoordinator]. The Room defaults flow re-queries on
- * collection, so the seeded row normally appears immediately; the bound only
- * stops completion from hanging if the emission never arrives.
+ * collection, so the seeded row normally appears immediately. On timeout
+ * completion fails in place (ENC-1455): nothing persists and no
+ * NavigateToChat fires, so the "start chatting" promise cannot land the
+ * user on the model-download screen instead.
  */
 internal const val PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS = 5_000L
+
+/** Save error shown when the bounded Provided-default visibility wait times out (ENC-1455). */
+internal const val PROVIDED_VISIBILITY_TIMEOUT_MESSAGE = "Failed to set up Enclave Cloud. Tap Retry."
+
+/** Save error shown when completion throws outside a handled step (ENC-1455 E1). */
+internal const val COMPLETION_FAILURE_MESSAGE = "Failed to set up Enclave Cloud. Tap Retry."
 
 /**
  * Attempts per completion for the Provided default seed (ENC-1043):
@@ -51,13 +60,43 @@ internal const val PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS = 5_000L
 internal const val PROVIDED_PICK_ATTEMPTS = 2
 
 /**
+ * Visibility wait owed a retry after a timeout (ENC-1455): the seed
+ * write already succeeded, so retry re-runs only this wait for the
+ * recorded pick — never the age/terms saves or a duplicate seed.
+ * RESTORED has no seed write; its retry waits for the synced
+ * Provided assignment on the same defaults flow. A second timeout
+ * clears the pending wait so the next tap re-runs the full
+ * pick/seed path instead of waiting on a stale catalog id.
+ * [matches] is the one canonical visibility predicate per variant;
+ * RestoredProvided mirrors the startup gate in
+ * MainStartupCoordinator (any PROVIDED assignment).
+ */
+private sealed interface PendingVisibility {
+    fun matches(assignments: List<DefaultModelAssignment>): Boolean
+
+    data class Seeded(val catalogId: String) : PendingVisibility {
+        override fun matches(assignments: List<DefaultModelAssignment>): Boolean =
+            assignments.any { assignment ->
+                assignment.modelType == ModelType.DEFAULT &&
+                    assignment.source == ModelSource.PROVIDED &&
+                    assignment.providedModelId == catalogId
+            }
+    }
+
+    data object RestoredProvided : PendingVisibility {
+        override fun matches(assignments: List<DefaultModelAssignment>): Boolean =
+            assignments.any { it.source == ModelSource.PROVIDED }
+    }
+}
+
+/**
  * Completion step for onboarding: age and terms, the Enclave Cloud
  * Provided default seed, deferred TTS and media saves, then the
  * navigate-to-chat event. Extracted from
  * [OnboardingViewModel] so that class stays under the LargeClass threshold.
  */
-// ENC-1438 (LongParameterList): constructor takes the onboarding state flow, event channel, and scope plus confirm-age, automatic-error-tracking, complete-onboarding, TTS/default-model, flow-mode, roster/seed, and entitlement use cases; each is a distinct port wired at the ViewModel provision site
-@Suppress("LongParameterList")
+// ENC-1438 (LongParameterList): constructor takes the onboarding state flow, event channel, and scope plus confirm-age, automatic-error-tracking, complete-onboarding, TTS/default-model, flow-mode, roster/seed, and entitlement use cases; each is a distinct port wired at the ViewModel provision site. ENC-1455 (TooManyFunctions): completion owns the visibility/retry/deferred-save steps in one stateful pending-wait flow; splitting the coordinator would scatter that state across collaborators.
+@Suppress("LongParameterList", "TooManyFunctions")
 internal class OnboardingCompletionCoordinator(
     private val uiState: MutableStateFlow<OnboardingUiState>,
     private val events: Channel<OnboardingEvent>,
@@ -77,6 +116,8 @@ internal class OnboardingCompletionCoordinator(
     private val errorHandler: ViewModelErrorHandler,
     private val currentPlanUi: () -> OnboardingPlanUi = { OnboardingPlanUi.UNKNOWN },
 ) {
+    private var pendingVisibility: PendingVisibility? = null
+
     fun complete() {
         val state = uiState.value
         // Duplicate-tap guard (ENC-1452): a running completion owns
@@ -94,52 +135,136 @@ internal class OnboardingCompletionCoordinator(
         }
         uiState.update { it.copy(isSaving = true, saveError = null) }
 
-        scope.launch {
-            if (state.flowMode == OnboardingFlowModeUi.FULL) {
-                refreshFlowMode()
+        scope.launch { runCompletion(state) }
+    }
+
+    private suspend fun runCompletion(state: OnboardingUiState) {
+        try {
+            val latestState = resolveVisibility(state) ?: return
+            // Retry (ENC-1455): re-apply the tracking toggle from the
+            // latest state before deferred saves; age was saved on the
+            // first attempt and is not re-saved.
+            if (pendingVisibility != null) {
+                setAutomaticErrorTracking(latestState.automaticErrorTrackingEnabled)
             }
-            val latestState = uiState.value
-            // Hard guard (ENC-1451): a FULL-flow completion requires an
-            // entitled reading at save time. Step routing already keeps
-            // completion unreachable while not entitled; this stops a
-            // direct complete call (or a revocation landing mid-save) from
-            // persisting onboardingCompleted. RESTORED is exempt.
-            if (latestState.flowMode == OnboardingFlowModeUi.FULL &&
-                currentPlanUi() != OnboardingPlanUi.ENTITLED
-            ) {
-                uiState.update {
-                    it.copy(isSaving = false, saveError = "Enclave Cloud subscription required")
-                }
-                return@launch
-            }
-
-            confirmAge()
-            setAutomaticErrorTracking(latestState.automaticErrorTrackingEnabled)
-
-            if (!saveCompletionSteps(latestState)) return@launch
-
+            if (!saveDeferredSteps(latestState)) return
+            // Re-check entitlement immediately before persist: a
+            // revocation during the visibility wait fails closed here.
+            if (!requireEntitledForFull(uiState.value)) return
+            pendingVisibility = null
             completeOnboarding()
             uiState.update { it.copy(isSaving = false, saveError = null) }
             events.send(OnboardingEvent.NavigateToChat)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            reportFailure(
+                operationName = "onboarding.completion",
+                userMessage = COMPLETION_FAILURE_MESSAGE,
+                cause = e,
+                devMessage = "onboarding_completion_failed",
+            )
         }
     }
 
-    private suspend fun saveCompletionSteps(latestState: OnboardingUiState): Boolean {
-        if (!seedProvidedDefaultIfEntitled(latestState)) return false
-        if (!saveDeferredTtsIfConfigured(latestState)) return false
-        if (!saveDeferredMediaConfigured(latestState)) return false
-        return true
+    /**
+     * Resolves the Provided-default visibility requirement for this
+     * attempt, or null when the attempt already failed in place (the
+     * failure surface is set by the reporting step). Retry re-runs
+     * only the recorded wait; fresh attempts run refresh, the
+     * entitled guard, age/terms saves, then [ensureProvidedVisibility].
+     */
+    private suspend fun resolveVisibility(state: OnboardingUiState): OnboardingUiState? {
+        pendingVisibility?.let { pending ->
+            return if (retryPendingVisibility(pending)) uiState.value else null
+        }
+        if (state.flowMode == OnboardingFlowModeUi.FULL) {
+            refreshFlowMode()
+        }
+        val latestState = uiState.value
+        if (!requireEntitledForFull(latestState)) return null
+
+        confirmAge()
+        setAutomaticErrorTracking(latestState.automaticErrorTrackingEnabled)
+
+        return if (ensureProvidedVisibility(latestState)) latestState else null
     }
 
     /**
-     * Seeds the Enclave Cloud default assignment on completion (ENC-588):
-     * entitled FULL-flow users get the first catalog model on the default
-     * chat slot instead of a model-choice step. RESTORED users keep their
-     * synced assignments untouched and never route through this seed.
+     * Hard guard (ENC-1451): a FULL-flow completion requires an entitled
+     * reading at save time. Runs before the age/terms saves, at seed
+     * time, and again immediately before persist, so a revocation
+     * landing during the visibility wait fails closed in place
+     * instead of persisting onboardingCompleted. RESTORED is exempt.
      */
-    private suspend fun seedProvidedDefaultIfEntitled(latestState: OnboardingUiState): Boolean {
-        if (latestState.flowMode != OnboardingFlowModeUi.FULL) return true
-        if (currentPlanUi() != OnboardingPlanUi.ENTITLED) return true
+    private fun requireEntitledForFull(latestState: OnboardingUiState): Boolean {
+        if (latestState.flowMode == OnboardingFlowModeUi.FULL &&
+            currentPlanUi() != OnboardingPlanUi.ENTITLED
+        ) {
+            uiState.update {
+                it.copy(isSaving = false, saveError = "Enclave Cloud subscription required")
+            }
+            return false
+        }
+        return true
+    }
+
+    private suspend fun retryPendingVisibility(pending: PendingVisibility): Boolean {
+        if (!requireEntitledForFull(uiState.value)) return false
+        if (awaitProvidedVisible(pending::matches)) return true
+        // Second timeout: drop the recorded wait so the next tap
+        // re-runs the full pick/seed path instead of waiting forever
+        // on a stale catalog id. Success leaves the pending wait in
+        // place until the deferred saves succeed (runCompletion).
+        pendingVisibility = null
+        reportVisibilityTimeout(pending, recordPending = false)
+        return false
+    }
+
+    private fun reportVisibilityTimeout(
+        pending: PendingVisibility,
+        recordPending: Boolean = true,
+    ) {
+        if (recordPending) pendingVisibility = pending
+        val (operationName, detail) =
+            when (pending) {
+                is PendingVisibility.Seeded ->
+                    "onboarding.provided.visibilityTimeout" to
+                        "Seeded Provided default ${pending.catalogId} did not become visible " +
+                        "within ${PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS}ms"
+                PendingVisibility.RestoredProvided ->
+                    "onboarding.provided.restoredVisibilityTimeout" to
+                        "Synced Provided default did not become visible " +
+                        "within ${PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS}ms"
+            }
+        reportFailure(
+            operationName = operationName,
+            userMessage = PROVIDED_VISIBILITY_TIMEOUT_MESSAGE,
+            cause = NoSuchElementException(detail),
+            devMessage = "onboarding_provided_seed_visibility_timeout",
+        )
+    }
+
+    private suspend fun saveDeferredSteps(latestState: OnboardingUiState): Boolean {
+        if (!saveDeferredTtsIfConfigured(latestState)) return false
+        return saveDeferredMediaConfigured(latestState)
+    }
+
+    /**
+     * Guarantees a visible Provided default before completion persists
+     * (ENC-1455). FULL seeds the Enclave Cloud default assignment
+     * (ENC-588): entitled users get the first catalog model on the
+     * default chat slot instead of a model-choice step. RESTORED never
+     * seeds; it waits on the same defaults flow for the synced
+     * Provided assignment the startup gate reads.
+     */
+    private suspend fun ensureProvidedVisibility(latestState: OnboardingUiState): Boolean {
+        if (latestState.flowMode == OnboardingFlowModeUi.RESTORED) {
+            if (awaitProvidedVisible(PendingVisibility.RestoredProvided::matches)) return true
+            reportVisibilityTimeout(PendingVisibility.RestoredProvided)
+            return false
+        }
+        if (!requireEntitledForFull(latestState)) return false
         val deps =
             ProvidedSeedAttemptDeps(
                 seedEnabledModels = seedEnabledModels,
@@ -154,7 +279,9 @@ internal class OnboardingCompletionCoordinator(
                         devMessage = "onboarding_provided_seed_default_failed",
                     )
                 },
-                awaitSeededVisible = { catalogId -> awaitSeededProvidedDefaultVisible(catalogId) },
+                awaitSeededVisible = { catalogId ->
+                    awaitProvidedVisible(PendingVisibility.Seeded(catalogId)::matches)
+                },
             )
         var result: Boolean? = null
         var lastInvalidAssignment: SetDefaultModelOutcome.InvalidAssignment? = null
@@ -168,7 +295,10 @@ internal class OnboardingCompletionCoordinator(
                     attemptProvidedSeed(snapshot, attempt, lastInvalidAssignment, deps)
             ) {
                 ProvidedSeedAttemptOutcome.Success -> result = true
-                ProvidedSeedAttemptOutcome.EmptyRosterFirstAttempt -> return true
+                is ProvidedSeedAttemptOutcome.VisibilityTimedOut -> {
+                    reportVisibilityTimeout(PendingVisibility.Seeded(attemptOutcome.catalogId))
+                    result = false
+                }
                 ProvidedSeedAttemptOutcome.Failed -> result = false
                 is ProvidedSeedAttemptOutcome.Retryable ->
                     lastInvalidAssignment = attemptOutcome.invalidAssignment
@@ -178,26 +308,26 @@ internal class OnboardingCompletionCoordinator(
     }
 
     /**
-     * Waits until a fresh defaults collection (started after the seed write
-     * returned, so its first Room emission already reflects the write)
-     * shows the seeded Provided assignment on the DEFAULT slot. Completion must
-     * not send NavigateToChat before that reading exists: navigate handling
-     * reads the provided-default flag at navigate time, and sending first
-     * can route an entitled first-run user to MODEL_DOWNLOAD. On timeout
-     * the wait gives up and completion proceeds rather than hanging on
-     * [OnboardingUiState.isSaving] forever.
+     * Bounded wait on a fresh defaults collection for [matches].
+     * Completion must not send NavigateToChat before the reading
+     * exists: navigate handling reads the provided-default flag at
+     * navigate time, and sending first can route an entitled user to
+     * MODEL_DOWNLOAD. Returns false on timeout; the caller surfaces
+     * the failure and records the wait for a wait-only retry
+     * (ENC-1455). The seeded FULL wait starts after the seed write
+     * returned, so its first Room emission already reflects the
+     * write; the RESTORED wait matches any synced Provided slot,
+     * mirroring the startup gate predicate.
      */
-    private suspend fun awaitSeededProvidedDefaultVisible(catalogId: String) {
-        withTimeoutOrNull(PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS) {
-            getDefaultModelsUseCase().first { assignments ->
-                assignments.any { assignment ->
-                    assignment.modelType == ModelType.DEFAULT &&
-                        assignment.source == ModelSource.PROVIDED &&
-                        assignment.providedModelId == catalogId
-                }
+    private suspend fun awaitProvidedVisible(
+        matches: (List<DefaultModelAssignment>) -> Boolean,
+    ): Boolean {
+        val visible =
+            withTimeoutOrNull(PROVIDED_DEFAULT_VISIBILITY_TIMEOUT_MILLIS) {
+                getDefaultModelsUseCase().first(matches)
             }
-        }
         currentCoroutineContext().ensureActive()
+        return visible != null
     }
 
     private suspend fun saveDeferredTtsIfConfigured(latestState: OnboardingUiState): Boolean {
@@ -329,13 +459,15 @@ private class ProvidedSeedAttemptDeps(
     val setModelEnabled: SetModelEnabledUseCase,
     val setDefaultModelUseCase: SetDefaultModelUseCase,
     val reportFailure: (Throwable?) -> Unit,
-    val awaitSeededVisible: suspend (String) -> Unit,
+    val awaitSeededVisible: suspend (String) -> Boolean,
 )
 
 private sealed interface ProvidedSeedAttemptOutcome {
     data object Success : ProvidedSeedAttemptOutcome
 
-    data object EmptyRosterFirstAttempt : ProvidedSeedAttemptOutcome
+    data class VisibilityTimedOut(
+        val catalogId: String,
+    ) : ProvidedSeedAttemptOutcome
 
     data object Failed : ProvidedSeedAttemptOutcome
 
@@ -348,11 +480,12 @@ private sealed interface ProvidedSeedAttemptOutcome {
  * One Provided-seed attempt (ENC-1043 R3/R4). Picks the first
  * default-enabled roster entry, else the first entry (ENC-1042).
  * Seeds ids intersected with the merged roster plus the pick before
- * assigning (ENC-1043 R2/R3). An empty roster on a retry reports the
- * original rejection instead of masking it as success; on the first
- * attempt it keeps the empty-roster success. DataStore-backed calls
- * that throw report through [ProvidedSeedAttemptDeps.reportFailure]
- * instead of crashing completion.
+ * assigning (ENC-1043 R2/R3). An empty roster reports failure on
+ * either attempt (ENC-1455: no pick means no visible Provided
+ * default to guarantee); on a retry the original rejection is the
+ * reported cause. DataStore-backed calls that throw report through
+ * [ProvidedSeedAttemptDeps.reportFailure] instead of crashing
+ * completion.
  */
 private suspend fun attemptProvidedSeed(
     snapshot: ProvidedRosterSnapshot,
@@ -362,10 +495,10 @@ private suspend fun attemptProvidedSeed(
 ): ProvidedSeedAttemptOutcome {
     val initialPick = initialProvidedPick(snapshot)
     if (initialPick == null) {
-        if (lastInvalidAssignment == null) {
-            return ProvidedSeedAttemptOutcome.EmptyRosterFirstAttempt
-        }
-        deps.reportFailure(lastInvalidAssignment.failureOrNull())
+        deps.reportFailure(
+            lastInvalidAssignment?.failureOrNull()
+                ?: IllegalStateException("Provided roster is empty"),
+        )
         return ProvidedSeedAttemptOutcome.Failed
     }
     val rosterIds = snapshot.roster.map { it.modelId }.toSet()
@@ -392,8 +525,11 @@ private suspend fun attemptProvidedSeed(
             }
         return when {
             outcome == SetDefaultModelOutcome.Success && pick != null -> {
-                deps.awaitSeededVisible(pick.modelId)
-                ProvidedSeedAttemptOutcome.Success
+                if (deps.awaitSeededVisible(pick.modelId)) {
+                    ProvidedSeedAttemptOutcome.Success
+                } else {
+                    ProvidedSeedAttemptOutcome.VisibilityTimedOut(pick.modelId)
+                }
             }
             outcome is SetDefaultModelOutcome.InvalidAssignment &&
                 attempt < PROVIDED_PICK_ATTEMPTS - 1 ->

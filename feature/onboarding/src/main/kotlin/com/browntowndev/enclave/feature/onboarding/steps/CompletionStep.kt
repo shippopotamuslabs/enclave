@@ -50,6 +50,7 @@ fun CompletionStep(
         // Bottom Navigation Bar
         CompletionBottomBar(
             isSaving = isSaving,
+            saveError = saveError,
             onCompleteOnboarding = onCompleteOnboarding,
             onPrevious = onPrevious,
         )
@@ -109,6 +110,7 @@ private fun CompletionSaveError(saveError: String?) {
 @Composable
 private fun CompletionBottomBar(
     isSaving: Boolean,
+    saveError: String?,
     onCompleteOnboarding: () -> Unit,
     onPrevious: () -> Unit,
 ) {
@@ -133,7 +135,10 @@ private fun CompletionBottomBar(
                 modifier = Modifier.weight(1f),
             )
             EnclavePrimaryButton(
-                text = "START CHATTING",
+                // ENC-1455: a save error turns the primary action into the
+                // retry; the completion coordinator re-runs only the
+                // failed setup wait on a visibility timeout.
+                text = if (saveError == null) "START CHATTING" else "RETRY",
                 onClick = onCompleteOnboarding,
                 modifier = Modifier.weight(1.5f),
             )

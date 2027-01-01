@@ -141,6 +141,13 @@ class OnboardingViewModelTest {
         saveMedia = SaveMediaProviderUseCase(fakeMediaRepository)
         fakeSetDefaultModel = FakeSetDefaultModelUseCase()
         fakeDefaultModelPort = FakeDefaultModelPort()
+        // ENC-1455 (E10): the shared recording fake writes successful
+        // assignments into the defaults port, like the real SetDefault
+        // gate. Tests needing a pending emission use a fresh fake with
+        // the hook left null and seed the port by hand.
+        fakeSetDefaultModel.onSuccess = { modelType, target ->
+            fakeDefaultModelPort.setDefault(modelType, target)
+        }
         fakeEnabledModelsPort = FakeEnabledModelsPort()
         fakeModelConfigFetcher = FakeModelConfigFetcher()
         fakeOptionalPackDecisions = FakeOptionalPackDecisionPort()
@@ -184,6 +191,8 @@ class OnboardingViewModelTest {
         observeProvidedRoster: ObserveProvidedRosterUseCase = defaultProvidedRoster(),
         resolveOnboardingFlowModeUseCase: ResolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
         startCheckoutSessionUseCase: StartCheckoutSessionUseCase = StartCheckoutSessionUseCase(fakeCheckoutPort),
+        getDefaultModelsUseCase: com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase =
+            GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
     ): OnboardingViewModel =
         OnboardingViewModel(
             completionDeps =
@@ -198,7 +207,7 @@ class OnboardingViewModelTest {
                     discoverApiModelsUseCase = discoverModels,
                     saveMediaProviderUseCase = saveMedia,
                     setDefaultModelUseCase = setDefaultModelUseCase,
-                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
+                    getDefaultModelsUseCase = getDefaultModelsUseCase,
                     resolveOnboardingFlowModeUseCase = resolveOnboardingFlowModeUseCase,
                     observeProvidedRoster = observeProvidedRoster,
                     seedEnabledModels = seedEnabledModelsUseCase(),
@@ -361,6 +370,16 @@ class OnboardingViewModelTest {
     private suspend fun TestScope.applyEntitledPlan() {
         fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
         advanceUntilIdle()
+    }
+
+    /** ENC-1455: a RESTORED user's synced Provided default sits in the defaults flow. */
+    private fun seedSyncedProvidedDefault() {
+        fakeDefaultModelPort.seed(
+            DefaultModelAssignment.fromTarget(
+                ModelType.DEFAULT,
+                DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
+            ),
+        )
     }
 
     private suspend fun TestScope.driveEntitledToPlanStep() {
@@ -768,6 +787,7 @@ class OnboardingViewModelTest {
 
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
+            seedSyncedProvidedDefault()
 
             viewModel.events.test {
                 viewModel.onNextStep()
@@ -1989,6 +2009,7 @@ class OnboardingViewModelTest {
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
             fakeResolveFlowMode.mode = OnboardingFlowMode.RESTORED
+            seedSyncedProvidedDefault()
 
             completeExpecting(OnboardingFlowModeUi.RESTORED, 0)
         }
@@ -2027,6 +2048,7 @@ class OnboardingViewModelTest {
             assertEquals(OnboardingFlowModeUi.RESTORED, settled.flowMode)
             assertEquals(0, settled.currentStep)
             assertTrue(settled.isFlowModeResolved)
+            seedSyncedProvidedDefault()
 
             viewModel.events.test {
                 viewModel.onNextStep()
@@ -2066,6 +2088,7 @@ class OnboardingViewModelTest {
             viewModel = createViewModelWithRealResolver(EntitlementState.Checking)
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
+            seedSyncedProvidedDefault()
 
             viewModel.events.test {
                 viewModel.onCompleteOnboarding()
@@ -2116,6 +2139,7 @@ class OnboardingViewModelTest {
             advanceUntilIdle()
             viewModel.onAgeConfirmedChange(true)
             viewModel.onTosAcceptedChange(true)
+            seedSyncedProvidedDefault()
 
             viewModel.events.test {
                 viewModel.onNextStep()
@@ -2177,6 +2201,11 @@ class OnboardingViewModelTest {
     @DisplayName("ENC588-09 — Entitled completion waits for the seeded Provided default before navigating")
     fun `ENC588-09 completion does not navigate until seeded provided default is visible`() =
         runTest {
+            // Non-writing fake (ENC-1455 E10): hook left null, so the
+            // seed assignment returns success but stays invisible in
+            // the defaults flow until the port is seeded by hand below.
+            val recordingSetDefault = FakeSetDefaultModelUseCase()
+            viewModel = createViewModel(setDefaultModelUseCase = recordingSetDefault)
             driveEntitledToPlanStep()
             viewModel.onRefreshEntitlement()
             viewModel.onNextStep()
@@ -2198,7 +2227,7 @@ class OnboardingViewModelTest {
                             target = DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
                         ),
                     ),
-                    fakeSetDefaultModel.calls,
+                    recordingSetDefault.calls,
                 )
                 expectNoEvents()
 
@@ -2213,6 +2242,282 @@ class OnboardingViewModelTest {
                 assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
                 cancelAndIgnoreRemainingEvents()
             }
+        }
+
+    // -------- ENC-1455: seeded-default visibility guarantee --------
+
+    @Test
+    @DisplayName("ENC1455-01 — Seed visibility timeout persists nothing and retry re-runs only the wait")
+    fun `ENC1455-01 seed visibility timeout fails in place and retry succeeds`() =
+        runTest {
+            val recordingSetDefault = FakeSetDefaultModelUseCase()
+            viewModel = createViewModel(setDefaultModelUseCase = recordingSetDefault)
+            driveEntitledToCompletionStep()
+            assertEquals(4, viewModel.uiState.value.currentStep)
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                val timedOut = viewModel.uiState.value
+                assertFalse(timedOut.isSaving)
+                assertEquals(PROVIDED_VISIBILITY_TIMEOUT_MESSAGE, timedOut.saveError)
+                assertEquals(4, timedOut.currentStep)
+                assertFalse(fakeSettingsRepository.onboardingCompleted)
+                assertEquals(
+                    listOf("onboarding.provided.visibilityTimeout"),
+                    errorHandler.handledOperationNames,
+                )
+                assertEquals(
+                    com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.RESOURCE_NOT_FOUND,
+                    errorHandler.handledRequests.single().errorType,
+                )
+
+                // Retry: the assignment becomes visible; only the wait
+                // re-runs, so no second seed assignment is recorded.
+                fakeDefaultModelPort.seed(
+                    DefaultModelAssignment.fromTarget(
+                        ModelType.DEFAULT,
+                        DefaultModelTarget.Provided("google/gemini-3-flash-preview"),
+                    ),
+                )
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals(1, recordingSetDefault.calls.size)
+            assertTrue(fakeSettingsRepository.onboardingCompleted)
+            assertFalse(viewModel.uiState.value.isSaving)
+            assertNull(viewModel.uiState.value.saveError)
+        }
+
+    @Test
+    @DisplayName("ENC1455-02 — RESTORED visibility timeout fails in place and retry succeeds without seeding")
+    fun `ENC1455-02 restored visibility timeout fails then retry navigates`() =
+        runTest {
+            viewModel = createViewModelWithFlowMode(OnboardingFlowMode.RESTORED)
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+
+            viewModel.events.test {
+                viewModel.onNextStep()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                val timedOut = viewModel.uiState.value
+                assertFalse(timedOut.isSaving)
+                assertEquals(PROVIDED_VISIBILITY_TIMEOUT_MESSAGE, timedOut.saveError)
+                assertFalse(fakeSettingsRepository.onboardingCompleted)
+                assertEquals(
+                    listOf("onboarding.provided.restoredVisibilityTimeout"),
+                    errorHandler.handledOperationNames,
+                )
+
+                seedSyncedProvidedDefault()
+                viewModel.onNextStep()
+                advanceUntilIdle()
+
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(fakeSetDefaultModel.calls.isEmpty())
+            assertTrue(fakeSettingsRepository.onboardingCompleted)
+            assertFalse(viewModel.uiState.value.isSaving)
+            assertNull(viewModel.uiState.value.saveError)
+        }
+
+    @Test
+    @DisplayName("ENC1455-03 — Entitled completion with an empty roster fails without persisting")
+    fun `ENC1455-03 empty roster completion does not persist or navigate`() =
+        runTest {
+            viewModel =
+                createViewModel(
+                    observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
+                            FakeProvidedCatalogPort(initialRoster = emptyList()),
+                            FakeLiveProvidedCatalogPort(initialCatalog = emptyList()),
+                        ),
+                )
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            val state = viewModel.uiState.value
+            assertFalse(state.isSaving)
+            assertEquals("Failed to set up Enclave Cloud", state.saveError)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+            assertTrue(fakeSetDefaultModel.calls.isEmpty())
+        }
+
+    @Test
+    @DisplayName("ENC1455-04 — Throwing visibility wait clears saving, shows failure, and does not navigate")
+    fun `ENC1455-04 throwing wait fails completion in place`() =
+        runTest {
+            val throwingDefaults =
+                object : com.browntowndev.enclave.application.usecase.byok.GetDefaultModelsUseCase {
+                    override fun invoke(): kotlinx.coroutines.flow.Flow<List<DefaultModelAssignment>> =
+                        kotlinx.coroutines.flow.flow { throw IOException("defaults gone") }
+                }
+            fakeResolveFlowMode.mode = OnboardingFlowMode.RESTORED
+            viewModel = createViewModel(getDefaultModelsUseCase = throwingDefaults)
+            advanceUntilIdle()
+            viewModel.onAgeConfirmedChange(true)
+            viewModel.onTosAcceptedChange(true)
+
+            viewModel.events.test {
+                viewModel.onNextStep()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            val state = viewModel.uiState.value
+            assertFalse(state.isSaving)
+            assertEquals(COMPLETION_FAILURE_MESSAGE, state.saveError)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+            assertEquals(listOf("onboarding.completion"), errorHandler.handledOperationNames)
+            assertTrue(errorHandler.handledThrowables.single() is IOException)
+        }
+
+    @Test
+    @DisplayName("ENC1455-05 — Entitlement revoked during the visibility wait fails closed before persist")
+    fun `ENC1455-05 revocation during wait blocks persist`() =
+        runTest {
+            val recordingSetDefault = FakeSetDefaultModelUseCase()
+            viewModel = createViewModel(setDefaultModelUseCase = recordingSetDefault)
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                runCurrent()
+                assertTrue(viewModel.uiState.value.isSaving)
+                assertEquals(1, recordingSetDefault.calls.size)
+
+                fakeEntitlementPort.setEntitlementState(EntitlementState.NotEntitled)
+                runCurrent()
+                assertEquals(OnboardingPlanUi.NOT_ENTITLED, viewModel.uiState.value.planState)
+
+                seedSyncedProvidedDefault()
+                advanceUntilIdle()
+
+                expectNoEvents()
+                cancelAndIgnoreRemainingEvents()
+            }
+            val state = viewModel.uiState.value
+            assertFalse(state.isSaving)
+            assertEquals("Enclave Cloud subscription required", state.saveError)
+            assertFalse(fakeSettingsRepository.onboardingCompleted)
+        }
+
+    @Test
+    @DisplayName("ENC1455-06 — Retry timeout clears the pending wait so the next tap re-seeds")
+    fun `ENC1455-06 retry timeout then fresh tap re-seeds and succeeds`() =
+        runTest {
+            val recordingSetDefault = FakeSetDefaultModelUseCase()
+            viewModel = createViewModel(setDefaultModelUseCase = recordingSetDefault)
+            driveEntitledToCompletionStep()
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+                expectNoEvents()
+                assertEquals(1, recordingSetDefault.calls.size)
+                assertFalse(fakeSettingsRepository.onboardingCompleted)
+
+                // Wait-only retry times out again: pending is dropped.
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+                expectNoEvents()
+                assertEquals(1, recordingSetDefault.calls.size)
+                assertEquals(PROVIDED_VISIBILITY_TIMEOUT_MESSAGE, viewModel.uiState.value.saveError)
+
+                // Next tap runs the full pick/seed path again.
+                viewModel.onCompleteOnboarding()
+                runCurrent()
+                assertEquals(2, recordingSetDefault.calls.size)
+
+                seedSyncedProvidedDefault()
+                advanceUntilIdle()
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertTrue(fakeSettingsRepository.onboardingCompleted)
+            assertFalse(viewModel.uiState.value.isSaving)
+        }
+
+    @Test
+    @DisplayName("ENC1455-07 — Deferred-save failure on retry keeps the wait-only retry (no duplicate seed)")
+    fun `ENC1455-07 deferred failure on retry retains pending wait`() =
+        runTest {
+            val recordingSetDefault = FakeSetDefaultModelUseCase()
+            viewModel = createViewModel(setDefaultModelUseCase = recordingSetDefault)
+            driveEntitledToMediaStep()
+
+            viewModel.onTtsAssetFieldChange(
+                TtsProviderAssetUi(
+                    displayName = "Fal TTS",
+                    provider = ApiProviderUi.FAL,
+                    voiceName = "Wise_Woman",
+                ),
+            )
+            viewModel.onTtsApiKeyChanged("fal-key")
+            viewModel.onTtsProviderConfirmed()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isTtsConfigured)
+
+            viewModel.onNextStep()
+            advanceUntilIdle()
+            assertEquals(4, viewModel.uiState.value.currentStep)
+
+            viewModel.events.test {
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+                expectNoEvents()
+                assertEquals(1, recordingSetDefault.calls.size)
+                assertTrue(fakeTtsRepository.savedCalls.isEmpty())
+
+                // Retry: wait passes, then the FAL deferred save fails.
+                seedSyncedProvidedDefault()
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+                expectNoEvents()
+                assertEquals("Failed to save TTS provider", viewModel.uiState.value.saveError)
+                assertFalse(fakeSettingsRepository.onboardingCompleted)
+                assertEquals(1, recordingSetDefault.calls.size)
+
+                // Fix the draft; retry stays wait-only (no re-seed).
+                viewModel.onTtsAssetFieldChange(
+                    TtsProviderAssetUi(
+                        id = "tts-id",
+                        displayName = "My TTS",
+                        provider = ApiProviderUi.OPENAI,
+                        voiceName = "voice",
+                        credentialAlias = "openai",
+                    ),
+                )
+                viewModel.onTtsApiKeyChanged("tts-key")
+                viewModel.onTtsProviderConfirmed()
+                advanceUntilIdle()
+
+                viewModel.onCompleteOnboarding()
+                advanceUntilIdle()
+                assertEquals(OnboardingEvent.NavigateToChat, awaitItem())
+                cancelAndIgnoreRemainingEvents()
+            }
+            assertEquals(1, recordingSetDefault.calls.size)
+            assertEquals(1, fakeTtsRepository.savedCalls.size)
+            assertTrue(fakeSettingsRepository.onboardingCompleted)
         }
 
     @Test

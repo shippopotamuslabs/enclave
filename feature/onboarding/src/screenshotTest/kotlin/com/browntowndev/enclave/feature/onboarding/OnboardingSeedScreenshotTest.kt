@@ -30,6 +30,25 @@ fun OnboardingSeedTonalDarkPreview() {
     }
 }
 
+// ENC-1455: visibility-timeout failure state (error copy + Retry action).
+@PreviewTest
+@Preview(name = "OnboardingSeedFailure Tonal Light", showBackground = true)
+@Composable
+fun OnboardingSeedFailureTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OnboardingSeedFailureStep()
+    }
+}
+
+@PreviewTest
+@Preview(name = "OnboardingSeedFailure Tonal Dark", showBackground = true)
+@Composable
+fun OnboardingSeedFailureTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OnboardingSeedFailureStep()
+    }
+}
+
 @Composable
 private fun OnboardingSeedStep() {
     Box(
@@ -41,6 +60,23 @@ private fun OnboardingSeedStep() {
         CompletionStep(
             isSaving = false,
             saveError = null,
+            onCompleteOnboarding = {},
+            onPrevious = {},
+        )
+    }
+}
+
+@Composable
+private fun OnboardingSeedFailureStep() {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+    ) {
+        CompletionStep(
+            isSaving = false,
+            saveError = PROVIDED_VISIBILITY_TIMEOUT_MESSAGE,
             onCompleteOnboarding = {},
             onPrevious = {},
         )
