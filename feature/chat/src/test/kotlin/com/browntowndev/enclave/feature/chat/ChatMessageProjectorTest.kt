@@ -314,6 +314,33 @@ class ChatMessageProjectorTest {
         createdAt = createdAt,
     )
 
+    private fun userMessage(
+        id: MessageId,
+        text: String,
+        createdAt: Long,
+    ) = Message(
+        id = id,
+        chatId = chatId,
+        role = Role.USER,
+        content = Content(text),
+        messageState = MessageState.COMPLETE,
+        createdAt = createdAt,
+    )
+
+    private fun deadMessage(
+        id: MessageId,
+        createdAt: Long,
+        content: String,
+        kind: ChatInferenceFailureKind?,
+    ) = dbMessage(id, createdAt = createdAt, state = MessageState.FAILED)
+        .copy(content = Content(content), failureKind = kind?.name)
+
+    private fun durableRowPair(content: String): List<Message> =
+        listOf(
+            userMessage(MessageId("user-1"), "Write my essay", 1L),
+            deadMessage(MessageId("dead-assistant"), 2L, content, ChatInferenceFailureKind.INTERRUPTED),
+        )
+
     private fun makeSnapshot(
         id: MessageId,
         content: String,
@@ -489,20 +516,7 @@ class ChatMessageProjectorTest {
         val localProjector = ChatMessageProjector()
         val userId = MessageId("user-1")
         val assistantId = MessageId("dead-assistant")
-        val userRow =
-            Message(
-                id = userId,
-                chatId = chatId,
-                role = Role.USER,
-                content = Content("Write my essay"),
-                messageState = MessageState.COMPLETE,
-                createdAt = 1L,
-            )
-        val deadRow =
-            dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
-                .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name)
-
-        val result = localProjector.project(listOf(userRow, deadRow), null, null)
+        val result = localProjector.project(durableRowPair(""), null, null)
 
         assertEquals(listOf(userId, assistantId), result.messages.map { it.id })
         val notice = localProjector.drainNotices().single()
@@ -516,20 +530,7 @@ class ChatMessageProjectorTest {
         val localProjector = ChatMessageProjector()
         val userId = MessageId("user-1")
         val assistantId = MessageId("dead-assistant")
-        val userRow =
-            Message(
-                id = userId,
-                chatId = chatId,
-                role = Role.USER,
-                content = Content("Write my essay"),
-                messageState = MessageState.COMPLETE,
-                createdAt = 1L,
-            )
-        val deadRow =
-            dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
-                .copy(content = Content("Halfway there"), failureKind = ChatInferenceFailureKind.INTERRUPTED.name)
-
-        val result = localProjector.project(listOf(userRow, deadRow), null, null)
+        val result = localProjector.project(durableRowPair("Halfway there"), null, null)
 
         assertEquals(listOf(userId, assistantId), result.messages.map { it.id })
         val notice = localProjector.drainNotices().single()
@@ -541,21 +542,7 @@ class ChatMessageProjectorTest {
     @Test
     fun `durable failed notice fires once across projections`() {
         val localProjector = ChatMessageProjector()
-        val userId = MessageId("user-1")
-        val assistantId = MessageId("dead-assistant")
-        val rows =
-            listOf(
-                Message(
-                    id = userId,
-                    chatId = chatId,
-                    role = Role.USER,
-                    content = Content("Write my essay"),
-                    messageState = MessageState.COMPLETE,
-                    createdAt = 1L,
-                ),
-                dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
-                    .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name),
-            )
+        val rows = durableRowPair("")
 
         localProjector.project(rows, null, null)
         assertEquals(1, localProjector.drainNotices().size)
@@ -569,7 +556,7 @@ class ChatMessageProjectorTest {
         val localProjector = ChatMessageProjector()
         val assistantId = MessageId("dead-assistant")
         val deadRow =
-            dbMessage(assistantId, state = MessageState.FAILED).copy(content = Content(""), failureKind = null)
+            deadMessage(assistantId, 1L, "", null)
 
         val result = localProjector.project(listOf(deadRow), null, null)
 
@@ -582,24 +569,9 @@ class ChatMessageProjectorTest {
         val localProjector = ChatMessageProjector()
         val rows =
             listOf(
-                Message(
-                    id = MessageId("user-1"),
-                    chatId = chatId,
-                    role = Role.USER,
-                    content = Content("first"),
-                    messageState = MessageState.COMPLETE,
-                    createdAt = 1L,
-                ),
-                dbMessage(MessageId("dead"), createdAt = 2L, state = MessageState.FAILED)
-                    .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name),
-                Message(
-                    id = MessageId("user-2"),
-                    chatId = chatId,
-                    role = Role.USER,
-                    content = Content("retry"),
-                    messageState = MessageState.COMPLETE,
-                    createdAt = 3L,
-                ),
+                userMessage(MessageId("user-1"), "first", 1L),
+                deadMessage(MessageId("dead"), 2L, "", ChatInferenceFailureKind.INTERRUPTED),
+                userMessage(MessageId("user-2"), "retry", 3L),
                 dbMessage(MessageId("later"), createdAt = 4L, state = MessageState.COMPLETE),
             )
 
@@ -614,19 +586,8 @@ class ChatMessageProjectorTest {
         val localProjector = ChatMessageProjector()
         val rows =
             listOf(
-                Message(
-                    id = MessageId("user-1"),
-                    chatId = chatId,
-                    role = Role.USER,
-                    content = Content("first"),
-                    messageState = MessageState.COMPLETE,
-                    createdAt = 1L,
-                ),
-                dbMessage(MessageId("dead"), createdAt = 2L, state = MessageState.FAILED)
-                    .copy(
-                        content = Content(""),
-                        failureKind = ChatInferenceFailureKind.NETWORK_OFFLINE.name,
-                    ),
+                userMessage(MessageId("user-1"), "first", 1L),
+                deadMessage(MessageId("dead"), 2L, "", ChatInferenceFailureKind.NETWORK_OFFLINE),
             )
 
         val result = localProjector.project(rows, null, null)
@@ -640,15 +601,7 @@ class ChatMessageProjectorTest {
         val localProjector = ChatMessageProjector()
         val userId = MessageId("user-1")
         val assistantId = MessageId("dead-assistant")
-        val userRow =
-            Message(
-                id = userId,
-                chatId = chatId,
-                role = Role.USER,
-                content = Content("Write my essay"),
-                messageState = MessageState.COMPLETE,
-                createdAt = 1L,
-            )
+        val userRow = userMessage(userId, "Write my essay", 1L)
         val snapshot = failedSnapshot(assistantId, "", ChatInferenceFailureKind.INTERRUPTED)
         val key = ActiveChatTurnKey(chatId, assistantId)
 
@@ -657,8 +610,7 @@ class ChatMessageProjectorTest {
         assertEquals(1, localProjector.drainNotices().size)
 
         val deadRow =
-            dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
-                .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name)
+            deadMessage(assistantId, 2L, "", ChatInferenceFailureKind.INTERRUPTED)
         val handedOff = localProjector.project(listOf(userRow, deadRow), null, null)
 
         assertEquals(listOf(userId, assistantId), handedOff.messages.map { it.id })
@@ -670,19 +622,7 @@ class ChatMessageProjectorTest {
         val localProjector = ChatMessageProjector()
         val userId = MessageId("user-1")
         val assistantId = MessageId("dead-assistant")
-        val rows =
-            listOf(
-                Message(
-                    id = userId,
-                    chatId = chatId,
-                    role = Role.USER,
-                    content = Content("Write my essay"),
-                    messageState = MessageState.COMPLETE,
-                    createdAt = 1L,
-                ),
-                dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
-                    .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name),
-            )
+        val rows = durableRowPair("")
         val stale =
             AccumulatedMessages(
                 messages = mapOf(assistantId to generatingSnapshot(assistantId, "")),
