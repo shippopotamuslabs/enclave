@@ -47,12 +47,6 @@
     <string name="shared_chat_import_confirm_action">Import chat</string>
     <string name="shared_chat_import_cancel_action">Cancel</string>
 
-    <string name="cac_banner_starting">Starting session in %1$s</string>
-    <string name="cac_banner_running">Session running</string>
-    <string name="cac_banner_unknown">Session status unknown</string>
-    <string name="cac_banner_complete">Session complete</string>
-    <string name="cac_banner_failed">Session failed</string>
-    <string name="cac_banner_stopped">Session stopped</string>
     <string name="cac_banner_dismiss">Dismiss session banner</string>
     <string name="cac_dock_stop">Stop session</string>
     <string name="cac_dock_phase_starting">Starting</string>

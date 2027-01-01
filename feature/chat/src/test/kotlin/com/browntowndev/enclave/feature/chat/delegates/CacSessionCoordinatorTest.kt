@@ -1476,11 +1476,112 @@ class CacSessionCoordinatorTest {
             runCurrent()
             runCurrent()
 
-            val banner = coordinator.uiState.value.banner
+            var banner = coordinator.uiState.value.banner
             assertEquals("branch-b", banner?.branch)
             assertEquals(null, banner?.changes)
-            // Todos are session-scoped (no branch in folded state), so the
-            // steps pill repopulates from the same fetch cycle.
+            // Snapshot semantics: todos fetched with the branch change are
+            // still the previous branch's set, so the Steps pill hides
+            // until a differing todo set arrives.
+            assertEquals(null, banner?.steps)
+
+            fixture.workingDiffPort.failure = null
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos = listOf(CacTodoItem(text = "new-branch-step")),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 43L))
+            runCurrent()
+            runCurrent()
+
+            banner = coordinator.uiState.value.banner
+            assertEquals("branch-b", banner?.branch)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), banner?.changes)
+            assertEquals(CacDockStepsUi(done = 0, total = 1), banner?.steps)
+        }
+
+    @Test
+    fun `steps pill is preserved when the state fetch fails and clears on empty success`() =
+        runTest {
+            seedDockData()
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockStepsUi(done = 2, total = 3), coordinator.uiState.value.banner?.steps)
+
+            sessionPort.getStateFailure = CacRemoteException.Unreachable()
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 11L))
+            runCurrent()
+            runCurrent()
+            assertEquals(CacDockStepsUi(done = 2, total = 3), coordinator.uiState.value.banner?.steps)
+
+            sessionPort.getStateFailure = null
+            sessionPort.seedState(
+                CacSessionState(
+                    sessionId = "session-1",
+                    status = CacSessionStatus.RUNNING,
+                    todos = emptyList(),
+                ),
+            )
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 12L))
+            runCurrent()
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner?.steps)
+        }
+
+    @Test
+    fun `branch label clears when the PR list succeeds empty`() =
+        runTest {
+            seedDockData(branch = "branch-a")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals("branch-a", coordinator.uiState.value.banner?.branch)
+
+            fixture.pullRequestPort.unlinkAllPullRequests("session-1")
+            lifecyclePort.seed(binding().copy(updatedAtEpochMs = 21L))
+            runCurrent()
+            runCurrent()
+
+            val banner = coordinator.uiState.value.banner
+            assertEquals(null, banner?.branch)
+            assertEquals(CacDockPullRequestsUi(total = 0, open = 0), banner?.pullRequests)
+        }
+
+    @Test
+    fun `identical binding republication refetches after an all-failed cycle`() =
+        runTest {
+            sessionPort.getStateFailure = CacRemoteException.Unreachable()
+            fixture.workingDiffPort.failure =
+                CacWorkingDiffResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            fixture.pullRequestPort.failure =
+                GitHubPrResult.Failure(CacConnectionDiagnostic.NOT_CONFIGURED)
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            runCurrent()
+            assertEquals(null, coordinator.uiState.value.banner?.changes)
+
+            sessionPort.getStateFailure = null
+            fixture.workingDiffPort.failure = null
+            fixture.pullRequestPort.failure = null
+            seedDockData()
+            // Identical binding (same signature): only the cleared signature
+            // after the all-failed cycle lets this refetch.
+            coordinator.publishBanner(binding())
+            runCurrent()
+            runCurrent()
+
+            val banner = coordinator.uiState.value.banner
+            assertEquals("enc-1425-dock", banner?.branch)
+            assertEquals(CacDockChangesUi(additions = 5, deletions = 2), banner?.changes)
             assertEquals(CacDockStepsUi(done = 2, total = 3), banner?.steps)
         }
 

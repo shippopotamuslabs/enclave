@@ -79,6 +79,11 @@ class FakeGitHubPrPort : GitHubPrPort {
         }
     }
 
+    /** Drops every session link so the next linked fetch succeeds with an empty list. */
+    fun unlinkAllPullRequests(sessionId: String) {
+        sessionLinks[sessionId] = emptyList()
+    }
+
     override suspend fun fetchSessionLinkedPullRequests(sessionId: String): GitHubPrResult<List<GitHubPullRequest>> {
         linkedFetchCount++
         linkedFetchGate?.await()

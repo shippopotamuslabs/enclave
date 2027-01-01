@@ -242,7 +242,9 @@ object ChatViewModelTestSupport {
                 getCacSessionStateUseCase =
                     com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase(
                         cacLifecyclePort.bindingStore,
-                        cacSessionPort,
+                        com.browntowndev.enclave.application.usecase.cac.FetchCacSessionStateUseCase(
+                            cacSessionPort,
+                        ),
                     ),
                 fetchChatWorkingDiffUseCase =
                     com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase(

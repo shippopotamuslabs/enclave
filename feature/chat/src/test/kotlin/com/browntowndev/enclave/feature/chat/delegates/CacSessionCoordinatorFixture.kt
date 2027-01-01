@@ -3,6 +3,7 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.application.port.cac.GitHubConnectionPort
 import com.browntowndev.enclave.application.port.repository.SettingsData
 import com.browntowndev.enclave.application.usecase.cac.BindCacEnvironmentRepoUseCase
+import com.browntowndev.enclave.application.usecase.cac.FetchCacSessionStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchCacWorkingDiffUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchChatSessionPullRequestsUseCase
 import com.browntowndev.enclave.application.usecase.cac.FetchChatWorkingDiffUseCase
@@ -94,7 +95,11 @@ class CacSessionCoordinatorFixture {
             stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
             // Dock lookups resolve through the lifecycle port's own store:
             // fixture bindings are seeded there via lifecyclePort.seed.
-            getCacSessionStateUseCase = GetCacSessionStateUseCase(lifecyclePort.bindingStore, sessionPort),
+            getCacSessionStateUseCase =
+                GetCacSessionStateUseCase(
+                    lifecyclePort.bindingStore,
+                    FetchCacSessionStateUseCase(sessionPort),
+                ),
             fetchChatWorkingDiffUseCase =
                 FetchChatWorkingDiffUseCase(
                     lifecyclePort.bindingStore,

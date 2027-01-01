@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +51,7 @@ import com.browntowndev.enclave.feature.chat.CacDockStepsUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.R
+import com.browntowndev.enclave.feature.chat.isTerminalPhase
 
 /**
  * The CAC session dock (ENC-384 banner, redesigned ENC-1425): identity row
@@ -237,11 +239,7 @@ private fun CacDockActionButton(
     onStopClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val isActive =
-        banner.phase == CacSessionPhaseUi.STARTING ||
-            banner.phase == CacSessionPhaseUi.RUNNING ||
-            banner.phase == CacSessionPhaseUi.UNKNOWN
-    if (isActive) {
+    if (!banner.phase.isTerminalPhase()) {
         EnclaveIconButton(
             onClick = onStopClick,
             icon = Icons.Filled.Stop,
@@ -274,7 +272,7 @@ private fun CacDockPill(
             Modifier
                 .clip(EnclaveThemeAccessor.shapes.pillShape)
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(onClick = onClick),
+                .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Row(
