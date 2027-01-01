@@ -40,8 +40,6 @@ private fun DataControlsSheetSample() {
                     onConfirmDeleteAllMedia = {},
                     onRequestDeleteAllMemories = {},
                     onConfirmDeleteAllMemories = {},
-                    onRequestDeleteAllArtifacts = {},
-                    onConfirmDeleteAllArtifacts = {},
                     onRequestDeleteAccount = {},
                     onConfirmDeleteAccount = {},
                     onDismissConfirmation = {},
