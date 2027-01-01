@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.telemetry
 
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -68,6 +69,7 @@ class OperationOutcomeTest {
                 OperationErrorType.AUTH_NOT_ENTITLED,
                 OperationErrorType.VALIDATION_FAILED,
                 OperationErrorType.RESOURCE_NOT_FOUND,
+                OperationErrorType.MODEL_NOT_READY,
                 OperationErrorType.CANCELED_BY_POLICY,
                 OperationErrorType.BYOK_VAULT_PROVIDER_UNSUPPORTED,
                 OperationErrorType.TRANSIENT_RETRY,
@@ -180,6 +182,20 @@ class OperationOutcomeTest {
         assertEquals(OperationErrorType.HTTP_4XX, OperationErrorType.fromHttpStatus(404))
         assertEquals(OperationErrorType.HTTP_5XX, OperationErrorType.fromHttpStatus(503))
         assertEquals(OperationErrorType.UNKNOWN, OperationErrorType.fromHttpStatus(null))
+    }
+
+    @Test
+    fun `embedding model not ready maps to MODEL_NOT_READY outcome failure reason`() {
+        val failure = EmbeddingModelNotReadyException("Utility ONNX unsupported on this ABI [x86_64]")
+
+        assertEquals(OperationErrorType.MODEL_NOT_READY, failure.outcomeFailureReason().errorType)
+        assertEquals(OperationErrorType.MODEL_NOT_READY, typedSignalOperationErrorType(failure))
+        assertEquals(
+            OperationErrorType.MODEL_NOT_READY,
+            typedSignalOperationErrorType(IllegalStateException("wrapped", failure)),
+        )
+        assertEquals(FailureClassification.EXPECTED, OperationErrorType.MODEL_NOT_READY.failureClass)
+        assertEquals("model_not_ready", OperationErrorType.MODEL_NOT_READY.code)
     }
 
     @Test

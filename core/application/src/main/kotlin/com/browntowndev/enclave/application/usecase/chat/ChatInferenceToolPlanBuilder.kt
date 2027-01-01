@@ -4,6 +4,8 @@ import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.PromptComposerPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -22,6 +24,7 @@ internal class ChatInferenceToolPlanBuilder(
     private val clock: Clock,
     private val embeddingEnginePort: EmbeddingEnginePort,
     private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort,
+    private val telemetry: Telemetry = NoopTelemetry,
 ) {
     internal suspend fun resolveToolActivationPlan(
         chatId: ChatId,
@@ -238,6 +241,8 @@ internal class ChatInferenceToolPlanBuilder(
                 catalog = toolCatalog,
                 embeddingEngine = embeddingEnginePort,
                 embeddingCache = toolSearchEmbeddingCache,
+                telemetry = telemetry,
+                clock = clock,
             )
         }
 }

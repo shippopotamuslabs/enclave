@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.domain.model.telemetry
 
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.error.HttpStatusCodes
 import java.io.IOException
 import java.math.BigDecimal
@@ -128,6 +129,7 @@ enum class OperationErrorType(
     AUTH_NOT_ENTITLED("auth_not_entitled", FailureClassification.EXPECTED),
     VALIDATION_FAILED("validation_failed", FailureClassification.EXPECTED),
     RESOURCE_NOT_FOUND("resource_not_found", FailureClassification.EXPECTED),
+    MODEL_NOT_READY("model_not_ready", FailureClassification.EXPECTED),
     CANCELED_BY_POLICY("canceled_by_policy", FailureClassification.EXPECTED),
     BYOK_VAULT_PROVIDER_UNSUPPORTED("byok_vault_provider_unsupported", FailureClassification.EXPECTED),
     TRANSIENT_RETRY("transient_retry", FailureClassification.EXPECTED),
@@ -177,11 +179,12 @@ fun Throwable?.outcomeFailureReason(): OutcomeFailureReason =
 private const val NO_SPACE_LEFT_MARKER = "No space left"
 
 /**
- * Shared typed network/storage signal mapping (ENC-1184, ex ENC-842): walks
- * the causal chain (cycle-safe) and returns the first typed signal — timeout,
- * offline/host/connect/socket, no-space IO — or null when no typed signal is
- * present. One home so layer classifiers cannot drift; callers supply their
- * own fallback for the null case.
+ * Shared typed network/storage/model signal mapping (ENC-1184, ex ENC-842;
+ * embedding model-not-ready added for ENC-1474): walks the causal chain
+ * (cycle-safe) and returns the first typed signal — timeout,
+ * offline/host/connect/socket, no-space IO, embedding model not ready — or
+ * null when no typed signal is present. One home so layer classifiers cannot
+ * drift; callers supply their own fallback for the null case.
  */
 fun typedSignalOperationErrorType(cause: Throwable?): OperationErrorType? {
     var current = cause
@@ -189,6 +192,7 @@ fun typedSignalOperationErrorType(cause: Throwable?): OperationErrorType? {
     while (current != null && seen.add(current)) {
         val typed =
             when (current) {
+                is EmbeddingModelNotReadyException -> OperationErrorType.MODEL_NOT_READY
                 is SocketTimeoutException -> OperationErrorType.NETWORK_TIMEOUT
                 is UnknownHostException, is ConnectException, is SocketException -> OperationErrorType.NETWORK_OFFLINE
                 is IOException ->

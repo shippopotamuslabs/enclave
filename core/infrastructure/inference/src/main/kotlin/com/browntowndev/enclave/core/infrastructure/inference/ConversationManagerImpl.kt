@@ -20,6 +20,8 @@ import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCa
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.LocalModelPort
+import com.browntowndev.enclave.application.telemetry.NoopTelemetry
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationCancellationGate
@@ -79,6 +81,7 @@ class ConversationManagerImpl
         private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val toolSearchResolverPort: ToolSearchResolverPort,
+        private val telemetry: Telemetry = NoopTelemetry,
     ) : ConversationManagerPort, CompletedNativeToolTurnsProvider {
         private val cache = ConversationSignatureCache()
         private val nativeToolTurnRecorder = NativeToolTurnRecorder()
@@ -121,6 +124,7 @@ class ConversationManagerImpl
                 embeddingEngine = embeddingEnginePort,
                 toolSearchResolver = toolSearchResolverPort,
                 embeddingCache = toolSearchEmbeddingCache,
+                telemetry = telemetry,
             )
         private val toolLoop =
             LiteRtToolCallLoop(

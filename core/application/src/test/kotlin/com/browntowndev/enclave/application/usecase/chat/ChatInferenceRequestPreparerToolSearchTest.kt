@@ -14,6 +14,8 @@ import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -29,6 +31,9 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolSearchThresholds
 import com.browntowndev.enclave.domain.model.settings.CacConfig
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertAll
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -521,6 +526,7 @@ class ChatInferenceRequestPreparerToolSearchTest {
         visionConfig: ActiveModelConfiguration? = null,
         monotonicToolActivation: FakeMonotonicToolActivationPort = FakeMonotonicToolActivationPort(),
         embeddingFailure: Throwable? = null,
+        telemetry: Telemetry = FakeTelemetry(),
     ): ChatInferenceRequestPreparer {
         val fastConfig =
             ActiveModelConfiguration(
@@ -607,18 +613,22 @@ class ChatInferenceRequestPreparerToolSearchTest {
             monotonicToolActivation = monotonicToolActivation,
             turnContextContributors =
                 TurnContextContributors.defaults(dependencies = turnContextDependencies),
-            clock = SystemClock(),)
+            clock = SystemClock(),
+            telemetry = telemetry,
+        )
     }
 
     @Test
     fun `preparer degrades when embedding model is not ready instead of failing the turn (ENC-1474)`() =
         runTest {
+            val telemetry = FakeTelemetry()
             val preparer =
                 preparer(
                     searchEnabled = true,
                     imageTarget = null,
                     embeddingFailure =
                         EmbeddingModelNotReadyException("Utility ONNX unsupported on this ABI [x86_64]"),
+                    telemetry = telemetry,
                 )
 
             val request =
@@ -632,6 +642,25 @@ class ChatInferenceRequestPreparerToolSearchTest {
 
             assertTrue(request.options.activeTools.isNotEmpty())
             assertTrue(request.options.toolSearchIndex?.embeddingsByToolName.isNullOrEmpty())
+
+            // ENC-1474: this harness has no deferred catalog, so only the
+            // embedding-resolve degrade records; the catalog-build site is
+            // covered by ToolSearchCatalogBuilderTest.
+            val degraded =
+                telemetry.emittedOperationOutcomes.filter {
+                    it.errorType == OperationErrorType.MODEL_NOT_READY
+                }
+            assertEquals(1, degraded.size)
+            assertEquals(
+                setOf(OperationName(EMBEDDING_RESOLVE_OPERATION)),
+                degraded.map { it.operationName }.toSet(),
+            )
+            degraded.forEach { outcome ->
+                assertEquals(OperationOutcomeKind.FAILURE, outcome.outcome)
+                assertEquals(false, outcome.isTerminal)
+                assertEquals(null, outcome.exceptionClass)
+                assertEquals(null, outcome.exceptionMessage)
+            }
         }
 
     private fun apiVisionConfig(): ActiveModelConfiguration =

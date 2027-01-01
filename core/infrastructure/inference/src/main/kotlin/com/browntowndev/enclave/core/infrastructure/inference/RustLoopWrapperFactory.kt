@@ -89,6 +89,7 @@ internal class RustLoopWrapperFactory(
                         embeddingEngine = wiring.embeddingEnginePort,
                         toolSearchResolver = wiring.toolSearchResolverPort,
                         embeddingCache = wiring.toolSearchEmbeddingCache,
+                        telemetry = telemetry,
                     ),
                 monotonicToolActivation = wiring.monotonicToolActivation,
                 compactionSummarizer = wiring.compactionSummarizer,
