@@ -40,7 +40,7 @@ interface RustCompatibleInferenceService : LlmInferencePort {
      * @param onThinkingToken callback for each streamed reasoning/thinking delta
      * @param onLifecycleEvent optional hook for non-token lifecycle events (e.g. engine load)
      */
-    // ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1434 (LongParameterList): interface contract implemented by Llama, LiteRT, and proxy services; mirrors the Rust engine turn inputs.
     @Suppress("LongParameterList")
     suspend fun completeSingleTurn(
         sessionMessages: List<AgentLoopMessage>,

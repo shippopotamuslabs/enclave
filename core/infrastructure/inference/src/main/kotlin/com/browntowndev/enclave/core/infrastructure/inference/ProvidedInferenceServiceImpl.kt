@@ -31,7 +31,7 @@ import okhttp3.Response
  * status/code-kind note superseded: code-only mapping via [mapProxyErrorByCode]
  * (ENC-1145).
  */
-// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-1434 (LongParameterList): mirrors the BYOK proxy constructor inputs (identity plus shared proxy ports) from the resolver.
 @Suppress("LongParameterList")
 internal class ProvidedInferenceServiceImpl(
     private val catalogModelId: String,

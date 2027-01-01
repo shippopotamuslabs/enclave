@@ -28,6 +28,9 @@ import com.browntowndev.enclave.core.infrastructure.inference.conversation.Conve
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSessionCoordinator
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurn
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.CompletedNativeToolTurnsProvider
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationModelRef
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtEngineRequest
+import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationRequestInputs
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignatureCache
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtConversationFactory
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.LiteRtToolCallLoop
@@ -56,10 +59,10 @@ import kotlinx.coroutines.withContext
  * Thin facade over LiteRT conversation lifecycle. Delegates engine creation, tool execution,
  * signature caching, and history management to focused collaborators in `conversation/`.
  */
-// ENC-943 (TooManyFunctions, 16 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1434 (TooManyFunctions): ConversationManagerPort impl; internal logic already sits in conversation/ delegates.
 @Suppress("TooManyFunctions")
 class ConversationManagerImpl
-    // ENC-943 (LongParameterList, 15 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1434 (LongParameterList): Hilt @Inject constructor; each parameter is a distinct port in the provision graph.
     @Suppress("LongParameterList")
     constructor(
         private val externalFilesDirectory: ExternalFilesDirectoryPort,
@@ -101,11 +104,14 @@ class ConversationManagerImpl
                 memoryDiagnostics = memoryDiagnostics,
             ) { modelPath, backend, visionBackend, contextWindow, cacheDir ->
                 engineCreatorHolder.create(
-                    modelPath = modelPath,
-                    backend = backend,
-                    visionBackend = visionBackend,
-                    contextWindow = contextWindow,
-                    cacheDir = cacheDir,
+                    request =
+                        LiteRtEngineRequest(
+                            modelPath = modelPath,
+                            backend = backend,
+                            visionBackend = visionBackend,
+                            contextWindow = contextWindow,
+                            cacheDir = cacheDir,
+                        ),
                     defaultCreator = ::createEngine,
                 )
             }
@@ -194,12 +200,16 @@ class ConversationManagerImpl
                     }
 
                     sessionCoordinator.getConversation(
-                        modelType = modelType,
-                        options = options,
-                        activeConfig = activeConfig,
-                        configId = configId,
-                        modelPath = modelPath,
-                        isMultimodal = asset.metadata.isMultimodal,
+                        inputs =
+                            ConversationRequestInputs(
+                                modelRef = ConversationModelRef(modelType = modelType, configId = configId),
+                                options = options,
+                                activeConfig = activeConfig,
+                                modelPath = modelPath,
+                                isMultimodal = asset.metadata.isMultimodal,
+                                contextWindow =
+                                    activeConfig.contextWindow ?: ConversationSignatureCache.DEFAULT_CONTEXT_WINDOW,
+                            ),
                         onLoadingStarted = onLoadingStarted,
                     )
                 }

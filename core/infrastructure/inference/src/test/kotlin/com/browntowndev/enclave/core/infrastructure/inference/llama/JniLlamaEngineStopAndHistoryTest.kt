@@ -56,7 +56,6 @@ class JniLlamaEngineStopAndHistoryTest {
 
         override fun getContextUsageForCompression(): Int = 0
 
-        @Suppress("LongParameterList")
         override fun startCompletion(
             roles: Array<String>,
             contents: Array<String>,

@@ -125,7 +125,6 @@ internal class RustLoopAgentLoopHost(
         return result
     }
 
-    @Suppress("LongParameterList")
     private suspend fun executeInnerTurn(
         sessionMessages: List<AgentLoopMessage>,
         systemPrompt: String,

@@ -7,7 +7,17 @@ import com.browntowndev.enclave.domain.model.config.LocalModelConfigurationId
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+/** Inputs for resolving one conversation (ENC-1434 grouping). */
+internal data class ConversationRequestInputs(
+    val modelRef: ConversationModelRef,
+    val options: GenerationOptions?,
+    val activeConfig: ActiveModelConfiguration,
+    val modelPath: String,
+    val isMultimodal: Boolean,
+    val contextWindow: Int,
+)
+
+// ENC-1434 (LongParameterList): mirrors ConversationManagerImpl's injected conversation ports at its sole provision site.
 @Suppress("LongParameterList")
 internal class ConversationSessionCoordinator(
     private val cache: ConversationSignatureCache,
@@ -35,19 +45,19 @@ internal class ConversationSessionCoordinator(
             memoryDiagnostics = memoryDiagnostics,
         )
 
-    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     suspend fun getConversation(
-        modelType: ModelType,
-        options: GenerationOptions?,
-        activeConfig: ActiveModelConfiguration,
-        configId: LocalModelConfigurationId,
-        modelPath: String,
-        isMultimodal: Boolean,
+        inputs: ConversationRequestInputs,
         onLoadingStarted: suspend () -> Unit,
     ): OnDeviceConversationPort {
+        val modelType = inputs.modelRef.modelType
+        val configId = inputs.modelRef.configId
+        val options = inputs.options
+        val activeConfig = inputs.activeConfig
+        val modelPath = inputs.modelPath
+        val isMultimodal = inputs.isMultimodal
         val requestId = cancellationGate.currentRequestId()
         val requestCancellationEpoch = cancellationGate.cancellationEpoch.get()
+        val requestContext = ConversationRequestContext(requestId, requestCancellationEpoch)
         conversationResources.ensureRequestActive(requestId, requestCancellationEpoch, "Request cancelled before initialization")
 
         val requestPlan =
@@ -65,67 +75,54 @@ internal class ConversationSessionCoordinator(
             )
 
         conversationResources.handleResourceRecreation(
-            engineChanged = changeFlags.engineChanged,
-            conversationChanged = changeFlags.conversationChanged,
-            modelType = modelType,
-            configId = configId,
-            modelPath = modelPath,
-            resolvedThinkingEnabled = requestPlan.resolvedThinkingEnabled,
-            onLoadingStarted = onLoadingStarted,
-            requestId = requestId,
-            requestCancellationEpoch = requestCancellationEpoch,
-            activeConfig = activeConfig,
-            isMultimodal = isMultimodal,
+            flags = changeFlags,
+            modelRef = inputs.modelRef,
+            input =
+                ResourceRecreationInput(
+                    modelPath = modelPath,
+                    resolvedThinkingEnabled = requestPlan.resolvedThinkingEnabled,
+                    onLoadingStarted = onLoadingStarted,
+                    requestContext = requestContext,
+                    activeConfig = activeConfig,
+                    isMultimodal = isMultimodal,
+                ),
         )
 
         val eng = cache.engine ?: throw IllegalStateException("Engine not initialized")
-        val resolvedContextWindow = activeConfig.contextWindow ?: ConversationSignatureCache.DEFAULT_CONTEXT_WINDOW
         return finishConversationSetup(
             requestPlan = requestPlan,
             changeFlags = changeFlags,
-            modelType = modelType,
-            configId = configId,
-            modelPath = modelPath,
-            activeConfig = activeConfig,
-            options = options,
-            contextWindow = resolvedContextWindow,
-            requestId = requestId,
-            requestCancellationEpoch = requestCancellationEpoch,
+            inputs = inputs,
+            requestContext = requestContext,
             engine = eng,
         )
     }
 
-    // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     private suspend fun finishConversationSetup(
         requestPlan: ConversationRequestPlan,
         changeFlags: ConversationChangeFlags,
-        modelType: ModelType,
-        configId: LocalModelConfigurationId,
-        modelPath: String,
-        activeConfig: ActiveModelConfiguration,
-        options: GenerationOptions?,
-        contextWindow: Int,
-        requestId: Int,
-        requestCancellationEpoch: Int,
+        inputs: ConversationRequestInputs,
+        requestContext: ConversationRequestContext,
         engine: com.google.ai.edge.litertlm.Engine,
     ): OnDeviceConversationPort {
+        val modelType = inputs.modelRef.modelType
+        val configId = inputs.modelRef.configId
         conversationResources.ensureConversationExists(
-            modelType = modelType,
-            desiredSignature = requestPlan.desiredSignature,
-            resolvedSystemPrompt = requestPlan.resolvedSystemPrompt,
-            targetSamplerConfig = requestPlan.targetSamplerConfig,
-            options = options,
-            modelPath = modelPath,
-            contextWindow = contextWindow,
-            requestId = requestId,
-            requestCancellationEpoch = requestCancellationEpoch,
+            requestPlan = requestPlan,
+            setupTarget =
+                ConversationSetupTarget(
+                    modelType = modelType,
+                    modelPath = inputs.modelPath,
+                    contextWindow = inputs.contextWindow,
+                ),
+            options = inputs.options,
+            requestContext = requestContext,
             engine = engine,
         )
 
         conversationResources.ensureRequestActive(
-            requestId,
-            requestCancellationEpoch,
+            requestContext.requestId,
+            requestContext.requestCancellationEpoch,
             "Cancelled immediately after conversation setup",
         )
 
@@ -137,17 +134,15 @@ internal class ConversationSessionCoordinator(
             )
 
         conversationSetup.updateCacheAfterSuccess(
-            desiredSignature = requestPlan.desiredSignature,
-            modelType = modelType,
-            configId = configId,
-            resolvedThinkingEnabled = requestPlan.resolvedThinkingEnabled,
-            resolvedSystemPrompt = requestPlan.resolvedSystemPrompt,
-            activeConfig = activeConfig,
-            targetSamplerConfig = requestPlan.targetSamplerConfig,
-            modelPath = modelPath,
-            options = options,
-            engineChanged = changeFlags.engineChanged,
-            conversationRecreated = changeFlags.conversationRecreated,
+            requestPlan = requestPlan,
+            modelRef = inputs.modelRef,
+            cacheInput =
+                ConversationCacheInput(
+                    modelPath = inputs.modelPath,
+                    activeConfig = inputs.activeConfig,
+                    options = inputs.options,
+                ),
+            flags = changeFlags,
         )
 
         return port

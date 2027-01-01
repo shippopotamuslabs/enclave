@@ -18,6 +18,13 @@ import java.util.concurrent.atomic.AtomicLong
  * [UtilityOnnxGenerationRequest] under its workload timeout budget, and sends
  * `TRANSACTION_CANCEL` if the coroutine is cancelled or the timeout expires.
  */
+/** Binder handles for one utility-ONNX dispatch (ENC-1434 grouping). */
+internal data class UtilityOnnxDispatchBinders(
+    val service: IBinder,
+    val deathRecipient: IBinder.DeathRecipient,
+    val callbackBinder: IBinder,
+)
+
 internal class AndroidUtilityOnnxProcessClient(
     private val context: Context,
 ) : UtilityOnnxProcessClient {
@@ -49,11 +56,14 @@ internal class AndroidUtilityOnnxProcessClient(
                     if (service != null) {
                         linkedService = service
                         dispatchRequest(
-                            service = service,
-                            deathRecipient = deathRecipient,
+                            binders =
+                                UtilityOnnxDispatchBinders(
+                                    service = service,
+                                    deathRecipient = deathRecipient,
+                                    callbackBinder = callbackBinder,
+                                ),
                             requestId = requestId,
                             request = request,
-                            callbackBinder = callbackBinder,
                             resultDeferred = resultDeferred,
                         )
                     }
@@ -156,15 +166,15 @@ internal class AndroidUtilityOnnxProcessClient(
     }
 
     internal companion object {
-        @Suppress("LongParameterList")
         fun dispatchRequest(
-            service: IBinder,
-            deathRecipient: IBinder.DeathRecipient,
+            binders: UtilityOnnxDispatchBinders,
             requestId: Long,
             request: UtilityOnnxGenerationRequest,
-            callbackBinder: IBinder,
             resultDeferred: CompletableDeferred<UtilityOnnxRemoteResult>,
         ) {
+            val service = binders.service
+            val deathRecipient = binders.deathRecipient
+            val callbackBinder = binders.callbackBinder
             if (!linkDeathRecipient(service, deathRecipient, resultDeferred)) return
             if (resultDeferred.isCompleted) return
             val requestParcel = Parcel.obtain()

@@ -144,11 +144,14 @@ class IsolatedProcessUtilityOnnxBackendTest {
                         processClient =
                             UtilityOnnxProcessClient { request ->
                                 AndroidUtilityOnnxProcessClient.dispatchRequest(
-                                    service = throwingBinder,
-                                    deathRecipient = IBinder.DeathRecipient {},
+                                    binders =
+                                        UtilityOnnxDispatchBinders(
+                                            service = throwingBinder,
+                                            deathRecipient = IBinder.DeathRecipient {},
+                                            callbackBinder = Binder(),
+                                        ),
                                     requestId = 1L,
                                     request = request,
-                                    callbackBinder = Binder(),
                                     resultDeferred = resultDeferred,
                                 )
                                 resultDeferred.await()

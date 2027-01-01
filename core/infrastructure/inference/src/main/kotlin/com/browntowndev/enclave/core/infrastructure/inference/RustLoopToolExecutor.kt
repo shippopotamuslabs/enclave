@@ -31,29 +31,40 @@ internal fun toolDefinitionLookupPool(options: GenerationOptions): List<ToolDefi
  * verbatim from RustLoopInferenceService (ENC-795); the session tool
  * activation registry stays owned by the service and is passed in.
  */
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Tool execution ports shared by the Rust-loop tool executor and dispatch (ENC-1434 grouping). */
+internal data class RustLoopToolCore(
+    val toolExecutor: ToolExecutorPort,
+    val provider: String,
+    val modelType: ModelType,
+    val toolActivationRegistry: ToolSessionActivationRegistry,
+)
+
+/** Tool services shared by the Rust-loop tool executor and dispatch (ENC-1434 grouping). */
+internal data class RustLoopToolServices(
+    val searchToolsHostCoordinator: SearchToolsHostCoordinator,
+    val deviceEnvironmentRepository: DeviceEnvironmentPort,
+    val agentLoopPort: AgentLoopPort,
+    val cacCodingToolGate: CacCodingToolGate,
+)
+
 internal class RustLoopToolExecutor(
-    private val toolExecutor: ToolExecutorPort,
-    private val provider: String,
-    private val modelType: ModelType,
-    private val toolActivationRegistry: ToolSessionActivationRegistry,
-    private val searchToolsHostCoordinator: SearchToolsHostCoordinator,
-    private val deviceEnvironmentRepository: DeviceEnvironmentPort,
-    private val agentLoopPort: AgentLoopPort,
-    private val cacCodingToolGate: CacCodingToolGate,
+    core: RustLoopToolCore,
+    services: RustLoopToolServices,
     private val outboundToolConfirmationPort: OutboundToolConfirmationPort,
 ) {
+    private val toolExecutor = core.toolExecutor
+    private val provider = core.provider
+    private val modelType = core.modelType
+    private val toolActivationRegistry = core.toolActivationRegistry
+    private val searchToolsHostCoordinator = services.searchToolsHostCoordinator
+    private val deviceEnvironmentRepository = services.deviceEnvironmentRepository
+    private val agentLoopPort = services.agentLoopPort
+    private val cacCodingToolGate = services.cacCodingToolGate
+
     private val toolDispatch =
         RustLoopToolDispatch(
-            toolExecutor = toolExecutor,
-            provider = provider,
-            modelType = modelType,
-            toolActivationRegistry = toolActivationRegistry,
-            searchToolsHostCoordinator = searchToolsHostCoordinator,
-            deviceEnvironmentRepository = deviceEnvironmentRepository,
-            agentLoopPort = agentLoopPort,
-            cacCodingToolGate = cacCodingToolGate,
+            core = core,
+            services = services,
         )
     private val toolBatchExecutor =
         RustLoopToolBatchExecutor(

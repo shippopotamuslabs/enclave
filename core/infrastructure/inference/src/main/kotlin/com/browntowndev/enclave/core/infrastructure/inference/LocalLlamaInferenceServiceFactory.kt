@@ -25,6 +25,7 @@ import javax.inject.Provider
  * [InferenceFactoryImpl]; slot/override resolution and cache rules stay in
  * [LocalInferenceServiceResolver].
  */
+// ENC-1434 (LongParameterList): mirrors LlamaInferenceServiceImpl's Hilt constructor inputs at its sole provision site.
 @Suppress("LongParameterList")
 internal class LocalLlamaInferenceServiceFactory(
     private val llamaChatSessionManagerProvider: Provider<LlamaChatSessionManager>,

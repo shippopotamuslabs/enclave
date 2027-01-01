@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.first
  * owned by [ActiveServiceCache]; the factory passes the cache itself plus
  * its API registry and its local llama factory (ENC-917 slice 2).
  */
-// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-1434 (LongParameterList): mirrors the factory's injected local-resolution ports at its sole provision site.
 @Suppress("LongParameterList")
 internal class LocalInferenceServiceResolver(
     private val localModelRepository: LocalModelPort,

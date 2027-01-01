@@ -130,14 +130,20 @@ class RustLoopInferenceService(
         )
     private val rustLoopToolExecutor =
         RustLoopToolExecutor(
-            toolExecutor = toolExecutor,
-            provider = provider,
-            modelType = modelType,
-            toolActivationRegistry = toolActivationRegistry,
-            searchToolsHostCoordinator = searchToolsHostCoordinator,
-            deviceEnvironmentRepository = deviceEnvironmentRepository,
-            agentLoopPort = agentLoopPort,
-            cacCodingToolGate = cacCodingToolGate,
+            core =
+                RustLoopToolCore(
+                    toolExecutor = toolExecutor,
+                    provider = provider,
+                    modelType = modelType,
+                    toolActivationRegistry = toolActivationRegistry,
+                ),
+            services =
+                RustLoopToolServices(
+                    searchToolsHostCoordinator = searchToolsHostCoordinator,
+                    deviceEnvironmentRepository = deviceEnvironmentRepository,
+                    agentLoopPort = agentLoopPort,
+                    cacCodingToolGate = cacCodingToolGate,
+                ),
             outboundToolConfirmationPort = outboundToolConfirmationPort,
         )
 
@@ -231,8 +237,6 @@ class RustLoopInferenceService(
         }
     }
 
-    // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     private class RustLoopTurnContext(
         val startedAtMs: Long,
         val options: GenerationOptions,
@@ -260,8 +264,6 @@ class RustLoopInferenceService(
         return taintTracker
     }
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     private fun buildRustLoopHost(
         options: GenerationOptions,
         taintTracker: AgentTurnTaintTracker,

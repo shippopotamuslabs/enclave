@@ -61,10 +61,13 @@ class ProxyInferenceCharacterizationTest {
         inferenceUrl: String? = "https://example.test/inferenceProxy",
     ): ByokProxyInferenceServiceImpl =
         ByokProxyInferenceServiceImpl(
-            vaultCredentialId = "cred-42",
-            provider = provider,
-            modelId = "gpt-5",
-            modelType = ModelType.MAIN,
+            identity =
+                ByokProxyIdentity(
+                    vaultCredentialId = "cred-42",
+                    provider = provider,
+                    modelId = "gpt-5",
+                    modelType = ModelType.MAIN,
+                ),
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(inferenceUrl = inferenceUrl),
             telemetry = FakeTelemetry(),

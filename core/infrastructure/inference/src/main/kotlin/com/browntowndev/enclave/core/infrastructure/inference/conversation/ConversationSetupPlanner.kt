@@ -9,6 +9,26 @@ import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.model.inference.SamplerConfig
 import com.google.ai.edge.litertlm.ConversationConfig
 
+/** Cancellation identity for one conversation request (ENC-1434 grouping). */
+internal data class ConversationRequestContext(
+    val requestId: Int,
+    val requestCancellationEpoch: Int,
+)
+
+/** Model and window inputs for building one LiteRT conversation (ENC-1434 grouping). */
+internal data class ConversationSetupTarget(
+    val modelType: ModelType,
+    val modelPath: String,
+    val contextWindow: Int,
+)
+
+/** Inputs written back to the signature cache after a successful setup (ENC-1434 grouping). */
+internal data class ConversationCacheInput(
+    val modelPath: String,
+    val activeConfig: ActiveModelConfiguration,
+    val options: GenerationOptions?,
+)
+
 internal class ConversationRequestPlan(
     val resolvedThinkingEnabled: Boolean,
     val resolvedSystemPrompt: String,
@@ -83,17 +103,18 @@ internal fun detectConversationChanges(
     )
 }
 
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal suspend fun buildSetupConversationConfig(
-    modelType: ModelType,
-    resolvedSystemPrompt: String,
-    targetSamplerConfig: SamplerConfig,
+    requestPlan: ConversationRequestPlan,
+    setupTarget: ConversationSetupTarget,
     options: GenerationOptions?,
-    modelPath: String,
-    contextWindow: Int,
-    requestId: Int,
+    requestContext: ConversationRequestContext,
 ): ConversationConfig {
+    val modelType = setupTarget.modelType
+    val resolvedSystemPrompt = requestPlan.resolvedSystemPrompt
+    val targetSamplerConfig = requestPlan.targetSamplerConfig
+    val modelPath = setupTarget.modelPath
+    val contextWindow = setupTarget.contextWindow
+    val requestId = requestContext.requestId
     val turnSnapshot =
         LiteRtTurnSnapshot(
             requestId = requestId,
@@ -141,21 +162,23 @@ internal suspend fun buildSetupConversationConfig(
     )
 }
 
-// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal fun updateCacheAfterSuccess(
-    desiredSignature: ConversationSignature,
-    modelType: ModelType,
-    configId: LocalModelConfigurationId,
-    resolvedThinkingEnabled: Boolean,
-    resolvedSystemPrompt: String,
-    activeConfig: ActiveModelConfiguration,
-    targetSamplerConfig: SamplerConfig,
-    modelPath: String,
-    options: GenerationOptions?,
-    engineChanged: Boolean,
-    conversationRecreated: Boolean,
+    requestPlan: ConversationRequestPlan,
+    modelRef: ConversationModelRef,
+    cacheInput: ConversationCacheInput,
+    flags: ConversationChangeFlags,
 ) {
+    val desiredSignature = requestPlan.desiredSignature
+    val modelType = modelRef.modelType
+    val configId = modelRef.configId
+    val resolvedThinkingEnabled = requestPlan.resolvedThinkingEnabled
+    val resolvedSystemPrompt = requestPlan.resolvedSystemPrompt
+    val activeConfig = cacheInput.activeConfig
+    val targetSamplerConfig = requestPlan.targetSamplerConfig
+    val modelPath = cacheInput.modelPath
+    val options = cacheInput.options
+    val engineChanged = flags.engineChanged
+    val conversationRecreated = flags.conversationRecreated
     cache.currentSignature = desiredSignature
     cache.currentModelType = modelType
     cache.currentConfigId = configId

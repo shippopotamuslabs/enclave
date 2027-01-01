@@ -34,12 +34,73 @@ internal class CloudSteerLoopState(
                 engine = engine,
                 session = session,
                 host = host,
-                previouslySubmitted = submittedSteer,
-                telemetry = telemetry,
-                emittedDiscards = emittedDiscards,
             )
         submittedSteer = feedResult.submittedForClear
         return feedResult.acceptedForFold
+    }
+
+    private suspend fun feedPendingCloudSteer(
+        engine: FfiAgentEngine,
+        session: FfiSession,
+        host: AgentLoopHostCallbacks,
+    ): CloudSteerFeedResult {
+        val previouslySubmitted = submittedSteer
+        val pending = host.pendingCloudSteer()
+        // ENC-1226: the engine folds a fed steer only when a CallModel is built.
+        // When the next action was ExecuteTools the steer stays queued engine-side
+        // while the user can still retract it host-side. Once the host no longer
+        // reports that id, clear the engine slot before the nextAction build or
+        // the retracted text folds into the following model request. Only a steer
+        // this feed previously submitted is tracked, so hosts that never feed a
+        // cloud steer (llama/local) never reach the clear.
+        var trackedForClear = previouslySubmitted
+        if (previouslySubmitted != null && pending?.id != previouslySubmitted.id) {
+            val cleared = engine.clearSteer(session = session, steerId = previouslySubmitted.id)
+            if (cleared) {
+                emitCloudSteerSuccess(telemetry = telemetry)
+            } else {
+                // ENC-1259 / ENC-1282: the engine no longer queued that id (already folded,
+                // consumed, or cleared), so the retract raced the engine slot.
+                DebugLog.w(
+                    TAG,
+                    "cloud_steer_clear_missed steerId=${previouslySubmitted.id}",
+                )
+                emitCloudSteerDiscardOnce(
+                    telemetry = telemetry,
+                    errorType = OperationErrorType.CLOUD_STEER_CLEAR_MISSED,
+                    steerId = previouslySubmitted.id,
+                    emittedDiscards = emittedDiscards,
+                )
+            }
+            trackedForClear = null
+        }
+        if (pending == null) {
+            return CloudSteerFeedResult(submittedForClear = trackedForClear, acceptedForFold = null)
+        }
+        val result = engine.submitSteer(session = session, steerId = pending.id, verbatim = pending.verbatim)
+        val rejectionErrorType = result.toRejectionErrorTypeOrNull()
+        if (rejectionErrorType != null) {
+            // ENC-1259 / ENC-1282: surface the engine rejection once per (steerId, reason).
+            // Only the steer id and result enum are safe here; steer text never enters logs/telemetry.
+            DebugLog.w(
+                TAG,
+                "cloud_steer_submit_rejected steerId=${pending.id} result=$result",
+            )
+            emitCloudSteerDiscardOnce(
+                telemetry = telemetry,
+                errorType = rejectionErrorType,
+                steerId = pending.id,
+                emittedDiscards = emittedDiscards,
+            )
+            val nextClearTarget =
+                if (result == FfiSteerSubmit.REJECTED_ALREADY_PENDING) {
+                    trackedForClear
+                } else {
+                    null
+                }
+            return CloudSteerFeedResult(submittedForClear = nextClearTarget, acceptedForFold = null)
+        }
+        return CloudSteerFeedResult(submittedForClear = pending, acceptedForFold = pending)
     }
 
     suspend fun consumeFolded(
@@ -64,7 +125,7 @@ internal class CloudSteerLoopState(
 }
 
 /**
- * Result of [feedPendingCloudSteer]: separates what remains queued engine-side
+ * Result of the cloud-steer feed: separates what remains queued engine-side
  * for future retract clearing ([submittedForClear]) from what may be checked
  * for folding on the current iteration ([acceptedForFold]) so rejected submits
  * never cascade into spurious fold-copy or clear-miss outcomes (ENC-1282).
@@ -74,73 +135,6 @@ internal data class CloudSteerFeedResult(
     val acceptedForFold: CloudSteerSubmit?,
 )
 
-// ENC-1282 (LongParameterList, 6 params): cohesive action-loop collaborators for cloud steer feeding.
-@Suppress("LongParameterList")
-internal suspend fun feedPendingCloudSteer(
-    engine: FfiAgentEngine,
-    session: FfiSession,
-    host: AgentLoopHostCallbacks,
-    previouslySubmitted: CloudSteerSubmit?,
-    telemetry: Telemetry,
-    emittedDiscards: MutableSet<Pair<String, OperationErrorType>>,
-): CloudSteerFeedResult {
-    val pending = host.pendingCloudSteer()
-    // ENC-1226: the engine folds a fed steer only when a CallModel is built.
-    // When the next action was ExecuteTools the steer stays queued engine-side
-    // while the user can still retract it host-side. Once the host no longer
-    // reports that id, clear the engine slot before the nextAction build or
-    // the retracted text folds into the following model request. Only a steer
-    // this feed previously submitted is tracked, so hosts that never feed a
-    // cloud steer (llama/local) never reach the clear.
-    var trackedForClear = previouslySubmitted
-    if (previouslySubmitted != null && pending?.id != previouslySubmitted.id) {
-        val cleared = engine.clearSteer(session = session, steerId = previouslySubmitted.id)
-        if (cleared) {
-            emitCloudSteerSuccess(telemetry = telemetry)
-        } else {
-            // ENC-1259 / ENC-1282: the engine no longer queued that id (already folded,
-            // consumed, or cleared), so the retract raced the engine slot.
-            DebugLog.w(
-                TAG,
-                "cloud_steer_clear_missed steerId=${previouslySubmitted.id}",
-            )
-            emitCloudSteerDiscardOnce(
-                telemetry = telemetry,
-                errorType = OperationErrorType.CLOUD_STEER_CLEAR_MISSED,
-                steerId = previouslySubmitted.id,
-                emittedDiscards = emittedDiscards,
-            )
-        }
-        trackedForClear = null
-    }
-    if (pending == null) {
-        return CloudSteerFeedResult(submittedForClear = trackedForClear, acceptedForFold = null)
-    }
-    val result = engine.submitSteer(session = session, steerId = pending.id, verbatim = pending.verbatim)
-    val rejectionErrorType = result.toRejectionErrorTypeOrNull()
-    if (rejectionErrorType != null) {
-        // ENC-1259 / ENC-1282: surface the engine rejection once per (steerId, reason).
-        // Only the steer id and result enum are safe here; steer text never enters logs/telemetry.
-        DebugLog.w(
-            TAG,
-            "cloud_steer_submit_rejected steerId=${pending.id} result=$result",
-        )
-        emitCloudSteerDiscardOnce(
-            telemetry = telemetry,
-            errorType = rejectionErrorType,
-            steerId = pending.id,
-            emittedDiscards = emittedDiscards,
-        )
-        val nextClearTarget =
-            if (result == FfiSteerSubmit.REJECTED_ALREADY_PENDING) {
-                trackedForClear
-            } else {
-                null
-            }
-        return CloudSteerFeedResult(submittedForClear = nextClearTarget, acceptedForFold = null)
-    }
-    return CloudSteerFeedResult(submittedForClear = pending, acceptedForFold = pending)
-}
 
 internal suspend fun consumeFoldedCloudSteer(
     host: AgentLoopHostCallbacks,

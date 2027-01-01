@@ -14,7 +14,7 @@ import com.browntowndev.enclave.domain.model.config.isByokVaulted
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1434 (LongParameterList): mirrors InferenceFactoryImpl's injected BYOK ports at its sole provision site.
 @Suppress("LongParameterList")
 internal class InferenceFactoryApiResolver(
     private val apiModelRepository: ApiModelPort,
@@ -38,10 +38,13 @@ internal class InferenceFactoryApiResolver(
 
     internal fun buildVaultedProxyService(inputs: ResolvedApiInputs): ByokProxyInferenceServiceImpl =
         ByokProxyInferenceServiceImpl(
-            vaultCredentialId = inputs.vaultCredentialId,
-            provider = inputs.apiCreds.provider,
-            modelId = inputs.apiConfig.modelId,
-            modelType = ModelType.MAIN,
+            identity =
+                ByokProxyIdentity(
+                    vaultCredentialId = inputs.vaultCredentialId,
+                    provider = inputs.apiCreds.provider,
+                    modelId = inputs.apiConfig.modelId,
+                    modelType = ModelType.MAIN,
+                ),
             tokenPort = providedTokenPort,
             endpointPort = providedEndpointPort,
             telemetry = telemetry,
@@ -163,10 +166,13 @@ internal class InferenceFactoryApiResolver(
 
             val newService =
                 ByokProxyInferenceServiceImpl(
-                    vaultCredentialId = resolved.vaultCredentialId,
-                    provider = apiCreds.provider,
-                    modelId = apiConfig.modelId,
-                    modelType = modelType,
+                    identity =
+                        ByokProxyIdentity(
+                            vaultCredentialId = resolved.vaultCredentialId,
+                            provider = apiCreds.provider,
+                            modelId = apiConfig.modelId,
+                            modelType = modelType,
+                        ),
                     tokenPort = providedTokenPort,
                     endpointPort = providedEndpointPort,
                     telemetry = telemetry,
