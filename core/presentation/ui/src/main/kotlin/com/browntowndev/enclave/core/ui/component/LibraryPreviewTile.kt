@@ -46,7 +46,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
  * Text-family previews render as styled mini pages at card size (ENC-1281);
  * [compact] thumbs (list rows) keep the plain excerpt block instead.
  */
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): library tile preview surface (uri/badge/icon/excerpt)
 @Suppress("LongParameterList")
 @Composable
 fun LibraryPreviewTile(

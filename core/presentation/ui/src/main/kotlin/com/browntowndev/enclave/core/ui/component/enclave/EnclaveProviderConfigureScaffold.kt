@@ -54,7 +54,7 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
  * and shows progress; it defaults false so other configure screens are
  * unchanged.
  */
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): provider-configure scaffold slot surface (header/content/actions)
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveProviderConfigureScaffold(

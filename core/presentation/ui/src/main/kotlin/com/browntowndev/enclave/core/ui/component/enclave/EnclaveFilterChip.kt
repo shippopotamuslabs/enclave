@@ -40,7 +40,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * layout expands to the 48dp minimum-interactive touch target, so the
  * chip does not clip at large font scales.
  */
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): Material chip selected/onClick/label contract
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

@@ -37,7 +37,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
  * pixel-identical; ListItem slots cannot host the badge row. Always
  * clickable, as before.
  */
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): public Compose hoisted state/callback surface; named params are the cross-module call contract
 @Suppress("LongParameterList")
 @Composable
 fun EnclaveChevronCard(
@@ -69,15 +69,18 @@ fun EnclaveChevronCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             ChevronCardTextColumn(
-                title = title,
-                subtitle = subtitle,
-                subtitleTabularNumerals = subtitleTabularNumerals,
-                footer = footer,
-                isMultimodal = isMultimodal,
-                badges = badges,
-                showProvidersDownChip = showProvidersDownChip,
-                showDataCollectionChip = showDataCollectionChip,
-                isSelected = isSelected,
+                params =
+                    ChevronCardTextColumnParams(
+                        title = title,
+                        subtitle = subtitle,
+                        subtitleTabularNumerals = subtitleTabularNumerals,
+                        footer = footer,
+                        isMultimodal = isMultimodal,
+                        badges = badges,
+                        showProvidersDownChip = showProvidersDownChip,
+                        showDataCollectionChip = showDataCollectionChip,
+                        isSelected = isSelected,
+                    ),
             )
             if (isSelected) {
                 EnclaveSelectedCheckIcon()
@@ -91,29 +94,29 @@ fun EnclaveChevronCard(
     }
 }
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+private data class ChevronCardTextColumnParams(
+    val title: String,
+    val subtitle: String?,
+    val footer: String?,
+    val isMultimodal: Boolean,
+    val badges: List<String> = emptyList(),
+    val showProvidersDownChip: Boolean = false,
+    val showDataCollectionChip: Boolean = false,
+    val isSelected: Boolean = false,
+    val subtitleTabularNumerals: Boolean = false,
+)
+
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
-    title: String,
-    subtitle: String?,
-    footer: String?,
-    isMultimodal: Boolean,
-    badges: List<String> = emptyList(),
-    showProvidersDownChip: Boolean = false,
-    showDataCollectionChip: Boolean = false,
-    isSelected: Boolean = false,
-    subtitleTabularNumerals: Boolean = false,
-) {
+private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(params: ChevronCardTextColumnParams) {
     Column(modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = title,
+                text = params.title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (isMultimodal) {
+            if (params.isMultimodal) {
                 Spacer(modifier = Modifier.width(4.dp))
                 Icon(
                     imageVector = Icons.Default.Visibility,
@@ -123,27 +126,27 @@ private fun androidx.compose.foundation.layout.RowScope.ChevronCardTextColumn(
                 )
             }
         }
-        if (subtitle != null) {
+        if (params.subtitle != null) {
             Text(
-                text = subtitle,
-                style = chevronCardSubtitleStyle(subtitleTabularNumerals),
+                text = params.subtitle,
+                style = chevronCardSubtitleStyle(params.subtitleTabularNumerals),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        if (badges.isNotEmpty() || showProvidersDownChip || showDataCollectionChip) {
+        if (params.badges.isNotEmpty() || params.showProvidersDownChip || params.showDataCollectionChip) {
             ChevronCardBadges(
-                badges = badges,
-                showProvidersDownChip = showProvidersDownChip,
-                showDataCollectionChip = showDataCollectionChip,
+                badges = params.badges,
+                showProvidersDownChip = params.showProvidersDownChip,
+                showDataCollectionChip = params.showDataCollectionChip,
             )
         }
-        if (footer != null) {
+        if (params.footer != null) {
             Text(
-                text = footer,
+                text = params.footer,
                 style = MaterialTheme.typography.labelSmall,
                 color =
-                    if (isSelected) {
+                    if (params.isSelected) {
                         MaterialTheme.colorScheme.onPrimaryContainer
                     } else {
                         MaterialTheme.colorScheme.primary

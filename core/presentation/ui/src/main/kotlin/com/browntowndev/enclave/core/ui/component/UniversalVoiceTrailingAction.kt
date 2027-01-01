@@ -21,7 +21,7 @@ import com.browntowndev.enclave.application.port.media.isActiveVoiceInput
  * A shared trailing action that handles swapping between Mic, Send, and Stop buttons
  * based on the current speech and generation states.
  */
-// ENC-943 (LongParameterList, 15 params): Compose hoisting: parameters are this composable's state/callback surface; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): shared composer trailing-action surface (speech/generation state plus callbacks) used by chat
 @Suppress("LongParameterList")
 @Composable
 fun UniversalVoiceTrailingAction(

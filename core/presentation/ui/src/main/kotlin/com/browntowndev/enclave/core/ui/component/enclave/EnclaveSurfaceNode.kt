@@ -39,26 +39,16 @@ import com.browntowndev.enclave.core.ui.theme.LocalEnclaveTheme
  * the draw phase.
  */
 internal data class EnclaveSurfaceElement(
-    private val backgroundColor: Color?,
-    private val borderColor: Color?,
-    private val withShadow: Boolean,
-    private val shadowColor: Color?,
-    private val shadowOffset: Dp?,
-    private val shape: Shape?,
-    private val outlined: Boolean,
-    private val isMenuSurface: Boolean,
+    val backgroundColor: Color?,
+    val borderColor: Color?,
+    val withShadow: Boolean,
+    val shadowColor: Color?,
+    val shadowOffset: Dp?,
+    val shape: Shape?,
+    val outlined: Boolean,
+    val isMenuSurface: Boolean,
 ) : ModifierNodeElement<EnclaveSurfaceNode>() {
-    override fun create(): EnclaveSurfaceNode =
-        EnclaveSurfaceNode(
-            backgroundColor = backgroundColor,
-            borderColor = borderColor,
-            withShadow = withShadow,
-            shadowColor = shadowColor,
-            shadowOffset = shadowOffset,
-            shape = shape,
-            outlined = outlined,
-            isMenuSurface = isMenuSurface,
-        )
+    override fun create(): EnclaveSurfaceNode = EnclaveSurfaceNode(this)
 
     override fun update(node: EnclaveSurfaceNode) {
         node.backgroundColor = backgroundColor
@@ -85,22 +75,20 @@ internal data class EnclaveSurfaceElement(
     }
 }
 
-// ENC-943 (LongParameterList, 8 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
-internal class EnclaveSurfaceNode(
-    var backgroundColor: Color?,
-    var borderColor: Color?,
-    var withShadow: Boolean,
-    var shadowColor: Color?,
-    var shadowOffset: Dp?,
-    var shape: Shape?,
-    var outlined: Boolean,
-    var isMenuSurface: Boolean,
-) : Modifier.Node(),
+internal class EnclaveSurfaceNode(element: EnclaveSurfaceElement) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode,
     ObserverModifierNode,
     SemanticsModifierNode {
+
+    var backgroundColor: Color? = element.backgroundColor
+    var borderColor: Color? = element.borderColor
+    var withShadow: Boolean = element.withShadow
+    var shadowColor: Color? = element.shadowColor
+    var shadowOffset: Dp? = element.shadowOffset
+    var shape: Shape? = element.shape
+    var outlined: Boolean = element.outlined
+    var isMenuSurface: Boolean = element.isMenuSurface
 
     override val isImportantForBounds: Boolean = false
 
@@ -146,16 +134,19 @@ internal class EnclaveSurfaceNode(
         val outline =
             outlineCache.outline(
                 node = this@EnclaveSurfaceNode,
-                density = this,
-                shape = resolvedShape,
-                size = size,
-                layoutDirection = layoutDirection,
-            ) {
-                // Same observeReads block as the shape read inside
-                // OutlineCache.outline: one active observation covers
-                // theme and shape reads together (review F7).
-                this@EnclaveSurfaceNode.currentValueOf(LocalEnclaveTheme)
-            }
+                request =
+                    OutlineRequest(
+                        density = this,
+                        shape = resolvedShape,
+                        size = size,
+                        layoutDirection = layoutDirection,
+                    ) {
+                        // Same observeReads block as the shape read inside
+                        // OutlineCache.outline: one active observation covers
+                        // theme and shape reads together (review F7).
+                        this@EnclaveSurfaceNode.currentValueOf(LocalEnclaveTheme)
+                    },
+            )
         // Draw order: shadow, shaped fill, content, border last — the
         // border paints over content edges, matching the shipped output
         // (screenshot goldens). Painting it under content changed pixels

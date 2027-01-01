@@ -21,21 +21,23 @@ internal fun GitHubPrSurfaceStatus(
     )
 }
 
-// ENC-943 (LongParameterList, 6 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+internal data class GitHubPrLoadCopy(
+    val title: String,
+    val loading: String,
+    val empty: String,
+)
+
 @Composable
 internal fun <T> GitHubPrLoadPanel(
     state: GitHubPrLoadUi<T>,
-    title: String,
-    loading: String,
-    empty: String,
+    copy: GitHubPrLoadCopy,
     modifier: Modifier = Modifier,
     ready: @Composable (T) -> Unit,
 ) {
-    CacCardPanel(title = title, modifier = modifier) {
+    CacCardPanel(title = copy.title, modifier = modifier) {
         when (state) {
-            GitHubPrLoadUi.Loading -> GitHubPrSurfaceStatus(loading)
-            GitHubPrLoadUi.Empty -> GitHubPrSurfaceStatus(empty)
+            GitHubPrLoadUi.Loading -> GitHubPrSurfaceStatus(copy.loading)
+            GitHubPrLoadUi.Empty -> GitHubPrSurfaceStatus(copy.empty)
             is GitHubPrLoadUi.Failed -> GitHubPrSurfaceStatus(state.message, error = true)
             is GitHubPrLoadUi.Ready -> ready(state.value)
         }

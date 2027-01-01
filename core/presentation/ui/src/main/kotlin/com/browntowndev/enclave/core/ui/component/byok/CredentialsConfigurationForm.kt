@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextFie
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 
 @OptIn(ExperimentalMaterial3Api::class)
+// ENC-1435 (LongParameterList): hoisted BYOK form state/callback surface shared by settings configure screens
 @Suppress("LongParameterList")
 @Composable
 fun CredentialsConfigurationForm(

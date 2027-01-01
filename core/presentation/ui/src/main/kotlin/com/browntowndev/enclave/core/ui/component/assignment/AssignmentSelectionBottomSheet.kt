@@ -17,7 +17,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomShee
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetHeader
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSheetTabRow
 
-// ENC-943 (LongParameterList, 14 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): sheet state/callback surface; per-kind asset lists plus selection callbacks
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,7 +113,7 @@ internal sealed interface AssignmentSelectionView {
     ) : AssignmentSelectionView
 }
 
-// ENC-943 (LongParameterList, 16 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1435 (LongParameterList): sheet content state/callback surface; per-kind asset lists plus selection callbacks
 @Suppress("LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -276,11 +276,7 @@ private fun rememberAssignmentSelectionState(
         mutableStateOf(initialSelection?.takeIf { it.isPresentIn(lists) })
     }
 
-// ENC-1311 (LongParameterList, 7 params): one callback bundle for the
-// animated-content dispatch; splitting would thread open-config callbacks
-// through every dispatch layer instead.
-@Suppress("LongParameterList")
-private class AssignmentSelectionCallbacks(
+private data class AssignmentSelectionCallbacks(
     val onTabSelected: (AssignmentSelectionTab) -> Unit,
     val onSelectionChange: (AssignmentSelection?) -> Unit,
     val onOpenLocalConfig: (LocalModelAssetUi) -> Unit,
