@@ -28,13 +28,11 @@ fun rememberPreviewImageLoader() {
         onDispose { SingletonImageLoader.setUnsafe(previousLoader) }
     }
     remember(context) {
-        SingletonImageLoader.setUnsafe(
-            ImageLoader
-                .Builder(context)
-                .components {
-                    add(SolidPreviewFetcher.Factory)
-                }.build(),
-        )
+        ImageLoader
+            .Builder(context)
+            .components { add(SolidPreviewFetcher.Factory) }
+            .build()
+            .also { SingletonImageLoader.setUnsafe(it) }
     }
 }
 
