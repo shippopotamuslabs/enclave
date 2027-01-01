@@ -23,7 +23,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: internal delegate assembled by ModelDownloadWorker from its own injected collaborators; grouping would hide that single wiring site.
 @Suppress("LongParameterList")
 internal class ModelDownloadWorkerOutcomeDelegate(
     private val notificationManager: DownloadNotificationManager,

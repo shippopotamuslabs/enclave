@@ -9,8 +9,10 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.markActiveTraceFailure
 import com.browntowndev.enclave.application.usecase.telemetry.UploadTelemetryUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationContext
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerOperationTelemetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerResultKind
+import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerRunTiming
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.expectedOrTransientRetry
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.genericOperationErrorType
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
@@ -101,15 +103,21 @@ class TelemetryUploadWorker
         ) {
             WorkerOperationTelemetry.emitForResult(
                 telemetry = telemetry,
-                tag = TAG,
-                operationName = OPERATION_NAME,
+                context =
+                    WorkerOperationContext(
+                        tag = TAG,
+                        operationName = OPERATION_NAME,
+                        retryFallbackMessage = "telemetry_upload_retry",
+                        failureFallbackMessage = "telemetry_upload_failed",
+                    ),
                 resultKind = resultKind,
-                startedMs = startedMs,
-                nowMs = clock.currentTimeMillis(),
-                retryAttempt = runAttemptCount,
-                pendingFailure = pendingFailure,
-                retryFallbackMessage = "telemetry_upload_retry",
-                failureFallbackMessage = "telemetry_upload_failed",
+                timing =
+                    WorkerRunTiming(
+                        startedMs = startedMs,
+                        nowMs = clock.currentTimeMillis(),
+                        retryAttempt = runAttemptCount,
+                        pendingFailure = pendingFailure,
+                    ),
             )
         }
     }

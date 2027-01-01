@@ -27,12 +27,15 @@ class ProfileAgentLoopCharacterizationTest {
             }
         return ProfileAgentLoop(
             inferencePort = inferencePort,
-            configId = ApiModelConfigurationId("config-1"),
-            systemPrompt = "system",
-            tools = emptyList(),
+            config =
+                ProfileAgentLoopConfig(
+                    configId = ApiModelConfigurationId("config-1"),
+                    systemPrompt = "system",
+                    tools = emptyList(),
+                    passName = "test",
+                    requireRecordFinding = requireRecordFinding,
+                ),
             toolExecutor = toolExecutor,
-            passName = "test",
-            requireRecordFinding = requireRecordFinding,
         )
     }
 

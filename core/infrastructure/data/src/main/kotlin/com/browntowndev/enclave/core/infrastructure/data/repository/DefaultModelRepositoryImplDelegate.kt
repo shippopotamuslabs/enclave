@@ -42,7 +42,7 @@ internal data class ViewKindRefs(
     val providerName: String? = null,
 )
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: internal delegate assembled by DefaultModelRepositoryImpl from its own injected collaborators; grouping would hide that single wiring site.
 @Suppress("LongParameterList")
 internal class DefaultModelRepositoryImplDelegate(
     private val syncTrigger: CloudSyncTrigger,

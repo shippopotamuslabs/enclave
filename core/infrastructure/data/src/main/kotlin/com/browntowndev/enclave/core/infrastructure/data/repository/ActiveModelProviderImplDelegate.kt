@@ -17,6 +17,12 @@ import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecry
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 
+internal class ActiveModelDisplayFields(
+    val displayName: String,
+    val modelId: String,
+    val systemPrompt: String?,
+)
+
 internal class ActiveModelProviderImplDelegate(
     private val localModelsDao: LocalModelsDao,
     private val localConfigsDao: LocalModelConfigurationsDao,
@@ -29,15 +35,18 @@ internal class ActiveModelProviderImplDelegate(
         val model = localModelsDao.getById(config.localModelId) ?: return null
         return buildLocalConfiguration(
             id = config.id,
-            displayName = model.displayName,
-            modelId = model.localFilename,
-            systemPrompt =
-                config.systemPrompt?.let {
-                    decryptStringOrNull(
-                        it,
-                        AadContext("LocalModelConfigurationEntity", "systemPrompt", config.id.value).toBytes(),
-                    )
-                },
+            display =
+                ActiveModelDisplayFields(
+                    displayName = model.displayName,
+                    modelId = model.localFilename,
+                    systemPrompt =
+                        config.systemPrompt?.let {
+                            decryptStringOrNull(
+                                it,
+                                AadContext("LocalModelConfigurationEntity", "systemPrompt", config.id.value).toBytes(),
+                            )
+                        },
+                ),
             config = config,
             model = model,
         )
@@ -50,22 +59,18 @@ internal class ActiveModelProviderImplDelegate(
      * semantics stay exactly as they were; every other field derives
      * from the nullable [config]/[model] the same way on both paths.
      */
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     fun buildLocalConfiguration(
         id: LocalModelConfigurationId,
-        displayName: String,
-        modelId: String,
-        systemPrompt: String?,
+        display: ActiveModelDisplayFields,
         config: LocalModelConfigurationEntity?,
         model: LocalModelEntity?,
     ): ActiveModelConfiguration =
         ActiveModelConfiguration(
             id = id,
             isLocal = true,
-            name = displayName,
-            modelId = modelId,
-            systemPrompt = systemPrompt,
+            name = display.displayName,
+            modelId = display.modelId,
+            systemPrompt = display.systemPrompt,
             isMultimodal = model?.isMultimodal ?: false,
             reasoningEffort = null,
             temperature = config?.temperature,
@@ -168,15 +173,18 @@ internal class ActiveModelProviderImplDelegate(
         val model = config?.let { localModelsDao.getById(it.localModelId) }
         return buildLocalConfiguration(
             id = override.configId,
-            displayName = model?.displayName?.takeIf { it.isNotBlank() } ?: override.displayName,
-            modelId = model?.localFilename ?: "",
-            systemPrompt =
-                config?.systemPrompt?.let {
-                    decryptStringOrNull(
-                        it,
-                        AadContext("LocalModelConfigurationEntity", "systemPrompt", override.configId.value).toBytes(),
-                    )
-                },
+            display =
+                ActiveModelDisplayFields(
+                    displayName = model?.displayName?.takeIf { it.isNotBlank() } ?: override.displayName,
+                    modelId = model?.localFilename ?: "",
+                    systemPrompt =
+                        config?.systemPrompt?.let {
+                            decryptStringOrNull(
+                                it,
+                                AadContext("LocalModelConfigurationEntity", "systemPrompt", override.configId.value).toBytes(),
+                            )
+                        },
+                ),
             config = config,
             model = model,
         )

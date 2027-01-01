@@ -16,6 +16,7 @@ import javax.inject.Singleton
 @Singleton
 class ChatSyncDaos
     // Hilt DI constructor: each parameter is a distinct DAO dependency.
+    // ENC-1433: Hilt-assembled DAO holder; each parameter is a distinct DAO binding the sync layer reads through this holder.
     @Suppress("LongParameterList")
     @Inject
     constructor(

@@ -41,30 +41,36 @@ internal fun isDraft(
     draft: Boolean,
 ): Boolean = draft || state == "draft"
 
-// ENC-943 (LongParameterList, 10 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+internal class SessionPullRequestIdentity(
+    val repo: String,
+    val number: Int,
+    val title: String,
+    val state: GitHubPullRequestState,
+    val author: String,
+)
+
+internal class SessionPullRequestRefs(
+    val baseRef: String,
+    val headRef: String,
+    val mergeability: GitHubPullRequestMergeability,
+    val body: String = "",
+    val files: List<GitHubPullRequestFile> = emptyList(),
+)
+
 internal fun toSessionPullRequest(
-    repo: String,
-    number: Int,
-    title: String,
-    state: GitHubPullRequestState,
-    author: String,
-    baseRef: String,
-    headRef: String,
-    mergeability: GitHubPullRequestMergeability,
-    body: String = "",
-    files: List<GitHubPullRequestFile> = emptyList(),
+    identity: SessionPullRequestIdentity,
+    refs: SessionPullRequestRefs,
 ): GitHubPullRequest =
     GitHubPullRequest(
-        ref = GitHubPullRequestRef(repo, number),
-        title = title,
-        body = body,
-        state = state,
-        authorLogin = author,
-        baseBranch = baseRef,
-        headBranch = headRef,
-        mergeability = mergeability,
-        files = files,
+        ref = GitHubPullRequestRef(identity.repo, identity.number),
+        title = identity.title,
+        body = refs.body,
+        state = identity.state,
+        authorLogin = identity.author,
+        baseBranch = refs.baseRef,
+        headBranch = refs.headRef,
+        mergeability = refs.mergeability,
+        files = refs.files,
     )
 
 internal fun String?.toBlockReason(): GitHubMergeBlockReason? =

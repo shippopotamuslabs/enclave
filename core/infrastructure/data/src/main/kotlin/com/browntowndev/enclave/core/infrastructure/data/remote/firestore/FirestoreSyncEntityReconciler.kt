@@ -15,7 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.tasks.await
 
-// ENC-1288 (LongParameterList, 7 params): distinct sync collaborator dependencies; avoids widening FirestoreSyncContext.
+// ENC-1433: distinct sync collaborators (ENC-1288); grouping them into FirestoreSyncContext would widen that context for one consumer.
 @Suppress("LongParameterList")
 internal open class FirestoreSyncEntityReconciler(
     private val firestoreProvider: () -> FirebaseFirestore,
@@ -25,7 +25,7 @@ internal open class FirestoreSyncEntityReconciler(
     private val pendingSyncLookup: FirestoreSyncPendingSyncLookup,
     private val telemetry: Telemetry = NoOpTelemetry,
 ) {
-    // ENC-1288 (LongParameterList, 7 params): secondary constructor mirroring primary sync collaborator dependencies.
+    // ENC-1433: secondary constructor mirrors the primary constructor list with a FirebaseFirestore instance instead of a provider lambda.
     @Suppress("LongParameterList")
     constructor(
         firestore: FirebaseFirestore,

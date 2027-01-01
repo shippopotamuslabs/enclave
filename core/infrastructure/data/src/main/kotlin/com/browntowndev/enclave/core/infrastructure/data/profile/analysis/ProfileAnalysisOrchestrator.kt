@@ -23,7 +23,7 @@ import javax.inject.Singleton
 
 @Singleton
 class ProfileAnalysisOrchestrator
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -170,12 +170,15 @@ class ProfileAnalysisOrchestrator
                 val loop =
                     ProfileAgentLoop(
                         inferencePort = inferencePort,
-                        configId = configId,
-                        systemPrompt = ProfileAnalysisPrompts.EXTRACTION_BATCH,
-                        tools = extractionTools,
+                        config =
+                            ProfileAgentLoopConfig(
+                                configId = configId,
+                                systemPrompt = ProfileAnalysisPrompts.EXTRACTION_BATCH,
+                                tools = extractionTools,
+                                passName = batchPassName,
+                                requireRecordFinding = false,
+                            ),
                         toolExecutor = toolExecutor,
-                        passName = batchPassName,
-                        requireRecordFinding = false,
                     )
                 loop.run(seed)
             }
@@ -214,11 +217,14 @@ class ProfileAnalysisOrchestrator
             val loop =
                 ProfileAgentLoop(
                     inferencePort = inferencePort,
-                    configId = configId,
-                    systemPrompt = systemPrompt,
-                    tools = analysisTools,
+                    config =
+                        ProfileAgentLoopConfig(
+                            configId = configId,
+                            systemPrompt = systemPrompt,
+                            tools = analysisTools,
+                            passName = passName,
+                        ),
                     toolExecutor = toolExecutor,
-                    passName = passName,
                 )
             loop.run(messages)
         }

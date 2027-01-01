@@ -28,7 +28,7 @@ import javax.inject.Singleton
 
 @Singleton
 open class ExtractToolExecutorImpl
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -77,9 +77,12 @@ open class ExtractToolExecutorImpl
             val outcome =
                 executeProvidedSearchCall(
                     toolName = request.toolName,
-                    tag = TAG,
-                    proxyLogPrefix = "Provided extract",
-                    networkLogPrefix = "Extract",
+                    logging =
+                        ProvidedSearchCallLogging(
+                            tag = TAG,
+                            proxyLogPrefix = "Provided extract",
+                            networkLogPrefix = "Extract",
+                        ),
                 ) {
                     when (settings.searchProvider) {
                         SearchProvider.TAVILY -> {

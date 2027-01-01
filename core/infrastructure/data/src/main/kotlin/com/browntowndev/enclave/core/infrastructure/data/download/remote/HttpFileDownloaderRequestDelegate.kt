@@ -30,7 +30,7 @@ internal const val MAX_REDIRECTS = 5
 internal val CONTENT_RANGE_REGEX =
     Regex("""^bytes\s+(\d+)-(\d+)/(\d+|\*)$""", RegexOption.IGNORE_CASE)
 
-// ENC-943 (LongParameterList, 9 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: test-seam holder bundling the download IO operations as lambdas; the lambda list is the seam operations themselves.
 @Suppress("LongParameterList")
 internal class DownloadIoOperations(
     val requireTrusted: (Request, Response) -> Unit,

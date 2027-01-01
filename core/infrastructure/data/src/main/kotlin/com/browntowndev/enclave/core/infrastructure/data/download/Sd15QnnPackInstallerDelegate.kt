@@ -36,12 +36,9 @@ internal class Sd15QnnPackInstallerDelegate(
         val progress: ZipExtractionProgress,
     )
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     suspend fun installQnnPack(
         metadata: LocalModelMetadata,
         packSubdir: String,
-        @Suppress("UNUSED_PARAMETER") variantLookup: (String) -> Any?,
         label: String,
         progressListener: QnnPackInstallProgressListener?,
         artifactsPresent: (File) -> Boolean,

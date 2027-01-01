@@ -19,7 +19,7 @@ import javax.inject.Singleton
  *
  * Transaction management is delegated to the use case layer via TransactionProviderPort.
  */
-// ENC-943 (TooManyFunctions, 15 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1433: implements MessagePort in full and forwards to the persistence and read coordinators; the count mirrors that port surface.
 @Suppress("TooManyFunctions")
 @Singleton
 class MessageRepositoryImpl

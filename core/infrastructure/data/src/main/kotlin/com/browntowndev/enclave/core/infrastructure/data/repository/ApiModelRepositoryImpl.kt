@@ -26,11 +26,11 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// ENC-943 (TooManyFunctions, 13 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1433: implements ApiModelPort in full; the function count mirrors that port surface while delegates own the internal logic.
 @Suppress("TooManyFunctions")
 @Singleton
 class ApiModelRepositoryImpl
-    // ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -133,13 +133,12 @@ class ApiModelRepositoryImpl
                     )
                 }
 
+            val credentialStorage = CredentialStorageData(storedBaseUrl, credentialAlias, encryptedKeyPayload)
             delegate.persistCredentialEntity(
                 credentials = credentials,
                 persistedId = persistedId,
                 existingEntity = existingEntity,
-                storedBaseUrl = storedBaseUrl,
-                credentialAlias = credentialAlias,
-                encryptedKeyPayload = encryptedKeyPayload,
+                storage = credentialStorage,
                 now = now,
             )
             val persistedCredentials =

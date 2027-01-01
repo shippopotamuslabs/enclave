@@ -29,7 +29,7 @@ import java.util.UUID
  */
 internal typealias PersistAllMessageDataParams = PersistMessageDataRequest
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1433: internal delegate assembled by ChatRepositoryImpl from its own injected collaborators; grouping would hide that single wiring site.
 @Suppress("LongParameterList")
 internal class ChatRepositoryImplPersistDelegate(
     private val messageDao: MessageDao,
@@ -40,54 +40,42 @@ internal class ChatRepositoryImplPersistDelegate(
     private val healer: SensitivePersistenceSelfHealer,
     private val triggerSync: () -> Unit,
 ) {
-    // ENC-943 (LongParameterList, 14 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     fun buildMessagePersistPayload(
-        messageId: MessageId,
-        modelType: ModelType,
-        thinkingStartTime: Long,
-        thinkingEndTime: Long,
-        thinkingDuration: Int?,
-        thinkingRaw: String?,
-        content: String,
-        messageState: MessageState,
-        failureKind: String?,
-        pipelineStep: PipelineStep?,
-        webSearchSources: List<WebSearchSource>,
+        params: PersistAllMessageDataParams,
         mediaUrisJson: String?,
         mediaAssetIdsJson: String?,
         mediaTypesJson: String?,
         mediaPromptsJson: String?,
     ): MessagePersistPayload =
         MessagePersistPayload(
-            messageId = messageId,
-            modelType = modelType,
-            thinkingStartTime = thinkingStartTime,
-            thinkingEndTime = thinkingEndTime,
-            thinkingDuration = thinkingDuration,
+            messageId = params.messageId,
+            modelType = params.modelType,
+            thinkingStartTime = params.thinkingStartTime,
+            thinkingEndTime = params.thinkingEndTime,
+            thinkingDuration = params.thinkingDuration,
             thinkingRaw =
-                thinkingRaw?.let { raw ->
+                params.thinkingRaw?.let { raw ->
                     healer.requireEncrypted(
                         SensitiveFieldRef("MessageEntity", "thinkingRaw", PersistenceBoundary.ROOM),
-                        messageId.value,
+                        params.messageId.value,
                         raw,
                     )
                 },
             content =
                 healer.requireEncrypted(
                     SensitiveFieldRef("MessageEntity", "content", PersistenceBoundary.ROOM),
-                    messageId.value,
-                    content,
-                ) ?: content,
-            messageState = messageState,
-            failureKind = failureKind,
-            pipelineStep = pipelineStep,
-            webSearchSources = webSearchSources.map { SensitiveEntityFieldEncryptors.encrypt(it.toEntity(), healer) },
+                    params.messageId.value,
+                    params.content,
+                ) ?: params.content,
+            messageState = params.messageState,
+            failureKind = params.failureKind,
+            pipelineStep = params.pipelineStep,
+            webSearchSources = params.webSearchSources.map { SensitiveEntityFieldEncryptors.encrypt(it.toEntity(), healer) },
             mediaUrisJson =
                 mediaUrisJson?.let { json ->
                     healer.requireEncrypted(
                         SensitiveFieldRef("MessageEntity", "generatedMediaUrisJson", PersistenceBoundary.ROOM),
-                        messageId.value,
+                        params.messageId.value,
                         json,
                     )
                 },
@@ -95,7 +83,7 @@ internal class ChatRepositoryImplPersistDelegate(
                 mediaAssetIdsJson?.let { json ->
                     healer.requireEncrypted(
                         SensitiveFieldRef("MessageEntity", "generatedMediaAssetIdsJson", PersistenceBoundary.ROOM),
-                        messageId.value,
+                        params.messageId.value,
                         json,
                     )
                 },
@@ -104,7 +92,7 @@ internal class ChatRepositoryImplPersistDelegate(
                 mediaPromptsJson?.let { json ->
                     healer.requireEncrypted(
                         SensitiveFieldRef("MessageEntity", "generatedMediaPromptsJson", PersistenceBoundary.ROOM),
-                        messageId.value,
+                        params.messageId.value,
                         json,
                     )
                 },
@@ -220,17 +208,7 @@ internal class ChatRepositoryImplPersistDelegate(
     ) {
         messageDao.persistAllMessageData(
             buildMessagePersistPayload(
-                messageId = params.messageId,
-                modelType = params.modelType,
-                thinkingStartTime = params.thinkingStartTime,
-                thinkingEndTime = params.thinkingEndTime,
-                thinkingDuration = params.thinkingDuration,
-                thinkingRaw = params.thinkingRaw,
-                content = params.content,
-                messageState = params.messageState,
-                failureKind = params.failureKind,
-                pipelineStep = params.pipelineStep,
-                webSearchSources = params.webSearchSources,
+                params = params,
                 mediaUrisJson = mediaUrisJson,
                 mediaAssetIdsJson = mediaAssetIdsJson,
                 mediaTypesJson = mediaTypesJson,

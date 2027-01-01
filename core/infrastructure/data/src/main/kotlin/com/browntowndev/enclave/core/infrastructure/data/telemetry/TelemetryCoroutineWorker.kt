@@ -121,15 +121,21 @@ abstract class TelemetryCoroutineWorker(
         val runResult = runWork(recorder)
         WorkerOperationTelemetry.emitForResult(
             telemetry = telemetry,
-            tag = telemetryTag,
-            operationName = telemetryOperationName,
+            context =
+                WorkerOperationContext(
+                    tag = telemetryTag,
+                    operationName = telemetryOperationName,
+                    retryFallbackMessage = telemetryRetryFallbackMessage,
+                    failureFallbackMessage = telemetryFailureFallbackMessage,
+                ),
             resultKind = runResult.kind,
-            startedMs = startedMs,
-            nowMs = workerClock.currentTimeMillis(),
-            retryAttempt = runAttemptCount,
-            pendingFailure = recorder.pendingFailure,
-            retryFallbackMessage = telemetryRetryFallbackMessage,
-            failureFallbackMessage = telemetryFailureFallbackMessage,
+            timing =
+                WorkerRunTiming(
+                    startedMs = startedMs,
+                    nowMs = workerClock.currentTimeMillis(),
+                    retryAttempt = runAttemptCount,
+                    pendingFailure = recorder.pendingFailure,
+                ),
         )
         return runResult.toWorkManagerResult()
     }

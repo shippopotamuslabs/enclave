@@ -61,7 +61,7 @@ import javax.inject.Singleton
  * `users/{uid}/sync_events`. [syncRemoteChangesFromCloud] pages the feed before the live
  * listener attaches so initial hydration and live delivery share one code path.
  */
-// ENC-943 (TooManyFunctions, 28 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1433: implements CloudSyncPort in full; the function count mirrors that port surface while delegates own the internal logic.
 @Suppress("TooManyFunctions")
 @Singleton
 class FirestoreDataSource
@@ -166,12 +166,15 @@ class FirestoreDataSource
                             completedReplayPageResult(
                                 syncStateStore = syncStateStore,
                                 userId = userId,
-                                lastApplied = lastApplied,
-                                retriedAfterRecovery = retriedAfterRecovery,
-                                pageIsNotEmpty = page.isNotEmpty(),
+                                cursor =
+                                    ReplayPageCursor(
+                                        lastApplied = lastApplied,
+                                        outcomeLastApplied = outcome.lastAppliedSequence,
+                                        retriedAfterRecovery = retriedAfterRecovery,
+                                        pageIsNotEmpty = page.isNotEmpty(),
+                                        hasMore = page.size >= PAGE_SIZE_THRESHOLD,
+                                    ),
                                 eventsApplied = outcome.eventsApplied,
-                                outcomeLastApplied = outcome.lastAppliedSequence,
-                                hasMore = page.size >= PAGE_SIZE_THRESHOLD,
                             )?.let { return@withLock it }
                         ReplayPageOutcome.GapRecovered -> retriedAfterRecovery = true
                     }
@@ -328,6 +331,7 @@ class FirestoreDataSource
  */
 @Singleton
 class FirestoreSyncDependenciesFacade
+    // ENC-1433: facade constructor mirrors the sync-dependency parameters its @Inject constructor bundles.
     @Suppress("LongParameterList")
     private constructor(
         private val firestoreProvider: () -> FirebaseFirestore,
@@ -399,6 +403,7 @@ class FirestoreSyncDependenciesFacade
         )
 
         @Inject
+        // ENC-1433: Hilt @Inject constructor; each parameter is a distinct injected port, DAO, or use case, so grouping would hide the DI graph.
         @Suppress("LongParameterList")
         constructor(
             firestoreProvider: javax.inject.Provider<FirebaseFirestore>,
@@ -445,7 +450,7 @@ class FirestoreSyncDependenciesFacade
             localDataOwner = localDataOwner,
         )
 
-        // ENC-943 (LongParameterList, 22 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+        // ENC-1433: primary constructor mirrors the @Inject constructor parameter list with internal collaborators and test defaults.
         @Suppress("LongParameterList")
         private constructor(
             firestoreProvider: () -> FirebaseFirestore,
@@ -678,7 +683,7 @@ class FirestoreSyncDependenciesFacade
                     mediaDownloadTrigger = params.mediaDownloadTrigger,
                 )
 
-            // ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+            // ENC-1433: parameters mirror the RoomFirestoreSyncLocalStore constructor fields this factory wires in one place.
             @Suppress("LongParameterList")
             private fun buildLocalStore(
                 database: com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase,
@@ -707,6 +712,7 @@ class FirestoreSyncDependenciesFacade
                         mediaDownloadTrigger = mediaDownloadTrigger,
                     )
 
+            // ENC-1433: test factory mirrors the FirestoreDataSource constructor parameter list with fake defaults for tests.
             @Suppress("LongParameterList")
             fun forTests(
                 firestore: FirebaseFirestore,
@@ -791,25 +797,27 @@ private suspend fun applyReplayEvent(
  * cursor (`outcomeLastApplied <= lastApplied`). A page of skipped/decode-failed
  * events that advanced the cursor still persists and completes.
  */
-// ENC-943 (LongParameterList, 8 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+internal class ReplayPageCursor(
+    val lastApplied: Long,
+    val outcomeLastApplied: Long,
+    val retriedAfterRecovery: Boolean,
+    val pageIsNotEmpty: Boolean,
+    val hasMore: Boolean,
+)
+
 internal suspend fun completedReplayPageResult(
     syncStateStore: FirestoreSyncStateStore,
     userId: String,
-    lastApplied: Long,
-    retriedAfterRecovery: Boolean,
-    pageIsNotEmpty: Boolean,
+    cursor: ReplayPageCursor,
     eventsApplied: Int,
-    outcomeLastApplied: Long,
-    hasMore: Boolean,
 ): CloudSyncEventReplayResult? {
-    if (retriedAfterRecovery && outcomeLastApplied <= lastApplied && pageIsNotEmpty) return null
-    if (outcomeLastApplied > lastApplied) {
-        syncStateStore.setLastAppliedSequence(userId, outcomeLastApplied)
+    if (cursor.retriedAfterRecovery && cursor.outcomeLastApplied <= cursor.lastApplied && cursor.pageIsNotEmpty) return null
+    if (cursor.outcomeLastApplied > cursor.lastApplied) {
+        syncStateStore.setLastAppliedSequence(userId, cursor.outcomeLastApplied)
     }
     return CloudSyncEventReplayResult(
         eventsApplied = eventsApplied,
-        lastAppliedSequence = outcomeLastApplied,
-        hasMore = hasMore,
+        lastAppliedSequence = cursor.outcomeLastApplied,
+        hasMore = cursor.hasMore,
     )
 }

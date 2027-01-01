@@ -82,15 +82,21 @@ class WorkerOperationTelemetryTest {
     ) {
         WorkerOperationTelemetry.emitForResult(
             telemetry = telemetry,
-            tag = "TestWorker",
-            operationName = "test.operation",
+            context =
+                WorkerOperationContext(
+                    tag = "TestWorker",
+                    operationName = "test.operation",
+                    retryFallbackMessage = "test_retry",
+                    failureFallbackMessage = "test_failed",
+                ),
             resultKind = resultKind,
-            startedMs = 1_000L,
-            nowMs = 1_250L,
-            retryAttempt = 0,
-            pendingFailure = pendingFailure,
-            retryFallbackMessage = "test_retry",
-            failureFallbackMessage = "test_failed",
+            timing =
+                WorkerRunTiming(
+                    startedMs = 1_000L,
+                    nowMs = 1_250L,
+                    retryAttempt = 0,
+                    pendingFailure = pendingFailure,
+                ),
         )
     }
 

@@ -78,6 +78,7 @@ class StudioMediaDeps
         val ingestLibraryItem: IngestLibraryItemUseCase,
     )
 
+// ENC-1433: implements StudioPort in full; the function count mirrors that port surface while delegates own the internal logic.
 @Suppress("TooManyFunctions")
 @Singleton
 class StudioRepositoryImpl

@@ -182,7 +182,7 @@ internal class FirestoreSyncEventApplier(
         }
     }
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+    // ENC-1433: recursive resolution carries the seen set and resolution-order list alongside the document identity.
     @Suppress("LongParameterList")
     private suspend fun resolveDocument(
         userId: String,
@@ -257,7 +257,7 @@ internal suspend fun reportSensitiveBoundaryFailure(
 }
 
 /** Single shared reporting policy for [UpsertLocalOutcome] across reconciler and event applier. */
-// ENC-1288 (LongParameterList, 6 params): keeps deterministic timestampMs seam for unit tests.
+// ENC-1433: keeps the deterministic timestampMs seam for unit tests (ENC-1288); the rest are the reported outcome fields.
 @Suppress("LongParameterList")
 internal suspend fun reportUpsertOutcome(
     collectionPath: String,

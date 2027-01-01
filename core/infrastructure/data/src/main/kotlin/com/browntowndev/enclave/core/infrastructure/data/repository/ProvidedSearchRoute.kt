@@ -158,28 +158,30 @@ internal sealed interface ProvidedSearchCallOutcome {
  * invoking [onFailure] (telemetry) for either. Success returns the raw
  * result JSON for the caller's tool-specific post-processing.
  */
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+internal class ProvidedSearchCallLogging(
+    val tag: String,
+    val proxyLogPrefix: String,
+    val networkLogPrefix: String,
+)
+
 internal suspend fun executeProvidedSearchCall(
     toolName: String,
-    tag: String,
-    proxyLogPrefix: String,
-    networkLogPrefix: String,
+    logging: ProvidedSearchCallLogging,
     onFailure: suspend (errorMessage: String?, errorType: OperationErrorType) -> Unit = { _, _ -> },
     call: suspend () -> String,
 ): ProvidedSearchCallOutcome =
     try {
         ProvidedSearchCallOutcome.Success(call())
     } catch (e: ProvidedSearchProxyException) {
-        DebugLog.w(tag, "$proxyLogPrefix failed code=${e.code}")
+        DebugLog.w(logging.tag, "${logging.proxyLogPrefix} failed code=${e.code}")
         onFailure(e.message, providedSearchProxyErrorType(e.code))
         ProvidedSearchCallOutcome.Failure(
             ToolExecutionResult(toolName = toolName, resultJson = providedProxyErrorJson(e)),
         )
     } catch (e: UpstreamProviderException) {
         DebugLog.w(
-            tag,
-            "$networkLogPrefix failed with network error: ${TelemetryPiiScrubber.scrub(e.message).orEmpty()}",
+            logging.tag,
+            "${logging.networkLogPrefix} failed with network error: ${TelemetryPiiScrubber.scrub(e.message).orEmpty()}",
         )
         onFailure(
             e.message,

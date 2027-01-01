@@ -24,6 +24,7 @@ import javax.inject.Singleton
  * present. Stored daemon URLs from older installs are ignored.
  */
 @Singleton
+// ENC-1433: implements CacSessionPort in full; the function count mirrors that port surface while delegates own the internal logic.
 @Suppress("TooManyFunctions")
 class CacSessionPortImpl
     @Inject

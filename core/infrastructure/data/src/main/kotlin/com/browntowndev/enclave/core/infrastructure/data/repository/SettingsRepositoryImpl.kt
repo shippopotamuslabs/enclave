@@ -33,7 +33,7 @@ import javax.inject.Inject
 /**
  * Implementation of SettingsPort using DataStore.
  */
-// ENC-943 (TooManyFunctions, 26 functions): Cohesive component surface; delegates own the internal logic; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1433: implements SettingsPort in full; the function count mirrors that port surface while delegates own the internal logic.
 @Suppress("TooManyFunctions")
 class SettingsRepositoryImpl
     @Inject

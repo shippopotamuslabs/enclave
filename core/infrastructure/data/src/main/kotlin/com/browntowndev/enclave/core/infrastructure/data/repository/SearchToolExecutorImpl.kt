@@ -26,6 +26,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 
+private class SearchOutcomeContext(
+    val request: ToolCallRequest,
+    val settings: SettingsData,
+    val inputs: ProvidedSearchInputs,
+)
+
 @Singleton
 open class SearchToolExecutorImpl
     @Inject
@@ -79,9 +85,12 @@ open class SearchToolExecutorImpl
 
             val outcome =
                 executeSearchOutcome(
-                    request = request,
-                    settings = settings,
-                    inputs = inputs,
+                    context =
+                        SearchOutcomeContext(
+                            request = request,
+                            settings = settings,
+                            inputs = inputs,
+                        ),
                     query = query,
                     byokCredentialId = byokCredentialId,
                     startedAtMs = startedAtMs,
@@ -99,32 +108,31 @@ open class SearchToolExecutorImpl
             )
         }
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private suspend fun executeSearchOutcome(
-            request: ToolCallRequest,
-            settings: SettingsData,
-            inputs: ProvidedSearchInputs,
+            context: SearchOutcomeContext,
             query: String,
             byokCredentialId: String?,
             startedAtMs: Long,
         ): ProvidedSearchCallOutcome =
             executeProvidedSearchCall(
-                toolName = request.toolName,
-                tag = TAG,
-                proxyLogPrefix = "Provided search",
-                networkLogPrefix = "Search",
+                toolName = context.request.toolName,
+                logging =
+                    ProvidedSearchCallLogging(
+                        tag = TAG,
+                        proxyLogPrefix = "Provided search",
+                        networkLogPrefix = "Search",
+                    ),
                 onFailure = { _, errorType ->
                     emitSearchFailureOutcome(
-                        request = request,
+                        request = context.request,
                         startedAtMs = startedAtMs,
                         errorType = errorType,
                     )
                 },
             ) {
-                when (settings.searchProvider) {
-                    SearchProvider.TAVILY -> inputs.repository.tavilySearch(query, byokCredentialId)
-                    SearchProvider.EXA -> inputs.repository.exaSearch(query, byokCredentialId)
+                when (context.settings.searchProvider) {
+                    SearchProvider.TAVILY -> context.inputs.repository.tavilySearch(query, byokCredentialId)
+                    SearchProvider.EXA -> context.inputs.repository.exaSearch(query, byokCredentialId)
                 }
             }
 
