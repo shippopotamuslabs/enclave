@@ -17,6 +17,7 @@ import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.sdk.trace.samplers.Sampler
 import kotlinx.coroutines.CancellationException
+import kotlin.time.Duration.Companion.seconds
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -85,6 +86,10 @@ class OtelSdkInitializer
                         }
                         diskBuffering {
                             enabled(true)
+                            // Buffered records for all signals are read back
+                            // and exported on this period (SDK default 10s);
+                            // 60s bounds the export request rate at source.
+                            exportPeriod = 60.seconds
                         }
                         instrumentations {
                             activity { enabled(false) }

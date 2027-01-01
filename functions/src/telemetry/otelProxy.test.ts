@@ -482,7 +482,7 @@ describe('otelProxy (ENC-482)', () => {
             }
             const limited = await handleOtlpProxyRequest(
                 makeRequest(),
-                makeDeps(forwarder, { rateLimiter, nowMs: t0 + 120_000 }),
+                makeDeps(forwarder, { rateLimiter, nowMs: t0 + 600_000 }),
             );
             expect(limited.status).to.equal(429);
 
@@ -490,11 +490,30 @@ describe('otelProxy (ENC-482)', () => {
                 makeRequest(),
                 makeDeps(forwarder, {
                     rateLimiter,
-                    nowMs: t0 + 120_000,
+                    nowMs: t0 + 600_000,
                     verifyIdToken: async () => ({ uid: 'bob' }),
                 }),
             );
             expect(otherUser.status).to.equal(200);
+        });
+
+        it('allows 600 requests per window per user and rejects the 601st with 429', async () => {
+            const forwarder = new RecordingForwarder();
+            const rateLimiter = new InMemoryOtlpProxyRateLimiter();
+            const t0 = 1_700_000_000_000;
+            expect(MAX_OTLP_PROXY_REQUESTS_PER_WINDOW).to.equal(600);
+            for (let i = 0; i < 600; i++) {
+                const response = await handleOtlpProxyRequest(
+                    makeRequest(),
+                    makeDeps(forwarder, { rateLimiter, nowMs: t0 + i * 1000 }),
+                );
+                expect(response.status, `request ${i + 1}`).to.equal(200);
+            }
+            const limited = await handleOtlpProxyRequest(
+                makeRequest(),
+                makeDeps(forwarder, { rateLimiter, nowMs: t0 + 600_000 }),
+            );
+            expect(limited.status).to.equal(429);
         });
 
         it('maps upstream failures to 502 without leaking the secret', async () => {

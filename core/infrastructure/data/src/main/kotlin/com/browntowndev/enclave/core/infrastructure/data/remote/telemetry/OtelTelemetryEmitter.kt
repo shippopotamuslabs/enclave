@@ -45,6 +45,7 @@ import io.opentelemetry.api.logs.Severity
 import io.opentelemetry.api.metrics.DoubleHistogram
 import io.opentelemetry.api.metrics.LongCounter
 import io.opentelemetry.api.metrics.Meter
+import io.opentelemetry.api.metrics.MeterProvider
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanContext
 import io.opentelemetry.api.trace.SpanKind as OtelSpanKind
@@ -72,8 +73,12 @@ import javax.inject.Singleton
  * every string emitted here is scrubbed again before it leaves the device.
  *
  * Delivery past this point is the SDK's (disk-buffered export to the
- * ENC-482 `otelProxy` function), so a successful emit means the SDK has
- * accepted the record, and the worker may delete the outbox rows.
+ * ENC-482 `otelProxy` function), so a successful emit means a real SDK
+ * has accepted the record, and the worker may delete the outbox rows.
+ * When no SDK is registered globally (dark build, or SDK init skipped
+ * or failed in `OtelSdkInitializer`), the global providers are no-ops
+ * that accept records and drop them silently; emits then report
+ * failure instead, so the upload adapter retains the Room rows.
  */
 @Singleton
 class OtelTelemetryEmitter(
@@ -89,6 +94,11 @@ class OtelTelemetryEmitter(
     private val meterProvider: () -> Meter = {
         GlobalOpenTelemetry.get().getMeter(INSTRUMENTATION_SCOPE_NAME)
     },
+    // The global meter provider is the no-op singleton until a real SDK
+    // is registered (dark build, or init skipped/failed upstream).
+    private val isSdkRegistered: () -> Boolean = {
+        GlobalOpenTelemetry.getMeterProvider() !== MeterProvider.noop()
+    },
 ) : TelemetryOtelEmitter {
     private val helpersDelegate = OtelTelemetryEmitterHelpersDelegate()
     private val delegate =
@@ -100,6 +110,9 @@ class OtelTelemetryEmitter(
     override suspend fun emitBatch(events: List<TelemetryEventEntity>): Result<Unit> {
         if (events.isEmpty()) {
             return Result.success(Unit)
+        }
+        if (!isSdkRegistered()) {
+            return delegate.failureResult(IllegalStateException(SDK_NOT_REGISTERED_MESSAGE))
         }
         return try {
             tokenCache.refresh()
@@ -121,6 +134,9 @@ class OtelTelemetryEmitter(
     ): Result<Unit> {
         if (count <= 0) {
             return Result.success(Unit)
+        }
+        if (!isSdkRegistered()) {
+            return delegate.scrubbedFailureResult(IllegalStateException(SDK_NOT_REGISTERED_MESSAGE))
         }
         return try {
             if (refreshToken) {
@@ -153,6 +169,7 @@ class OtelTelemetryEmitter(
         const val PROVIDER_METRIC_INSTRUMENT = "enclave.provider.metric"
         const val OPERATION_OUTCOMES_INSTRUMENT = "enclave.operation.outcomes"
         const val OUTBOX_DROPPED_INSTRUMENT = "enclave.telemetry.outbox.dropped"
+        const val SDK_NOT_REGISTERED_MESSAGE = "OpenTelemetry SDK is not registered"
 
         // Explicit buckets covering sub-100ms ratios/rates and real inference
         // latencies past the 10s OTel default cap (13s–43s observed, ENC-1321).

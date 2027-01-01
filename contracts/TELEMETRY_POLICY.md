@@ -84,6 +84,11 @@ not crashes or alerts.
   card numbers, and home/user paths.
 - **Retention:** outbox capped at 50,000 rows, oldest-first eviction; uploaded
   rows deleted by the worker; account deletion removes server rate-limit state.
+  Rows are retained (not deleted) when no OpenTelemetry SDK is registered
+  globally (dark build, or SDK init skipped/failed in `OtelSdkInitializer`):
+  the emitter reports failure in that case instead of letting the no-op SDK
+  accept and drop records. Buffered SDK exports run on a 60s period
+  (`diskBuffering.exportPeriod` in `OtelSdkInitializer`).
 - **Stale outbox policy (ENC-1291):** records strictly older than
   `nowMs - STALE_RECORD_MAX_AGE_MS` (7 days / 168h, matching Grafana Cloud
   Loki's default `reject_old_samples_max_age`) are dropped at both the client
