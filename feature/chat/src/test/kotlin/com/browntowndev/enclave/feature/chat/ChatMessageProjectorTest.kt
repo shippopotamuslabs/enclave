@@ -578,6 +578,124 @@ class ChatMessageProjectorTest {
     }
 
     @Test
+    fun `superseded historical interrupted row is dropped again without a notice`() {
+        val localProjector = ChatMessageProjector()
+        val rows =
+            listOf(
+                Message(
+                    id = MessageId("user-1"),
+                    chatId = chatId,
+                    role = Role.USER,
+                    content = Content("first"),
+                    messageState = MessageState.COMPLETE,
+                    createdAt = 1L,
+                ),
+                dbMessage(MessageId("dead"), createdAt = 2L, state = MessageState.FAILED)
+                    .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name),
+                Message(
+                    id = MessageId("user-2"),
+                    chatId = chatId,
+                    role = Role.USER,
+                    content = Content("retry"),
+                    messageState = MessageState.COMPLETE,
+                    createdAt = 3L,
+                ),
+                dbMessage(MessageId("later"), createdAt = 4L, state = MessageState.COMPLETE),
+            )
+
+        val result = localProjector.project(rows, null, null)
+
+        assertFalse(result.messages.any { it.id.value == "dead" })
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
+
+    @Test
+    fun `latest failed row with a non-interrupted kind gets no durable notice`() {
+        val localProjector = ChatMessageProjector()
+        val rows =
+            listOf(
+                Message(
+                    id = MessageId("user-1"),
+                    chatId = chatId,
+                    role = Role.USER,
+                    content = Content("first"),
+                    messageState = MessageState.COMPLETE,
+                    createdAt = 1L,
+                ),
+                dbMessage(MessageId("dead"), createdAt = 2L, state = MessageState.FAILED)
+                    .copy(
+                        content = Content(""),
+                        failureKind = ChatInferenceFailureKind.NETWORK_OFFLINE.name,
+                    ),
+            )
+
+        val result = localProjector.project(rows, null, null)
+
+        assertEquals(listOf(MessageId("user-1")), result.messages.map { it.id })
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
+
+    @Test
+    fun `live blank failure hand-off keeps the persisted row without a second notice`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user-1")
+        val assistantId = MessageId("dead-assistant")
+        val userRow =
+            Message(
+                id = userId,
+                chatId = chatId,
+                role = Role.USER,
+                content = Content("Write my essay"),
+                messageState = MessageState.COMPLETE,
+                createdAt = 1L,
+            )
+        val snapshot = failedSnapshot(assistantId, "", ChatInferenceFailureKind.INTERRUPTED)
+        val key = ActiveChatTurnKey(chatId, assistantId)
+
+        val live = localProjector.project(listOf(userRow), snapshot, key)
+        assertEquals(listOf(userId), live.messages.map { it.id })
+        assertEquals(1, localProjector.drainNotices().size)
+
+        val deadRow =
+            dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
+                .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name)
+        val handedOff = localProjector.project(listOf(userRow, deadRow), null, null)
+
+        assertEquals(listOf(userId, assistantId), handedOff.messages.map { it.id })
+        assertTrue(localProjector.drainNotices().isEmpty())
+    }
+
+    @Test
+    fun `durable notice fires when the live snapshot is stale over the failed row`() {
+        val localProjector = ChatMessageProjector()
+        val userId = MessageId("user-1")
+        val assistantId = MessageId("dead-assistant")
+        val rows =
+            listOf(
+                Message(
+                    id = userId,
+                    chatId = chatId,
+                    role = Role.USER,
+                    content = Content("Write my essay"),
+                    messageState = MessageState.COMPLETE,
+                    createdAt = 1L,
+                ),
+                dbMessage(assistantId, createdAt = 2L, state = MessageState.FAILED)
+                    .copy(content = Content(""), failureKind = ChatInferenceFailureKind.INTERRUPTED.name),
+            )
+        val stale =
+            AccumulatedMessages(
+                messages = mapOf(assistantId to generatingSnapshot(assistantId, "")),
+            )
+
+        val result = localProjector.project(rows, stale, ActiveChatTurnKey(chatId, assistantId))
+
+        assertEquals(listOf(userId, assistantId), result.messages.map { it.id })
+        val notice = localProjector.drainNotices().single()
+        assertEquals(userId.value, notice.targetMessageId)
+    }
+
+    @Test
     fun `stateless blank persisted assistant row is excluded without a snapshot`() {
         val localProjector = ChatMessageProjector()
         val blankId = MessageId("blank-assistant")

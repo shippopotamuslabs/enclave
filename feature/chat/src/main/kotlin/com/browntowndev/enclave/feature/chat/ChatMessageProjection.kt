@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.chat.MessageTranscriptSegment
 import com.browntowndev.enclave.domain.model.chat.Role
 import com.browntowndev.enclave.domain.model.chat.TurnPhase
 import com.browntowndev.enclave.domain.model.chat.TurnStage
+import com.browntowndev.enclave.domain.model.chat.failureKindFromCodeOrNull
 import com.browntowndev.enclave.domain.model.chat.toMessageState
 import com.browntowndev.enclave.domain.model.chat.toTurnPhase
 import com.browntowndev.enclave.application.port.inference.ActiveChatTurnKey
@@ -50,14 +51,8 @@ internal class ChatMessageProjector {
 
     private val messageCache = HashMap<MessageId, Pair<MessageInputKey, Message>>()
 
-    // ENC-1073: failed turns raise a snackbar notice instead of transcript
-    // text. Ids already notified, plus blank failed rows to drop from the
-    // transcript (a failed send with no partial text leaves no bubble).
-    private val notifiedFailureIds = mutableSetOf<MessageId>()
-    private val notifiedTurnKeys = mutableSetOf<MessageId>()
-    private val failedBlankMessageIds = mutableSetOf<MessageId>()
-    private val pendingNotices = mutableListOf<ChatNotice>()
-    private var nextNoticeId = 1L
+    // Failed turns raise notices instead of transcript error text.
+    private val failureNotices = FailureNoticeCollector()
 
     private var memoDbMessages: List<Message>? = null
     private var memoSnapshot: AccumulatedMessages? = null
@@ -73,13 +68,7 @@ internal class ChatMessageProjector {
 
     fun clear() {
         messageCache.clear()
-        notifiedFailureIds.clear()
-        notifiedTurnKeys.clear()
-        failedBlankMessageIds.clear()
-        pendingNotices.clear()
-        // nextNoticeId intentionally not reset: notice ids stay monotonic
-        // for the projector lifetime so a fresh notice never reuses an id
-        // the ViewModel queue may still hold.
+        failureNotices.clear()
         memoDbMessages = null
         memoSnapshot = null
         memoKey = null
@@ -120,19 +109,9 @@ internal class ChatMessageProjector {
     ): ChatMessageProjectionResult {
         val activeMessagesMap: Map<MessageId, MessageSnapshot> = activeSnapshot?.messages.orEmpty()
         activeMessagesMap.forEach { (messageId, snapshot) ->
-            collectFailureNotice(messageId, snapshot, dbMessages)
+            failureNotices.collectLive(messageId, snapshot, dbMessages)
         }
-        collectDurableFailureNotices(
-            dbMessages = dbMessages,
-            activeMessagesMap = activeMessagesMap,
-            state =
-                DurableNoticeState(
-                    notifiedTurnKeys = notifiedTurnKeys,
-                    notifiedFailureIds = notifiedFailureIds,
-                    pendingNotices = pendingNotices,
-                    allocateNoticeId = { nextNoticeId++ },
-                ),
-        )
+        val durableFailureIds = failureNotices.collectDurable(dbMessages, activeMessagesMap)
         val chatId: ChatId? = activeKey?.chatId ?: dbMessages.firstOrNull()?.chatId
         val projectedMap = LinkedHashMap<MessageId, ProjectedMessage>(dbMessages.size + activeMessagesMap.size)
 
@@ -159,7 +138,7 @@ internal class ChatMessageProjector {
 
         val rows =
             projectedMap.values
-                .filterNot { row -> isDroppedFromTranscript(row.message, activeMessagesMap) }
+                .filterNot { row -> isDroppedFromTranscript(row.message, activeMessagesMap, durableFailureIds) }
                 .sortedBy { it.message.createdAt ?: Long.MAX_VALUE }
 
         return ChatMessageProjectionResult(
@@ -171,14 +150,17 @@ internal class ChatMessageProjector {
     private fun isDroppedFromTranscript(
         message: Message,
         activeMessagesMap: Map<MessageId, MessageSnapshot>,
+        durableFailureIds: Set<MessageId>,
     ): Boolean =
-        (message.id in failedBlankMessageIds && message.content.text.isBlank()) ||
+        (message.id in failureNotices.failedBlankIds &&
+            message.content.text.isBlank() &&
+            (message.id in activeMessagesMap || message.id !in durableFailureIds)) ||
             (message.role != Role.USER &&
                 message.messageState.isTerminal &&
                 message.id !in activeMessagesMap &&
                 message.content.text.isBlank() &&
                 message.transcriptSegments.all { it.isBlankText() } &&
-                !message.isDurableFailure())
+                message.id !in durableFailureIds)
 
     // A terminal DB row always wins over a live snapshot for content and
     // state; web-search sources still merge as additive metadata only.
@@ -195,140 +177,146 @@ internal class ChatMessageProjector {
             else -> dbMessage
         }
 
-    /**
-     * ENC-1073: a newly failed snapshot enqueues one snackbar notice (drained
-     * by the reducer into the ViewModel queue). The transcript keeps only any
-     * partial streamed text; no error copy is appended anywhere.
-     */
-    private fun collectFailureNotice(
+    /** Notices detected since the last drain, in arrival order. */
+    fun drainNotices(): List<ChatNotice> = failureNotices.drain()
+}
+
+/** Owns failure-notice dedupe and emission for live and durable failures. */
+private class FailureNoticeCollector {
+    private val notifiedFailureIds = mutableSetOf<MessageId>()
+    private val notifiedTurnKeys = mutableSetOf<MessageId>()
+    private val failedBlankIdsInternal = mutableSetOf<MessageId>()
+    private val pendingNotices = mutableListOf<ChatNotice>()
+    private var nextNoticeId = 1L
+
+    val failedBlankIds: Set<MessageId>
+        get() = failedBlankIdsInternal
+
+    fun clear() {
+        notifiedFailureIds.clear()
+        notifiedTurnKeys.clear()
+        failedBlankIdsInternal.clear()
+        pendingNotices.clear()
+        // nextNoticeId stays monotonic so a fresh notice never reuses an id the queue may hold.
+    }
+
+    fun drain(): List<ChatNotice> {
+        if (pendingNotices.isEmpty()) return emptyList()
+        val drained = pendingNotices.toList()
+        pendingNotices.clear()
+        return drained
+    }
+
+    fun collectLive(
         messageId: MessageId,
         snapshot: MessageSnapshot,
         dbMessages: List<Message>,
     ) {
-        // A stale non-terminal snapshot for a terminal DB row is ignored
-        // entirely (ENC-1194 slice D), notices included.
+        // A stale non-terminal snapshot for a terminal DB row is ignored entirely.
         val dbRow = dbMessages.firstOrNull { message -> message.id == messageId }
-        if (dbRow?.messageState?.isTerminal == true &&
-            !snapshot.messageState.isTerminal
-        ) {
-            return
-        }
+        if (dbRow?.messageState?.isTerminal == true && !snapshot.messageState.isTerminal) return
         val kind =
             snapshot.failureKind
                 ?: snapshot.failureErrorCategory?.let(ChatInferenceErrorCopyMapper::kindForCategory)
                 ?: return
         val hasPartialOutput = snapshot.content.isNotBlank()
         if (!hasPartialOutput && snapshot.thinkingRaw.isBlank()) {
-            failedBlankMessageIds.add(messageId)
+            failedBlankIdsInternal.add(messageId)
         }
         val latestUserMessage =
             dbMessages
                 .filter { it.role == Role.USER }
                 .maxByOrNull { it.createdAt ?: Long.MIN_VALUE }
-        // Defer blank failures until the user row arrives so the inline error has a real anchor.
-        if (!hasPartialOutput && latestUserMessage == null) return
+        emitFailureNotice(
+            FailureEmission(
+                kind = kind,
+                failureId = messageId,
+                anchorUser = latestUserMessage,
+                hasPartialOutput = hasPartialOutput,
+                correlationId = snapshot.failureCorrelationId,
+                deferBlankWithoutAnchor = true,
+            ),
+        )
+    }
+
+    /**
+     * Notices the latest row when it is a dead turn (FAILED + INTERRUPTED)
+     * the live path never noticed in this process, and returns its id so
+     * the projector keeps the row in the transcript. Historical or
+     * superseded failures produce no notice.
+     */
+    fun collectDurable(
+        dbMessages: List<Message>,
+        activeMessagesMap: Map<MessageId, MessageSnapshot>,
+    ): Set<MessageId> {
+        val row = dbMessages.lastOrNull() ?: return emptySet()
+        val kind = failureKindFromCodeOrNull(row.failureKind) ?: return emptySet()
+        if (
+            row.role != Role.ASSISTANT ||
+            row.messageState != MessageState.FAILED ||
+            kind != ChatInferenceFailureKind.INTERRUPTED
+        ) {
+            return emptySet()
+        }
+        val snapshot = activeMessagesMap[row.id]
+        val liveOwnsNotice =
+            snapshot != null &&
+                snapshot.messageState.isTerminal &&
+                (snapshot.failureKind != null || snapshot.failureErrorCategory != null)
+        if (!liveOwnsNotice) {
+            val precedingUser = dbMessages.dropLast(1).lastOrNull { it.role == Role.USER }
+            emitFailureNotice(
+                FailureEmission(
+                    kind = kind,
+                    failureId = row.id,
+                    anchorUser = precedingUser,
+                    hasPartialOutput = row.content.text.isNotBlank(),
+                    correlationId = null,
+                    deferBlankWithoutAnchor = false,
+                ),
+            )
+        }
+        return setOf(row.id)
+    }
+
+    private fun emitFailureNotice(emission: FailureEmission) {
+        // Live blank failures defer until a user row anchors them; durable
+        // rows have no later anchor coming, so they anchor to themselves.
+        if (!emission.hasPartialOutput && emission.anchorUser == null && emission.deferBlankWithoutAnchor) return
         val alreadyNotified =
-            if (latestUserMessage != null) {
-                !notifiedTurnKeys.add(latestUserMessage.id)
+            if (emission.anchorUser != null) {
+                !notifiedTurnKeys.add(emission.anchorUser.id)
             } else {
-                !notifiedFailureIds.add(messageId)
+                !notifiedFailureIds.add(emission.failureId)
             }
         if (alreadyNotified) return
         pendingNotices.add(
             ChatNoticeMapper.noticeFor(
                 id = nextNoticeId++,
-                kind = kind,
-                retryText = latestUserMessage?.content?.text,
+                kind = emission.kind,
+                retryText = emission.anchorUser?.content?.text,
                 context =
                     ChatNoticeContext(
                         targetMessageId =
-                            if (hasPartialOutput) messageId.value else latestUserMessage?.id?.value,
-                        isPartialStream = hasPartialOutput,
-                        correlationId = snapshot.failureCorrelationId,
+                            if (emission.hasPartialOutput) {
+                                emission.failureId.value
+                            } else {
+                                (emission.anchorUser?.id ?: emission.failureId).value
+                            },
+                        isPartialStream = emission.hasPartialOutput,
+                        correlationId = emission.correlationId,
                     ),
             ),
         )
     }
 
-    /** Notices detected since the last drain, in arrival order. */
-    fun drainNotices(): List<ChatNotice> {
-        if (pendingNotices.isEmpty()) return emptyList()
-        val drained = pendingNotices.toList()
-        pendingNotices.clear()
-        return drained
-    }
-}
-
-/**
- * ENC-1467: a durably FAILED row carrying a failure kind (e.g. a dead turn
- * reconciled to FAILED+INTERRUPTED after process death) must stay in the
- * transcript so its failure notice has a visible anchor, instead of
- * vanishing like a blank legacy row.
- */
-private fun Message.isDurableFailure(): Boolean =
-    messageState == MessageState.FAILED && !failureKind.isNullOrBlank()
-
-/**
- * ENC-1467: durable FAILED rows whose live failure was never noticed in
- * this process (e.g. a turn killed with the app, reconciled to
- * FAILED+INTERRUPTED on chat open) collect the same notice the live
- * snapshot path would have raised, anchored like it: blank failures to the
- * preceding user row, partials to the assistant row. Rows still in the
- * active snapshot are owned by the live path; the shared notified sets
- * keep a live-then-durable hand-off from notifying twice in one projector
- * lifetime. Top-level (with the projector's notice state passed in) so the
- * projector stays under the function-count threshold.
- */
-/** Projector notice state shared with the durable-failure collector (ENC-1467). */
-private class DurableNoticeState(
-    val notifiedTurnKeys: MutableSet<MessageId>,
-    val notifiedFailureIds: MutableSet<MessageId>,
-    val pendingNotices: MutableList<ChatNotice>,
-    val allocateNoticeId: () -> Long,
-)
-
-private fun collectDurableFailureNotices(
-    dbMessages: List<Message>,
-    activeMessagesMap: Map<MessageId, MessageSnapshot>,
-    state: DurableNoticeState,
-) {
-    dbMessages.forEachIndexed { index, row ->
-        durableFailureNotice(row, index, dbMessages, activeMessagesMap, state)
-    }
-}
-
-private fun durableFailureNotice(
-    row: Message,
-    index: Int,
-    dbMessages: List<Message>,
-    activeMessagesMap: Map<MessageId, MessageSnapshot>,
-    state: DurableNoticeState,
-) {
-    if (row.role != Role.ASSISTANT || !row.isDurableFailure() || row.id in activeMessagesMap) return
-    val kind =
-        ChatInferenceFailureKind.entries.firstOrNull { it.name == row.failureKind } ?: return
-    val hasPartialOutput = row.content.text.isNotBlank()
-    val precedingUser = dbMessages.subList(0, index).lastOrNull { it.role == Role.USER }
-    if (!hasPartialOutput && precedingUser == null) return
-    val alreadyNotified =
-        if (precedingUser != null) {
-            !state.notifiedTurnKeys.add(precedingUser.id)
-        } else {
-            !state.notifiedFailureIds.add(row.id)
-        }
-    if (alreadyNotified) return
-    state.pendingNotices.add(
-        ChatNoticeMapper.noticeFor(
-            id = state.allocateNoticeId(),
-            kind = kind,
-            retryText = precedingUser?.content?.text,
-            context =
-                ChatNoticeContext(
-                    targetMessageId = if (hasPartialOutput) row.id.value else precedingUser?.id?.value,
-                    isPartialStream = hasPartialOutput,
-                    correlationId = null,
-                ),
-        ),
+    private data class FailureEmission(
+        val kind: ChatInferenceFailureKind,
+        val failureId: MessageId,
+        val anchorUser: Message?,
+        val hasPartialOutput: Boolean,
+        val correlationId: String?,
+        val deferBlankWithoutAnchor: Boolean,
     )
 }
 

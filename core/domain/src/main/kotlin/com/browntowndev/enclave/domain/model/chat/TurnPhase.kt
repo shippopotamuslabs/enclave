@@ -145,10 +145,13 @@ fun TurnOutcome.persistedFailureKindCode(): String? =
         else -> null
     }
 
+/** Parses a persisted failure-kind code; null when absent or unrecognized. */
+fun failureKindFromCodeOrNull(code: String?): ChatInferenceFailureKind? =
+    ChatInferenceFailureKind.entries.firstOrNull { it.name.equals(code, ignoreCase = true) }
+
 /** Parses a persisted failure-kind code; unknown codes read as [ChatInferenceFailureKind.UNKNOWN]. */
 fun failureKindFromCode(code: String?): ChatInferenceFailureKind =
-    ChatInferenceFailureKind.entries.firstOrNull { it.name.equals(code, ignoreCase = true) }
-        ?: ChatInferenceFailureKind.UNKNOWN
+    failureKindFromCodeOrNull(code) ?: ChatInferenceFailureKind.UNKNOWN
 
 /**
  * In-memory [MessageState] for a [phase]. Terminal phases read COMPLETE
