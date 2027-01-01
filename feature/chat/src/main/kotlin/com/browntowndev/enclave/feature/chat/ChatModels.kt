@@ -656,7 +656,7 @@ data class CacDockPullRequestsUi(
     val open: Int,
 )
 
-/** Presentation kind of one steps-sheet row (ENC-1426): derived once in the coordinator from the daemon todo status. */
+/** Presentation kind of one steps-sheet row (ENC-1426): derived once in the dock controller from the daemon todo status. */
 enum class CacStepKindUi {
     DONE,
     IN_PROGRESS,
@@ -670,7 +670,7 @@ data class CacStepRowUi(
     val kind: CacStepKindUi,
 )
 
-/** Steps bottom-sheet state (ENC-1426): owned by CacSessionCoordinator; rows follow the dock branch snapshot rule. */
+/** Steps bottom-sheet state (ENC-1426): owned by CacSessionDockController; rows follow the dock branch snapshot rule. */
 @Immutable
 data class CacStepsSheetUiState(
     val visible: Boolean = false,
@@ -695,7 +695,7 @@ data class CacChangeRowUi(
 )
 
 /**
- * Changes bottom-sheet state (ENC-1427): owned by CacSessionCoordinator;
+ * Changes bottom-sheet state (ENC-1427): owned by CacSessionDockController;
  * rows and totals come from the same fetch as the dock Changes pill.
  * [clean] is true only after a successful empty diff.
  */
@@ -712,7 +712,7 @@ data class CacChangesSheetUiState(
         get() = rows.sumOf { it.deletions }
 }
 
-/** Presentation kind of one PR-sheet row (ENC-1428): derived once in the coordinator; draft is an open draft PR. */
+/** Presentation kind of one PR-sheet row (ENC-1428): derived once in the dock controller; draft is an open draft PR. */
 enum class CacPrStateKindUi {
     OPEN,
     DRAFT,
@@ -740,7 +740,7 @@ data class CacPrRowUi(
 )
 
 /**
- * PR bottom-sheet state (ENC-1428): owned by CacSessionCoordinator; rows
+ * PR bottom-sheet state (ENC-1428): owned by CacSessionDockController; rows
  * come from the same fetch as the dock PRs pill. [filteredRows] derives
  * from [rows] and [selectedTab] in the UI state, so tab taps never refetch.
  */

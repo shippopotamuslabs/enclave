@@ -29,35 +29,14 @@ import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
-import com.browntowndev.enclave.domain.model.cac.CacSessionState
-import com.browntowndev.enclave.domain.model.cac.CacSessionStateResult
-import com.browntowndev.enclave.domain.model.cac.CacTodoItem
-import com.browntowndev.enclave.domain.model.cac.CacWorkingDiff
-import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffFile
-import com.browntowndev.enclave.domain.model.cac.CacWorkingDiffResult
-import com.browntowndev.enclave.domain.model.cac.GitHubPrResult
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequest
-import com.browntowndev.enclave.domain.model.cac.GitHubPullRequestState
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
-import com.browntowndev.enclave.feature.chat.CacChangeRowUi
-import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
-import com.browntowndev.enclave.feature.chat.CacDockChangesUi
-import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
-import com.browntowndev.enclave.feature.chat.CacPrRowUi
-import com.browntowndev.enclave.feature.chat.CacPrSheetUiState
-import com.browntowndev.enclave.feature.chat.CacPrStateKindUi
 import com.browntowndev.enclave.feature.chat.CacPrTabUi
-import com.browntowndev.enclave.feature.chat.CacDockStepsUi
-import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionStartConfirmUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
-import com.browntowndev.enclave.feature.chat.CacStepKindUi
-import com.browntowndev.enclave.feature.chat.CacStepRowUi
-import com.browntowndev.enclave.feature.chat.CacStepsSheetUiState
 import com.browntowndev.enclave.feature.chat.ChatOperationNames
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
@@ -66,9 +45,6 @@ import com.browntowndev.enclave.feature.chat.isTerminalPhase
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -129,52 +105,6 @@ class CacSessionCoordinator
         private var pollingChatId: String? = null
         private var coordinatorScope: CoroutineScope? = null
 
-        // Session dock counts (ENC-1425), keyed by (chatId, sessionId,
-        // branch). Presentation-only: the pure derivation stays the phase
-        // source and these counts merge into the published banner copy.
-        // The daemon folded state carries no branch, so the branch key is
-        // the preferred PR head branch once the PR list loads.
-        private var dockChatId: String? = null
-        private var dockSessionId: String? = null
-        private var dockBranch: String? = null
-        // Retained change rows (ENC-1427): one store fed by the same fetch
-        // as the pill; pill totals derive from these rows. Null means never
-        // loaded; empty means a successful clean diff (pill "0").
-        private var dockChangeRows: List<CacChangeRowUi>? = null
-        private val dockChanges: CacDockChangesUi?
-            get() =
-                dockChangeRows?.let { rows ->
-                    CacDockChangesUi(
-                        additions = rows.sumOf { it.additions },
-                        deletions = rows.sumOf { it.deletions },
-                    )
-                }
-        // Todos captured at the last branch change (ENC-1425 correction):
-        // while fetched todos still equal this snapshot they belong to the
-        // previous branch, so the Steps pill stays hidden. A differing set
-        // clears the snapshot and shows.
-        private var dockStepsSnapshot: List<CacTodoItem>? = null
-        // Set when a branch change lands in a cycle whose state fetch failed
-        // (ENC-1426 correction): the next successful state apply snapshots
-        // that set instead of showing it as the new branch's steps.
-        private var dockStepsSnapshotPending: Boolean = false
-        // Sheet rows (ENC-1426): the single retained steps store, fed by the
-        // same fetch as the pill. Emptied whenever the snapshot rule hides
-        // the pill; pill counts derive from these rows.
-        private var dockStepRows: List<CacStepRowUi> = emptyList()
-        private val dockSteps: CacDockStepsUi?
-            get() =
-                dockStepRows.takeIf { it.isNotEmpty() }?.let { rows ->
-                    CacDockStepsUi(done = rows.count { it.kind == CacStepKindUi.DONE }, total = rows.size)
-                }
-        private var dockPullRequests: CacDockPullRequestsUi? = null
-        // Retained PR rows (ENC-1428): one store fed by the same fetch as
-        // the pill; null means never loaded. Failure keeps the last rows.
-        private var dockPrRows: List<CacPrRowUi>? = null
-        private var dockSignature: CacDockSignature? = null
-        private var dockGeneration: Int = 0
-        private var dockJob: Job? = null
-
         internal val shared = CacSessionSharedState()
         internal val chooserJobs = CacSessionChooserJobs()
         private val actionRunner = CacActionRunner(errorHandler)
@@ -212,6 +142,20 @@ class CacSessionCoordinator
                         cancelChooserJobs = { chooserJobs.cancelChooserJobs() },
                     ),
             )
+        private val dockController =
+            CacSessionDockController(
+                uiState = _uiState,
+                hooks =
+                    CacSessionDockHooks(
+                        bindingProvider = { shared.lastBinding },
+                        derivedBannerProvider = { shared.lastDerivedBanner },
+                        onDockedBanner = { shared.lastDerivedBanner = it },
+                    ),
+                getCacSessionStateUseCase = getCacSessionStateUseCase,
+                fetchChatWorkingDiffUseCase = fetchChatWorkingDiffUseCase,
+                fetchChatSessionPullRequestsUseCase = fetchChatSessionPullRequestsUseCase,
+                actionRunner = actionRunner,
+            )
 
         fun start(
             scope: CoroutineScope,
@@ -221,6 +165,7 @@ class CacSessionCoordinator
             if (started) return
             started = true
             coordinatorScope = scope
+            dockController.bindScope(scope)
             this.chatIdState = chatIdState
             this.settingsFlow = settingsFlow
             accessObserver.observeEntitlementAccess(scope)
@@ -471,7 +416,7 @@ class CacSessionCoordinator
             if (!banner.phase.isTerminalPhase()) return
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
-            resetDock()
+            dockController.resetDock()
             _uiState.update { it.copy(banner = null).resetCacSheets() }
         }
 
@@ -508,17 +453,8 @@ class CacSessionCoordinator
         ) {
             if (!guard) return
             _uiState.update(update)
-            dockSignature = null
-            shared.lastBinding?.let { triggerDockRefresh(it) }
+            dockController.forceRefresh(shared.lastBinding, shared.lastDerivedBanner?.phase)
         }
-
-        /** Full dock-sheet reset (ENC-1428): every sheet hidden with no retained rows. */
-        private fun CacSessionUiState.resetCacSheets(): CacSessionUiState =
-            copy(
-                stepsSheet = CacStepsSheetUiState(),
-                changesSheet = CacChangesSheetUiState(),
-                prSheet = CacPrSheetUiState(),
-            )
 
         /** Changes sheet dismissed (ENC-1427): hides only; retained rows serve the next open. */
         fun onChangesSheetDismiss() {
@@ -543,7 +479,7 @@ class CacSessionCoordinator
          */
         fun onPrsClick(navigateToPullRequest: (Int) -> Unit) {
             if (_uiState.value.banner?.pullRequests == null) return
-            val rows = dockPrRows.orEmpty()
+            val rows = dockController.prRows.orEmpty()
             if (rows.size == 1) {
                 navigateToPullRequest(rows.single().number)
             } else {
@@ -611,20 +547,12 @@ class CacSessionCoordinator
         internal fun publishBanner(binding: CacChatBinding?) {
             syncPolling(binding)
             shared.lastBinding = binding
-            if (binding == null) {
-                resetDock()
-                _uiState.update { it.resetCacSheets() }
-            } else if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) {
-                clearDockCounts()
-                _uiState.update { it.resetCacSheets() }
-                dockChatId = binding.chatId
-                dockSessionId = binding.sessionId
-            }
+            dockController.onBinding(binding)
             val (banner, nextDerivation) = deriveCacBanner(binding, shared.derivation)
             shared.derivation = nextDerivation
-            shared.lastDerivedBanner = banner?.withDockCountsFor(binding)
+            shared.lastDerivedBanner = banner?.let { dockController.withDockCounts(it, binding) }
             applyVisibleBanner(binding)
-            if (binding != null) triggerDockRefresh(binding)
+            if (binding != null) dockController.triggerRefresh(binding, shared.lastDerivedBanner?.phase)
             // ENC-814: a session that just completed may have been the agent
             // setting up an environment. If the daemon now lists an
             // environment pending approval, surface the in-chat approval
@@ -645,214 +573,6 @@ class CacSessionCoordinator
                     isPendingStop = binding?.pendingStop == true && visibleBanner != null,
                 )
             }
-        }
-
-        private fun CacSessionBannerUi.withDockCountsFor(binding: CacChatBinding?): CacSessionBannerUi =
-            if (binding != null && dockChatId == binding.chatId && dockSessionId == binding.sessionId) {
-                copy(
-                    branch = dockBranch,
-                    changes = dockChanges,
-                    steps = dockSteps,
-                    pullRequests = dockPullRequests,
-                )
-            } else {
-                this
-            }
-
-        private fun clearDockCounts() {
-            dockBranch = null
-            dockChangeRows = null
-            dockStepsSnapshot = null
-            dockStepsSnapshotPending = false
-            dockStepRows = emptyList()
-            dockPullRequests = null
-            dockPrRows = null
-        }
-
-        private fun resetDock() {
-            clearDockCounts()
-            dockChatId = null
-            dockSessionId = null
-            dockSignature = null
-            dockGeneration++
-            dockJob?.cancel()
-            dockJob = null
-        }
-
-        /**
-         * Dock refresh (ENC-1425): one fetch cycle per distinct binding
-         * signature (chat, session, updatedAt, phase). Progress polling
-         * refreshes the binding about every 15s while active, which drives
-         * the cadence; identical re-emissions dedupe here. Failures keep
-         * the last good counts and never surface in the dock.
-         */
-        private fun triggerDockRefresh(binding: CacChatBinding) {
-            if (_uiState.value.access != CacAccessUi.Live) return
-            val phase = shared.lastDerivedBanner?.phase ?: return
-            val signature =
-                CacDockSignature(
-                    chatId = binding.chatId,
-                    sessionId = binding.sessionId,
-                    updatedAtEpochMs = binding.updatedAtEpochMs,
-                    phase = phase,
-                )
-            if (signature == dockSignature) return
-            dockSignature = signature
-            val scope = coordinatorScope ?: return
-            val generation = dockGeneration
-            dockJob?.cancel()
-            dockJob = scope.launch { refreshDock(binding, generation, signature) }
-        }
-
-        private suspend fun refreshDock(
-            binding: CacChatBinding,
-            generation: Int,
-            signature: CacDockSignature,
-        ) {
-            val chatId = binding.chatId
-            val outcomes =
-                try {
-                    coroutineScope {
-                        val stateDeferred = async { getCacSessionStateUseCase(chatId) }
-                        val pullRequestsDeferred = async { fetchChatSessionPullRequestsUseCase(chatId) }
-                        val diffDeferred = async { fetchChatWorkingDiffUseCase(chatId) }
-                        CacDockOutcomes(
-                            state = stateDeferred.await(),
-                            pullRequests = pullRequestsDeferred.await(),
-                            diff = diffDeferred.await(),
-                        )
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    // Typed failures are values below; anything thrown here is
-                    // unexpected. Report it once through the existing
-                    // exceptional path and keep last-good counts on screen.
-                    actionRunner.reportExceptionalFailure(
-                        operationName = "chat.cac.dock.refresh",
-                        cause = error,
-                        devMessage = "Failed to refresh CAC session dock",
-                    )
-                    clearDockSignatureIfCurrent(signature, generation)
-                    return
-                }
-            if (generation != dockGeneration) return
-            if (dockChatId != binding.chatId || dockSessionId != binding.sessionId) return
-            applyDockOutcomes(outcomes)
-            val anySuccess =
-                outcomes.state is CacSessionStateResult.Success ||
-                    outcomes.pullRequests is GitHubPrResult.Success ||
-                    outcomes.diff is CacWorkingDiffResult.Success
-            if (!anySuccess) clearDockSignatureIfCurrent(signature, generation)
-        }
-
-        private fun clearDockSignatureIfCurrent(
-            signature: CacDockSignature,
-            generation: Int,
-        ) {
-            if (generation == dockGeneration && dockSignature == signature) {
-                dockSignature = null
-            }
-        }
-
-        private fun applyDockOutcomes(outcomes: CacDockOutcomes) {
-            val state = (outcomes.state as? CacSessionStateResult.Success)?.value
-            val pullRequests = (outcomes.pullRequests as? GitHubPrResult.Success)?.value
-            val diff = (outcomes.diff as? CacWorkingDiffResult.Success)?.value
-
-            val preferred =
-                pullRequests?.firstOrNull { it.state == GitHubPullRequestState.OPEN }
-                    ?: pullRequests?.firstOrNull()
-            val newBranch = preferred?.headBranch?.takeIf { it.isNotBlank() }
-            // First discovery (no previous branch) is not a change: nothing
-            // stale renders yet, and the snapshot must not hide fresh steps.
-            val branchChanged = newBranch != null && dockBranch != null && newBranch != dockBranch
-            if (branchChanged) {
-                // Branch-scoped reset (ENC-1425): counts from the previous
-                // branch must not render against the new one. This cycle's
-                // fresh values below repopulate what loaded.
-                clearDockCounts()
-            }
-            if (branchChanged && state == null) {
-                // The state fetch failed this cycle, so no snapshot could be
-                // captured: flag the next successful apply to snapshot its
-                // set instead of showing the previous branch's todos.
-                dockStepsSnapshotPending = true
-            }
-            if (pullRequests != null) {
-                // A successful empty list clears the branch label too; a
-                // failed fetch retains the last good branch and rows.
-                dockBranch = newBranch
-                dockPullRequests =
-                    CacDockPullRequestsUi(
-                        total = pullRequests.size,
-                        open = pullRequests.count { it.state == GitHubPullRequestState.OPEN },
-                    )
-                dockPrRows = pullRequests.map { it.toPrRowUi() }
-            }
-            if (state != null) {
-                applyDockSteps(state.todos, branchChanged)
-            }
-            if (diff != null) {
-                dockChangeRows = diff.files.map { it.toChangeRowUi() }
-            }
-            publishDockOutcome()
-        }
-
-        /**
-         * Single dock publish (ENC-1426 correction): the docked banner and
-         * the synced sheet rows/branch land in one _uiState update, so
-         * observers never see pill counts disagreeing with sheet rows. The
-         * banner only publishes while Live with a visible banner (unchanged);
-         * sheet rows sync either way, preserving visibility.
-         */
-        private fun publishDockOutcome() {
-            val docked =
-                shared.lastBinding?.let { binding ->
-                    shared.lastDerivedBanner?.withDockCountsFor(binding)
-                }
-            if (docked != null) {
-                shared.lastDerivedBanner = docked
-            }
-            _uiState.update { state ->
-                var next =
-                    state.copy(
-                        stepsSheet = state.stepsSheet.copy(branch = dockBranch, rows = dockStepRows),
-                        changesSheet =
-                            state.changesSheet.copy(
-                                rows = dockChangeRows ?: emptyList(),
-                                clean = dockChangeRows?.isEmpty() == true,
-                            ),
-                        prSheet = state.prSheet.copy(rows = dockPrRows ?: emptyList()),
-                    )
-                if (docked != null && state.access == CacAccessUi.Live && state.banner != null) {
-                    next = next.copy(banner = docked)
-                }
-                next
-            }
-        }
-
-        private fun applyDockSteps(
-            todos: List<CacTodoItem>,
-            branchChanged: Boolean,
-        ) {
-            if (branchChanged || dockStepsSnapshotPending) {
-                // Snapshot the set that arrived with (or first succeeds) the
-                // branch change: it is (or may still be) the previous
-                // branch's todos, so pill and rows stay hidden until a
-                // differing set is fetched. Counts derive from the rows.
-                dockStepsSnapshotPending = false
-                dockStepsSnapshot = todos
-                dockStepRows = emptyList()
-                return
-            }
-            val snapshot = dockStepsSnapshot
-            if (snapshot != null && todos == snapshot) {
-                dockStepRows = emptyList()
-                return
-            }
-            dockStepsSnapshot = null
-            dockStepRows = todos.map { it.toStepRowUi() }
         }
 
         internal fun checkPendingEnvironmentApproval() {
@@ -886,65 +606,3 @@ class CacSessionCoordinator
             const val TAG = "CacSessionCoordinator"
         }
     }
-
-/** Typed outcomes of one concurrent dock fetch cycle (ENC-1425 correction). */
-private data class CacDockOutcomes(
-    val state: CacSessionStateResult<CacSessionState>,
-    val pullRequests: GitHubPrResult<List<GitHubPullRequest>>,
-    val diff: CacWorkingDiffResult<CacWorkingDiff>,
-)
-
-/**
- * Daemon todo status to sheet row kind (ENC-1426), derived once here so no
- * status logic reaches the composable: done wins, then the in-progress
- * literal; every other status (pending, unknown) is pending.
- */
-private fun CacTodoItem.toStepRowUi(): CacStepRowUi =
-    CacStepRowUi(
-        text = text,
-        kind =
-            when {
-                isDone -> CacStepKindUi.DONE
-                isInProgress -> CacStepKindUi.IN_PROGRESS
-                else -> CacStepKindUi.PENDING
-            },
-    )
-
-/**
- * Working-diff file to changes-sheet row (ENC-1427), derived once here so
- * no domain type reaches the sheet.
- */
-private fun CacWorkingDiffFile.toChangeRowUi(): CacChangeRowUi =
-    CacChangeRowUi(
-        path = path,
-        fileName = path.substringAfterLast('/'),
-        directory = path.substringBeforeLast('/', "").takeIf { it.isNotBlank() },
-        additions = additions,
-        deletions = deletions,
-    )
-
-/**
- * Session PR to PR-sheet row (ENC-1428), derived once here so no domain
- * type reaches the sheet: an open draft is its own kind, never Open.
- */
-private fun GitHubPullRequest.toPrRowUi(): CacPrRowUi =
-    CacPrRowUi(
-        number = ref.number,
-        title = title,
-        stateKind =
-            when (state) {
-                GitHubPullRequestState.OPEN -> if (isDraft) CacPrStateKindUi.DRAFT else CacPrStateKindUi.OPEN
-                GitHubPullRequestState.MERGED -> CacPrStateKindUi.MERGED
-                GitHubPullRequestState.CLOSED -> CacPrStateKindUi.CLOSED
-            },
-        additions = additions,
-        deletions = deletions,
-    )
-
-/** One dock fetch cycle identity (ENC-1425): re-emissions with the same signature dedupe. */
-private data class CacDockSignature(
-    val chatId: String,
-    val sessionId: String,
-    val updatedAtEpochMs: Long,
-    val phase: CacSessionPhaseUi,
-)
