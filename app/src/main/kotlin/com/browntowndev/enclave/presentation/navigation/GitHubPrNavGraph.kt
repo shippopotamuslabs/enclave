@@ -22,8 +22,9 @@ fun NavGraphBuilder.gitHubPrGraph(navController: NavController) {
                 },
                 navArgument(ChatNavArgs.PR_NUMBER) {
                     type = NavType.IntType
-                    nullable = true
-                    defaultValue = null
+                    // IntType does not allow nullable values; 0 means absent
+                    // (the reader maps values <= 0 to a null PR number).
+                    defaultValue = 0
                 },
             ),
         enterTransition = { slideInFromEndTransition() },
