@@ -38,7 +38,7 @@ import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): ChatTopBar mode/menu hoisting surface used by previews and ChatScreen; grouping would scatter mode and menu actions callers set explicitly.
 @Suppress("LongParameterList")
 @Composable
 fun ChatTopBar(

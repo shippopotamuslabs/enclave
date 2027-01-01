@@ -1,5 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
+import com.browntowndev.enclave.feature.chat.delegates.SendMessageRequest
+
 import com.browntowndev.enclave.application.usecase.cac.PullCacArtifactsAfterTurnUseCase
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
@@ -258,11 +260,14 @@ class InferenceOrchestratorCacPullTest {
         launch {
             orchestrator.sendMessage(
                 scope = this,
-                input = "Hi",
-                responseMode = ChatResponseMode.Default,
-                selectedImageUris = emptyList(),
-                fileAttachments = emptyList(),
-                initialChatId = null,
+                request =
+                    SendMessageRequest(
+                        input = "Hi",
+                        responseMode = ChatResponseMode.Default,
+                        selectedImageUris = emptyList(),
+                        fileAttachments = emptyList(),
+                        initialChatId = null,
+                    ),
                 onInputCleared = {},
             )
         }

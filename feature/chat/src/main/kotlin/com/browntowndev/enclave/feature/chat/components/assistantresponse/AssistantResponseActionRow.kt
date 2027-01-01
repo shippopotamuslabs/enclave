@@ -33,27 +33,19 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
 import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.TtsPlaybackState
 import com.browntowndev.enclave.core.ui.util.rememberCopyToClipboard
 
 private val ActionIconButtonSize = 32.dp
 private val ActionIconSize = 18.dp
 
-// ENC-943 (LongParameterList, 12 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
 @Composable
 internal fun AssistantResponseActionRow(
     message: ChatMessage,
     contentText: String,
     isComplete: Boolean,
-    hasTtsProviderAssigned: Boolean,
-    isPlayingTts: Boolean,
-    isLoadingTts: Boolean,
-    isPausedTts: Boolean,
-    onPlayAudio: (String) -> Unit,
-    onPauseAudio: () -> Unit,
-    onShareClick: (String) -> Unit,
-    onShowSources: () -> Unit,
-    onStatsClick: (String) -> Unit = {},
+    ttsPlayback: TtsPlaybackState,
+    callbacks: AssistantResponseCallbacks,
 ) {
     val copyToClipboard = rememberCopyToClipboard("Enclave Response")
 
@@ -71,16 +63,16 @@ internal fun AssistantResponseActionRow(
                     messageId = message.id,
                     contentText = contentText,
                     showSources = message.webSearchSources.isNotEmpty(),
-                    hasTtsProviderAssigned = hasTtsProviderAssigned,
-                    isPlayingTts = isPlayingTts,
-                    isLoadingTts = isLoadingTts,
-                    isPausedTts = isPausedTts,
+                    hasTtsProviderAssigned = ttsPlayback.hasTtsProviderAssigned,
+                    isPlayingTts = ttsPlayback.isPlayingTts,
+                    isLoadingTts = ttsPlayback.isLoadingTts,
+                    isPausedTts = ttsPlayback.isPausedTts,
                     onCopy = { copyToClipboard(contentText) },
-                    onPlayAudio = onPlayAudio,
-                    onPauseAudio = onPauseAudio,
-                    onShareClick = onShareClick,
-                    onShowSources = onShowSources,
-                    onStatsClick = onStatsClick,
+                    onPlayAudio = callbacks.onPlayAudio,
+                    onPauseAudio = callbacks.onPauseAudio,
+                    onShareClick = callbacks.onShareClick,
+                    onShowSources = callbacks.onShowSources,
+                    onStatsClick = callbacks.onStatsClick,
                 ),
             )
         } else {

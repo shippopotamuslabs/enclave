@@ -16,6 +16,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ContentUi
 import com.browntowndev.enclave.feature.chat.MessageRole
+import com.browntowndev.enclave.feature.chat.TtsPlaybackState
 import com.browntowndev.enclave.feature.chat.WebSearchSourceUi
 import kotlinx.coroutines.test.TestResult
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -70,15 +71,24 @@ class AssistantResponseActionRowTest {
                         message = message(currentSources),
                         contentText = "answer",
                         isComplete = true,
-                        hasTtsProviderAssigned = true,
-                        isPlayingTts = false,
-                        isLoadingTts = false,
-                        isPausedTts = false,
-                        onPlayAudio = {},
-                        onPauseAudio = {},
-                        onShareClick = { shareClicks++ },
-                        onShowSources = { sourcesClicks++ },
-                        onStatsClick = { statsClicks++ },
+                        ttsPlayback =
+                            TtsPlaybackState(
+                                hasTtsProviderAssigned = true,
+                                isPlayingTts = false,
+                                isLoadingTts = false,
+                                isPausedTts = false,
+                            ),
+                        callbacks =
+                            AssistantResponseCallbacks(
+                                onPlayAudio = {},
+                                onPauseAudio = {},
+                                onArtifactCardClick = { _, _ -> },
+                                onNavigateToStudio = { _, _, _, _ -> },
+                                onShareClick = { shareClicks++ },
+                                onShowSources = { sourcesClicks++ },
+                                onStatsClick = { statsClicks++ },
+                                onOpenToolCallsSheet = {},
+                            ),
                     )
                 }
             }
@@ -126,14 +136,23 @@ class AssistantResponseActionRowTest {
                         message = message(emptyList()),
                         contentText = "spoken answer",
                         isComplete = true,
-                        hasTtsProviderAssigned = hasProvider,
-                        isPlayingTts = isPlaying,
-                        isLoadingTts = isLoading,
-                        isPausedTts = isPaused,
-                        onPlayAudio = { playedText = it },
-                        onPauseAudio = { pauseClicks++ },
-                        onShareClick = {},
-                        onShowSources = {},
+                        ttsPlayback =
+                            TtsPlaybackState(
+                                hasTtsProviderAssigned = hasProvider,
+                                isPlayingTts = isPlaying,
+                                isLoadingTts = isLoading,
+                                isPausedTts = isPaused,
+                            ),
+                        callbacks =
+                            AssistantResponseCallbacks(
+                                onPlayAudio = { playedText = it },
+                                onPauseAudio = { pauseClicks++ },
+                                onArtifactCardClick = { _, _ -> },
+                                onNavigateToStudio = { _, _, _, _ -> },
+                                onShareClick = {},
+                                onShowSources = {},
+                                onOpenToolCallsSheet = {},
+                            ),
                     )
                 }
             }

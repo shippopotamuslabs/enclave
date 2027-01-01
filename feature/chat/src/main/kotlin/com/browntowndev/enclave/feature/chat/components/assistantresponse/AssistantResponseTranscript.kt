@@ -18,7 +18,7 @@ import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallStatus
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallSummaryRow
 import com.browntowndev.enclave.feature.chat.components.messagelist.formatThinkingDuration
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): screenshot/preview callers pass contentText/isStreaming overrides that derivation from message would change; the 7-param surface is the test-visible contract.
 @Suppress("LongParameterList")
 @Composable
 internal fun AssistantResponseTranscript(

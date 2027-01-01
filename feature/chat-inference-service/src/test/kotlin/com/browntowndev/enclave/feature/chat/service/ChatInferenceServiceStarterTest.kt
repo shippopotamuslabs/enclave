@@ -29,11 +29,14 @@ class ChatInferenceServiceStarterTest {
     fun `startService logs and starts foreground service`() {
         withRecordingDebugLog { logging ->
             starter.startService(
-                prompt = "hello",
-                userMessageId = MessageId("u1"),
-                assistantMessageId = MessageId("a1"),
-                chatId = ChatId("chat-1"),
-                userHasImage = true,
+                request =
+                    ChatInferenceServiceStartRequest(
+                        prompt = "hello",
+                        userMessageId = MessageId("u1"),
+                        assistantMessageId = MessageId("a1"),
+                        chatId = ChatId("chat-1"),
+                        userHasImage = true,
+                    ),
                 modelType = ModelType.DEFAULT,
             )
 

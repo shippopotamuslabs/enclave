@@ -60,25 +60,27 @@ class FakeChatInferenceServiceStarter : ChatInferenceServiceStarter(ContextWrapp
         private set
 
     override fun startService(
-        prompt: String,
-        userMessageId: MessageId,
-        assistantMessageId: MessageId,
-        chatId: ChatId,
-        userHasImage: Boolean,
+        request: ChatInferenceServiceStartRequest,
         modelType: ModelType,
     ) {
+        val prompt = request.prompt
+        val userMessageId = request.userMessageId
+        val assistantMessageId = request.assistantMessageId
+        val chatId = request.chatId
+        val userHasImage = request.userHasImage
         startCalls += StartCall(prompt, userMessageId, assistantMessageId, chatId, userHasImage, modelType, null)
         startFailure?.let { throw it }
     }
 
     override fun startServiceWithOverride(
-        prompt: String,
-        userMessageId: MessageId,
-        assistantMessageId: MessageId,
-        chatId: ChatId,
-        userHasImage: Boolean,
+        request: ChatInferenceServiceStartRequest,
         modelOverride: ChatModelOverride,
     ) {
+        val prompt = request.prompt
+        val userMessageId = request.userMessageId
+        val assistantMessageId = request.assistantMessageId
+        val chatId = request.chatId
+        val userHasImage = request.userHasImage
         startCalls += StartCall(prompt, userMessageId, assistantMessageId, chatId, userHasImage, null, modelOverride)
         startFailure?.let { throw it }
     }

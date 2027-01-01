@@ -50,18 +50,14 @@ object ChatNoticeMapper {
     fun actionFor(kind: ChatInferenceFailureKind): ChatTurnErrorAction? =
         ChatInferenceErrorCopyMapper.copyFor(kind).action
 
-    // ENC-1113 (LongParameterList, 6 params): flat factory preserves named-arg call sites across projector and tests.
-    @Suppress("LongParameterList")
     fun noticeFor(
         id: Long,
         kind: ChatInferenceFailureKind,
         retryText: String?,
-        targetMessageId: String? = null,
-        isPartialStream: Boolean = false,
-        correlationId: String? = null,
+        context: ChatNoticeContext = ChatNoticeContext(),
     ): ChatNotice {
         val normalizedRetryText = retryText?.takeIf { it.isNotBlank() }
-        val copy = ChatInferenceErrorCopyMapper.copyFor(kind, isPartialStream = isPartialStream)
+        val copy = ChatInferenceErrorCopyMapper.copyFor(kind, isPartialStream = context.isPartialStream)
         val effectiveAction =
             if (copy.action == ChatTurnErrorAction.RETRY && normalizedRetryText == null) {
                 null
@@ -74,12 +70,19 @@ object ChatNoticeMapper {
             body = copy.body,
             action = effectiveAction,
             retryText = normalizedRetryText,
-            targetMessageId = targetMessageId,
-            isPartialStream = isPartialStream,
-            correlationId = correlationId,
+            targetMessageId = context.targetMessageId,
+            isPartialStream = context.isPartialStream,
+            correlationId = context.correlationId,
         )
     }
 }
+
+/** Optional notice context (ENC-1437 grouping): failure target, partial-stream flag, and correlation id. */
+data class ChatNoticeContext(
+    val targetMessageId: String? = null,
+    val isPartialStream: Boolean = false,
+    val correlationId: String? = null,
+)
 
 object ChatNoticeQueue {
     fun enqueue(

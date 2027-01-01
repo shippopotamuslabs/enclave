@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** Pure input/presentation controller (ENC-525 classification): owns input text, mode, model override and attachment selection state; storage staging runs behind use cases. */
-// ENC-943 (TooManyFunctions, 18 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1437 (TooManyFunctions, kept): cohesive input-state surface over attachment/input delegates; ChatViewModel calls its input/mode/attachment functions as one surface.
 @Suppress("TooManyFunctions")
 class ChatInputCoordinator
     @Inject

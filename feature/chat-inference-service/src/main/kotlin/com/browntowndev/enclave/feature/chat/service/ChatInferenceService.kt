@@ -73,7 +73,7 @@ private data class StartInferenceArgs(
 
 
 // ENC-943 (LargeClass, 420 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
-// ENC-943 (TooManyFunctions, 22 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1437 (TooManyFunctions, kept): Android Service lifecycle surface (onStartCommand/onBind/notifications) is the OS entry point; extracting it would scatter one service lifecycle across delegates.
 @Suppress("LargeClass", "TooManyFunctions")
 @AndroidEntryPoint
 class ChatInferenceService : Service() {

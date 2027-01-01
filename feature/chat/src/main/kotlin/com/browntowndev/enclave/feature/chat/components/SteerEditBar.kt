@@ -17,31 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
-import com.browntowndev.enclave.feature.chat.SteerEditUi
 
-
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
-internal fun steerEditBarStateOrNull(
-    steerEdit: SteerEditUi?,
-    position: Int,
-    total: Int,
-    onTextChange: (String) -> Unit,
-    onSave: () -> Unit,
-    onCancel: () -> Unit,
-    onRemove: () -> Unit,
-): SteerEditBarState? =
-    steerEdit?.let { edit ->
-        SteerEditBarState(
-            edit = edit,
-            position = position,
-            total = total,
-            onTextChange = onTextChange,
-            onSave = onSave,
-            onCancel = onCancel,
-            onRemove = onRemove,
-        )
-    }
 
 /** Editing banner above the field (ENC-1355): live queue position of the held steer. */
 @Composable

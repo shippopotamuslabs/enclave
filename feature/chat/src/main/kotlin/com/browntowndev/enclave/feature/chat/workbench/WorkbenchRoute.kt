@@ -94,7 +94,7 @@ fun WorkbenchRoute(
     }
 }
 
-// ENC-943 (LongParameterList, 10 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): WorkbenchScreen hoisting surface (repo picker and form actions already grouped); remaining lambdas are distinct workbench steps.
 @Suppress("LongParameterList")
 @Composable
 fun WorkbenchScreen(

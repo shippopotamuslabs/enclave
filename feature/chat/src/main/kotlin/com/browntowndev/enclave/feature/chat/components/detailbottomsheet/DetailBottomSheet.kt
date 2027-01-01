@@ -126,18 +126,27 @@ private fun DetailBottomSheetBody(
  * Requests the screen-level [DetailBottomSheet] via [LocalDetailBottomSheetController].
  * Safe to call from list rows; does not compose a sheet in place.
  */
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
-@Suppress("LongParameterList")
+/** Thinking-sheet request (ENC-1437 grouping): visibility, content, and timing for one sheet update. */
+data class ThinkingDetailsBottomSheetArgs(
+    val isVisible: Boolean,
+    val onDismiss: () -> Unit,
+    val thinkingRaw: String,
+    val thinkingDurationSeconds: Long,
+    val elapsedSeconds: Int = 0,
+    val isStreaming: Boolean = false,
+)
+
 @Composable
 fun ThinkingDetailsBottomSheet(
-    isVisible: Boolean,
-    onDismiss: () -> Unit,
-    thinkingDurationSeconds: Long,
-    thinkingRaw: String,
-    elapsedSeconds: Int = 0,
-    isStreaming: Boolean = false,
+    args: ThinkingDetailsBottomSheetArgs,
     isPreview: Boolean = false,
 ) {
+    val isVisible = args.isVisible
+    val onDismiss = args.onDismiss
+    val thinkingRaw = args.thinkingRaw
+    val thinkingDurationSeconds = args.thinkingDurationSeconds
+    val elapsedSeconds = args.elapsedSeconds
+    val isStreaming = args.isStreaming
     val controller = rememberDetailBottomSheetController(usePreviewStub = isPreview)
 
     SideEffect {

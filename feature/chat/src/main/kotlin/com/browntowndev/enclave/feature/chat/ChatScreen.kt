@@ -13,7 +13,7 @@ import com.browntowndev.enclave.feature.chat.components.StreamingResponseHapticE
 import com.browntowndev.enclave.feature.chat.components.detailbottomsheet.ProvideDetailBottomSheet
 import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
 
-// ENC-943 (LongMethod, 64 lines): Compose screen body: declarative layout in reading order.; grouping rejected: extracting would fragment the declarative reading order.
+// ENC-1437 (LongParameterList/LongMethod, kept): ChatScreen hoisted state/callback surface and declarative body in reading order; grouping would scatter the screen contract callers pass explicitly.
 @Suppress("LongParameterList", "LongMethod")
 @Composable
 fun ChatScreen(
@@ -162,7 +162,7 @@ internal class ChatScreenArgs(
     val dockCallbacks: ChatDockCallbacks,
 )
 
-// ENC-943 (LongParameterList, 13 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): already-grouped overlay callback holder mirroring ChatScreen's kept hoisted surface; further grouping would hide its distinct sheet actions.
 @Suppress("LongParameterList")
 private class ChatOverlayCallbacks(
     val onShareTurn: () -> Unit,
@@ -306,7 +306,7 @@ internal fun chatFileAttachAction(launchers: ChatLaunchers): () -> Unit = {
     )
 }
 
-// ENC-943 (LongParameterList, 9 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): already-grouped message callback holder; splitting its per-action lambdas would scatter the single ChatScreen construction site.
 @Suppress("LongParameterList")
 internal class ChatMessageCallbacks(
     val onEditMessage: (String) -> Unit,
@@ -323,7 +323,7 @@ internal class ChatMessageCallbacks(
     val onQueuedSteerClick: (String) -> Unit = {},
 )
 
-// ENC-943 (LongParameterList, 7 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): already-grouped top-bar callback holder; splitting its 7 distinct actions into sub-bundles would only scatter the single construction site.
 @Suppress("LongParameterList")
 internal class ChatTopBarCallbacks(
     val onModeChange: (ChatModeUi) -> Unit,
@@ -335,7 +335,7 @@ internal class ChatTopBarCallbacks(
     val onWorkbenchClick: () -> Unit,
 )
 
-// ENC-943 (LongParameterList, 11 params): Compose hoisting: parameters are this composable's state/callback surface.; grouping rejected: a holder would scatter the state/callback surface callers must unpack.
+// ENC-1437 (LongParameterList, kept): already-grouped dock callback holder; its 11 input/steer lambdas are the distinct actions InputBar dispatches.
 @Suppress("LongParameterList")
 internal class ChatDockCallbacks(
     val onUndoDictationCleanup: () -> Unit,

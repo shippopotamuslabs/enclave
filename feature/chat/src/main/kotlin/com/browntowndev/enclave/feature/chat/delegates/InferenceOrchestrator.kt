@@ -78,13 +78,21 @@ private data class SendMessageNowArgs(
     val onInputCleared: () -> Unit,
 )
 
+data class SendMessageRequest(
+    val input: String,
+    val responseMode: ChatResponseMode,
+    val selectedImageUris: List<String>,
+    val fileAttachments: List<FileAttachment>,
+    val initialChatId: ChatId?,
+)
+
 /** Send-pipeline controller (ENC-525 classification): chat-session read-model composition moved to ChatSessionInteractor; snapshot/chat/pipeline access now runs behind use cases (ENC-651). */
 // ENC-943 (LargeClass, 344 lines): Large cohesive implementation/facade over delegated logic.; grouping rejected: splitting would scatter one lifecycle across classes.
-// ENC-943 (TooManyFunctions, 22 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1437 (TooManyFunctions, kept): send-pipeline lifecycle surface (send/cancel/steer/settle); splitting it would scatter one turn lifecycle across classes.
 @Suppress("LargeClass", "TooManyFunctions")
 @ViewModelScoped
 open class InferenceOrchestrator
-    // ENC-943 (LongParameterList, 12 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each parameter is a distinct port/use case and a holder would hide the injected graph from its provision site.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -153,17 +161,16 @@ open class InferenceOrchestrator
             _optimisticUserMessage.value = null
         }
 
-        // ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         fun sendMessage(
             scope: CoroutineScope,
-            input: String,
-            responseMode: ChatResponseMode,
-            selectedImageUris: List<String>,
-            fileAttachments: List<FileAttachment>,
-            initialChatId: ChatId?,
+            request: SendMessageRequest,
             onInputCleared: () -> Unit,
         ) {
+            val input = request.input
+            val responseMode = request.responseMode
+            val selectedImageUris = request.selectedImageUris
+            val fileAttachments = request.fileAttachments
+            val initialChatId = request.initialChatId
             val previousSend = sendJob
             sendJob =
                 scope.launch(
