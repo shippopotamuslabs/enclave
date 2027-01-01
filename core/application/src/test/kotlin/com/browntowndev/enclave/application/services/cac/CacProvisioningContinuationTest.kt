@@ -60,6 +60,12 @@ class CacProvisioningContinuationTest {
                         ingestArtifacts = testIngestArtifactsUseCase(),
                         messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
                     ),
+                    com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase(
+                        com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
+                            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                        ),
+                        com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
+                    ),
                     pollIntervalMs = 10L,
                     pollTimeoutMs = 50L,
                 ) { TEST_NOW }

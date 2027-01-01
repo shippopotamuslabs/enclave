@@ -73,6 +73,12 @@ class CacLifecycleStubDaemonTest {
                         com.browntowndev.enclave.core.testing.fakeIngestCacSessionArtifactsUseCase(),
                     messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort(),
                 ),
+                com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase(
+                    com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
+                        com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                    ),
+                    com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
+                ),
                 clock = SystemClock(),
             )
     }
