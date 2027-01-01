@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -192,7 +193,27 @@ class RustLoopToolDispatchDurationTest {
 
             assertTrue(result.softFailure)
             assertTrue(result.resultJson.contains("network_unavailable"), result.resultJson)
+            assertTrue(result.resultJson.contains(""""tool":"web_search""""), result.resultJson)
             assertNotNull(result.durationMs)
+            assertTrue(toolExecutor.executedRequests.isEmpty())
+        }
+
+    @Test
+    fun `offline coding tool error names the rejected coding tool`() =
+        runTest {
+            deviceEnvironment.networkAvailable = false
+
+            val result =
+                dispatch().executeOneTool(
+                    AgentToolCall("c1", ToolDefinition.START_CODING_SESSION.name, """{}"""),
+                    options(),
+                )
+
+            assertTrue(result.softFailure)
+            assertTrue(result.resultJson.contains("network_unavailable"), result.resultJson)
+            assertTrue(result.resultJson.contains(""""tool":"start_coding_session""""), result.resultJson)
+            assertTrue(result.resultJson.contains("start_coding_session requires internet access"), result.resultJson)
+            assertFalse(result.resultJson.contains("Web search and X tools"), result.resultJson)
             assertTrue(toolExecutor.executedRequests.isEmpty())
         }
 

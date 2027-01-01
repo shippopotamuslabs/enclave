@@ -103,11 +103,20 @@ internal suspend fun executeOneToolInner(
         return handleReadContextReference(call)
     }
     if (call.name in INTERNET_DEPENDENT_TOOL_NAMES && !deviceEnvironmentRepository.isNetworkAvailable()) {
+        // ENC-1472: name the rejected tool. This set also covers the coding
+        // family, so a fixed "Web search and X tools" message misnamed every
+        // rejected coding (and X) call.
         return AgentToolResult(
             callId = call.callId,
             resultJson =
-                "{\"error\":\"network_unavailable\"," +
-                    "\"message\":\"No internet access. Web search and X tools are currently disabled.\"}",
+                buildJsonObject {
+                    put("error", "network_unavailable")
+                    put("tool", call.name)
+                    put(
+                        "message",
+                        "No internet access. ${call.name} requires internet access and is unavailable while offline.",
+                    )
+                }.toString(),
             truncated = false,
             softFailure = true,
         )
