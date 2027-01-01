@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.util.SystemClock
 
 import com.browntowndev.enclave.application.port.repository.SettingsData
+import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.testing.FakePromptComposer
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -14,7 +15,6 @@ import com.browntowndev.enclave.core.testing.FakeMemoriesPort
 import com.browntowndev.enclave.core.testing.FakeMessagePort
 import com.browntowndev.enclave.core.testing.FakeMonotonicToolActivationPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
-import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.domain.model.chat.ChatId

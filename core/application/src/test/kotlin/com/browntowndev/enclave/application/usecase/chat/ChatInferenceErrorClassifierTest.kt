@@ -3,8 +3,8 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceErrorCategory
 import com.browntowndev.enclave.domain.model.chat.ChatInferenceFailureKind
 import com.browntowndev.enclave.domain.model.error.ActiveModelConfigurationDecryptException
-import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.error.AgentFailureException
+import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.error.InferenceBusyException
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException

@@ -309,10 +309,25 @@ class ChatInferenceService : Service() {
         session: TurnSession,
         assistantMessageId: MessageId,
     ) {
-        val terminalOutcome = (session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome
-        if (terminalOutcome is TurnOutcome.Failed) {
+        if (failedOutcomeFor(session, assistantMessageId) != null) {
             markActiveTraceFailure(OutcomeFailureReason(OperationErrorType.UNKNOWN))
         }
+    }
+
+    /** The terminal [TurnOutcome.Failed] for [assistantMessageId], if settled. */
+    private fun failedOutcomeFor(
+        session: TurnSession,
+        assistantMessageId: MessageId,
+    ): TurnOutcome.Failed? = failedOutcomeForPhase(session.phaseFor(assistantMessageId))
+
+    private fun failedOutcomeForPhase(phase: TurnPhase?): TurnOutcome.Failed? =
+        (phase as? TurnPhase.Terminal)?.outcome as? TurnOutcome.Failed
+
+    private fun logUnknownFailureReference(
+        correlationId: String?,
+        error: Throwable?,
+    ) {
+        DebugLog.e(TAG, "Unknown chat turn failure Reference: $correlationId", error)
     }
 
     private fun logServiceFailure(
@@ -324,24 +339,14 @@ class ChatInferenceService : Service() {
         // its correlationId on the Failed outcome; log that same id so the
         // support Reference matches the stored failure. Classify fresh only
         // when the session never settled (no Failed outcome to read).
-        val settledCorrelationId =
-            ((session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome as? TurnOutcome.Failed)
-                ?.correlationId
+        val settledCorrelationId = failedOutcomeFor(session, assistantMessageId)?.correlationId
         if (settledCorrelationId != null) {
-            DebugLog.e(
-                TAG,
-                "Unknown chat turn failure Reference: $settledCorrelationId",
-                error,
-            )
+            logUnknownFailureReference(settledCorrelationId, error)
             return
         }
         val classified = ChatInferenceErrorClassifier.classify(error)
         if (classified.kind == ChatInferenceFailureKind.UNKNOWN && classified.correlationId != null) {
-            DebugLog.e(
-                TAG,
-                "Unknown chat turn failure Reference: ${classified.correlationId}",
-                error,
-            )
+            logUnknownFailureReference(classified.correlationId, error)
         } else {
             DebugLog.e(TAG, "Inference failed in service", error)
         }
@@ -395,24 +400,23 @@ class ChatInferenceService : Service() {
                 markActiveTraceFailure(mappedState.error.outcomeFailureReason())
             }
             session.applyGenerationState(mappedState)
+            val phase = session.phaseFor(assistantMessageId)
             DebugLog.d(
                 TAG,
-                "applied evt=${mappedState::class.simpleName} " +
-                    "phase=${session.phaseFor(assistantMessageId)}",
+                "applied evt=${mappedState::class.simpleName} phase=$phase",
             )
             // ENC-1474: a Failed value (not a throw) never reaches
             // logServiceFailure; log its cause here so an UNKNOWN
             // classification is never silent.
             val failedOutcome =
-                ((session.phaseFor(assistantMessageId) as? TurnPhase.Terminal)?.outcome as? TurnOutcome.Failed)
+                failedOutcomeForPhase(phase)
                     ?.takeIf { outcome ->
                         (outcome.failureKind as? TurnFailureKind.Classified)?.kind ==
                             ChatInferenceFailureKind.UNKNOWN
                     }
             if (failedOutcome != null) {
-                DebugLog.e(
-                    TAG,
-                    "Unknown chat turn failure Reference: ${failedOutcome.correlationId}",
+                logUnknownFailureReference(
+                    failedOutcome.correlationId,
                     (mappedState as? MessageGenerationState.Failed)?.error,
                 )
             }

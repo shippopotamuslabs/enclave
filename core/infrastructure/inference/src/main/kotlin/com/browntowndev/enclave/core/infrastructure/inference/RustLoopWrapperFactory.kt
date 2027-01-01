@@ -24,7 +24,9 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
+import com.browntowndev.enclave.domain.util.SystemClock
 import javax.inject.Provider
 
 /**
@@ -64,6 +66,9 @@ internal data class RustLoopWiring(
 internal class RustLoopWrapperFactory(
     private val telemetry: Telemetry,
     private val wiring: RustLoopWiring,
+    // ENC-1474: clock required in collaborators, defaulted only here at the
+    // composition point and forwarded explicitly to the coordinator.
+    private val clock: Clock = SystemClock(),
 ) {
     fun wrapWithRustLoop(
         service: LlmInferencePort,
@@ -90,6 +95,7 @@ internal class RustLoopWrapperFactory(
                         toolSearchResolver = wiring.toolSearchResolverPort,
                         embeddingCache = wiring.toolSearchEmbeddingCache,
                         telemetry = telemetry,
+                        clock = clock,
                     ),
                 monotonicToolActivation = wiring.monotonicToolActivation,
                 compactionSummarizer = wiring.compactionSummarizer,

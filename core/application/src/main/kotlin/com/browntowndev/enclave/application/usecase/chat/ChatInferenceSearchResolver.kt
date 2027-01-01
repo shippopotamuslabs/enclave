@@ -7,9 +7,9 @@ import com.browntowndev.enclave.application.port.repository.EntitlementPort
 import com.browntowndev.enclave.application.port.repository.SettingsPort
 import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
+import com.browntowndev.enclave.application.telemetry.emitModelNotReadyDegradeSafely
 import com.browntowndev.enclave.application.util.ToolIntentActivationPolicy
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
@@ -29,7 +29,6 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTraceOutcome
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.EntitlementStateKind
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.domain.util.Clock
@@ -311,10 +310,8 @@ internal class ChatInferenceSearchResolver(
             } catch (_: EmbeddingModelNotReadyException) {
                 // ENC-1474: record the degrade as a bounded expected-failure
                 // outcome (no exception text); the turn itself still succeeds.
-                telemetry.emitFailureOutcomeSafely(
+                telemetry.emitModelNotReadyDegradeSafely(
                     operationName = EMBEDDING_RESOLVE_OPERATION,
-                    errorType = OperationErrorType.MODEL_NOT_READY,
-                    isTerminal = false,
                     timestampMs = clock.currentTimeMillis(),
                     onFailure = {},
                 )

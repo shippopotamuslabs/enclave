@@ -5,11 +5,10 @@ import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddi
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.telemetry.NoopTelemetry
 import com.browntowndev.enclave.application.telemetry.Telemetry
-import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
+import com.browntowndev.enclave.application.telemetry.emitModelNotReadyDegradeSafely
 import com.browntowndev.enclave.domain.model.error.EmbeddingModelNotReadyException
 import com.browntowndev.enclave.domain.model.inference.ToolCatalogEntry
 import com.browntowndev.enclave.domain.model.inference.ToolSearchIndexSnapshot
-import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.search.ToolBm25Index
 import com.browntowndev.enclave.domain.search.toSearchDocument
 import com.browntowndev.enclave.domain.util.Clock
@@ -41,10 +40,8 @@ object ToolSearchCatalogBuilder {
         } catch (_: EmbeddingModelNotReadyException) {
             // Missing model or unsupported ABI (ENC-1474): record one bounded
             // expected-failure outcome per build, then BM25-only stays usable.
-            telemetry.emitFailureOutcomeSafely(
+            telemetry.emitModelNotReadyDegradeSafely(
                 operationName = TOOL_SEARCH_CATALOG_OPERATION,
-                errorType = OperationErrorType.MODEL_NOT_READY,
-                isTerminal = false,
                 timestampMs = clock.currentTimeMillis(),
                 onFailure = {},
             )
