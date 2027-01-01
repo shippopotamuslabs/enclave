@@ -9,7 +9,6 @@ import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase
 import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
-import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
@@ -21,9 +20,6 @@ import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
-import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -66,6 +62,8 @@ data class CacSessionArtifactPull
 // ENC-1432 (TooManyFunctions): cohesive lifecycle surface: bind/poll/teardown callers reach through this one service
 @Suppress("TooManyFunctions")
 class CacSessionLifecycleService
+    // ENC-1469 (LongParameterList): Hilt DI constructor: each parameter is a distinct injected port/use-case
+    @Suppress("LongParameterList")
     @Inject
     constructor(
         private val cacSessionPort: CacSessionPort,
@@ -76,16 +74,16 @@ class CacSessionLifecycleService
         private val buildLivingDocumentEditContext: BuildLivingDocumentEditContextUseCase,
         private val clock: Clock,
     ) : CacSessionLifecyclePort {
-        private val contractWriter = LivingContractWriter(cacSessionPort)
-
-        /**
-         * Edit contexts captured at [createAndBind] (ENC-1469), keyed by chat,
-         * so contract heal points after async provisioning carry the replaces
-         * section instead of writing a plain contract. Process-local: after
-         * process death the heal re-resolves the context for the chat (see
-         * [contractContextFor]).
-         */
-        private val pendingEditContexts = ConcurrentHashMap<String, LivingDocumentEditContext>()
+        private val contractWriter = LivingContractWriter(cacSessionPort, buildLivingDocumentEditContext)
+        private val provisioningPoller =
+            CacProvisioningPoller(
+                bindingStore,
+                cacSessionPort,
+                updateIfWritable = { chatId, transform -> updateBindingIfWritable(chatId, transform) },
+                pollIntervalMs = { pollIntervalMs },
+                pollTimeoutMs = { pollTimeoutMs },
+                nowMillis = { nowMillis() },
+            )
         private val artifactPuller = CacSessionArtifactPuller(artifactPull)
         private var pollIntervalMs: Long = DEFAULT_POLL_INTERVAL_MS
         private var pollTimeoutMs: Long = DEFAULT_POLL_TIMEOUT_MS
@@ -143,12 +141,8 @@ class CacSessionLifecycleService
             // ENC-1469: remember the edit context so a heal after the poll
             // window expires (still PROVISIONING here) writes the replaces
             // section; a fresh bind without one must not inherit a stale one.
-            if (livingDocumentContext != null) {
-                pendingEditContexts[chatId] = livingDocumentContext
-            } else {
-                pendingEditContexts.remove(chatId)
-            }
-            val ready = pollProvisioning(binding)
+            contractWriter.remember(chatId, livingDocumentContext)
+            val ready = provisioningPoller.poll(binding)
             if (ready.status == CacSessionStatus.RUNNING && !ready.pendingStop) {
                 contractWriter.write(ready.sessionId, livingDocumentContext)
             }
@@ -163,7 +157,7 @@ class CacSessionLifecycleService
                 return CacReattachOutcome.NoBinding
             }
             if (binding.pendingStop) return CacReattachOutcome.Ended(binding, null)
-            val state = fetchState(binding).getOrNull()
+            val state = provisioningPoller.fetchState(binding).getOrNull()
             if (state == null) {
                 val stopped = binding.stopped(nowMillis())
                 bindingStore.upsert(stopped)
@@ -176,7 +170,7 @@ class CacSessionLifecycleService
             } else if (refreshed.status == CacSessionStatus.RUNNING && !refreshed.pendingStop) {
                 // Heal a contract write missed at bind time (ENC-1094), with
                 // the edit context (ENC-1469) instead of a plain contract.
-                contractWriter.write(refreshed.sessionId, contractContextFor(chatId))
+                contractWriter.writeHealed(refreshed.sessionId, chatId)
             }
             return outcomeFor(refreshed, state)
         }
@@ -205,7 +199,7 @@ class CacSessionLifecycleService
         }
 
         override suspend fun onChatDeleted(chatId: String) {
-            pendingEditContexts.remove(chatId)
+            contractWriter.forget(chatId)
             val binding = bindingStore.get(chatId) ?: return
             try {
                 if (currentEndpointUrlOrNull() != binding.daemonUrl) {
@@ -244,7 +238,7 @@ class CacSessionLifecycleService
             ) {
                 // Provisioning just completed: deliver the contract now
                 // (ENC-1094), with the edit context (ENC-1469).
-                contractWriter.write(updated.sessionId, contractContextFor(chatId))
+                contractWriter.writeHealed(updated.sessionId, chatId)
             }
             return updated
         }
@@ -254,26 +248,6 @@ class CacSessionLifecycleService
             status: CacSessionStatus,
         ): CacChatBinding? =
             updateBindingIfWritable(chatId) { current -> current.copy(status = status, updatedAtEpochMs = nowMillis()) }
-
-        /**
-         * Edit context for a contract heal (ENC-1469): the context captured
-         * at bind time when this process created the session, otherwise
-         * re-resolved for the chat from its attached Library document.
-         * Best-effort like the gate's resolution: a failure falls back to
-         * the plain contract rather than failing the refresh/reattach.
-         * Cancellation always propagates.
-         */
-        private suspend fun contractContextFor(chatId: String): LivingDocumentEditContext? {
-            pendingEditContexts[chatId]?.let { return it }
-            return try {
-                buildLivingDocumentEditContext(ChatId(chatId))
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort heal; see the doc above.
-                null
-            }
-        }
 
         // Turn-end pull (ENC-1357): termination pull core with explicit origin; never stops the session.
         override suspend fun pullArtifactsAfterTurn(
@@ -334,7 +308,7 @@ class CacSessionLifecycleService
             recordOutcome: suspend (String) -> Unit,
         ) {
             val binding = bindingStore.get(chatId) ?: return
-            pendingEditContexts.remove(chatId)
+            contractWriter.forget(chatId)
             if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return
             stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
             pullSessionArtifacts(binding, chatId)
@@ -391,56 +365,6 @@ class CacSessionLifecycleService
                 }
             }
         }
-
-        /**
-         * Initial synchronous provisioning window only. On expiry the
-         * binding remains PROVISIONING and continuation passes to
-         * background progress polling and the status tool (see class KDoc);
-         * cadence and timeout here are unchanged (ENC-973).
-         */
-        private suspend fun pollProvisioning(initial: CacChatBinding): CacChatBinding {
-            var binding = initial
-            var attempts = 0
-            val maxPolls = maxPolls()
-            while (attempts < maxPolls && binding.status == CacSessionStatus.PROVISIONING) {
-                // A stop that lands while provisioning wins over the poll
-                // (ENC-384 review): re-read the store each iteration and
-                // never resurrect a binding that became terminal or
-                // tombstoned meanwhile.
-                val current = bindingStore.get(binding.chatId)
-                if (current == null || current.pendingStop || current.status.isTerminal) return current ?: binding
-                attempts++
-                val state = fetchState(binding).getOrNull()
-                if (state == null) {
-                    val stopped = binding.stopped(nowMillis())
-                    bindingStore.upsert(stopped)
-                    return stopped
-                }
-                val refreshed =
-                    updateBindingIfWritable(binding.chatId) { current ->
-                        current.refreshedFrom(state, nowMillis())
-                    }
-                if (refreshed == null) return bindingStore.get(binding.chatId) ?: binding
-                binding = refreshed
-                if (binding.status == CacSessionStatus.PROVISIONING && attempts < maxPolls) {
-                    delay(pollIntervalMs)
-                }
-            }
-            return binding
-        }
-
-        private fun maxPolls(): Int {
-            val polls = pollTimeoutMs / pollIntervalMs
-            return if (polls >= 1L) polls.toInt() else 1
-        }
-
-        /** Fetches folded state; SessionGone is returned as failure. Other failures propagate. */
-        private suspend fun fetchState(binding: CacChatBinding): Result<CacSessionState> =
-            try {
-                Result.success(cacSessionPort.getState(binding.sessionId))
-            } catch (error: CacRemoteException.SessionGone) {
-                Result.failure(error)
-            }
 
         private suspend fun tombstone(binding: CacChatBinding) {
             val now = nowMillis()

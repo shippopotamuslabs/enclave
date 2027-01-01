@@ -715,11 +715,7 @@ class CacSessionLifecycleServiceTest {
                 )
 
             assertEquals(CacSessionStatus.RUNNING, refreshed!!.status)
-            val written =
-                sessionPort.readFile(
-                    binding.sessionId,
-                    com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
-                )
+            val written = writtenContract(binding.sessionId)
             assertTrue(written.contains("replaces_item_id: item-9"), written)
             assertTrue(written.contains("""{"done":true}"""))
         }
@@ -731,17 +727,12 @@ class CacSessionLifecycleServiceTest {
             seedDaemonState()
             val itemPort = FakeLibraryItemPort()
             val statePort = FakeLibraryItemStatePort()
-            itemPort.seed(attachedDocument(id = "living-doc", chatId = "chat-1"))
-            statePort.saveState(LibraryItemState("living-doc", """{"balance":10}""", 7L))
+            seedAttachedLivingDocument(itemPort, statePort)
 
             val outcome = newService(itemPort = itemPort, statePort = statePort).reattach("chat-1")
 
             assertTrue(outcome is CacReattachOutcome.Active, outcome.toString())
-            val written =
-                sessionPort.readFile(
-                    "session-1",
-                    com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
-                )
+            val written = writtenContract("session-1")
             assertTrue(written.contains("replaces_item_id: living-doc"), written)
             assertTrue(written.contains("""{"balance":10}"""))
         }
@@ -759,14 +750,24 @@ class CacSessionLifecycleServiceTest {
             val outcome = newService(itemPort = itemPort, statePort = statePort).reattach("chat-1")
 
             assertTrue(outcome is CacReattachOutcome.Active, outcome.toString())
-            val written =
-                sessionPort.readFile(
-                    "session-1",
-                    com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
-                )
+            val written = writtenContract("session-1")
             assertTrue(written.contains("window.CACBridge.getState()"))
             assertFalse(written.contains("This session replaces a document"), written)
         }
+
+    private suspend fun seedAttachedLivingDocument(
+        itemPort: FakeLibraryItemPort,
+        statePort: FakeLibraryItemStatePort,
+    ) {
+        itemPort.seed(attachedDocument(id = "living-doc", chatId = "chat-1"))
+        statePort.saveState(LibraryItemState("living-doc", """{"balance":10}""", 7L))
+    }
+
+    private suspend fun writtenContract(sessionId: String): String =
+        sessionPort.readFile(
+            sessionId,
+            com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_PATH,
+        )
 
     @Test
     fun `pullArtifactsAfterTurn enqueues backstop and keeps the session alive`() =
