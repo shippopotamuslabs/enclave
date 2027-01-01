@@ -24,6 +24,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 // ENC-1196 (TooManyFunctions, 12 functions): Cohesive port surface; the port contract cannot shrink without changing the API.; grouping rejected: extracting the by-message lookup would scatter this cohesive surface.
+// ENC-1434 (TooManyFunctions): ActiveChatTurnSnapshotPort impl; the port's full function surface cannot shrink without breaking callers.
 @Suppress("TooManyFunctions")
 @Singleton
 class ActiveChatTurnStore

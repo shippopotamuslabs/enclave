@@ -266,7 +266,7 @@ internal data class LiteRtTurnSnapshot(
     val transientToolResultTokens: Int,
 )
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1434 (LongParameterList): tool-context carrier; the fields are the context itself, so grouping only nests a holder in a holder.
 @Suppress("LongParameterList")
 internal class LiteRtToolContext(
     val modelType: com.browntowndev.enclave.domain.model.inference.ModelType,

@@ -2,7 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.inference.titlegen
 
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 
-// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
+// ENC-1434 (LongParameterList): ONNX runtime context carrier; the fields are the loaded session state itself.
 @Suppress("LongParameterList")
 internal class DecoderContext(
     val environment: ai.onnxruntime.OrtEnvironment,

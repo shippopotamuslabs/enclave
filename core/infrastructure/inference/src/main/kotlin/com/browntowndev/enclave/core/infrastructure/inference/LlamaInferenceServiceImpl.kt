@@ -51,7 +51,7 @@ import kotlinx.coroutines.sync.withLock
 // ENC-943 (LargeClass, 545 lines): Large cohesive implementation/facade over delegated logic; grouping rejected: splitting would scatter one lifecycle across classes.
 @Suppress("TooManyFunctions", "LargeClass")
 class LlamaInferenceServiceImpl
-    // ENC-943 (LongParameterList, 13 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
+    // ENC-1434 (LongParameterList): Hilt @Inject constructor; each parameter is a distinct port in the provision graph.
     @Suppress("LongParameterList")
     @Inject
     internal constructor(
@@ -262,6 +262,20 @@ class LlamaInferenceServiceImpl
             mutex.withLock { history = messages }
         }
 
+        private fun singleTurnPlannerCallbacks(): SingleTurnPlannerCallbacks =
+            SingleTurnPlannerCallbacks(
+                toDomainMessage = ::toDomainMessage,
+                injectSidecar = ::injectSidecarIntoLastUserMessage,
+                logDecision = { revision, prompt, messages, mismatchIndex ->
+                    kvHolder.snapshot().logKvContinuationDecision(
+                        revision = revision,
+                        systemPrompt = prompt,
+                        sessionMessages = messages,
+                        prefixMismatchIndex = mismatchIndex,
+                    )
+                },
+            )
+
         override suspend fun completeSingleTurn(
             sessionMessages: List<AgentLoopMessage>,
             systemPrompt: String,
@@ -275,25 +289,22 @@ class LlamaInferenceServiceImpl
         ): AgentModelTurnResult {
             val plan =
                 planCompleteSingleTurn(
-                    sessionMessages = sessionMessages,
-                    systemPrompt = systemPrompt,
-                    contextSidecars = contextSidecars,
-                    availableTools = availableTools,
-                    allowToolCall = allowToolCall,
-                    options = options,
-                    modelType = modelType,
+                    inputs =
+                        SingleTurnPlanningInputs(
+                            sessionMessages = sessionMessages,
+                            systemPrompt = systemPrompt,
+                            contextSidecars = contextSidecars,
+                            availableTools = availableTools,
+                        ),
+                    planningOptions =
+                        SingleTurnPlanningOptions(
+                            allowToolCall = allowToolCall,
+                            options = options,
+                            modelType = modelType,
+                            kvState = kvHolder.snapshot(),
+                        ),
                     tag = TAG,
-                    kvState = kvHolder.snapshot(),
-                    toDomainMessage = ::toDomainMessage,
-                    injectSidecar = ::injectSidecarIntoLastUserMessage,
-                    logDecision = { revision, prompt, messages, mismatchIndex ->
-                        kvHolder.snapshot().logKvContinuationDecision(
-                            revision = revision,
-                            systemPrompt = prompt,
-                            sessionMessages = messages,
-                            prefixMismatchIndex = mismatchIndex,
-                        )
-                    },
+                    callbacks = singleTurnPlannerCallbacks(),
                 )
 
             mutex.withLock {
@@ -346,30 +357,35 @@ class LlamaInferenceServiceImpl
                         scope = producerScope,
                         options = options,
                         tag = TAG,
-                        downscaleImages = ::downscaleLlamaImages,
-                        prepareEngine = ::prepareLlamaEngine,
-                        cleanupTempImages = ::cleanupLlamaTempImages,
+                        callbacks =
+                            LlamaPromptPreparationCallbacks(
+                                downscaleImages = ::downscaleLlamaImages,
+                                prepareEngine = ::prepareLlamaEngine,
+                                cleanupTempImages = ::cleanupLlamaTempImages,
+                            ),
                     ) ?: return@channelFlow
                 runLlamaPromptStream(
                     scope = producerScope,
-                    prompt = prompt,
-                    options = options,
-                    processedOptions = prepared.processedOptions,
-                    targetModelType = prepared.targetModelType,
-                    closeConversation = closeConversation,
+                    request =
+                        LlamaPromptStreamRequest(
+                            prompt = prompt,
+                            options = options,
+                            processedOptions = prepared.processedOptions,
+                            targetModelType = prepared.targetModelType,
+                            closeConversation = closeConversation,
+                        ),
                 )
             }.flowOn(Dispatchers.Default)
 
-        // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-        @Suppress("LongParameterList")
         private suspend fun runLlamaPromptStream(
             scope: ProducerScope<InferenceEvent>,
-            prompt: String,
-            options: GenerationOptions,
-            processedOptions: GenerationOptions,
-            targetModelType: ModelType,
-            closeConversation: Boolean,
+            request: LlamaPromptStreamRequest,
         ) {
+            val prompt = request.prompt
+            val options = request.options
+            val processedOptions = request.processedOptions
+            val targetModelType = request.targetModelType
+            val closeConversation = request.closeConversation
             val streamState = LlamaPromptStreamState()
 
             try {
@@ -607,8 +623,6 @@ internal class KvContinuationState(
     val continuationValid: Boolean,
 )
 
-// ENC-943 (LongParameterList, 11 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
 internal data class SingleTurnPlan(
     val targetModelType: ModelType,
     val revision: Long?,
@@ -678,39 +692,53 @@ internal fun KvContinuationState.logKvContinuationDecision(
     )
 }
 
-// ENC-943 (LongParameterList, 13 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Messages and tools to plan one complete Llama single turn from (ENC-1434 grouping). */
+internal data class SingleTurnPlanningInputs(
+    val sessionMessages: List<AgentLoopMessage>,
+    val systemPrompt: String,
+    val contextSidecars: String?,
+    val availableTools: List<ToolDefinition>,
+)
+
+/** Options and KV state for planning one complete Llama single turn (ENC-1434 grouping). */
+internal data class SingleTurnPlanningOptions(
+    val allowToolCall: Boolean,
+    val options: GenerationOptions,
+    val modelType: ModelType,
+    val kvState: KvContinuationState,
+)
+
+/** Planner callbacks supplied by the owning service (ENC-1434 grouping). */
+internal data class SingleTurnPlannerCallbacks(
+    val toDomainMessage: (AgentLoopMessage) -> DomainChatMessage,
+    val injectSidecar: (List<DomainChatMessage>, String?) -> List<DomainChatMessage>,
+    val logDecision: (Long?, String, List<AgentLoopMessage>, Int) -> Unit,
+)
+
 internal fun planCompleteSingleTurn(
-    sessionMessages: List<AgentLoopMessage>,
-    systemPrompt: String,
-    contextSidecars: String?,
-    availableTools: List<ToolDefinition>,
-    allowToolCall: Boolean,
-    options: GenerationOptions,
-    modelType: ModelType,
+    inputs: SingleTurnPlanningInputs,
+    planningOptions: SingleTurnPlanningOptions,
     tag: String,
-    kvState: KvContinuationState,
-    toDomainMessage: (AgentLoopMessage) -> DomainChatMessage,
-    injectSidecar: (List<DomainChatMessage>, String?) -> List<DomainChatMessage>,
-    logDecision: (Long?, String, List<AgentLoopMessage>, Int) -> Unit,
+    callbacks: SingleTurnPlannerCallbacks,
 ): SingleTurnPlan {
-    val targetModelType = options.modelType ?: modelType
+    val sessionMessages = inputs.sessionMessages
+    val options = planningOptions.options
+    val kvState = planningOptions.kvState
+    val (toDomainMessage, injectSidecar, logDecision) = callbacks
+    val targetModelType = options.modelType ?: planningOptions.modelType
     if (options.imageUris.isNotEmpty()) {
         DebugLog.w(tag, "Images are not supported in Llama agent loop turns; imageUris will be ignored")
     }
     val revision = options.transcriptRevision
     // Ids and metadata are session-local; only role+content affect the rendered prompt.
     val prefixMismatchIndex =
-        findPrefixMismatchIndex(
-            sessionMessages = sessionMessages,
-            storedTranscript = kvState.rawTranscript,
-        )
+        findPrefixMismatchIndex(sessionMessages = sessionMessages, storedTranscript = kvState.rawTranscript)
     val continuation =
         resolveKvContinuation(
             inputs =
                 KvContinuationInputs(
                     revision = revision,
-                    systemPrompt = systemPrompt,
+                    systemPrompt = inputs.systemPrompt,
                     sessionMessages = sessionMessages,
                 ),
             prefixMismatchIndex = prefixMismatchIndex,
@@ -723,7 +751,7 @@ internal fun planCompleteSingleTurn(
         } else {
             sessionMessages.map(toDomainMessage)
         }
-    val newMessagesAsSent = injectSidecar(newMessages, contextSidecars)
+    val newMessagesAsSent = injectSidecar(newMessages, inputs.contextSidecars)
     val historyPlan =
         resolveTurnHistoryPlan(
             continuation = continuation,
@@ -732,9 +760,9 @@ internal fun planCompleteSingleTurn(
         )
     val turnOptions =
         options.copy(
-            toolingEnabled = allowToolCall && availableTools.isNotEmpty(),
-            activeTools = availableTools,
-            systemPrompt = systemPrompt.ifBlank { options.systemPrompt },
+            toolingEnabled = planningOptions.allowToolCall && inputs.availableTools.isNotEmpty(),
+            activeTools = inputs.availableTools,
+            systemPrompt = inputs.systemPrompt.ifBlank { options.systemPrompt },
         )
     return SingleTurnPlan(
         targetModelType = targetModelType,
@@ -744,9 +772,9 @@ internal fun planCompleteSingleTurn(
         prevMessageCount = historyPlan.prevMessageCount,
         turnOptions = turnOptions,
         sessionMessages = sessionMessages,
-        contextSidecars = contextSidecars,
-        availableTools = availableTools,
-        allowToolCall = allowToolCall,
+        contextSidecars = inputs.contextSidecars,
+        availableTools = inputs.availableTools,
+        allowToolCall = planningOptions.allowToolCall,
         sourceOptions = options,
     )
 }
@@ -775,21 +803,33 @@ private fun resolveKvContinuation(
     return continuation
 }
 
+internal data class LlamaPromptStreamRequest(
+    val prompt: String,
+    val options: GenerationOptions,
+    val processedOptions: GenerationOptions,
+    val targetModelType: ModelType,
+    val closeConversation: Boolean,
+)
+
 private class PreparedLlamaPrompt(
     val targetModelType: ModelType,
     val processedOptions: GenerationOptions,
 )
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Service callbacks prepareLlamaPrompt needs from its owner (ENC-1434 grouping). */
+private data class LlamaPromptPreparationCallbacks(
+    val downscaleImages: suspend (GenerationOptions, List<String>) -> GenerationOptions,
+    val prepareEngine: suspend (ProducerScope<InferenceEvent>, ModelType, GenerationOptions) -> Boolean,
+    val cleanupTempImages: (GenerationOptions, GenerationOptions) -> Unit,
+)
+
 private suspend fun prepareLlamaPrompt(
     scope: ProducerScope<InferenceEvent>,
     options: GenerationOptions,
     tag: String,
-    downscaleImages: suspend (GenerationOptions, List<String>) -> GenerationOptions,
-    prepareEngine: suspend (ProducerScope<InferenceEvent>, ModelType, GenerationOptions) -> Boolean,
-    cleanupTempImages: (GenerationOptions, GenerationOptions) -> Unit,
+    callbacks: LlamaPromptPreparationCallbacks,
 ): PreparedLlamaPrompt? {
+    val (downscaleImages, prepareEngine, cleanupTempImages) = callbacks
     // Get model type from options (we'll need to add it to GenerationOptions)
     val targetModelType = options.modelType ?: ModelType.DEFAULT
     val imageUrisToProcess =

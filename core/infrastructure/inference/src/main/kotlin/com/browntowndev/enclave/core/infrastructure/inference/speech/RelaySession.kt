@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * completes it. Tokens, transcripts, and audio are never logged —
  * only typed failure codes and failure messages.
  */
-// ENC-943 (TooManyFunctions, 12 functions): Cohesive component surface; delegates own the internal logic.; grouping rejected: extracting would scatter this cohesive surface across delegates callers must reach through.
+// ENC-1434 (TooManyFunctions): one lock-guarded WebSocket session state machine; splitting would scatter its protocol state.
 @Suppress("TooManyFunctions")
 internal class RelaySession(
     private val emit: (StreamingSttEvent) -> Unit,

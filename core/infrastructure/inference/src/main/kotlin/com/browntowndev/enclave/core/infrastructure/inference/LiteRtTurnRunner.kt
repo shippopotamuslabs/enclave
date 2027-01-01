@@ -50,8 +50,14 @@ internal class LiteRtTurnState {
     }
 }
 
-// ENC-943 (LongParameterList, 7 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-@Suppress("LongParameterList")
+/** Inputs for one LiteRT turn attempt (ENC-1434: grouped from the runner parameter lists). */
+internal data class LiteRtTurnRequest(
+    val prompt: String,
+    val options: GenerationOptions,
+    val targetModelType: ModelType,
+    val state: LiteRtTurnState,
+)
+
 internal class LiteRtTurnRunner(
     private val conversationManager: ConversationManagerPort,
     private val nativeToolTurnsProvider: CompletedNativeToolTurnsProvider,
@@ -60,25 +66,21 @@ internal class LiteRtTurnRunner(
     private val steerFeed: CloudTurnSteerFeed? = null,
     private val telemetry: Telemetry? = null,
 ) {
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     internal suspend fun attemptLiteRtInference(
         scope: ProducerScope<InferenceEvent>,
-        prompt: String,
-        options: GenerationOptions,
-        targetModelType: ModelType,
-        state: LiteRtTurnState,
+        request: LiteRtTurnRequest,
         retryOnFail: Boolean,
     ) {
+        val prompt = request.prompt
+        val options = request.options
+        val targetModelType = request.targetModelType
+        val state = request.state
         val captureContext = telemetrySupport?.captureContext(options)
         val attemptStartedAtMs = System.currentTimeMillis()
         try {
             runLiteRtConversationTurn(
                 scope = scope,
-                prompt = prompt,
-                options = options,
-                targetModelType = targetModelType,
-                state = state,
+                request = request,
                 captureContext = captureContext,
             )
         } catch (e: SteerRetractedCancellationException) {
@@ -110,10 +112,7 @@ internal class LiteRtTurnRunner(
                 state.resetForRetry()
                 attemptLiteRtInference(
                     scope = scope,
-                    prompt = prompt,
-                    options = options,
-                    targetModelType = targetModelType,
-                    state = state,
+                    request = request,
                     retryOnFail = false,
                 )
             } else {
@@ -123,16 +122,15 @@ internal class LiteRtTurnRunner(
         }
     }
 
-    // ENC-943 (LongParameterList, 6 params): Cohesive input contract for this single operation.; grouping rejected: the contract surface cannot shrink without changing the port/DAO API.
-    @Suppress("LongParameterList")
     internal suspend fun runLiteRtConversationTurn(
         scope: ProducerScope<InferenceEvent>,
-        prompt: String,
-        options: GenerationOptions,
-        targetModelType: ModelType,
-        state: LiteRtTurnState,
+        request: LiteRtTurnRequest,
         captureContext: InferenceTelemetrySupport.CaptureContext?,
     ) {
+        val prompt = request.prompt
+        val options = request.options
+        val targetModelType = request.targetModelType
+        val state = request.state
         val timing = telemetrySupport?.let { InferenceTurnTiming() }
         val session = LiteRtSteerSession(
             feed = steerFeed, telemetry = telemetry,

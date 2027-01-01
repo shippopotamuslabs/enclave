@@ -91,19 +91,25 @@ class RustLoopToolDispatchDurationTest {
         confirmationPort: OutboundToolConfirmationPort = ApprovingConfirmationPort(),
     ): RustLoopToolDispatch =
         RustLoopToolDispatch(
-            toolExecutor = toolExecutor,
-            provider = "TEST",
-            modelType = ModelType.DEFAULT,
-            toolActivationRegistry = ToolSessionActivationRegistry(),
-            searchToolsHostCoordinator =
-                SearchToolsHostCoordinator(FakeEmbeddingEngine(), FakeToolSearchResolverPort()),
-            deviceEnvironmentRepository = deviceEnvironment,
-            agentLoopPort = agentLoopPort,
-            cacCodingToolGate =
-                CacCodingToolGate(
-                    lifecycle,
-                    confirmationPort,
-                    FakeEntitlementPort(EntitlementState.Entitled()),
+            core =
+                RustLoopToolCore(
+                    toolExecutor = toolExecutor,
+                    provider = "TEST",
+                    modelType = ModelType.DEFAULT,
+                    toolActivationRegistry = ToolSessionActivationRegistry(),
+                ),
+            services =
+                RustLoopToolServices(
+                    searchToolsHostCoordinator =
+                        SearchToolsHostCoordinator(FakeEmbeddingEngine(), FakeToolSearchResolverPort()),
+                    deviceEnvironmentRepository = deviceEnvironment,
+                    agentLoopPort = agentLoopPort,
+                    cacCodingToolGate =
+                        CacCodingToolGate(
+                            lifecycle,
+                            confirmationPort,
+                            FakeEntitlementPort(EntitlementState.Entitled()),
+                        ),
                 ),
         )
 

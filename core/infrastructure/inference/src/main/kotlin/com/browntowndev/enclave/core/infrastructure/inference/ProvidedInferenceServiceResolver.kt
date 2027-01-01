@@ -19,7 +19,7 @@ import okhttp3.OkHttpClient
  * lock), and Rust-loop wrapping. Cache/lock semantics are identical to the
  * former in-factory `resolveOrCreateProvidedService`.
  */
-// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case; grouping rejected: a holder would hide the injected graph from its provision site.
+// ENC-1434 (LongParameterList): mirrors the factory's injected provided-service ports at its sole provision site.
 @Suppress("LongParameterList")
 internal class ProvidedInferenceServiceResolver(
     private val cache: ActiveServiceCache,

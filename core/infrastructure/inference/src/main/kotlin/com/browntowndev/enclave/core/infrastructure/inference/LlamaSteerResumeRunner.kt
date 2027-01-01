@@ -404,25 +404,34 @@ internal class LlamaSteerResumeRunner(
     ): SingleTurnPlan {
         val planned =
             planCompleteSingleTurn(
-                sessionMessages = sessionMessages,
-                systemPrompt = systemPrompt,
-                contextSidecars = null,
-                availableTools = prior.availableTools,
-                allowToolCall = prior.allowToolCall,
-                options = prior.sourceOptions,
-                modelType = modelType,
+                inputs =
+                    SingleTurnPlanningInputs(
+                        sessionMessages = sessionMessages,
+                        systemPrompt = systemPrompt,
+                        contextSidecars = null,
+                        availableTools = prior.availableTools,
+                    ),
+                planningOptions =
+                    SingleTurnPlanningOptions(
+                        allowToolCall = prior.allowToolCall,
+                        options = prior.sourceOptions,
+                        modelType = modelType,
+                        kvState = kvHolder.snapshot(),
+                    ),
                 tag = TAG,
-                kvState = kvHolder.snapshot(),
-                toDomainMessage = host::toDomainMessage,
-                injectSidecar = ::injectSidecarIntoLastUserMessage,
-                logDecision = { revision, prompt, messages, mismatchIndex ->
-                    kvHolder.snapshot().logKvContinuationDecision(
-                        revision = revision,
-                        systemPrompt = prompt,
-                        sessionMessages = messages,
-                        prefixMismatchIndex = mismatchIndex,
-                    )
-                },
+                callbacks =
+                    SingleTurnPlannerCallbacks(
+                        toDomainMessage = host::toDomainMessage,
+                        injectSidecar = ::injectSidecarIntoLastUserMessage,
+                        logDecision = { revision, prompt, messages, mismatchIndex ->
+                            kvHolder.snapshot().logKvContinuationDecision(
+                                revision = revision,
+                                systemPrompt = prompt,
+                                sessionMessages = messages,
+                                prefixMismatchIndex = mismatchIndex,
+                            )
+                        },
+                    ),
             )
         // ENC-1236: a full-prefill follow-up re-renders the whole history,
         // so the context sidecars the first slice carried must come back —

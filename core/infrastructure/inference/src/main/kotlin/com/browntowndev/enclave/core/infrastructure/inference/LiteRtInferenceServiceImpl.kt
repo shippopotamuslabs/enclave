@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 
-// ENC-943 (LongParameterList, 7 params): Hilt DI constructor: each parameter is a distinct port/use case.; grouping rejected: a holder would hide the injected graph from its provision site.
-@Suppress("LongParameterList")
 class LiteRtInferenceServiceImpl
     @Inject
     constructor(
@@ -89,10 +87,13 @@ class LiteRtInferenceServiceImpl
                 try {
                     turnRunner.attemptLiteRtInference(
                         scope = this,
-                        prompt = prompt,
-                        options = options,
-                        targetModelType = targetModelType,
-                        state = state,
+                        request =
+                            LiteRtTurnRequest(
+                                prompt = prompt,
+                                options = options,
+                                targetModelType = targetModelType,
+                                state = state,
+                            ),
                         retryOnFail = true,
                     )
                 } finally {
