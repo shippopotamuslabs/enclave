@@ -67,15 +67,8 @@ class LiteRtSteerTest {
         harness.conversation.responseFlows += harness.chunkUntilCancel("Hi<", 0)
         harness.conversation.responseFlows += flowOf(ConversationResponse(text = "Go"))
         harness.session.submitSteer(STEER_A)
-        // The producer thread flushes the held "<" chunk, then resumes and
-        // consumes the steer, which appends the USER_STEER segment straight
-        // to the session. The collector applies queued chunks on its own
-        // thread, so without this hold the steer segment can land between
-        // "Hi" and "<" and split the partial. Hold setHistory (the last
-        // producer step before consume) until the collector has applied "<".
-        val flushedApplied = CompletableDeferred<Unit>()
-        harness.onPartialResponseApplied = { chunk -> if (chunk == "<") flushedApplied.complete(Unit) }
-        harness.manager.onSetHistory = { withTimeoutOrNull(10_000) { flushedApplied.await() } }
+        // Hold setHistory until "<" is applied, else the steer can split the partial.
+        harness.gateSetHistoryUntilChunkApplied("<")
         val events = harness.collect("Hello")
         val snapshot = harness.snapshot()
         val envelope = SteeringEnvelope.modelFacing(STEER_A)
@@ -346,15 +339,8 @@ class LiteRtSteerTest {
             throw IllegalStateException("envelope send failed")
         }
         harness.session.submitSteer(STEER_A)
-        // Same collector-thread race as the first test (ENC-1374): the
-        // producer flushes the held "<" chunk, then consumes the steer,
-        // which appends the USER_STEER segment from the producer thread.
-        // Hold setHistory (the last producer step before consume) until
-        // the collector has applied "<", or the steer segment can land
-        // between "Hi" and "<" and split the partial into [Hi, <, Go].
-        val flushedApplied = CompletableDeferred<Unit>()
-        harness.onPartialResponseApplied = { chunk -> if (chunk == "<") flushedApplied.complete(Unit) }
-        harness.manager.onSetHistory = { withTimeoutOrNull(10_000) { flushedApplied.await() } }
+        // Hold setHistory until "<" is applied, else the steer can split the partial.
+        harness.gateSetHistoryUntilChunkApplied("<")
         val events = harness.collect("Hello")
         assertEquals("envelope send failed", events.filterIsInstance<InferenceEvent.Error>().single().cause.message)
         assertTrue(events.none { it is InferenceEvent.Finished })
@@ -859,6 +845,20 @@ class LiteRtSteerTest {
             telemetry = telemetry,
             recreatedConversation = recreated,
         )
+    }
+
+    /**
+     * Holds setHistory (the last producer step before consume) until the
+     * collector thread has applied [chunk] (ENC-1374). The producer thread
+     * flushes the held chunk, then resumes and consumes the steer, which
+     * appends the USER_STEER segment straight to the session. Without this
+     * hold the steer segment can land between "Hi" and [chunk] and split
+     * the partial. Call after submitSteer, before collect.
+     */
+    private fun Harness.gateSetHistoryUntilChunkApplied(chunk: String) {
+        val flushedApplied = CompletableDeferred<Unit>()
+        onPartialResponseApplied = { applied -> if (applied == chunk) flushedApplied.complete(Unit) }
+        manager.onSetHistory = { withTimeoutOrNull(10_000) { flushedApplied.await() } }
     }
 
     private fun Harness.chunkUntilCancel(text: String, seenCancels: Int): Flow<ConversationResponse> = flow {
