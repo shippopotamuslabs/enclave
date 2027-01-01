@@ -18,6 +18,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.feature.chat.components.ChatStatusChevron
 import com.browntowndev.enclave.feature.chat.components.ChatStatusRow
+import com.browntowndev.enclave.feature.chat.mapping.formatTurnActivityDuration
 
 @Composable
 internal fun ThoughtForHeader(
@@ -62,8 +63,5 @@ internal fun ThoughtForHeader(
     }
 }
 
-internal fun formatThinkingDuration(seconds: Int): String =
-    when {
-        seconds < 60 -> "${seconds}s"
-        else -> "${seconds / 60}m ${seconds % 60}s"
-    }
+/** Delegates to the one canonical duration formatter in the mapping layer (ENC-1446). */
+internal fun formatThinkingDuration(seconds: Int): String = formatTurnActivityDuration(seconds.toLong())

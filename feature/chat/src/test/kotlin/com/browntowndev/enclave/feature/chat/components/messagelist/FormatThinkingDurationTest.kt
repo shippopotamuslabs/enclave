@@ -20,4 +20,9 @@ class FormatThinkingDurationTest {
     fun `formats exact minutes with zero seconds`() {
         assertEquals("1m 0s", formatThinkingDuration(60))
     }
+
+    @Test
+    fun `formats the sub-minute boundary as seconds`() {
+        assertEquals("59s", formatThinkingDuration(59))
+    }
 }

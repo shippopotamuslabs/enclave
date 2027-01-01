@@ -1,0 +1,314 @@
+package com.browntowndev.enclave.feature.chat.mapping
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import com.browntowndev.enclave.feature.chat.ToolCallCardUi
+import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
+import com.browntowndev.enclave.feature.chat.ToolIconUi
+import com.browntowndev.enclave.feature.chat.ToolTintUi
+import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
+
+class TurnActivityAggregationTest {
+    // Mirrors the mapper gate (ENC-1446): only the file-writing tools carry
+    // a structured touched path, whatever arguments the call started with.
+    private fun card(
+        callId: String,
+        toolName: String = "web_search",
+        status: ToolCallStatusUi = ToolCallStatusUi.COMPLETED,
+        path: String? = null,
+    ) = ToolCallCardUi(
+        callId = callId,
+        toolName = toolName,
+        title = toolName,
+        iconToken = ToolIconUi.BUILD,
+        tintToken = ToolTintUi.SLATE,
+        status = status,
+        summary = toolName,
+        touchedFilePath =
+            if (toolName == "write_file" || toolName == "edit_file") path else null,
+    )
+
+    private fun wave(
+        ordinal: Int,
+        vararg calls: ToolCallCardUi,
+    ) = TranscriptSegmentUi.ToolCallsRow(
+        ordinal = ordinal,
+        label = "wave $ordinal",
+        isRunning = calls.any { it.status == ToolCallStatusUi.RUNNING },
+        calls = calls.toList(),
+        failedCount = calls.count { it.status == ToolCallStatusUi.FAILED },
+    )
+
+    private fun thought(
+        ordinal: Int,
+        durationSeconds: Long? = null,
+        isStreaming: Boolean = false,
+    ) = TranscriptSegmentUi.ThinkingBlock(
+        ordinal = ordinal,
+        text = "thinking $ordinal",
+        durationSeconds = durationSeconds,
+        isStreaming = isStreaming,
+    )
+
+    private fun answer(ordinal: Int) = TranscriptSegmentUi.AnswerBlock(ordinal = ordinal, text = "answer $ordinal")
+
+    @Test
+    fun interleaved_segments_aggregate_in_turn_order_with_summed_totals() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 4L),
+                    wave(ordinal = 1, card("a"), card("b"), card("c")),
+                    answer(ordinal = 2),
+                    thought(ordinal = 3, durationSeconds = 6L),
+                    wave(ordinal = 4, card("d"), card("e")),
+                    answer(ordinal = 5),
+                ),
+            )!!
+
+        assertEquals(listOf(0, 1, 3, 4), summary.entries.map { it.ordinal })
+        assertTrue(summary.entries[0] is TurnActivityEntry.Thought)
+        assertTrue(summary.entries[1] is TurnActivityEntry.Tools)
+        assertEquals(10L, summary.totalThoughtSeconds)
+        assertEquals(5, summary.totalToolCalls)
+        assertTrue(summary.hasThought)
+        assertEquals("Thought 10s, Called 5 tools", finishedTurnActivityHeaderLabel(summary))
+    }
+
+    @Test
+    fun thinking_only_turn_has_no_tool_totals() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(thought(ordinal = 0, durationSeconds = 12L), answer(ordinal = 1)),
+            )!!
+
+        assertEquals(1, summary.entries.size)
+        assertEquals(0, summary.totalToolCalls)
+        assertEquals("Thought 12s", finishedTurnActivityHeaderLabel(summary))
+    }
+
+    @Test
+    fun tools_only_turn_has_no_thought_total() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(wave(ordinal = 0, card("a"), card("b")), answer(ordinal = 1)),
+            )!!
+
+        assertTrue(!summary.hasThought)
+        assertEquals("Called 2 tools", finishedTurnActivityHeaderLabel(summary))
+    }
+
+    @Test
+    fun turn_without_activity_returns_null() {
+        assertNull(aggregateTurnActivity(listOf(answer(ordinal = 0))))
+        assertNull(aggregateTurnActivity(emptyList()))
+    }
+
+    @Test
+    fun running_wave_marks_live_activity_and_running_sub_row() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(ordinal = 0, card("a"), card("b", status = ToolCallStatusUi.RUNNING)),
+                ),
+            )!!
+
+        assertTrue(summary.hasRunningActivity)
+        val entry = summary.entries.single() as TurnActivityEntry.Tools
+        val label = toolsEntryLabel(entry)
+        assertEquals("Called", label.lead)
+        assertEquals("2 tools", label.emphasis)
+        assertEquals("running...", label.detail)
+        assertTrue(label.detailIsRunning)
+    }
+
+    @Test
+    fun streaming_thought_marks_live_activity() {
+        val summary =
+            aggregateTurnActivity(listOf(thought(ordinal = 0, isStreaming = true)))!!
+
+        assertTrue(summary.hasRunningActivity)
+        val entry = summary.entries.single() as TurnActivityEntry.Thought
+        assertTrue(entry.isStreaming)
+    }
+
+    @Test
+    fun files_touched_counts_distinct_paths_per_wave_and_turn() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", path = "src/A.kt"),
+                        card("b", toolName = "edit_file", path = "src/B.kt"),
+                        card("c", toolName = "write_file", path = "src/A.kt"),
+                        card("d", toolName = "read_file", path = "src/C.kt"),
+                    ),
+                    wave(
+                        ordinal = 1,
+                        card("e", toolName = "edit_file", path = "src/D.kt"),
+                    ),
+                ),
+            )!!
+
+        val firstWave = summary.entries[0] as TurnActivityEntry.Tools
+        assertEquals(2, firstWave.filesTouched)
+        assertEquals("2 files touched", toolsEntryLabel(firstWave).detail)
+        assertEquals(3, summary.filesTouched)
+        assertEquals("3 files touched", filesTouchedLabel(summary.filesTouched))
+    }
+
+    @Test
+    fun singular_grammar_for_one_tool_and_one_file() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", path = "src/A.kt"),
+                    ),
+                ),
+            )!!
+
+        assertEquals("Called 1 tool", finishedTurnActivityHeaderLabel(summary))
+        assertEquals("1 file touched", filesTouchedLabel(summary.filesTouched))
+        val label = toolsEntryLabel(summary.entries.single() as TurnActivityEntry.Tools)
+        assertEquals("1 tool", label.emphasis)
+    }
+
+    @Test
+    fun thought_without_recorded_duration_reads_bare_in_header_and_sub_row() {
+        val summary = aggregateTurnActivity(listOf(thought(ordinal = 0)))!!
+
+        assertEquals("Thought", finishedTurnActivityHeaderLabel(summary))
+        val label = thoughtEntryLabel(summary.entries.single() as TurnActivityEntry.Thought)
+        assertEquals("Thought", label.lead)
+        assertEquals("", label.emphasis)
+    }
+
+    @Test
+    fun thought_with_recorded_zero_duration_keeps_thought_for_in_sub_row() {
+        val summary =
+            aggregateTurnActivity(listOf(thought(ordinal = 0, durationSeconds = 0L)))!!
+
+        assertEquals("Thought", finishedTurnActivityHeaderLabel(summary))
+        val label = thoughtEntryLabel(summary.entries.single() as TurnActivityEntry.Thought)
+        assertEquals("Thought for", label.lead)
+        assertEquals("0s", label.emphasis)
+    }
+
+    @Test
+    fun failed_write_and_edit_cards_touch_no_files() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", status = ToolCallStatusUi.FAILED, path = "src/A.kt"),
+                        card("b", toolName = "edit_file", status = ToolCallStatusUi.FAILED, path = "src/B.kt"),
+                    ),
+                ),
+            )!!
+
+        val entry = summary.entries.single() as TurnActivityEntry.Tools
+        assertEquals(0, entry.filesTouched)
+        assertEquals(0, summary.filesTouched)
+        assertEquals("2 failed", toolsEntryLabel(entry).detail)
+        assertTrue(toolsEntryLabel(entry).detailIsError)
+    }
+
+    @Test
+    fun cancelled_and_interrupted_write_cards_touch_no_files() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", status = ToolCallStatusUi.CANCELLED, path = "src/A.kt"),
+                        card("b", toolName = "edit_file", status = ToolCallStatusUi.INTERRUPTED, path = "src/B.kt"),
+                    ),
+                ),
+            )!!
+
+        val entry = summary.entries.single() as TurnActivityEntry.Tools
+        assertEquals(0, entry.filesTouched)
+        assertEquals(0, summary.filesTouched)
+        assertEquals("1 cancelled, 1 interrupted", toolsEntryLabel(entry).detail)
+        assertTrue(!toolsEntryLabel(entry).detailIsError)
+    }
+
+    @Test
+    fun mixed_wave_counts_only_completed_paths() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file", path = "src/A.kt"),
+                        card("b", toolName = "write_file", status = ToolCallStatusUi.FAILED, path = "src/B.kt"),
+                        card("c", toolName = "edit_file", status = ToolCallStatusUi.CANCELLED, path = "src/C.kt"),
+                        card("d", toolName = "edit_file", path = "src/A.kt"),
+                    ),
+                ),
+            )!!
+
+        val entry = summary.entries.single() as TurnActivityEntry.Tools
+        assertEquals(1, entry.filesTouched)
+        assertEquals(1, summary.filesTouched)
+        assertEquals("1 failed, 1 cancelled, 1 file touched", toolsEntryLabel(entry).detail)
+        assertTrue(toolsEntryLabel(entry).detailIsError)
+    }
+
+    @Test
+    fun tools_label_surfaces_outcome_detail_for_failed_and_cancelled_waves() {
+        val failedSummary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", status = ToolCallStatusUi.FAILED),
+                        card("b", status = ToolCallStatusUi.FAILED),
+                        card("c"),
+                    ),
+                ),
+            )!!
+        val failedLabel = toolsEntryLabel(failedSummary.entries.single() as TurnActivityEntry.Tools)
+        assertEquals("2 failed", failedLabel.detail)
+        assertTrue(failedLabel.detailIsError)
+        assertTrue(!failedLabel.detailIsRunning)
+
+        val cancelledSummary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", status = ToolCallStatusUi.CANCELLED),
+                        card("b"),
+                    ),
+                ),
+            )!!
+        val cancelledLabel =
+            toolsEntryLabel(cancelledSummary.entries.single() as TurnActivityEntry.Tools)
+        assertEquals("1 cancelled", cancelledLabel.detail)
+        assertTrue(!cancelledLabel.detailIsError)
+    }
+
+    @Test
+    fun missing_or_blank_path_never_counts_as_touched_file() {
+        val summary =
+            aggregateTurnActivity(
+                listOf(
+                    wave(
+                        ordinal = 0,
+                        card("a", toolName = "write_file"),
+                        card("b", toolName = "write_file", path = "  "),
+                    ),
+                ),
+            )!!
+
+        assertEquals(0, summary.filesTouched)
+        assertNull(filesTouchedLabel(summary.filesTouched))
+    }
+}

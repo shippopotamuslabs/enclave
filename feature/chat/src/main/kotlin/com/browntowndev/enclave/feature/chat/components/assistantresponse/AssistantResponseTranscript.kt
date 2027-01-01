@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
@@ -13,10 +14,8 @@ import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagebubble.UserBubble
-import com.browntowndev.enclave.feature.chat.components.messagelist.ThoughtForHeader
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallStatusChip
-import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallSummaryRow
-import com.browntowndev.enclave.feature.chat.components.messagelist.formatThinkingDuration
+import com.browntowndev.enclave.feature.chat.mapping.aggregateTurnActivity
 
 // ENC-1437 (LongParameterList, kept): screenshot/preview callers pass contentText/isStreaming overrides that derivation from message would change; the 7-param surface is the test-visible contract.
 @Suppress("LongParameterList")
@@ -48,78 +47,42 @@ internal fun AssistantResponseTranscript(
         return
     }
 
+    // ENC-1446: one activity collapsible per turn owns every thinking and
+    // tool segment; it renders at the first activity segment's position and
+    // the later activity segments do not render again. Text and steer
+    // segments keep their in-place order around it.
+    val activitySummary = remember(segments) { aggregateTurnActivity(segments) }
+    val firstActivityOrdinal = activitySummary?.entries?.firstOrNull()?.ordinal
     segments.forEach { segment ->
         key(segment.ordinal) {
-            TranscriptSegmentRow(
-                segment = segment,
-                isStreaming = isStreaming,
-                isPreview = isPreview,
-                onOpenToolCallsSheet = onOpenToolCallsSheet,
-                onOpenThinkingSheet = onOpenThinkingSheet,
-            )
+            when (segment) {
+                is TranscriptSegmentUi.ThinkingBlock, is TranscriptSegmentUi.ToolCallsRow -> {
+                    if (activitySummary != null && segment.ordinal == firstActivityOrdinal) {
+                        TurnActivityCollapsible(
+                            args =
+                                TurnActivityCollapsibleArgs(
+                                    summary = activitySummary,
+                                    live = isStreaming || activitySummary.hasRunningActivity,
+                                    isPreview = isPreview,
+                                    onOpenToolCallsSheet = onOpenToolCallsSheet,
+                                    onOpenThinkingSheet = onOpenThinkingSheet,
+                                ),
+                        )
+                    }
+                }
+                is TranscriptSegmentUi.AnswerBlock ->
+                    AnswerBlockRow(segment = segment, isStreaming = isStreaming, isPreview = isPreview)
+                is TranscriptSegmentUi.UserSteer -> {
+                    // ENC-1210 (F5): the row owns this variant. The consumed steer
+                    // renders in place as the production user bubble, showing the
+                    // user's verbatim text (never the envelope marker).
+                    UserBubble(text = segment.verbatim)
+                }
+            }
         }
     }
 
     trailingStatusIndicator?.invoke()
-}
-
-@Composable
-private fun TranscriptSegmentRow(
-    segment: TranscriptSegmentUi,
-    isStreaming: Boolean,
-    isPreview: Boolean,
-    onOpenToolCallsSheet: (TranscriptSegmentUi.ToolCallsRow) -> Unit,
-    onOpenThinkingSheet: (
-        text: String,
-        durationSeconds: Long?,
-        streaming: Boolean,
-        elapsedForComplete: Int,
-    ) -> Unit,
-) {
-    when (segment) {
-        is TranscriptSegmentUi.ThinkingBlock -> {
-            if (segment.isStreaming) {
-                LiveThinkingTranscriptRow(
-                    segment = segment,
-                    isPreview = isPreview,
-                ) {
-                    onOpenThinkingSheet(
-                        segment.text,
-                        null,
-                        true,
-                        0,
-                    )
-                }
-            } else {
-                ThoughtForHeader(
-                    durationText =
-                        formatThinkingDuration(
-                            (segment.durationSeconds ?: 0L).toInt().coerceAtLeast(0),
-                        ),
-                    isExpanded = false,
-                ) {
-                    onOpenThinkingSheet(
-                        segment.text,
-                        segment.durationSeconds,
-                        false,
-                        (segment.durationSeconds ?: 0L).toInt().coerceAtLeast(0),
-                    )
-                }
-            }
-        }
-        is TranscriptSegmentUi.ToolCallsRow -> {
-            ToolCallSummaryRow(row = segment, onOpenSheet = onOpenToolCallsSheet)
-        }
-        is TranscriptSegmentUi.AnswerBlock -> {
-            AnswerBlockRow(segment = segment, isStreaming = isStreaming, isPreview = isPreview)
-        }
-        is TranscriptSegmentUi.UserSteer -> {
-            // ENC-1210 (F5): the row owns this variant. The consumed steer
-            // renders in place as the production user bubble, showing the
-            // user's verbatim text (never the envelope marker).
-            UserBubble(text = segment.verbatim)
-        }
-    }
 }
 
 @Composable
