@@ -38,10 +38,6 @@
     <string name="chat_prompt_too_large">Your prompt is too large for this model. Please edit it and try again.</string>
     <string name="chat_response_not_saved">Your response was generated but could not be saved.</string>
     <string name="chat_share_chooser_title">Share Chat</string>
-    <string name="outbound_tool_confirm_title">Allow outbound request?</string>
-    <string name="outbound_tool_confirm_body">This turn read external content and your local vault, and wants to run %1$s. Allowing it could send private details off this device.</string>
-    <string name="outbound_tool_confirm_allow">Allow once</string>
-    <string name="outbound_tool_confirm_block">Block</string>
     <string name="shared_chat_import_confirm_title">Import shared chat?</string>
     <string name="shared_chat_import_confirm_body">This shared chat has %1$d messages. Importing creates a new chat with these messages.</string>
     <string name="shared_chat_import_confirm_action">Import chat</string>

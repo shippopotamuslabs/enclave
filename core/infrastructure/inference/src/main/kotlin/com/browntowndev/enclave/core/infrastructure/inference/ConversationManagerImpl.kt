@@ -8,12 +8,10 @@ import com.browntowndev.enclave.domain.model.download.DownloadedModelPath
 import com.browntowndev.enclave.application.port.inference.AgentPolicyPort
 import com.browntowndev.enclave.application.port.inference.ConversationManagerPort
 import com.browntowndev.enclave.application.port.inference.ConversationTelemetryContext
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.EmbeddingEnginePort
 import com.browntowndev.enclave.application.port.inference.MonotonicToolActivationPort
 import com.browntowndev.enclave.application.port.inference.NoopToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.OnDeviceConversationPort
-import com.browntowndev.enclave.application.port.inference.OutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.ToolArgumentsCodecPort
 import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
@@ -76,7 +74,6 @@ class ConversationManagerImpl
         private val monotonicToolActivation: MonotonicToolActivationPort,
         private val toolSearchEmbeddingCache: ToolSearchEmbeddingCachePort = NoopToolSearchEmbeddingCachePort,
         private val agentPolicyPort: AgentPolicyPort = NoopAgentPolicyPort,
-        private val outboundToolConfirmationPort: OutboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
         private val modelIntegrityVerifier: ModelFileIntegrityVerifierPort,
         private val toolSearchResolverPort: ToolSearchResolverPort,
     ) : ConversationManagerPort, CompletedNativeToolTurnsProvider {
@@ -129,7 +126,6 @@ class ConversationManagerImpl
                 agentPolicyPort = agentPolicyPort,
                 cancellationGate = cancellationGate,
                 searchToolsHostCoordinator = searchToolsHostCoordinator,
-                outboundToolConfirmationPort = outboundToolConfirmationPort,
                 nativeToolTurnRecorder = nativeToolTurnRecorder,
             )
         private val sessionCoordinator: ConversationSessionCoordinator by lazy {

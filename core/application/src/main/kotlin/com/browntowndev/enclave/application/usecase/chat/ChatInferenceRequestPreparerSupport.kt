@@ -3,9 +3,7 @@ package com.browntowndev.enclave.application.usecase.chat
 import com.browntowndev.enclave.application.util.ToolIntentActivationDecision
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.chat.ChatId
-import com.browntowndev.enclave.domain.model.chat.Message
 import com.browntowndev.enclave.domain.model.chat.MessageId
-import com.browntowndev.enclave.domain.model.chat.WebSearchSource
 import com.browntowndev.enclave.domain.model.config.ActiveModelConfiguration
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
 import com.browntowndev.enclave.domain.model.inference.LiteRtNativeToolNames
@@ -157,14 +155,6 @@ internal fun eligibleTools(
             ToolDefinition.fromName(libraryName)?.let { add(it) }
         }
     }
-
-/** Whether the turn carries untrusted context (pre-retrieved sources or file attachments). */
-internal fun hasUntrustedContext(
-    preRetrievalSources: List<WebSearchSource>,
-    userMessage: Message?,
-): Boolean =
-    preRetrievalSources.isNotEmpty() ||
-        userMessage?.content?.fileAttachments?.isNotEmpty() == true
 
 // ENC-1432 (LongParameterList): single-operation contract: parameters are the distinct resolved inputs the caller passes by name
 @Suppress("LongParameterList")

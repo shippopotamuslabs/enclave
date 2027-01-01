@@ -23,10 +23,8 @@ import com.browntowndev.enclave.application.usecase.media.CaptureRealtimeAudioUs
 import com.browntowndev.enclave.application.usecase.media.StreamingAudioPlaybackUseCase
 import com.browntowndev.enclave.application.usecase.media.VoiceChatAudioRouteUseCase
 import com.browntowndev.enclave.application.usecase.chat.PersistVoiceTurnUseCase
-import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.application.usecase.inference.ParseWebSearchResultUseCase
 import com.browntowndev.enclave.application.usecase.inference.RegisterAllowedExtractUrlsUseCase
-import com.browntowndev.enclave.application.usecase.inference.RequestOutboundToolConfirmationUseCase
 import com.browntowndev.enclave.domain.util.NativeToolResultFormatter
 import com.browntowndev.enclave.domain.util.malformedReasonOrNull
 import com.browntowndev.enclave.domain.util.parsedOrNull
@@ -79,7 +77,6 @@ class LiveVoiceCoordinator
         private val executeToolCallUseCase: ExecuteToolCallUseCase,
         internal val voiceChatAudioRouteUseCase: VoiceChatAudioRouteUseCase,
         internal val registerAllowedExtractUrlsUseCase: RegisterAllowedExtractUrlsUseCase,
-        private val requestOutboundToolConfirmationUseCase: RequestOutboundToolConfirmationUseCase,
         private val parseWebSearchResultUseCase: ParseWebSearchResultUseCase,
         private val activeChatIdOwner: ActiveChatIdOwner,
         private val toolExecutionBannerCoordinator: ToolExecutionBannerCoordinator,
@@ -102,7 +99,6 @@ class LiveVoiceCoordinator
         internal var activeToolCallBanner: ToolCallBannerUi? = null
         internal var currentAssistantMessageId: MessageId? = null
         internal val turnWebSearchSources = mutableListOf<WebSearchSource>()
-        internal val taintTracker = AgentTurnTaintTracker()
 
         internal var chatId: ChatId? = null
         internal var userCaption: String = ""
@@ -472,7 +468,6 @@ class LiveVoiceCoordinator
 
         internal fun teardown(resetToIdle: Boolean) {
             isTearingDown = true
-            taintTracker.reset()
             currentAsset = null
             stopJobsAndPlayback()
             val teardownScope = sessionTeardownScope
@@ -550,18 +545,6 @@ class LiveVoiceCoordinator
                 generation: Int,
                 assistantMessageId: MessageId,
             ): Boolean {
-                if (taintTracker.requiresOutboundConfirmation(event.name)) {
-                    val approved = requestOutboundToolConfirmationUseCase(chatId, event.name)
-                    if (!approved) {
-                        DebugLog.w(TAG, "Blocked tainted Live Voice outbound tool=${event.name}")
-                        liveVoiceSessionController.sendToolResult(
-                            event.callId,
-                            event.name,
-                            NativeToolResultFormatter.toolOutboundBlockedResultJson(),
-                        )
-                        return false
-                    }
-                }
                 toolExecutionBannerCoordinator.showStarted(event.name)
                 activeToolCallBanner = toolExecutionBannerCoordinator.activeToolCallBanner.value ?: toolBannerUiFor(event.name)
                 refreshLiveVoiceUiState()
@@ -578,7 +561,6 @@ class LiveVoiceCoordinator
                         )
                     }
                 if (generation != sessionGeneration) return false
-                taintTracker.recordToolCompleted(event.name)
                 recordWebSearchSources(assistantMessageId, result.resultJson)
                 liveVoiceSessionController.sendToolResult(event.callId, event.name, result.resultJson)
                 return true

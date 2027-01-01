@@ -14,7 +14,6 @@ import com.browntowndev.enclave.application.usecase.chat.TurnSession
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionFactory
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
 import com.browntowndev.enclave.application.usecase.chat.submitSteer
-import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.core.testing.FakeActiveChatTurnSnapshotPort
 import com.browntowndev.enclave.core.testing.FakeChatPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -475,7 +474,6 @@ class RustLoopAgentLoopHostTest {
         RustLoopAgentLoopHost(
             inner = inner,
             options = options,
-            taintTracker = AgentTurnTaintTracker(),
             rustLoopToolExecutor = mockk(relaxed = true),
             compactionSummarizerDelegate = mockk(relaxed = true),
             rollingSummarizer = mockk(relaxed = true),

@@ -33,8 +33,8 @@ class ChatGenerationCallbacks(
 
 /**
  * Generation lifecycle actions for [com.browntowndev.enclave.feature.chat.ChatViewModel] (ENC-1395):
- * send, stop, navigation to an existing chat, new chat, outbound tool
- * confirmation. The transient failure-notice queue lives in
+ * send, stop, navigation to an existing chat, and new chat.
+ * The transient failure-notice queue lives in
  * [ChatNoticeActions]; this class clears it on chat change via callbacks.
  */
 class ChatGenerationActions(
@@ -63,8 +63,6 @@ class ChatGenerationActions(
     private val photoAttachmentPolicyResolver = uiDeps.photoAttachmentPolicyResolver
 
     private val errorHandler = toolDeps.errorHandler
-
-    private val resolveOutboundToolConfirmation = toolDeps.resolveOutboundToolConfirmation
 
     private val getSelectedChatMode = coreDeps.getSelectedChatMode
 
@@ -182,14 +180,6 @@ class ChatGenerationActions(
                 },
             )
         }
-    }
-
-    fun onApproveOutboundToolConfirmation(requestId: String) {
-        resolveOutboundToolConfirmation(requestId = requestId, approved = true)
-    }
-
-    fun onDenyOutboundToolConfirmation(requestId: String) {
-        resolveOutboundToolConfirmation(requestId = requestId, approved = false)
     }
 
     private fun ChatUiState.activeTurnKeyFromIndicator(): ActiveChatTurnKey? {

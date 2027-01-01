@@ -4,7 +4,6 @@ import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
 import com.browntowndev.enclave.application.port.inference.CompactionSummarizerPort
-import com.browntowndev.enclave.application.port.inference.DenyOutboundToolConfirmationPort
 import com.browntowndev.enclave.application.port.inference.InferenceEvent
 import com.browntowndev.enclave.application.port.inference.InferenceFactoryPort
 import com.browntowndev.enclave.application.port.inference.LlmInferencePort
@@ -2339,7 +2338,6 @@ class RustLoopInferenceServiceTest {
             telemetry = telemetry ?: com.browntowndev.enclave.core.testing.FakeTelemetry(),
             deviceEnvironmentRepository = deviceEnvironmentRepository,
             monotonicToolActivation = NoopMonotonicToolActivationPort,
-            outboundToolConfirmationPort = DenyOutboundToolConfirmationPort,
             searchToolsHostCoordinator =
                 com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator(
                     embeddingEngine = com.browntowndev.enclave.application.port.inference.Bm25OnlyEmbeddingEnginePort,

@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.telemetry.emitCloudSteerDiscardSafel
 import com.browntowndev.enclave.application.telemetry.emitCloudSteerSuccessSafely
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
-import com.browntowndev.enclave.application.usecase.inference.AgentTurnTaintTracker
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.emitInferenceExecutionOutcome
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.inferenceFailureErrorType
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.sanitizeTelemetryProvider
@@ -49,7 +48,6 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class RustLoopAgentLoopHost(
     private val inner: RustCompatibleInferenceService,
     private val options: GenerationOptions,
-    private val taintTracker: AgentTurnTaintTracker,
     private val rustLoopToolExecutor: RustLoopToolExecutor,
     private val compactionSummarizerDelegate: RustLoopCompactionSummarizer,
     private val rollingSummarizer: RollingSummarizer,
@@ -203,7 +201,7 @@ internal class RustLoopAgentLoopHost(
     }
 
     override suspend fun executeTools(calls: List<AgentToolCall>): List<AgentToolResult> =
-        rustLoopToolExecutor.executeToolsWithTaintGuard(calls = calls, options = options, taintTracker = taintTracker)
+        rustLoopToolExecutor.executeTools(calls = calls, options = options)
 
     override suspend fun onToolResult(
         toolName: String,

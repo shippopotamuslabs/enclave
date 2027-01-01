@@ -20,13 +20,6 @@ internal fun ChatPendingDialogsHost(
     uiState: ChatUiState,
     onSharedChatImportCancelled: () -> Unit,
 ) {
-    uiState.pendingOutboundToolConfirmation?.let { pending ->
-        OutboundToolConfirmationDialog(
-            pending = pending,
-            onApprove = { viewModel.chatGenerationActions.onApproveOutboundToolConfirmation(it) },
-            onDeny = { viewModel.chatGenerationActions.onDenyOutboundToolConfirmation(it) },
-        )
-    }
     (uiState.shareState as? ShareState.PendingImportConfirmation)?.let { pendingImport ->
         SharedChatImportDialog(
             pendingImport = pendingImport,
@@ -65,35 +58,6 @@ internal fun SharedChatImportDialog(
                 text = stringResource(R.string.shared_chat_import_cancel_action),
                 onClick = onCancel,
                 enabled = !pendingImport.isImporting,
-            )
-        },
-    )
-}
-
-@Composable
-internal fun OutboundToolConfirmationDialog(
-    pending: OutboundToolConfirmationUi,
-    onApprove: (String) -> Unit,
-    onDeny: (String) -> Unit,
-) {
-    EnclaveAlertDialog(
-        onDismissRequest = { onDeny(pending.requestId) },
-        title = { Text(text = stringResource(R.string.outbound_tool_confirm_title)) },
-        text = {
-            Text(
-                text = stringResource(R.string.outbound_tool_confirm_body, pending.toolName),
-            )
-        },
-        confirmButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.outbound_tool_confirm_allow),
-                onClick = { onApprove(pending.requestId) },
-            )
-        },
-        dismissButton = {
-            EnclaveTextButton(
-                text = stringResource(R.string.outbound_tool_confirm_block),
-                onClick = { onDeny(pending.requestId) },
             )
         },
     )
