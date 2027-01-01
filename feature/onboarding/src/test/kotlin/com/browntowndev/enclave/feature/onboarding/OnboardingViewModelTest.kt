@@ -137,60 +137,69 @@ class OnboardingViewModelTest {
         fakeEnabledModelsPort = FakeEnabledModelsPort()
         fakeModelConfigFetcher = FakeModelConfigFetcher()
         fakeOptionalPackDecisions = FakeOptionalPackDecisionPort()
-        viewModel =
-            OnboardingViewModel(
-                completionDeps = OnboardingCompletionDeps(
-                confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
-                setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
-                completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                saveTtsProviderUseCase = saveTts,
-                ),
-                discoveryDeps = OnboardingDiscoveryDeps(
-                discoverApiModelsUseCase = discoverModels,
-                saveMediaProviderUseCase = saveMedia,
-                setDefaultModelUseCase = fakeSetDefaultModel,
-                getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
-                resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                observeProvidedRoster =
-                        ObserveProvidedRosterUseCase(
-                            FakeProvidedCatalogPort(
-                                initialRoster =
-                                    listOf(
-                                        ProvidedRosterModel(
-                                            modelId = "google/gemini-3-flash-preview",
-                                            displayName = "Google: Gemini 3 Flash Preview",
-                                            isMultimodal = true,
-                                            contextLength = 0,
-                                            promptUsdPerMillion = 0.0,
-                                            completionUsdPerMillion = 0.0,
-                                            supportsReasoning = false,
-                                        ),
-                                    ),
-                            ),
-                        FakeLiveProvidedCatalogPort(
-                            initialCatalog =
-                                listOf(
-                                    ProvidedRosterModel(
-                                        modelId = "google/gemini-3-flash-preview",
-                                        displayName = "Google: Gemini 3 Flash Preview",
-                                        isMultimodal = true,
-                                        contextLength = 0,
-                                        promptUsdPerMillion = 0.0,
-                                        completionUsdPerMillion = 0.0,
-                                        supportsReasoning = false,
-                                    ),
-                                ),
-                        ),
-                        ),
-                        seedEnabledModels = seedEnabledModelsUseCase(),
-                        observeEnabledModels = observeEnabledModelsUseCase(),
-                        setModelEnabled = setModelEnabledUseCase(),
-                ),
-                fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                accountDeps = accountDeps(),
-                errorHandler = errorHandler,
-            )
+        viewModel = createViewModel()
     }
+
+    private fun defaultProvidedRoster(): ObserveProvidedRosterUseCase =
+        ObserveProvidedRosterUseCase(
+            FakeProvidedCatalogPort(
+                initialRoster =
+                    listOf(
+                        ProvidedRosterModel(
+                            modelId = "google/gemini-3-flash-preview",
+                            displayName = "Google: Gemini 3 Flash Preview",
+                            isMultimodal = true,
+                            contextLength = 0,
+                            promptUsdPerMillion = 0.0,
+                            completionUsdPerMillion = 0.0,
+                            supportsReasoning = false,
+                        ),
+                    ),
+            ),
+            FakeLiveProvidedCatalogPort(
+                initialCatalog =
+                    listOf(
+                        ProvidedRosterModel(
+                            modelId = "google/gemini-3-flash-preview",
+                            displayName = "Google: Gemini 3 Flash Preview",
+                            isMultimodal = true,
+                            contextLength = 0,
+                            promptUsdPerMillion = 0.0,
+                            completionUsdPerMillion = 0.0,
+                            supportsReasoning = false,
+                        ),
+                    ),
+            ),
+        )
+
+    private fun createViewModel(
+        setDefaultModelUseCase: SetDefaultModelUseCase = fakeSetDefaultModel,
+        observeProvidedRoster: ObserveProvidedRosterUseCase = defaultProvidedRoster(),
+    ): OnboardingViewModel =
+        OnboardingViewModel(
+            completionDeps =
+                OnboardingCompletionDeps(
+                    confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
+                    setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
+                    completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
+                    saveTtsProviderUseCase = saveTts,
+                ),
+            discoveryDeps =
+                OnboardingDiscoveryDeps(
+                    discoverApiModelsUseCase = discoverModels,
+                    saveMediaProviderUseCase = saveMedia,
+                    setDefaultModelUseCase = setDefaultModelUseCase,
+                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
+                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
+                    observeProvidedRoster = observeProvidedRoster,
+                    seedEnabledModels = seedEnabledModelsUseCase(),
+                    observeEnabledModels = observeEnabledModelsUseCase(),
+                    setModelEnabled = setModelEnabledUseCase(),
+                ),
+            fetchApiProviderModelDetailUseCase = fakeFetchDetail,
+            accountDeps = accountDeps(),
+            errorHandler = errorHandler,
+        )
 
     private fun seedEnabledModelsUseCase(): SeedEnabledModelsUseCase =
         SeedEnabledModelsUseCase(
@@ -318,29 +327,9 @@ class OnboardingViewModelTest {
         roster: ObserveProvidedRosterUseCase,
         setDefault: SetDefaultModelUseCase = realSetDefaultUseCase(roster),
     ): OnboardingViewModel =
-        OnboardingViewModel(
-            completionDeps =
-                OnboardingCompletionDeps(
-                    confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
-                    setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
-                    completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                    saveTtsProviderUseCase = saveTts,
-                ),
-            discoveryDeps =
-                OnboardingDiscoveryDeps(
-                    discoverApiModelsUseCase = discoverModels,
-                    saveMediaProviderUseCase = saveMedia,
-                    setDefaultModelUseCase = setDefault,
-                    getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
-                    resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                    observeProvidedRoster = roster,
-                    seedEnabledModels = seedEnabledModelsUseCase(),
-                    observeEnabledModels = observeEnabledModelsUseCase(),
-                    setModelEnabled = setModelEnabledUseCase(),
-                ),
-            fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-            accountDeps = accountDeps(),
-            errorHandler = errorHandler,
+        createViewModel(
+            setDefaultModelUseCase = setDefault,
+            observeProvidedRoster = roster,
         )
 
     private suspend fun TestScope.driveEntitledToCompletionStep() {
@@ -375,58 +364,7 @@ class OnboardingViewModelTest {
 
     private fun createViewModelWithFlowMode(flowMode: OnboardingFlowMode): OnboardingViewModel {
         fakeResolveFlowMode.mode = flowMode
-        return OnboardingViewModel(
-            completionDeps = OnboardingCompletionDeps(
-            confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
-            setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
-            completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-            saveTtsProviderUseCase = saveTts,
-            ),
-            discoveryDeps = OnboardingDiscoveryDeps(
-            discoverApiModelsUseCase = discoverModels,
-            saveMediaProviderUseCase = saveMedia,
-            setDefaultModelUseCase = fakeSetDefaultModel,
-            getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
-            resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-            observeProvidedRoster =
-                ObserveProvidedRosterUseCase(
-                    FakeProvidedCatalogPort(
-                        initialRoster =
-                            listOf(
-                                ProvidedRosterModel(
-                                    modelId = "google/gemini-3-flash-preview",
-                                    displayName = "Google: Gemini 3 Flash Preview",
-                                    isMultimodal = true,
-                                    contextLength = 0,
-                                    promptUsdPerMillion = 0.0,
-                                    completionUsdPerMillion = 0.0,
-                                    supportsReasoning = false,
-                                ),
-                            ),
-                    ),
-                FakeLiveProvidedCatalogPort(
-                    initialCatalog =
-                        listOf(
-                            ProvidedRosterModel(
-                                modelId = "google/gemini-3-flash-preview",
-                                displayName = "Google: Gemini 3 Flash Preview",
-                                isMultimodal = true,
-                                contextLength = 0,
-                                promptUsdPerMillion = 0.0,
-                                completionUsdPerMillion = 0.0,
-                                supportsReasoning = false,
-                            ),
-                        ),
-                ),
-                ),
-                seedEnabledModels = seedEnabledModelsUseCase(),
-                observeEnabledModels = observeEnabledModelsUseCase(),
-                setModelEnabled = setModelEnabledUseCase(),
-            ),
-            fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-            accountDeps = accountDeps(),
-                errorHandler = errorHandler,
-        )
+        return createViewModel()
     }
 
     // -------- OB-02 --------
@@ -1360,23 +1298,9 @@ class OnboardingViewModelTest {
     fun `ENC-1042 entitled completion seeds first default-enabled entry`() =
         runTest {
             viewModel =
-                OnboardingViewModel(
-                    completionDeps =
-                        OnboardingCompletionDeps(
-                            confirmAge = ConfirmAgeUseCase(fakeSettingsRepository),
-                            setAutomaticErrorTracking = SetAutomaticErrorTrackingUseCase(fakeSettingsRepository),
-                            completeOnboarding = CompleteOnboardingUseCase(fakeSettingsRepository),
-                            saveTtsProviderUseCase = saveTts,
-                        ),
-                    discoveryDeps =
-                        OnboardingDiscoveryDeps(
-                            discoverApiModelsUseCase = discoverModels,
-                            saveMediaProviderUseCase = saveMedia,
-                            setDefaultModelUseCase = fakeSetDefaultModel,
-                            getDefaultModelsUseCase = GetDefaultModelsUseCaseImpl(fakeDefaultModelPort),
-                            resolveOnboardingFlowModeUseCase = fakeResolveFlowMode,
-                            observeProvidedRoster =
-                                ObserveProvidedRosterUseCase(
+                createViewModel(
+                    observeProvidedRoster =
+                        ObserveProvidedRosterUseCase(
                                     FakeProvidedCatalogPort(
                                         initialRoster =
                                             listOf(
@@ -1425,13 +1349,6 @@ class OnboardingViewModelTest {
                                         ),
                                 ),
                                 ),
-                                seedEnabledModels = seedEnabledModelsUseCase(),
-                                observeEnabledModels = observeEnabledModelsUseCase(),
-                                setModelEnabled = setModelEnabledUseCase(),
-                        ),
-                    fetchApiProviderModelDetailUseCase = fakeFetchDetail,
-                    accountDeps = accountDeps(),
-                    errorHandler = errorHandler,
                 )
             fakeEntitlementPort.setEntitlementState(EntitlementState.Entitled())
             advanceUntilIdle()
