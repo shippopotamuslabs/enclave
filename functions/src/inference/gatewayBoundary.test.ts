@@ -317,7 +317,6 @@ describe('gatewayBoundary (ENC-1498)', () => {
                 { id: 'c1', name: 'web_search', arguments: '{}', thoughtSignature: 'sig-abc' },
                 { id: 'c2', name: 'calc', arguments: '{}' },
             ]);
-            // Both boundary<->server mappers carry the field verbatim.
             const server = toServerTurnRequest(withSig);
             expect(server.messages[0].toolCalls?.[0].thoughtSignature).to.equal('sig-abc');
             expect(toEnclaveTurnRequest(server)).to.deep.equal(withSig);

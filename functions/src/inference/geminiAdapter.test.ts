@@ -14,7 +14,6 @@ import {
 } from './gatewayBoundary';
 import { jsonResponse, sseResponse } from './httpTestFakes';
 
-/** Wraps a Response in the attempt shape the adapter config expects. */
 function attempt(response: Response): GatewayUpstreamAttempt {
     return { response, redact: (text) => text };
 }
@@ -98,7 +97,6 @@ describe('Gemini thinking budget (ENC-1503)', () => {
         expect(resolveGeminiThinkingBudget({ reasoningEffort: 'medium' })).to.equal(1536);
         expect(resolveGeminiThinkingBudget({ reasoningEffort: 'high' })).to.equal(2048);
         expect(resolveGeminiThinkingBudget({ reasoningEffort: 'xhigh' })).to.equal(3072);
-        // The historical Google rule took the budget verbatim (no floor).
         expect(resolveGeminiThinkingBudget({ reasoningBudget: 10 })).to.equal(10);
         expect(resolveGeminiThinkingBudget({ reasoningBudget: 5000 })).to.equal(5000);
         expect(
@@ -314,8 +312,6 @@ describe('Gemini adapter body (ENC-1503)', () => {
                 ],
             }),
         );
-        // Parallel tool results merge into ONE user content (the
-        // contents array must strictly alternate user/model).
         const contents = contentsOf(body);
         expect(contents.map((content) => content.role)).to.deep.equal([
             'user',
@@ -325,7 +321,6 @@ describe('Gemini adapter body (ENC-1503)', () => {
         expect(partsOf(contents[2])).to.deep.equal([
             { functionResponse: { name: 'web_search', response: { results: [] } } },
             { functionResponse: { name: 'calc', response: { result: 'plain answer' } } },
-            // Orphan results keep their call id as the name (historical shape).
             { functionResponse: { name: 'missing-9', response: { result: '[1,2]' } } },
         ]);
     });
@@ -440,8 +435,6 @@ describe('Gemini adapter body (ENC-1503)', () => {
             functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['web_search'] },
         });
 
-        // The boundary rejects `required` without tools outright; an
-        // `auto` choice without tools emits neither tools nor toolConfig.
         const noTools = buildGeminiBody(serverRequest({ toolChoice: 'auto' }));
         expect(noTools).to.not.have.property('tools');
         expect(noTools).to.not.have.property('toolConfig');
@@ -735,7 +728,6 @@ describe('Gemini adapter stream (ENC-1503)', () => {
         let caught: unknown;
         try {
             for await (const _event of adapter.streamTurn(serverRequest())) {
-                // collect
             }
         } catch (error) {
             caught = error;

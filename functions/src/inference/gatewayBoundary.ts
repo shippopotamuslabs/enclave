@@ -16,11 +16,6 @@ export interface EnclaveTurnToolCall {
     id: string;
     name: string;
     arguments: string;
-    /**
-     * Opaque provider thought signature captured on a streamed
-     * `tool_call`, replayed verbatim on the next turn (Gemini
-     * `thoughtSignature`); absent on every other wire.
-     */
     thoughtSignature?: string;
 }
 

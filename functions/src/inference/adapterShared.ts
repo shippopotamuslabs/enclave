@@ -242,24 +242,13 @@ export function imagePartUrl(
     return data.startsWith('data:') ? data : `data:${mimeType};base64,${data}`;
 }
 
-// --- Thinking budgets ---
-
-/** Gateway effort-to-budget map shared by the thinking adapters. */
 export const THINKING_BUDGET_BY_EFFORT: Record<string, number> = {
     low: 1024,
-    // ProviderInferenceConstants.ANTHROPIC_THINKING_BUDGET_MEDIUM.
     medium: 1536,
     high: 2048,
-    // ProviderInferenceConstants.ANTHROPIC_THINKING_BUDGET_XHIGH.
     xhigh: 3072,
 };
 
-/**
- * Resolves a thinking budget from sampling: an explicit positive
- * `reasoningBudget` wins (through `adjustExplicitBudget` when the
- * adapter applies one), otherwise the effort map applies and
- * `none`/absent means no thinking.
- */
 export function resolveThinkingBudget(
     sampling: { reasoningEffort?: string; reasoningBudget?: number },
     adjustExplicitBudget?: (budget: number) => number,
@@ -275,9 +264,6 @@ export function resolveThinkingBudget(
     return THINKING_BUDGET_BY_EFFORT[sampling.reasoningEffort];
 }
 
-// --- JSON and image payload helpers ---
-
-/** Parses text as a JSON object; invalid JSON and non-object values yield undefined. */
 export function parseJsonObject(text: string): Record<string, unknown> | undefined {
     try {
         const parsed = JSON.parse(text) as unknown;
@@ -287,12 +273,6 @@ export function parseJsonObject(text: string): Record<string, unknown> | undefin
     }
 }
 
-/**
- * Decodes a data-carrying image part to its bare base64 payload and
- * effective MIME type: an explicit `mimeType` wins, then the type
- * embedded in a `data:` URL, then `image/png`. URL parts are the
- * caller's branch; this helper reads only `data`.
- */
 export function decodeImageDataPart(
     part: Extract<ServerTurnContentPart, { type: 'image' }>,
 ): { mimeType: string; data: string } {
