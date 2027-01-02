@@ -122,7 +122,7 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             cache_control: { type: 'ephemeral' },
         });
         expect(body.temperature).to.equal(0.7);
-        expect(body.top_p).to.equal(0.9);
+        expect(body).to.not.have.property('top_p');
         expect(body.top_k).to.equal(40);
     });
 
@@ -342,8 +342,13 @@ describe('Anthropic adapter body (ENC-1502)', () => {
         );
         expect(absent).to.not.have.property('thinking');
         expect(absent.temperature).to.equal(0.7);
-        expect(absent.top_p).to.equal(0.9);
+        expect(absent).to.not.have.property('top_p');
         expect(absent.top_k).to.equal(40);
+
+        const topPOnly = buildAnthropicBody(serverRequest({ topP: 0.9, topK: 40 }));
+        expect(topPOnly).to.not.have.property('temperature');
+        expect(topPOnly.top_p).to.equal(0.9);
+        expect(topPOnly.top_k).to.equal(40);
 
         const none = buildAnthropicBody(
             serverRequest({ temperature: 0.7, reasoningEffort: 'none' }),
@@ -427,6 +432,120 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             { role: 'user', content: [{ type: 'text', text: 'hi' }] },
             { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
             { role: 'user', content: [{ type: 'text', text: 'next' }] },
+        ]);
+    });
+
+    it('omits thinking when history contains a tool_use turn, keeps it for plain history', () => {
+        const plain = buildAnthropicBody(
+            serverRequest({ reasoningEffort: 'high', temperature: 0.7 }),
+        );
+        expect(plain.thinking).to.deep.equal({ type: 'enabled', budget_tokens: 2048 });
+        expect(plain).to.not.have.property('temperature');
+
+        const withToolUse = buildAnthropicBody(
+            serverRequest({
+                reasoningEffort: 'high',
+                temperature: 0.7,
+                messages: [
+                    { role: 'user', content: 'search please' },
+                    {
+                        role: 'assistant',
+                        content: 'checking',
+                        toolCalls: [{ id: 'toolu-1', name: 'web_search', arguments: '{}' }],
+                    },
+                    { role: 'tool', toolCallId: 'toolu-1', content: 'done' },
+                ],
+            }),
+        );
+        expect(withToolUse).to.not.have.property('thinking');
+        expect(withToolUse.temperature).to.equal(0.7);
+    });
+
+    it('omits tool_choice when tools are empty', () => {
+        const body = buildAnthropicBody({
+            model: MODEL,
+            messages: [{ role: 'user', content: 'hi' }],
+            tools: [],
+            toolChoice: 'required',
+            sampling: {},
+            stream: true,
+        });
+        expect(body).to.not.have.property('tool_choice');
+        expect(body).to.not.have.property('tools');
+    });
+
+    it('skips empty text parts in user and assistant messages', () => {
+        const body = buildAnthropicBody(
+            serverRequest({
+                model: 'some-other-model',
+                messages: [
+                    {
+                        role: 'user',
+                        parts: [
+                            { type: 'text', text: '' },
+                            { type: 'text', text: 'hi' },
+                        ],
+                    },
+                    {
+                        role: 'assistant',
+                        parts: [
+                            { type: 'text', text: '' },
+                            { type: 'text', text: 'ok' },
+                        ],
+                    },
+                    { role: 'user', content: 'next' },
+                ],
+            }),
+        );
+        expect(body.messages).to.deep.equal([
+            { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+            { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+            { role: 'user', content: [{ type: 'text', text: 'next' }] },
+        ]);
+    });
+
+    it('drops leading orphan tool_result user messages until the first viable user', () => {
+        const body = buildAnthropicBody(
+            serverRequest({
+                model: 'some-other-model',
+                messages: [
+                    {
+                        role: 'assistant',
+                        content: 'checking',
+                        toolCalls: [{ id: 'toolu-1', name: 'calc', arguments: '{}' }],
+                    },
+                    { role: 'tool', toolCallId: 'toolu-1', content: '42' },
+                    { role: 'assistant', content: 'mid' },
+                    { role: 'user', content: 'hi' },
+                ],
+            }),
+        );
+        expect(body.messages).to.deep.equal([
+            { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+        ]);
+    });
+
+    it('prepends volatile into the trailing tool_result user instead of the pre-breakpoint live user', () => {
+        const body = buildAnthropicBody(
+            serverRequest({
+                volatileContext: 'volatile note',
+                messages: [
+                    { role: 'user', content: 'search please' },
+                    {
+                        role: 'assistant',
+                        content: 'checking',
+                        toolCalls: [{ id: 'toolu-1', name: 'web_search', arguments: '{}' }],
+                    },
+                    { role: 'tool', toolCallId: 'toolu-1', content: 'result' },
+                ],
+            }),
+        );
+        const messages = body.messages as Record<string, unknown>[];
+        expect(messages).to.have.lengthOf(3);
+        expect(messages[0].content).to.deep.equal([{ type: 'text', text: 'search please' }]);
+        expect(messages[2].content).to.deep.equal([
+            { type: 'text', text: 'volatile note' },
+            { type: 'tool_result', tool_use_id: 'toolu-1', content: 'result' },
         ]);
     });
 
@@ -773,6 +892,102 @@ describe('Anthropic adapter stream (ENC-1502)', () => {
         }
         expect(caught).to.be.instanceOf(GatewayUpstreamHttpError);
         expect((caught as GatewayUpstreamHttpError).response.status).to.equal(529);
+    });
+
+    it('parses signature_delta accumulation and redacted_thinking blocks cleanly', async () => {
+        const adapter = createAnthropicAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        messageStart({ input_tokens: 10, output_tokens: 1 }),
+                        {
+                            type: 'content_block_start',
+                            index: 0,
+                            content_block: { type: 'thinking', thinking: 'plan' },
+                        },
+                        {
+                            type: 'content_block_delta',
+                            index: 0,
+                            delta: { type: 'signature_delta', signature: 'sig-part-1' },
+                        },
+                        {
+                            type: 'content_block_delta',
+                            index: 0,
+                            delta: { type: 'signature_delta', signature: 'sig-part-2' },
+                        },
+                        { type: 'content_block_stop', index: 0 },
+                        {
+                            type: 'content_block_start',
+                            index: 1,
+                            content_block: { type: 'redacted_thinking', data: 'opaque-redacted' },
+                        },
+                        { type: 'content_block_stop', index: 1 },
+                        {
+                            type: 'content_block_start',
+                            index: 2,
+                            content_block: { type: 'text', text: 'done' },
+                        },
+                        { type: 'content_block_stop', index: 2 },
+                        messageDelta('end_turn', { output_tokens: 3 }),
+                        { type: 'message_stop' },
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        expect(events[0]).to.deep.equal({ type: 'thinking_delta', text: 'plan' });
+        expect(events[1]).to.deep.equal({ type: 'text_delta', text: 'done' });
+        expect(events.at(-1)).to.deep.include({ type: 'done', finishReason: 'stop' });
+        expect(JSON.stringify(events)).to.not.include('opaque-redacted');
+        expect(JSON.stringify(events)).to.not.include('sig-part');
+    });
+
+    it('emits {} arguments for a zero-arg tool call with no input deltas', async () => {
+        const adapter = createAnthropicAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        messageStart({ input_tokens: 5, output_tokens: 1 }),
+                        {
+                            type: 'content_block_start',
+                            index: 0,
+                            content_block: { type: 'tool_use', id: 'toolu-0', name: 'ping', input: {} },
+                        },
+                        { type: 'content_block_stop', index: 0 },
+                        messageDelta('tool_use', { output_tokens: 2 }),
+                        { type: 'message_stop' },
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        const calls = events.filter((event) => (event as { type: string }).type === 'tool_call');
+        expect(calls).to.deep.equal([
+            { type: 'tool_call', id: 'toolu-0', name: 'ping', arguments: '{}' },
+        ]);
+    });
+
+    it('ignores null and non-numeric delta usage fields when merging', async () => {
+        const adapter = createAnthropicAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        messageStart({ input_tokens: 100, output_tokens: 1 }),
+                        messageDelta('end_turn', {
+                            input_tokens: null,
+                            output_tokens: 50,
+                            cache_read_input_tokens: 'many',
+                        }),
+                        { type: 'message_stop' },
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        expect(events[0]).to.deep.equal({
+            type: 'usage',
+            usage: { inputTokens: 100, outputTokens: 50 },
+        });
     });
 
     it('ignores SSE event: lines, ping, and unknown event types', async () => {

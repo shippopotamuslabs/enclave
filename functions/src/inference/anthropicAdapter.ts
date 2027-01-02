@@ -138,6 +138,7 @@ function buildSystemBlocks(
 interface BuiltWireMessages {
     wireMessages: WireMessage[];
     lastLiveUserIndex: number;
+    appendWireMessage: (wire: WireMessage) => number;
 }
 
 function buildWireMessages(request: ServerTurnRequest): BuiltWireMessages {
@@ -177,7 +178,7 @@ function buildWireMessages(request: ServerTurnRequest): BuiltWireMessages {
             }
             if (message.parts !== undefined) {
                 for (const part of message.parts) {
-                    if (part.type === 'text') {
+                    if (part.type === 'text' && part.text !== '') {
                         blocks.push({ type: 'text', text: part.text });
                     }
                 }
@@ -203,11 +204,13 @@ function buildWireMessages(request: ServerTurnRequest): BuiltWireMessages {
         }
         if (message.parts !== undefined) {
             for (const part of message.parts) {
-                blocks.push(
-                    part.type === 'text'
-                        ? { type: 'text', text: part.text }
-                        : wireImageBlock(part),
-                );
+                if (part.type === 'text') {
+                    if (part.text !== '') {
+                        blocks.push({ type: 'text', text: part.text });
+                    }
+                } else {
+                    blocks.push(wireImageBlock(part));
+                }
             }
         }
         if (blocks.length > 0) {
@@ -216,19 +219,32 @@ function buildWireMessages(request: ServerTurnRequest): BuiltWireMessages {
     }
 
     let droppedLeading = 0;
-    while (wireMessages.length > 0 && wireMessages[0].role === 'assistant') {
+    while (
+        wireMessages.length > 0 &&
+        (wireMessages[0].role === 'assistant' ||
+            wireMessages[0].content.every((block) => block.type === 'tool_result'))
+    ) {
         wireMessages.shift();
         droppedLeading += 1;
     }
     return {
         wireMessages,
         lastLiveUserIndex: lastLiveUserIndex >= 0 ? lastLiveUserIndex - droppedLeading : -1,
+        appendWireMessage,
     };
 }
 
 export function buildAnthropicBody(request: ServerTurnRequest): Record<string, unknown> {
     const { sampling } = request;
-    const thinkingBudget = resolveAnthropicThinkingBudget(sampling);
+    const hasToolUseHistory = request.messages.some(
+        (message) =>
+            message.role === 'assistant' &&
+            message.toolCalls !== undefined &&
+            message.toolCalls.length > 0,
+    );
+    const thinkingBudget = hasToolUseHistory
+        ? undefined
+        : resolveAnthropicThinkingBudget(sampling);
     let maxTokens = sampling.maxTokens ?? ANTHROPIC_DEFAULT_MAX_TOKENS;
     if (thinkingBudget !== undefined && maxTokens <= thinkingBudget) {
         maxTokens = thinkingBudget + ANTHROPIC_DEFAULT_MAX_TOKENS;
@@ -237,10 +253,12 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
         thinkingBudget !== undefined ? Math.min(thinkingBudget, maxTokens - 1) : undefined;
     const useCaching = supportsAnthropicPromptCaching(request.model);
     const systemBlocks = buildSystemBlocks(request, useCaching);
-    const { wireMessages, lastLiveUserIndex } = buildWireMessages(request);
+    const { wireMessages, lastLiveUserIndex, appendWireMessage } = buildWireMessages(request);
 
+    let cacheBreakpointIndex = -1;
     if (useCaching && wireMessages.length >= 2) {
-        const stableTail = wireMessages[wireMessages.length - 2];
+        cacheBreakpointIndex = wireMessages.length - 2;
+        const stableTail = wireMessages[cacheBreakpointIndex];
         const lastBlock = stableTail.content[stableTail.content.length - 1];
         if (lastBlock) {
             lastBlock.cache_control = { ...EPHEMERAL_CACHE_CONTROL };
@@ -249,16 +267,31 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
 
     const volatile = request.volatileContext?.trim();
     if (volatile) {
-        if (lastLiveUserIndex >= 0) {
-            const blocks = wireMessages[lastLiveUserIndex].content;
+        const prependVolatile = (blocks: Record<string, unknown>[]): void => {
             const firstText = blocks.find((block) => block.type === 'text');
             if (firstText && typeof firstText.text === 'string') {
                 firstText.text = `${volatile}\n\n${firstText.text}`;
             } else {
                 blocks.unshift({ type: 'text', text: volatile });
             }
+        };
+        const trailing = wireMessages[wireMessages.length - 1];
+        const targetBeforeBreakpoint =
+            cacheBreakpointIndex >= 0 &&
+            lastLiveUserIndex >= 0 &&
+            lastLiveUserIndex < cacheBreakpointIndex;
+        if (targetBeforeBreakpoint) {
+            if (trailing && trailing.role === 'user') {
+                prependVolatile(trailing.content);
+            } else {
+                appendWireMessage({ role: 'user', content: [{ type: 'text', text: volatile }] });
+            }
+        } else if (lastLiveUserIndex >= 0) {
+            prependVolatile(wireMessages[lastLiveUserIndex].content);
+        } else if (trailing && trailing.role === 'user') {
+            prependVolatile(trailing.content);
         } else {
-            wireMessages.push({ role: 'user', content: [{ type: 'text', text: volatile }] });
+            appendWireMessage({ role: 'user', content: [{ type: 'text', text: volatile }] });
         }
     }
 
@@ -287,8 +320,7 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
     } else {
         if (sampling.temperature !== undefined) {
             body.temperature = Math.min(1, Math.max(0, sampling.temperature));
-        }
-        if (sampling.topP !== undefined) {
+        } else if (sampling.topP !== undefined) {
             body.top_p = sampling.topP;
         }
         if (sampling.topK !== undefined) {
@@ -309,7 +341,7 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
             return wire;
         });
     }
-    if (request.toolChoice !== undefined) {
+    if (request.toolChoice !== undefined && request.tools.length > 0) {
         const choice = request.toolChoice;
         body.tool_choice =
             typeof choice === 'string'
@@ -371,6 +403,7 @@ interface TrackedBlock {
     id?: string;
     name?: string;
     arguments: string;
+    signature?: string;
     emittedFinal: boolean;
 }
 
@@ -411,10 +444,14 @@ class AnthropicSseParser {
     }
 
     mergedUsage(): NormalizedUpstreamUsage | undefined {
-        const mergedRaw: Record<string, unknown> = {
-            ...this.startUsageRaw,
-            ...this.deltaUsageRaw,
-        };
+        const mergedRaw: Record<string, unknown> = { ...this.startUsageRaw };
+        if (this.deltaUsageRaw) {
+            for (const [key, value] of Object.entries(this.deltaUsageRaw)) {
+                if (typeof value === 'number' && Number.isFinite(value)) {
+                    mergedRaw[key] = value;
+                }
+            }
+        }
         const normalized = normalizeUpstreamUsage(mergedRaw, ANTHROPIC_USAGE_KEYS);
         const reasoning =
             extractAnthropicReasoningTokens(this.deltaUsageRaw) ??
@@ -447,7 +484,7 @@ class AnthropicSseParser {
             type: 'tool_call',
             id: block.id ?? `call_${block.ordinal ?? 0}`,
             name: block.name as string,
-            arguments: block.arguments,
+            arguments: block.arguments === '' ? '{}' : block.arguments,
         };
     }
 
@@ -564,8 +601,16 @@ class AnthropicSseParser {
                         : blockType === 'thinking'
                           ? 'thinking'
                           : 'other';
-                if (!this.blocks.has(index)) {
-                    this.blocks.set(index, { kind, arguments: '', emittedFinal: false });
+                let tracked = this.blocks.get(index);
+                if (!tracked) {
+                    tracked = { kind, arguments: '', emittedFinal: false };
+                    this.blocks.set(index, tracked);
+                }
+                if (kind === 'thinking') {
+                    const signature = this.nonEmptyString(block.signature);
+                    if (signature !== undefined) {
+                        tracked.signature = (tracked.signature ?? '') + signature;
+                    }
                 }
                 if (kind === 'text') {
                     const text = this.nonEmptyString(block.text);
@@ -594,6 +639,18 @@ class AnthropicSseParser {
                 ) {
                     const text = this.nonEmptyString(delta.thinking);
                     return text !== undefined ? [{ type: 'thinking_delta', text }] : [];
+                }
+                if (deltaType === 'signature_delta') {
+                    const signature = this.nonEmptyString(delta.signature);
+                    if (signature !== undefined) {
+                        let tracked = this.blocks.get(index);
+                        if (!tracked) {
+                            tracked = { kind: 'thinking', arguments: '', emittedFinal: false };
+                            this.blocks.set(index, tracked);
+                        }
+                        tracked.signature = (tracked.signature ?? '') + signature;
+                    }
+                    return [];
                 }
                 if (
                     deltaType === 'input_json_delta' ||
