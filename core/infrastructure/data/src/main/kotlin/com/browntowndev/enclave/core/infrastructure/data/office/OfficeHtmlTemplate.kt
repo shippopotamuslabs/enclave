@@ -24,7 +24,7 @@ internal fun sanitizeHexColor(raw: String?): String? {
     return "#${cleaned.uppercase()}"
 }
 
-/** Wraps rendered Office HTML body markup in a self-contained, script-free themed document. */
+/** Wraps rendered Office HTML body markup in a self-contained, script-free white-paper document. */
 internal fun wrapOfficeHtmlDocument(
     title: String,
     extraCss: String,
@@ -34,6 +34,7 @@ internal fun wrapOfficeHtmlDocument(
         append("<!DOCTYPE html><html lang=\"en\"><head>")
         append("<meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">")
+        append("<meta name=\"color-scheme\" content=\"light\">")
         append("<title>").append(escapeHtml(title)).append("</title>")
         append("<style>")
         append(BASE_OFFICE_CSS)
@@ -46,15 +47,12 @@ internal fun wrapOfficeHtmlDocument(
 
 private const val BASE_OFFICE_CSS: String =
     ":root{" +
-        "--enclave-bg:#F4F4F8;--enclave-surface:#FFFFFF;--enclave-surface-sunken:#ECECF2;" +
-        "--enclave-text:#18181B;--enclave-text-muted:#52525B;--enclave-border:#D4D4D8;--enclave-accent:#4F46E5;" +
+        "color-scheme:light;" +
+        "--enclave-bg:#FFFFFF;--enclave-surface:#FFFFFF;--enclave-surface-sunken:#F4F4F8;" +
+        "--enclave-text:#18181B;--enclave-text-muted:#52525B;--enclave-border:#E4E4E7;--enclave-accent:#4F46E5;" +
         "}" +
-        "@media (prefers-color-scheme: dark){:root{" +
-        "--enclave-bg:#0D0E11;--enclave-surface:#17181E;--enclave-surface-sunken:#121318;" +
-        "--enclave-text:#F4F4F5;--enclave-text-muted:#A1A1AA;--enclave-border:#2E303A;--enclave-accent:#818CF8;" +
-        "}}" +
         "*{box-sizing:border-box;}" +
-        "body{margin:0;padding:16px;background:var(--enclave-bg);color:var(--enclave-text);" +
+        "body{margin:0;padding:20px 18px;background:var(--enclave-bg);color:var(--enclave-text);" +
         "font-family:system-ui,-apple-system,Roboto,sans-serif;font-size:15px;line-height:1.6;" +
         "word-wrap:break-word;overflow-wrap:break-word;}" +
         "h1,h2,h3,h4,h5,h6{margin:1.2em 0 0.5em;line-height:1.3;font-weight:600;color:var(--enclave-text);}" +

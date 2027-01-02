@@ -63,6 +63,10 @@ class DocxHtmlRendererTest {
             )
 
         val html = requireNotNull(renderDocxToHtml(entries))
+        assertTrue(html.contains("<meta name=\"color-scheme\" content=\"light\">"))
+        assertTrue(html.contains("--enclave-bg:#FFFFFF"))
+        assertTrue(html.contains("--enclave-text:#18181B"))
+        assertFalse(html.contains("prefers-color-scheme: dark"))
         assertTrue(html.contains("<h2>Summary</h2>"))
         assertTrue(html.contains("<s><u><em><strong>Styled</strong></em></u></s>"))
         assertTrue(html.contains("color:#112233"))
