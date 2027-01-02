@@ -27,13 +27,11 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 internal fun chatFailureErrorType(cause: Throwable): OperationErrorType =
     when (cause) {
         is ApiModelCatalogException, is ProvidedInferenceException -> discoveryFailureErrorType(cause)
-        is CacRemoteException -> cacRemoteErrorType(cause)
+        is CacRemoteException -> cacFailureErrorType(cause)
         is ShareFailureException -> shareFailureErrorType(cause)
         is ActiveModelConfigurationDecryptException -> OperationErrorType.AUTH_UNAUTHENTICATED
         else -> localSignalFailureErrorType(cause)
     }
-
-private fun cacRemoteErrorType(cause: CacRemoteException): OperationErrorType = cacFailureErrorType(cause)
 
 private fun shareFailureErrorType(cause: ShareFailureException): OperationErrorType =
     when (cause.kind) {

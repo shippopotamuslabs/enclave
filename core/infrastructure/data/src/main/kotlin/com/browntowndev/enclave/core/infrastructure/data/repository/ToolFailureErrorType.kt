@@ -27,7 +27,7 @@ internal fun toolExceptionErrorType(error: Throwable): OperationErrorType =
         is ProvidedSearchProxyException -> providedSearchProxyErrorType(error.code)
         is UpstreamProviderException ->
             typedSignalOperationErrorType(error) ?: OperationErrorType.NETWORK_OFFLINE
-        is CacRemoteException -> cacRemoteErrorType(error)
+        is CacRemoteException -> cacFailureErrorType(error)
         is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
         is SecurityException -> OperationErrorType.AUTH_UNAUTHENTICATED
         is FileNotFoundException, is NoSuchElementException -> OperationErrorType.RESOURCE_NOT_FOUND
@@ -166,8 +166,6 @@ private fun cacSoftFailureErrorType(code: CacToolErrorCode): OperationErrorType 
         CacToolErrorCode.CODING_DAEMON_ERROR, CacToolErrorCode.CODING_SESSION_PROVISIONING ->
             OperationErrorType.HTTP_5XX
     }
-
-private fun cacRemoteErrorType(cause: CacRemoteException): OperationErrorType = cacFailureErrorType(cause)
 
 private fun providedInferenceErrorType(cause: ProvidedInferenceException): OperationErrorType =
     when (cause) {
