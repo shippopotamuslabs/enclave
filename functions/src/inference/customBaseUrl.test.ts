@@ -494,6 +494,58 @@ describe('fetchPinnedHttps streaming', () => {
         expect((await reader.read()).done).to.equal(true);
     });
 
+    it('rejects a pre-aborted signal without creating a request', async () => {
+        const upstream = fakeUpstream(200);
+        const fetchPinned = createPinnedHttpsFetch(upstream.factory);
+        const base = await CustomBaseUrl.resolve(
+            'https://proxy.example.com/v1',
+            PUBLIC_RESOLVER,
+        );
+        if (base === undefined) {
+            throw new Error('expected a resolved custom base URL');
+        }
+        const controller = new AbortController();
+        controller.abort();
+        let thrown: unknown;
+        try {
+            await fetchPinned(base, '/chat/completions', {
+                method: 'POST',
+                body: '{}',
+                signal: controller.signal,
+            });
+        } catch (error) {
+            thrown = error;
+        }
+        expect(thrown).to.be.instanceOf(Error);
+        expect(upstream.calls).to.equal(0);
+        expect(upstream.requestWrites).to.deep.equal([]);
+    });
+
+    it('ends the reader when the response closes mid-stream', async () => {
+        const upstream = fakeUpstream(200);
+        const fetchPinned = createPinnedHttpsFetch(upstream.factory);
+        const base = await CustomBaseUrl.resolve(
+            'https://proxy.example.com/v1',
+            PUBLIC_RESOLVER,
+        );
+        if (base === undefined) {
+            throw new Error('expected a resolved custom base URL');
+        }
+        const response = await fetchPinned(base, '/chat/completions', {
+            method: 'POST',
+            body: '{}',
+        });
+        const reader = response.body!.getReader();
+        const firstRead = reader.read();
+        upstream.response.push(Buffer.from('data: one\n\n'));
+        const first = await firstRead;
+        expect(Buffer.from(first.value!).toString('utf8')).to.equal('data: one\n\n');
+        const secondRead = reader.read();
+        upstream.response.emit('close');
+        const second = await secondRead;
+        expect(second.done).to.equal(true);
+    });
+
     it('surfaces a 3xx response as-is without following redirects', async () => {
         const upstream = fakeUpstream(302);
         upstream.response.statusMessage = 'Found';

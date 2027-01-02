@@ -5,6 +5,7 @@ import {
     createChatCompletionsAdapter,
     GatewayUpstreamAttempt,
     GatewayUpstreamHttpError,
+    normalizeUpstreamUsage,
 } from './chatCompletionsAdapter';
 import { parseEnclaveTurnRequestOrThrow, toServerTurnRequest } from './gatewayBoundary';
 import { jsonResponse, sseResponse } from './httpTestFakes';
@@ -53,6 +54,7 @@ describe('ChatCompletions adapter body (ENC-1500)', () => {
         });
         const body = buildChatCompletionsBody(toServerTurnRequest(boundary), {
             includeProviderRouting: true,
+            endpointKind: 'openrouter',
         });
         const messages = body.messages as Record<string, unknown>[];
         expect(messages[0]).to.deep.equal({ role: 'system', content: 'Be helpful.' });
@@ -112,6 +114,36 @@ describe('ChatCompletions adapter body (ENC-1500)', () => {
         expect(messages[0]).to.not.have.property('reasoning_content');
         expect(messages[1].content).to.equal('volatile note\n\nlive question');
         expect(body).to.not.have.property('reasoning_effort');
+    });
+
+    it('emits top_k only for openrouter endpoints', () => {
+        const request = toServerTurnRequest(
+            parseEnclaveTurnRequestOrThrow({
+                model: 'gpt-5',
+                messages: [{ role: 'user', content: 'hi' }],
+                topK: 40,
+            }),
+        );
+        expect(buildChatCompletionsBody(request)).to.not.have.property('top_k');
+        expect(
+            buildChatCompletionsBody(request, { endpointKind: 'canonical' }),
+        ).to.not.have.property('top_k');
+        expect(
+            buildChatCompletionsBody(request, { endpointKind: 'openrouter' }).top_k,
+        ).to.equal(40);
+    });
+
+    it('omits tool_choice when no tools are declared', () => {
+        const request = toServerTurnRequest(
+            parseEnclaveTurnRequestOrThrow({
+                model: 'gpt-5',
+                messages: [{ role: 'user', content: 'hi' }],
+                toolChoice: 'auto',
+            }),
+        );
+        expect(buildChatCompletionsBody(request, { endpointKind: 'openrouter' })).to.not.have.property(
+            'tool_choice',
+        );
     });
 
     it('omits reasoning_effort none', () => {
@@ -287,6 +319,100 @@ describe('ChatCompletions adapter truncated streams (ENC-1500 chomp)', () => {
         const events = await collect(adapter);
         expect(events).to.deep.equal([
             { type: 'error', code: 'provided_upstream_error', message: 'first failure' },
+        ]);
+    });
+
+    it('does not treat an empty finish_reason as terminal', async () => {
+        const truncated = createChatCompletionsAdapter({
+            callUpstream: async () =>
+                attempt(sseResponse([{ choices: [{ delta: { content: 'x' }, finish_reason: '' }] }])),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const truncatedEvents = await collect(truncated);
+        expect(truncatedEvents.at(-1)).to.deep.include({ type: 'error' });
+
+        const completed = createChatCompletionsAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        { choices: [{ delta: { content: 'x' }, finish_reason: '' }] },
+                        { choices: [{ delta: {}, finish_reason: 'stop' }] },
+                        '[DONE]',
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const completedEvents = await collect(completed);
+        expect(completedEvents.at(-1)).to.deep.include({ type: 'done', finishReason: 'stop' });
+    });
+
+    it('keeps missing usage counts undefined and ignores empty usage chunks', async () => {
+        expect(normalizeUpstreamUsage({ prompt_tokens: 10 })).to.deep.equal({ inputTokens: 10 });
+        expect(normalizeUpstreamUsage({ completion_tokens: 5 })).to.deep.equal({ outputTokens: 5 });
+        expect(normalizeUpstreamUsage({})).to.equal(undefined);
+        expect(normalizeUpstreamUsage({ prompt_tokens: '10' })).to.equal(undefined);
+
+        const adapter = createChatCompletionsAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        {
+                            choices: [{ delta: { content: 'x' }, finish_reason: 'stop' }],
+                            usage: { prompt_tokens: 10, completion_tokens: 5 },
+                        },
+                        { choices: [], usage: {} },
+                        '[DONE]',
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        expect(events.find((event) => (event as { type: string }).type === 'usage')).to.deep.equal({
+            type: 'usage',
+            usage: { inputTokens: 10, outputTokens: 5 },
+        });
+    });
+
+    it('routes index-less tool deltas by id across all tracked calls and ignores negative indexes', async () => {
+        const adapter = createChatCompletionsAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        {
+                            choices: [{
+                                delta: {
+                                    tool_calls: [
+                                        { index: 0, id: 'call-1', function: { name: 'a_tool', arguments: '1' } },
+                                        { index: 1, id: 'call-2', function: { name: 'b_tool', arguments: '2' } },
+                                    ],
+                                },
+                            }],
+                        },
+                        {
+                            choices: [{
+                                delta: {
+                                    tool_calls: [
+                                        { id: 'call-1', function: { arguments: '3' } },
+                                        { index: -1, id: 'call-2', function: { arguments: '4' } },
+                                    ],
+                                },
+                            }],
+                        },
+                        { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
+                        '[DONE]',
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        const deltas = events.filter(
+            (event) => (event as { type: string }).type === 'tool_call_delta',
+        ) as { index: number }[];
+        expect(deltas.map((delta) => delta.index)).to.deep.equal([0, 1, 0, 1]);
+        const calls = events.filter((event) => (event as { type: string }).type === 'tool_call');
+        expect(calls).to.deep.equal([
+            { type: 'tool_call', id: 'call-1', name: 'a_tool', arguments: '13' },
+            { type: 'tool_call', id: 'call-2', name: 'b_tool', arguments: '24' },
         ]);
     });
 

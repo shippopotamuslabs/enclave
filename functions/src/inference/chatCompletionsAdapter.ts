@@ -56,9 +56,11 @@ function plainMessageText(message: ServerTurnMessage): string {
     return '';
 }
 
+export type ChatCompletionsEndpointKind = 'openrouter' | 'canonical';
+
 export function buildChatCompletionsBody(
     request: ServerTurnRequest,
-    options: { includeProviderRouting?: boolean } = {},
+    options: { includeProviderRouting?: boolean; endpointKind?: ChatCompletionsEndpointKind } = {},
 ): Record<string, unknown> {
     const wireMessages: Record<string, unknown>[] = [];
     if (request.systemPrompt !== undefined && request.systemPrompt.length > 0) {
@@ -134,7 +136,7 @@ export function buildChatCompletionsBody(
     if (sampling.topP !== undefined) {
         body.top_p = sampling.topP;
     }
-    if (sampling.topK !== undefined) {
+    if (sampling.topK !== undefined && options.endpointKind === 'openrouter') {
         body.top_k = sampling.topK;
     }
     if (sampling.maxTokens !== undefined) {
@@ -155,7 +157,7 @@ export function buildChatCompletionsBody(
                 },
             }));
     }
-    if (request.toolChoice !== undefined) {
+    if (request.tools.length > 0 && request.toolChoice !== undefined) {
         body.tool_choice =
             typeof request.toolChoice === 'string'
                 ? request.toolChoice
@@ -188,6 +190,7 @@ export interface ChatCompletionsAdapterConfig {
     inStreamErrorCode: GatewayErrorCode;
     preparedBody?: Record<string, unknown>;
     includeProviderRouting?: boolean;
+    endpointKind?: ChatCompletionsEndpointKind;
 }
 
 const IN_STREAM_ERROR_MESSAGE = 'Upstream provider error.';
@@ -205,7 +208,17 @@ function normalizeFinishReason(raw: string | undefined): EnclaveFinishReason {
     }
 }
 
-function normalizeUsage(raw: Record<string, unknown>): ServerTurnUsage | undefined {
+export interface NormalizedUpstreamUsage {
+    inputTokens?: number;
+    outputTokens?: number;
+    cachedTokens?: number;
+    reasoningTokens?: number;
+    costUsd?: number;
+}
+
+export function normalizeUpstreamUsage(
+    raw: Record<string, unknown>,
+): NormalizedUpstreamUsage | undefined {
     const inputTokens =
         nonNegativeFiniteNumber(raw.prompt_tokens) ?? nonNegativeFiniteNumber(raw.input_tokens);
     const outputTokens =
@@ -229,14 +242,13 @@ function normalizeUsage(raw: Record<string, unknown>): ServerTurnUsage | undefin
     ) {
         return undefined;
     }
-    const usage: ServerTurnUsage = {
-        inputTokens: inputTokens ?? 0,
-        outputTokens: outputTokens ?? 0,
+    return {
+        ...(inputTokens !== undefined ? { inputTokens } : {}),
+        ...(outputTokens !== undefined ? { outputTokens } : {}),
         ...(cachedTokens !== undefined ? { cachedTokens } : {}),
         ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
         ...(cost !== undefined ? { costUsd: cost } : {}),
     };
-    return usage;
 }
 
 interface TrackedToolCall {
@@ -252,11 +264,18 @@ function resolveToolCallIndex(
     calls: Map<number, TrackedToolCall>,
     lastIndex: number | undefined,
 ): number {
-    if (explicitIndex !== undefined) {
+    if (explicitIndex !== undefined && explicitIndex >= 0) {
         return explicitIndex;
     }
     if (calls.size === 0) {
         return 0;
+    }
+    if (incomingId !== undefined) {
+        for (const [index, call] of calls) {
+            if (call.id === incomingId) {
+                return index;
+            }
+        }
     }
     const lastTracked = lastIndex !== undefined ? calls.get(lastIndex) : undefined;
     const idDiffers =
@@ -346,7 +365,7 @@ class ChatCompletionsSseParser {
         if (typeof parsed.model === 'string' && parsed.model.trim().length > 0) {
             this.resolvedModelId = parsed.model;
         }
-        if (isRecord(parsed.usage)) {
+        if (isRecord(parsed.usage) && Object.keys(parsed.usage).length > 0) {
             this.usageRaw = parsed.usage;
         }
         const events: ServerTurnStreamEvent[] = [];
@@ -367,7 +386,10 @@ class ChatCompletionsSseParser {
             return events;
         }
         const choice = first as Record<string, unknown>;
-        if (typeof choice.finish_reason === 'string') {
+        if (
+            typeof choice.finish_reason === 'string' &&
+            choice.finish_reason.trim().length > 0
+        ) {
             this.finishReasonRaw = choice.finish_reason;
         }
         const delta = isRecord(choice.delta) ? choice.delta : undefined;
@@ -456,6 +478,7 @@ export function createChatCompletionsAdapter(
                 config.preparedBody ??
                 buildChatCompletionsBody(request, {
                     includeProviderRouting: config.includeProviderRouting === true,
+                    endpointKind: config.endpointKind,
                 });
             const attempt = await config.callUpstream(JSON.stringify(body), signal);
             const { response, redact } = attempt;
@@ -550,9 +573,9 @@ export function createChatCompletionsAdapter(
                 yield call;
             }
             if (parser.usageRaw) {
-                const usage = normalizeUsage(parser.usageRaw);
+                const usage = normalizeUpstreamUsage(parser.usageRaw);
                 if (usage) {
-                    yield { type: 'usage', usage };
+                    yield { type: 'usage', usage: usage as ServerTurnUsage };
                 }
             }
             yield {

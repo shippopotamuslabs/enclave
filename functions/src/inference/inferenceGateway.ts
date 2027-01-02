@@ -21,9 +21,8 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore } from './byokShared';
 import { ByokVaultCredentialRecord, ByokVaultStore } from './byokVaultStore';
-import { CustomBaseUrl, fetchPinnedHttps } from './customBaseUrl';
+import { CustomBaseUrl, fetchPinnedHttps, ResolvedCustomBaseUrl } from './customBaseUrl';
 import {
-    EnclaveTurnUsage,
     GatewayErrorCode,
     parseEnclaveTurnRequest,
     ServerTurnRequest,
@@ -63,6 +62,7 @@ import {
     ChatCompletionsAdapterConfig,
     GatewayUpstreamAttempt,
     GatewayUpstreamHttpError,
+    NormalizedUpstreamUsage,
 } from './chatCompletionsAdapter';
 import {
     classifyByokUpstreamErrorCode,
@@ -110,11 +110,11 @@ export interface InferenceGatewayDeps {
     byokKms?: KmsEnvelopeClient;
     providedLiveCatalog?: ProvidedLiveModelResolver;
     pinnedFetch?: (
-        base: CustomBaseUrl,
+        base: ResolvedCustomBaseUrl,
         pathSuffix: string,
         init: RequestInit,
     ) => Promise<Response>;
-    resolveCustomBaseUrl?: (value: unknown) => Promise<CustomBaseUrl | undefined>;
+    resolveCustomBaseUrl?: (value: unknown) => Promise<ResolvedCustomBaseUrl | undefined>;
 }
 
 export class GatewayKeyNotProvisionedError extends Error {
@@ -186,7 +186,7 @@ export async function handleInferenceGatewayRequest(
 
     const fireUsage = async (
         outcome: 'completed' | 'aborted',
-        normalizedUsage?: EnclaveTurnUsage,
+        normalizedUsage?: NormalizedUpstreamUsage,
     ): Promise<void> => {
         const upstreamCostMicroUsd =
             normalizedUsage?.costUsd !== undefined
@@ -197,8 +197,12 @@ export async function handleInferenceGatewayRequest(
             'live',
             normalizedUsage
                 ? {
-                      inputTokens: normalizedUsage.inputTokens,
-                      outputTokens: normalizedUsage.outputTokens,
+                      ...(normalizedUsage.inputTokens !== undefined
+                          ? { inputTokens: normalizedUsage.inputTokens }
+                          : {}),
+                      ...(normalizedUsage.outputTokens !== undefined
+                          ? { outputTokens: normalizedUsage.outputTokens }
+                          : {}),
                       ...(normalizedUsage.cachedTokens !== undefined
                           ? { cachedTokens: normalizedUsage.cachedTokens }
                           : {}),
@@ -215,8 +219,12 @@ export async function handleInferenceGatewayRequest(
             reasoningTokens?: number;
         } = {};
         if (normalizedUsage) {
-            tokens.inputTokens = normalizedUsage.inputTokens;
-            tokens.outputTokens = normalizedUsage.outputTokens;
+            if (normalizedUsage.inputTokens !== undefined) {
+                tokens.inputTokens = normalizedUsage.inputTokens;
+            }
+            if (normalizedUsage.outputTokens !== undefined) {
+                tokens.outputTokens = normalizedUsage.outputTokens;
+            }
             if (normalizedUsage.reasoningTokens !== undefined) {
                 tokens.reasoningTokens = normalizedUsage.reasoningTokens;
             }
@@ -375,6 +383,7 @@ async function resolveProvidedBranch(params: {
     };
     const wireBody = buildChatCompletionsBody(serverRequest, {
         includeProviderRouting: true,
+        endpointKind: 'openrouter',
     });
     const callUpstream = async (
         serializedBody: string,
@@ -441,7 +450,7 @@ async function resolveByokBranch(params: {
         );
         return { ok: false };
     }
-    let resolvedCustom: CustomBaseUrl | undefined;
+    let resolvedCustom: ResolvedCustomBaseUrl | undefined;
     if (record.baseUrl !== undefined) {
         if (!supportsCustomBaseUrl(provider)) {
             sendError(res, 400, 'invalid_request', 'BYOK credential is invalid.');
@@ -515,7 +524,10 @@ async function streamBranchTurn(params: {
     signal: AbortSignal;
     isDisconnected: () => boolean;
     markCompleted: () => void;
-    fireUsage: (outcome: 'completed' | 'aborted', usage?: EnclaveTurnUsage) => Promise<void>;
+    fireUsage: (
+        outcome: 'completed' | 'aborted',
+        usage?: NormalizedUpstreamUsage,
+    ) => Promise<void>;
     releaseReservation: (reason: string) => Promise<void>;
 }): Promise<void> {
     const { branch, res } = params;
@@ -525,12 +537,16 @@ async function streamBranchTurn(params: {
         preparedBody: branch.branch === 'provided' ? branch.wireBody : undefined,
         includeProviderRouting:
             branch.branch === 'provided' || branch.provider === 'openrouter',
+        endpointKind:
+            branch.branch === 'provided' || branch.provider === 'openrouter'
+                ? 'openrouter'
+                : 'canonical',
     });
     let headersSent = false;
     let sawGeneration = false;
     let completed = false;
     let inStreamError = false;
-    let usageEvent: EnclaveTurnUsage | undefined;
+    let usageEvent: NormalizedUpstreamUsage | undefined;
 
     const ensureHeaders = (): void => {
         if (headersSent) return;
@@ -552,9 +568,26 @@ async function streamBranchTurn(params: {
 
     try {
         for await (const event of adapter.streamTurn(branch.serverRequest, params.signal)) {
+            let clientEvent = event;
             if (event.type === 'usage') {
-                usageEvent = event.usage;
+                usageEvent = { ...event.usage };
                 sawGeneration = true;
+                clientEvent = {
+                    type: 'usage',
+                    usage: {
+                        inputTokens: event.usage.inputTokens ?? 0,
+                        outputTokens: event.usage.outputTokens ?? 0,
+                        ...(event.usage.cachedTokens !== undefined
+                            ? { cachedTokens: event.usage.cachedTokens }
+                            : {}),
+                        ...(event.usage.reasoningTokens !== undefined
+                            ? { reasoningTokens: event.usage.reasoningTokens }
+                            : {}),
+                        ...(event.usage.costUsd !== undefined
+                            ? { costUsd: event.usage.costUsd }
+                            : {}),
+                    },
+                };
             } else if (
                 event.type === 'text_delta' ||
                 event.type === 'thinking_delta' ||
@@ -563,7 +596,7 @@ async function streamBranchTurn(params: {
             ) {
                 sawGeneration = true;
             }
-            await writeEvent(event);
+            await writeEvent(clientEvent);
             if (event.type === 'error') {
                 inStreamError = true;
                 break;

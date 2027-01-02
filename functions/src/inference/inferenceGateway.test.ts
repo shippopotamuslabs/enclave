@@ -252,7 +252,6 @@ describe('inferenceGateway Provided branch', () => {
             gatewayRequest({
                 model: VALID_MODEL,
                 messages: [{ role: 'user', content: 'hi' }],
-                stream: false,
             }),
             harness.deps,
         );
@@ -278,6 +277,7 @@ describe('inferenceGateway Provided branch', () => {
         const sentBody = JSON.parse(harness.fetch.calls[0].init.body as string) as Record<string, unknown>;
         expect(sentBody.provider).to.deep.equal({ data_collection: 'deny' });
         expect(sentBody.stream).to.equal(true);
+        expect(harness.fetch.calls[0].init.redirect).to.equal('manual');
         const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
         expect(entry).to.deep.include({
             status: 'completed',
@@ -704,6 +704,85 @@ describe('inferenceGateway chomp fixes (ENC-1500)', () => {
         expect(routerHarness.fetch.calls[0].url).to.equal(
             'https://openrouter.ai/api/v1/chat/completions',
         );
+    });
+
+    it('emits top_k for Provided and BYOK openrouter bodies only', async () => {
+        const provided = makeDeps({}, [sseResponse(['[DONE]'])]);
+        await run(
+            gatewayRequest({
+                model: VALID_MODEL,
+                messages: [{ role: 'user', content: 'hi' }],
+                topK: 40,
+            }),
+            provided.deps,
+        );
+        const providedBody = JSON.parse(provided.fetch.calls[0].init.body as string) as Record<string, unknown>;
+        expect(providedBody.top_k).to.equal(40);
+
+        for (const provider of ['openai', 'deepseek', 'xai', 'zai'] as const) {
+            const harness = makeDeps({}, [sseResponse(['[DONE]'])]);
+            await seedByok(harness.store, harness.kms, provider);
+            await run(
+                gatewayRequest({
+                    model: 'some-model',
+                    credentialId: CREDENTIAL_ID,
+                    messages: [{ role: 'user', content: 'hi' }],
+                    topK: 40,
+                }),
+                harness.deps,
+            );
+            const body = JSON.parse(harness.fetch.calls[0].init.body as string) as Record<string, unknown>;
+            expect(body, provider).to.not.have.property('top_k');
+        }
+
+        const router = makeDeps({}, [sseResponse(['[DONE]'])]);
+        await seedByok(router.store, router.kms, 'openrouter');
+        await run(
+            gatewayRequest({
+                model: 'openai/gpt-5',
+                credentialId: CREDENTIAL_ID,
+                messages: [{ role: 'user', content: 'hi' }],
+                topK: 40,
+            }),
+            router.deps,
+        );
+        const routerBody = JSON.parse(router.fetch.calls[0].init.body as string) as Record<string, unknown>;
+        expect(routerBody.top_k).to.equal(40);
+    });
+
+    it('settles partial upstream usage at the reservation estimate', async () => {
+        const upstream = sseResponse([
+            { choices: [{ delta: { content: 'hi' }, finish_reason: 'stop' }] },
+            { choices: [], usage: { prompt_tokens: 1000 } },
+            '[DONE]',
+        ]);
+        const harness = makeDeps({}, [upstream]);
+        const estimates: number[] = [];
+        const originalReserve = harness.deps.usageMeter.reserveTokens;
+        harness.deps.usageMeter = {
+            ...harness.deps.usageMeter,
+            reserveTokens: async (input) => {
+                estimates.push(input.estimatedMicroUsd);
+                return originalReserve(input);
+            },
+        };
+        const res = await run(
+            gatewayRequest({
+                model: VALID_MODEL,
+                messages: [{ role: 'user', content: 'hi' }],
+            }),
+            harness.deps,
+        );
+        const events = res.parseEvents();
+        const usageEvent = events.find((event) => event.type === 'usage');
+        expect(usageEvent?.usage).to.deep.include({ inputTokens: 1000, outputTokens: 0 });
+        expect(harness.usageEvents).to.have.lengthOf(1);
+        expect(harness.usageEvents[0].usage).to.deep.equal({ prompt_tokens: 1000 });
+        expect(estimates).to.have.lengthOf(1);
+        expect(estimates[0]).to.be.greaterThan(0);
+        const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
+        expect(entry?.status).to.equal('completed');
+        expect(entry?.costMicroUsd).to.equal(estimates[0]);
     });
 
     it('sizes the reserve estimate from the built wire body', async () => {

@@ -370,6 +370,7 @@ export async function callUpstreamWithRetry(
                 'Content-Type': 'application/json',
             },
             body: params.serializedUpstreamBody,
+            redirect: 'manual',
             signal: params.signal,
         });
 

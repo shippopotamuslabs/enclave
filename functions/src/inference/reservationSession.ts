@@ -1,5 +1,4 @@
 import { logger } from 'firebase-functions';
-import { EnclaveTurnUsage } from './gatewayBoundary';
 import { InferenceUsageEvent } from './inferenceProxyContract';
 import { ReserveTokensMeterResult, UsageMeter } from './usageMeter';
 import {
@@ -12,15 +11,26 @@ export { settleMicroUsdFromCounts, usageCountsFromRawUsage };
 export type { UsageCounts };
 
 export function usageRecordFromNormalizedUsage(
-    usage: EnclaveTurnUsage | undefined,
+    usage:
+        | {
+              inputTokens?: number;
+              outputTokens?: number;
+              cachedTokens?: number;
+              reasoningTokens?: number;
+              costUsd?: number;
+          }
+        | undefined,
 ): Record<string, unknown> | undefined {
     if (!usage) {
         return undefined;
     }
-    const raw: Record<string, unknown> = {
-        prompt_tokens: usage.inputTokens,
-        completion_tokens: usage.outputTokens,
-    };
+    const raw: Record<string, unknown> = {};
+    if (usage.inputTokens !== undefined) {
+        raw.prompt_tokens = usage.inputTokens;
+    }
+    if (usage.outputTokens !== undefined) {
+        raw.completion_tokens = usage.outputTokens;
+    }
     if (usage.cachedTokens !== undefined) {
         raw.prompt_tokens_details = { cached_tokens: usage.cachedTokens };
     }
