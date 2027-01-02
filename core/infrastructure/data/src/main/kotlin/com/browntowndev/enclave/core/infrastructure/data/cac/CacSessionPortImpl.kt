@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
@@ -207,8 +208,19 @@ class CacSessionPortImpl
                 client.callTool(endpoint(), "session.list", buildJsonObject {}),
             ).map { it.toDomain() }
 
-        override suspend fun stop(sessionId: String) {
-            sessionToolText(sessionId, "session.stop", sessionArguments(sessionId))
+        /**
+         * Routes through daemon `checkpointStopSession` (CAC-117 / ENC-1492):
+         * returns the verified checkpoint metadata when captured. Failure to
+         * capture or verify returns `isError` and throws [CacRemoteException.DaemonError]
+         * while leaving the sprite alive.
+         */
+        override suspend fun stop(sessionId: String): CacCheckpointStopResult {
+            val text = sessionToolText(sessionId, "session.stop", sessionArguments(sessionId))
+            return if (text.isBlank()) {
+                CacCheckpointStopResult()
+            } else {
+                decodePayload<CacStopSessionDto>(text).toDomain()
+            }
         }
 
         override suspend fun listEnvironments(): List<CacEnvironmentInfo> =

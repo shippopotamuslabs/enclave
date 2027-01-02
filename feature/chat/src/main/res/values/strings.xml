@@ -44,7 +44,12 @@
     <string name="shared_chat_import_cancel_action">Cancel</string>
 
     <string name="cac_banner_dismiss">Dismiss session banner</string>
-    <string name="cac_dock_stop">Stop session</string>
+    <string name="cac_dock_stop">Save &amp; stop</string>
+    <string name="cac_dock_saving">Saving session…</string>
+    <string name="cac_dock_save_failed">Couldn\'t save — session still running</string>
+    <string name="cac_dock_save_retry">Retry</string>
+    <string name="cac_dock_saved_branch_date">Saved · %1$s · %2$s</string>
+    <string name="cac_dock_saved_date">Saved · %1$s</string>
     <string name="cac_dock_phase_starting">Starting</string>
     <string name="cac_dock_phase_running">Running</string>
     <string name="cac_dock_phase_unknown">Unknown</string>

@@ -58,14 +58,16 @@ class CacSessionStopWorkerTest {
         override suspend fun completeAndStop(
             chatId: String,
             summary: String?,
-        ) = Unit
+        ): com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult =
+            com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult()
 
         override suspend fun failAndStop(
             chatId: String,
             error: String?,
         ) = Unit
 
-        override suspend fun stop(chatId: String) = Unit
+        override suspend fun stop(chatId: String): com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult =
+            com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult()
 
         override suspend fun onChatDeleted(chatId: String) = Unit
 

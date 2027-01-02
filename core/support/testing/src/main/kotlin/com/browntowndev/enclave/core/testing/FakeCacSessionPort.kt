@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacCompletionInfo
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
@@ -62,6 +63,7 @@ class FakeCacSessionPort : CacSessionPort {
     var completeFailure: CacRemoteException? = null
     var failFailure: CacRemoteException? = null
     var stopFailure: CacRemoteException? = null
+    var stopResult: CacCheckpointStopResult = CacCheckpointStopResult()
     var executeFailure: CacRemoteException? = null
     var readFileFailure: CacRemoteException? = null
     var writeFileFailure: Throwable? = null
@@ -312,7 +314,7 @@ class FakeCacSessionPort : CacSessionPort {
     override suspend fun listSessions(): List<CacSessionState> =
         synchronized(lock) { sessions.values.toList() }
 
-    override suspend fun stop(sessionId: String) {
+    override suspend fun stop(sessionId: String): CacCheckpointStopResult =
         synchronized(lock) {
             calls += "stop:$sessionId"
             stopFailure?.let { throw it }
@@ -320,8 +322,8 @@ class FakeCacSessionPort : CacSessionPort {
                 requireSession(sessionId)
                     .copy(status = CacSessionStatus.STOPPED)
                     .withRunningProcessesExited(exitCode = -1)
+            stopResult
         }
-    }
 
     override suspend fun listEnvironments(): List<CacEnvironmentInfo> = synchronized(lock) {
         toolCalls += "listEnvironments"

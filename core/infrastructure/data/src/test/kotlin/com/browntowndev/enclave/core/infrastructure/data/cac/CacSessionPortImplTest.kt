@@ -177,6 +177,52 @@ class CacSessionPortImplTest {
             assertTrue(server.requests.all { it.authorization == "Bearer $CAC_TEST_PASSWORD" })
         }
 
+    @Test
+    fun `stop decodes checkpoint metadata from session stop response`() =
+        runTest {
+            configureValidEndpoint()
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(
+                requestId = 2,
+                text =
+                    """
+                    {
+                      "ok": true,
+                      "stopped": "session-1",
+                      "status": "stopped",
+                      "checkpoint_id": "chk-42",
+                      "expires_at": "2027-02-01T12:00:00.000Z"
+                    }
+                    """.trimIndent(),
+            )
+
+            val result = port.stop("session-1")
+
+            assertEquals("chk-42", result.checkpointId)
+            assertEquals("2027-02-01T12:00:00.000Z", result.expiresAt)
+        }
+
+    @Test
+    fun `stop propagates DaemonError when checkpoint capture fails`() =
+        runTest {
+            configureValidEndpoint()
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(
+                requestId = 2,
+                text = """{"ok":false,"error":"capture failed","code":"checkpoint_capture_failed","session_id":"session-1"}""",
+                isError = true,
+            )
+
+            var thrown: CacRemoteException? = null
+            try {
+                port.stop("session-1")
+            } catch (error: CacRemoteException) {
+                thrown = error
+            }
+
+            assertTrue(thrown is CacRemoteException.DaemonError)
+        }
+
     private fun configureValidEndpoint() {
         idToken = TEST_ID_TOKEN
         gatewayUrl = TEST_GATEWAY_URL

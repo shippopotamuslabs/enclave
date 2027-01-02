@@ -27,8 +27,11 @@ import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
+import com.browntowndev.enclave.domain.util.Clock
+import com.browntowndev.enclave.domain.util.SystemClock
 import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
+import com.browntowndev.enclave.feature.chat.CacDockStopStateUi
 import com.browntowndev.enclave.feature.chat.CacPrTabUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
@@ -38,6 +41,10 @@ import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
 import com.browntowndev.enclave.feature.chat.handleGitHubBrowserOpenFailed
 import com.browntowndev.enclave.feature.chat.isTerminalPhase
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -70,7 +77,7 @@ import kotlinx.coroutines.launch
 // ENC-1437 (TooManyFunctions, kept): facade over the CacSession* collaborators; ChatViewModel reaches one cohesive session surface here, extraction would scatter it.
 @Suppress("LargeClass", "TooManyFunctions")
 class CacSessionCoordinator
-    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 15 parameters is a distinct CAC use case and a holder would hide the injected graph.
+    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 16 parameters is a distinct CAC use case/collaborator and a holder would hide the injected graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -89,6 +96,7 @@ class CacSessionCoordinator
         private val activeChatIdOwner: ActiveChatIdOwner,
         internal val errorHandler: ViewModelErrorHandler,
         internal val telemetry: Telemetry = NoopTelemetry,
+        internal val clock: Clock = SystemClock(),
     ) {
         internal val _uiState = MutableStateFlow(CacSessionUiState())
         val uiState: StateFlow<CacSessionUiState> = _uiState.asStateFlow()
@@ -372,21 +380,58 @@ class CacSessionCoordinator
         }
 
         fun stopSession(scope: CoroutineScope) {
+            if (shared.stopJob?.isActive == true) return
             // A stop during provisioning wins over the in-flight create poll:
             // cancel the start job first (the lifecycle poll also re-reads
             // the store and aborts on terminal bindings).
             shared.startJob?.cancel()
             shared.startJob = null
             val chatId = chatIdState?.value ?: return
-            actionRunner.launch(
-                launchCacActionArgs = LaunchCacActionArgs(
-                    scope = scope,
-                    operationName = "chat.cac.session.stop",
-                    message = "Failed to stop CAC session",
-                    userMessage = { "An unexpected error occurred" },
-                ),
-            ) {
-                stopCacSessionUseCase(chatId)
+            val sessionId = shared.lastBinding?.sessionId
+            val capturedBranch = shared.lastDerivedBanner?.branch ?: _uiState.value.banner?.branch
+            updateStopState(sessionId, CacDockStopStateUi.Saving)
+            shared.stopJob =
+                scope.launch {
+                    try {
+                        val result = stopCacSessionUseCase(chatId)
+                        val nextState =
+                            if (result.checkpointId != null) {
+                                CacDockStopStateUi.Saved(
+                                    branch = capturedBranch,
+                                    dateLabel = formatCheckpointDate(clock.currentTimeMillis()),
+                                )
+                            } else {
+                                CacDockStopStateUi.Idle
+                            }
+                        updateStopState(sessionId, nextState)
+                    } catch (error: CancellationException) {
+                        updateStopState(sessionId, CacDockStopStateUi.Idle)
+                        throw error
+                    } catch (error: CacRemoteException) {
+                        DebugLog.w(TAG, "Failed to checkpoint-stop CAC session", error)
+                        updateStopState(sessionId, CacDockStopStateUi.Failed)
+                    } catch (error: Exception) {
+                        errorHandler.handleChatExceptionalFailure(
+                            operationName = "chat.cac.session.stop",
+                            cause = error,
+                            devMessage = "Failed to stop CAC session",
+                        )
+                        updateStopState(sessionId, CacDockStopStateUi.Failed)
+                    } finally {
+                        shared.stopJob = null
+                    }
+                }
+        }
+
+        private fun updateStopState(
+            sessionId: String?,
+            next: CacDockStopStateUi,
+        ) {
+            shared.stopState = next
+            shared.stopStateSessionId = if (next == CacDockStopStateUi.Idle) null else sessionId
+            if (shared.lastDerivedBanner != null && (sessionId == null || shared.lastBinding?.sessionId == sessionId)) {
+                shared.lastDerivedBanner = shared.lastDerivedBanner?.copy(stopState = next)
+                applyVisibleBanner(shared.lastBinding)
             }
         }
 
@@ -395,6 +440,8 @@ class CacSessionCoordinator
             if (!banner.phase.isTerminalPhase()) return
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
+            shared.stopState = CacDockStopStateUi.Idle
+            shared.stopStateSessionId = null
             dockController.resetDock()
             _uiState.update { it.copy(banner = null).resetCacSheets() }
         }
@@ -525,11 +572,22 @@ class CacSessionCoordinator
 
         internal fun publishBanner(binding: CacChatBinding?) {
             syncPolling(binding)
+            if (binding == null || binding.sessionId != shared.stopStateSessionId) {
+                shared.stopState = CacDockStopStateUi.Idle
+                shared.stopStateSessionId = null
+            }
             shared.lastBinding = binding
             dockController.onBinding(binding)
             val (banner, nextDerivation) = deriveCacBanner(binding, shared.derivation)
             shared.derivation = nextDerivation
-            shared.lastDerivedBanner = banner?.let { dockController.withDockCounts(it, binding) }
+            val stopState =
+                if (binding != null && shared.stopStateSessionId == binding.sessionId) {
+                    shared.stopState
+                } else {
+                    CacDockStopStateUi.Idle
+                }
+            shared.lastDerivedBanner =
+                banner?.let { dockController.withDockCounts(it, binding).copy(stopState = stopState) }
             applyVisibleBanner(binding)
             if (binding != null) dockController.triggerRefresh(binding, shared.lastDerivedBanner?.phase)
             // ENC-814: a session that just completed may have been the agent
@@ -585,3 +643,12 @@ class CacSessionCoordinator
             const val TAG = "CacSessionCoordinator"
         }
     }
+
+internal fun formatCheckpointDate(
+    epochMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+): String =
+    Instant
+        .ofEpochMilli(epochMs)
+        .atZone(zoneId)
+        .format(DateTimeFormatter.ofPattern("MMM d", Locale.US))

@@ -2,11 +2,13 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -30,6 +32,12 @@ class FakeCacSessionLifecyclePort(
     var onChatDeletedFailure: CacRemoteException? = null
 
     var completeAndStopFailure: CacRemoteException? = null
+
+    var stopFailure: CacRemoteException? = null
+
+    var stopResult: CacCheckpointStopResult = CacCheckpointStopResult()
+
+    var stopGate: CompletableDeferred<Unit>? = null
 
     var createAndBindFailure: CacRemoteException? = null
 
@@ -97,10 +105,11 @@ class FakeCacSessionLifecyclePort(
     override suspend fun completeAndStop(
         chatId: String,
         summary: String?,
-    ) {
+    ): CacCheckpointStopResult {
         calls += "completeAndStop:$chatId"
         completeAndStopFailure?.let { throw it }
         updateStatus(chatId, CacSessionStatus.DONE)
+        return stopResult
     }
 
     override suspend fun failAndStop(
@@ -111,9 +120,12 @@ class FakeCacSessionLifecyclePort(
         updateStatus(chatId, CacSessionStatus.FAILED)
     }
 
-    override suspend fun stop(chatId: String) {
+    override suspend fun stop(chatId: String): CacCheckpointStopResult {
         calls += "stop:$chatId"
+        stopGate?.await()
+        stopFailure?.let { throw it }
         updateStatus(chatId, CacSessionStatus.STOPPED)
+        return stopResult
     }
 
     override suspend fun onChatDeleted(chatId: String) {

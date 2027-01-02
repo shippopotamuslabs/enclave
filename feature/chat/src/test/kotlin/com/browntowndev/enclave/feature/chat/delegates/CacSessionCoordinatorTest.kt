@@ -216,6 +216,95 @@ class CacSessionCoordinatorTest {
         }
 
     @Test
+    fun `stopping transitions saving to saved with branch and date`() =
+        runTest {
+            val gate = CompletableDeferred<Unit>()
+            lifecyclePort.stopGate = gate
+            lifecyclePort.stopResult =
+                com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult(
+                    checkpointId = "chk-1",
+                    expiresAt = "2027-02-01T00:00:00Z",
+                )
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+            coordinator.shared.lastDerivedBanner =
+                coordinator.shared.lastDerivedBanner?.copy(branch = "feat/checkpoints")
+            coordinator._uiState.update {
+                it.copy(banner = it.banner?.copy(branch = "feat/checkpoints"))
+            }
+
+            coordinator.stopSession(backgroundScope)
+            runCurrent()
+
+            assertEquals(
+                com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Saving,
+                coordinator.uiState.value.banner?.stopState,
+            )
+            assertEquals(
+                CacSessionPhaseUi.RUNNING,
+                coordinator.uiState.value.banner?.phase,
+            )
+
+            gate.complete(Unit)
+            runCurrent()
+
+            val banner = coordinator.uiState.value.banner
+            assertEquals(CacSessionPhaseUi.STOPPED, banner?.phase)
+            val saved = banner?.stopState as com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Saved
+            assertEquals("feat/checkpoints", saved.branch)
+            assertTrue(saved.dateLabel.isNotBlank())
+
+            coordinator.dismissBanner()
+            assertEquals(null, coordinator.uiState.value.banner)
+            assertEquals(
+                com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Idle,
+                coordinator.shared.stopState,
+            )
+        }
+
+    @Test
+    fun `stopping failure leaves phase RUNNING and allows retry`() =
+        runTest {
+            lifecyclePort.stopFailure = CacRemoteException.DaemonError("checkpoint_capture_failed")
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+
+            coordinator.stopSession(backgroundScope)
+            runCurrent()
+
+            assertEquals(
+                CacSessionPhaseUi.RUNNING,
+                coordinator.uiState.value.banner?.phase,
+            )
+            assertEquals(
+                com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Failed,
+                coordinator.uiState.value.banner?.stopState,
+            )
+
+            lifecyclePort.stopFailure = null
+            lifecyclePort.stopResult =
+                com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult(
+                    checkpointId = "chk-retry",
+                    expiresAt = "2027-02-01T00:00:00Z",
+                )
+            coordinator.stopSession(backgroundScope)
+            runCurrent()
+
+            assertEquals(
+                CacSessionPhaseUi.STOPPED,
+                coordinator.uiState.value.banner?.phase,
+            )
+            assertTrue(
+                coordinator.uiState.value.banner?.stopState
+                    is com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Saved,
+            )
+        }
+
+    @Test
     fun `switching chats clears the banner`() =
         runTest {
             coordinator.start(backgroundScope, chatIdFlow, settingsFlow)

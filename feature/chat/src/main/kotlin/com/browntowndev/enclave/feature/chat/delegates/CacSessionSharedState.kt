@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.feature.chat.CacDockStopStateUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import kotlinx.coroutines.Job
@@ -17,6 +18,9 @@ internal class CacSessionSharedState {
     var lastDerivedBanner: CacSessionBannerUi? = null
     var lastBannerPhase: CacSessionPhaseUi? = null
     var startJob: Job? = null
+    var stopJob: Job? = null
+    var stopState: CacDockStopStateUi = CacDockStopStateUi.Idle
+    var stopStateSessionId: String? = null
 }
 
 /** Chooser-related jobs with one cancellation owner for sheet lifecycle events. */

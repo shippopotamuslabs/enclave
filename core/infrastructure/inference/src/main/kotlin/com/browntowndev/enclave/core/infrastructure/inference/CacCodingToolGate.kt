@@ -149,11 +149,13 @@ internal class CacCodingToolGate(
 
     private suspend fun stopActive(chatId: ChatId): Decision =
         try {
-            lifecycle.completeAndStop(chatId.value)
+            val result = lifecycle.completeAndStop(chatId.value)
             Decision.Handled(
                 buildJsonObject {
                     put("ok", true)
                     put("stopped", true)
+                    result.checkpointId?.let { put("checkpoint_id", it) }
+                    result.expiresAt?.let { put("expires_at", it) }
                 }.toString(),
             )
         } catch (error: CacRemoteException) {

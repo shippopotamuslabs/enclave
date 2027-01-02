@@ -10,6 +10,7 @@ import com.browntowndev.enclave.application.port.repository.MessagePort
 import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifactsUseCase
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -178,9 +179,8 @@ class CacSessionLifecycleService
         override suspend fun completeAndStop(
             chatId: String,
             summary: String?,
-        ) {
+        ): CacCheckpointStopResult =
             terminate(chatId, CacSessionStatus.DONE) { sessionId -> cacSessionPort.complete(sessionId, summary) }
-        }
 
         override suspend fun failAndStop(
             chatId: String,
@@ -189,13 +189,20 @@ class CacSessionLifecycleService
             terminate(chatId, CacSessionStatus.FAILED) { sessionId -> cacSessionPort.fail(sessionId, error) }
         }
 
-        override suspend fun stop(chatId: String) {
-            val binding = bindingStore.get(chatId) ?: return
+        override suspend fun stop(chatId: String): CacCheckpointStopResult {
+            val binding = bindingStore.get(chatId) ?: return CacCheckpointStopResult()
             if (currentEndpointUrlOrNull() != binding.daemonUrl) {
                 bindingStore.delete(chatId)
-                return
+                return CacCheckpointStopResult()
             }
-            stopAndRecord(binding)
+            return try {
+                val result = cacSessionPort.stop(binding.sessionId)
+                bindingStore.upsert(binding.stopped(nowMillis()))
+                result
+            } catch (_: CacRemoteException.SessionGone) {
+                bindingStore.upsert(binding.stopped(nowMillis()))
+                CacCheckpointStopResult()
+            }
         }
 
         override suspend fun onChatDeleted(chatId: String) {
@@ -306,11 +313,12 @@ class CacSessionLifecycleService
             chatId: String,
             terminalStatus: CacSessionStatus,
             recordOutcome: suspend (String) -> Unit,
-        ) {
-            val binding = bindingStore.get(chatId) ?: return
-            if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return
-            stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
+        ): CacCheckpointStopResult {
+            val binding = bindingStore.get(chatId) ?: return CacCheckpointStopResult()
+            if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return CacCheckpointStopResult()
+            val result = stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
             pullSessionArtifacts(binding, chatId)
+            return result
         }
 
         private suspend fun pullSessionArtifacts(
@@ -351,19 +359,28 @@ class CacSessionLifecycleService
          * Stops the daemon session and records STOPPED. Unreachable-family
          * failures tombstone the binding instead of throwing: the terminal
          * outcome (if any) is already recorded, and the deferred stop
-         * finishes the job later.
+         * finishes the job later. Daemon errors (e.g. checkpoint capture or
+         * verify failure, session_busy) propagate without tombstoning so the
+         * live sprite stays surfaced as running (ENC-1492).
          */
-        private suspend fun stopAndRecord(binding: CacChatBinding) {
+        private suspend fun stopAndRecord(binding: CacChatBinding): CacCheckpointStopResult =
             try {
-                cacSessionPort.stop(binding.sessionId)
+                val result = cacSessionPort.stop(binding.sessionId)
                 bindingStore.upsert(binding.stopped(nowMillis()))
+                result
             } catch (error: CacRemoteException) {
                 when (error) {
-                    is CacRemoteException.SessionGone -> bindingStore.upsert(binding.stopped(nowMillis()))
-                    else -> tombstone(binding)
+                    is CacRemoteException.SessionGone -> {
+                        bindingStore.upsert(binding.stopped(nowMillis()))
+                        CacCheckpointStopResult()
+                    }
+                    is CacRemoteException.DaemonError -> throw error
+                    else -> {
+                        tombstone(binding)
+                        CacCheckpointStopResult()
+                    }
                 }
             }
-        }
 
         private suspend fun tombstone(binding: CacChatBinding) {
             val now = nowMillis()
