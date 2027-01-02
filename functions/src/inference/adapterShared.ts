@@ -1,7 +1,12 @@
 import {
+    EnclaveFinishReason,
+    GatewayErrorCode,
+    GatewayUpstreamAttempt,
+    GatewayUpstreamHttpError,
     ServerTurnContentPart,
     ServerTurnMessage,
     ServerTurnStreamEvent,
+    ServerTurnUsage,
 } from './gatewayBoundary';
 import { nonNegativeFiniteNumber } from './byokShared';
 import { cachedTokensFromUsage } from './upstreamForwarding';
@@ -85,6 +90,68 @@ export async function* pumpUpstreamSse(
         } catch {
         }
     }
+}
+
+export interface UpstreamSseAdapterOptions<Parser> {
+    body: Record<string, unknown>;
+    callUpstream: (serializedBody: string, signal?: AbortSignal) => Promise<GatewayUpstreamAttempt>;
+    inStreamErrorCode: GatewayErrorCode;
+    createParser: () => Parser;
+    feed: (parser: Parser, text: string) => ServerTurnStreamEvent[];
+    flush: (parser: Parser) => ServerTurnStreamEvent[];
+    errored: (parser: Parser) => boolean;
+    isTerminal: (parser: Parser) => boolean;
+    errorMessage: (parser: Parser) => string;
+    finalize: (parser: Parser) => ServerTurnStreamEvent[];
+    usage: (parser: Parser) => NormalizedUpstreamUsage | undefined;
+    finishReason: (parser: Parser) => EnclaveFinishReason;
+    resolvedModelId: (parser: Parser) => string | undefined;
+}
+
+export async function* runUpstreamSseAdapter<Parser>(
+    options: UpstreamSseAdapterOptions<Parser>,
+    signal?: AbortSignal,
+): AsyncIterable<ServerTurnStreamEvent> {
+    const attempt = await options.callUpstream(JSON.stringify(options.body), signal);
+    const { response, redact } = attempt;
+    if (response.status < 200 || response.status >= 300) {
+        throw new GatewayUpstreamHttpError(response, redact);
+    }
+    const parser = options.createParser();
+    const emitError = (): ServerTurnStreamEvent => ({
+        type: 'error',
+        code: options.inStreamErrorCode,
+        message: redact(options.errorMessage(parser)),
+    });
+    if (!response.body) {
+        yield emitError();
+        return;
+    }
+    for await (const event of pumpUpstreamSse(response.body, signal, {
+        feed: (text) => options.feed(parser, text),
+        flush: () => options.flush(parser),
+        errored: () => options.errored(parser),
+    })) {
+        yield event;
+    }
+    if (options.errored(parser) || !options.isTerminal(parser)) {
+        yield emitError();
+        return;
+    }
+    for (const event of options.finalize(parser)) {
+        yield event;
+    }
+    const usage = options.usage(parser);
+    if (usage) {
+        yield { type: 'usage', usage: usage as ServerTurnUsage };
+    }
+    yield {
+        type: 'done',
+        finishReason: options.finishReason(parser),
+        ...(options.resolvedModelId(parser) !== undefined
+            ? { resolvedModelId: options.resolvedModelId(parser) }
+            : {}),
+    };
 }
 
 export interface UpstreamUsageKeyOrders {

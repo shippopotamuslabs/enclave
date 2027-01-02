@@ -8,14 +8,13 @@ import {
     ServerTurnMessage,
     ServerTurnRequest,
     ServerTurnStreamEvent,
-    ServerTurnUsage,
 } from './gatewayBoundary';
 import { SseLineFeed } from './sseLineFeed';
 import {
     imagePartUrl,
     normalizeUpstreamUsage,
     plainMessageText,
-    pumpUpstreamSse,
+    runUpstreamSseAdapter,
     UpstreamUsageKeyOrders,
 } from './adapterShared';
 
@@ -418,52 +417,29 @@ export function createChatCompletionsAdapter(
                     includeProviderRouting: config.includeProviderRouting === true,
                     endpointKind: config.endpointKind,
                 });
-            const attempt = await config.callUpstream(JSON.stringify(body), signal);
-            const { response, redact } = attempt;
-            if (response.status < 200 || response.status >= 300) {
-                throw new GatewayUpstreamHttpError(response, redact);
-            }
-            const parser = new ChatCompletionsSseParser();
-            const emitError = (): ServerTurnStreamEvent => ({
-                type: 'error',
-                code: config.inStreamErrorCode,
-                message: redact(parser.inStreamError?.message ?? IN_STREAM_ERROR_MESSAGE),
-            });
-            if (!response.body) {
-                yield emitError();
-                return;
-            }
-            for await (const event of pumpUpstreamSse(response.body, signal, {
-                feed: (text) => parser.feed(text),
-                flush: () => parser.flush(),
-                errored: () => parser.inStreamError !== undefined,
-            })) {
-                yield event;
-            }
-            if (parser.inStreamError) {
-                yield emitError();
-                return;
-            }
-            if (!parser.sawDoneMarker && parser.finishReasonRaw === undefined) {
-                yield emitError();
-                return;
-            }
-            for (const call of parser.completedToolCalls()) {
-                yield call;
-            }
-            if (parser.usageRaw) {
-                const usage = normalizeUpstreamUsage(parser.usageRaw, CHAT_COMPLETIONS_USAGE_KEYS);
-                if (usage) {
-                    yield { type: 'usage', usage: usage as ServerTurnUsage };
-                }
-            }
-            yield {
-                type: 'done',
-                finishReason: normalizeFinishReason(parser.finishReasonRaw),
-                ...(parser.resolvedModelId !== undefined
-                    ? { resolvedModelId: parser.resolvedModelId }
-                    : {}),
-            };
+            yield* runUpstreamSseAdapter(
+                {
+                    body,
+                    callUpstream: config.callUpstream,
+                    inStreamErrorCode: config.inStreamErrorCode,
+                    createParser: () => new ChatCompletionsSseParser(),
+                    feed: (parser, text) => parser.feed(text),
+                    flush: (parser) => parser.flush(),
+                    errored: (parser) => parser.inStreamError !== undefined,
+                    isTerminal: (parser) =>
+                        parser.sawDoneMarker || parser.finishReasonRaw !== undefined,
+                    errorMessage: (parser) =>
+                        parser.inStreamError?.message ?? IN_STREAM_ERROR_MESSAGE,
+                    finalize: (parser) => parser.completedToolCalls(),
+                    usage: (parser) =>
+                        parser.usageRaw
+                            ? normalizeUpstreamUsage(parser.usageRaw, CHAT_COMPLETIONS_USAGE_KEYS)
+                            : undefined,
+                    finishReason: (parser) => normalizeFinishReason(parser.finishReasonRaw),
+                    resolvedModelId: (parser) => parser.resolvedModelId,
+                },
+                signal,
+            );
         },
     };
 }

@@ -539,7 +539,7 @@ describe('inferenceGateway BYOK branch', () => {
 
     it('rejects an unsupported BYOK provider before unwrapping', async () => {
         const harness = makeDeps();
-        await seedByok(harness.store, harness.kms, 'anthropic');
+        await seedByok(harness.store, harness.kms, 'google');
         const res = await run(gatewayRequest(byokBody()), harness.deps);
         expect(res.statusCode).to.equal(400);
         expect(res.errorBody().error.code).to.equal('invalid_request');
@@ -1063,5 +1063,131 @@ describe('inferenceGateway OpenAI Responses routing (ENC-1501)', () => {
         await seedByok(absentHarness.store, absentHarness.kms, 'openai', { openaiApiMode: 'responses' });
         await run(gatewayRequest(byokBody()), absentHarness.deps);
         expect(absentHarness.fetch.calls[0].init.headers).to.not.have.property('x-opencode-session');
+    });
+});
+
+describe('inferenceGateway Anthropic routing (ENC-1502)', () => {
+    const ANTHROPIC_MODEL = 'claude-sonnet-4-20250514';
+
+    function anthropicSse(): Response {
+        return sseResponse([
+            {
+                type: 'message_start',
+                message: {
+                    id: 'msg-1',
+                    type: 'message',
+                    role: 'assistant',
+                    model: ANTHROPIC_MODEL,
+                    usage: { input_tokens: 12, output_tokens: 1 },
+                },
+            },
+            { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+            {
+                type: 'content_block_delta',
+                index: 0,
+                delta: { type: 'text_delta', text: 'Hello' },
+            },
+            { type: 'content_block_stop', index: 0 },
+            {
+                type: 'message_delta',
+                delta: { stop_reason: 'end_turn', stop_sequence: null },
+                usage: { output_tokens: 7 },
+            },
+            { type: 'message_stop' },
+        ]);
+    }
+
+    function anthropicBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
+        return byokBody({ model: ANTHROPIC_MODEL, ...extra });
+    }
+
+    it('routes anthropic BYOK to /v1/messages with matrix headers and zero metering', async () => {
+        const harness = makeDeps({}, [anthropicSse()]);
+        await seedByok(harness.store, harness.kms, 'anthropic');
+        const res = await run(gatewayRequest(anthropicBody()), harness.deps);
+        expect(res.writeHeadStatus).to.equal(200);
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].url).to.equal('https://api.anthropic.com/v1/messages');
+        expect(harness.fetch.calls[0].init.headers?.['x-api-key']).to.equal(API_KEY);
+        expect(harness.fetch.calls[0].init.headers?.['anthropic-version']).to.equal('2023-06-01');
+        expect(harness.fetch.calls[0].init.headers?.['Content-Type']).to.equal('application/json');
+        const sentBody = JSON.parse(harness.fetch.calls[0].init.body as string) as Record<string, unknown>;
+        expect(sentBody.model).to.equal(ANTHROPIC_MODEL);
+        expect(sentBody.max_tokens).to.equal(4096);
+        expect(sentBody.messages).to.deep.equal([
+            { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+        ]);
+        expect(sentBody).to.not.have.property('input');
+        const events = res.parseEvents();
+        expect(events.map((event) => event.type)).to.deep.equal([
+            'text_delta',
+            'usage',
+            'done',
+        ]);
+        expect(events[1].usage).to.deep.equal({ inputTokens: 12, outputTokens: 7 });
+        expect(events[2]).to.deep.include({
+            finishReason: 'stop',
+            resolvedModelId: ANTHROPIC_MODEL,
+        });
+        expect(harness.meterCalls).to.deep.equal({ reserve: 0, settle: 0, release: 0 });
+        expect(harness.usageEvents).to.have.lengthOf(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        expect(harness.catalogCalls()).to.equal(0);
+    });
+
+    it('joins a custom /v1 base URL to /messages through the pinned fetch', async () => {
+        const pinnedCalls: { url: string; addresses: readonly string[] | undefined }[] = [];
+        const harness = makeDeps({
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix, _init) => {
+                pinnedCalls.push({ url: `${base.url}${pathSuffix}`, addresses: base.addresses });
+                return anthropicSse();
+            },
+        });
+        await seedByok(harness.store, harness.kms, 'anthropic', {
+            baseUrl: 'https://proxy.example.com/v1',
+        });
+        const res = await run(gatewayRequest(anthropicBody()), harness.deps);
+        expect(pinnedCalls).to.deep.equal([
+            {
+                url: 'https://proxy.example.com/v1/messages',
+                addresses: ['93.184.216.34'],
+            },
+        ]);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(res.parseEvents().at(-1)).to.deep.include({ type: 'done', finishReason: 'stop' });
+    });
+
+    it('joins a bare custom base URL to /v1/messages through the pinned fetch', async () => {
+        const pinnedUrls: string[] = [];
+        const harness = makeDeps({
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix) => {
+                pinnedUrls.push(`${base.url}${pathSuffix}`);
+                return anthropicSse();
+            },
+        });
+        await seedByok(harness.store, harness.kms, 'anthropic', {
+            baseUrl: 'https://proxy.example.com',
+        });
+        await run(gatewayRequest(anthropicBody()), harness.deps);
+        expect(pinnedUrls).to.deep.equal(['https://proxy.example.com/v1/messages']);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('makes exactly one attempt for an anthropic upstream error (no fallback)', async () => {
+        const harness = makeDeps({}, [
+            jsonResponse(401, { type: 'error', error: { message: `bad ${API_KEY}` } }),
+        ]);
+        await seedByok(harness.store, harness.kms, 'anthropic');
+        const res = await run(gatewayRequest(anthropicBody()), harness.deps);
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].url).to.equal('https://api.anthropic.com/v1/messages');
+        expect(res.statusCode).to.equal(401);
+        expect(res.errorBody().error.code).to.equal('byok_key_rejected');
+        expectNoSecrets(res);
+        expect(harness.meterCalls).to.deep.equal({ reserve: 0, settle: 0, release: 0 });
     });
 });

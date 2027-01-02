@@ -3,19 +3,17 @@ import {
     GatewayErrorCode,
     GatewayProviderAdapter,
     GatewayUpstreamAttempt,
-    GatewayUpstreamHttpError,
     ServerTurnContentPart,
     ServerTurnMessage,
     ServerTurnRequest,
     ServerTurnStreamEvent,
-    ServerTurnUsage,
 } from './gatewayBoundary';
 import { SseLineFeed } from './sseLineFeed';
 import {
     imagePartUrl,
     normalizeUpstreamUsage,
     plainMessageText,
-    pumpUpstreamSse,
+    runUpstreamSseAdapter,
     UpstreamUsageKeyOrders,
 } from './adapterShared';
 
@@ -540,45 +538,30 @@ export function createResponsesAdapter(
             signal?: AbortSignal,
         ): AsyncIterable<ServerTurnStreamEvent> {
             const body = config.preparedBody ?? buildResponsesBody(request);
-            const attempt = await config.callUpstream(JSON.stringify(body), signal);
-            const { response, redact } = attempt;
-            if (response.status < 200 || response.status >= 300) {
-                throw new GatewayUpstreamHttpError(response, redact);
-            }
-            const parser = new ResponsesSseParser();
-            const emitError = (): ServerTurnStreamEvent => ({
-                type: 'error',
-                code: config.inStreamErrorCode,
-                message: redact(parser.inStreamErrorMessage ?? IN_STREAM_ERROR_MESSAGE),
-            });
-            if (!response.body) {
-                yield emitError();
-                return;
-            }
-            for await (const event of pumpUpstreamSse(response.body, signal, {
-                feed: (text) => parser.feed(text),
-                flush: () => parser.flush(),
-                errored: () => parser.inStreamError,
-            })) {
-                yield event;
-            }
-            if (parser.inStreamError || parser.terminal === undefined) {
-                yield emitError();
-                return;
-            }
-            if (parser.usageRaw) {
-                const usage = normalizeUpstreamUsage(parser.usageRaw, RESPONSES_USAGE_KEYS);
-                if (usage) {
-                    yield { type: 'usage', usage: usage as ServerTurnUsage };
-                }
-            }
-            yield {
-                type: 'done',
-                finishReason: parser.finishReason ?? 'other',
-                ...(parser.resolvedModelId !== undefined
-                    ? { resolvedModelId: parser.resolvedModelId }
-                    : {}),
-            };
+            yield* runUpstreamSseAdapter(
+                {
+                    body,
+                    callUpstream: config.callUpstream,
+                    inStreamErrorCode: config.inStreamErrorCode,
+                    createParser: () => new ResponsesSseParser(),
+                    feed: (parser, text) => parser.feed(text),
+                    flush: (parser) => parser.flush(),
+                    errored: (parser) => parser.inStreamError,
+                    isTerminal: (parser) => parser.terminal !== undefined,
+                    errorMessage: (parser) =>
+                        parser.inStreamErrorMessage ?? IN_STREAM_ERROR_MESSAGE,
+                    // Finals emit during the feed (output_item.done and
+                    // the terminal settle), so nothing is left to flush.
+                    finalize: () => [],
+                    usage: (parser) =>
+                        parser.usageRaw
+                            ? normalizeUpstreamUsage(parser.usageRaw, RESPONSES_USAGE_KEYS)
+                            : undefined,
+                    finishReason: (parser) => parser.finishReason ?? 'other',
+                    resolvedModelId: (parser) => parser.resolvedModelId,
+                },
+                signal,
+            );
         },
     };
 }

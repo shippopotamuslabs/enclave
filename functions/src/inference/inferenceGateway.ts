@@ -25,6 +25,7 @@ import { ByokVaultCredentialRecord, ByokVaultStore } from './byokVaultStore';
 import { CustomBaseUrl, fetchPinnedHttps, ResolvedCustomBaseUrl } from './customBaseUrl';
 import {
     GatewayErrorCode,
+    GatewayProviderAdapter,
     GatewayUpstreamAttempt,
     GatewayUpstreamHttpError,
     parseEnclaveTurnRequest,
@@ -72,6 +73,12 @@ import {
     ResponsesAdapterConfig,
 } from './responsesAdapter';
 import {
+    AnthropicAdapterConfig,
+    buildAnthropicBody,
+    createAnthropicAdapter,
+    joinAnthropicMessagesUrl,
+} from './anthropicAdapter';
+import {
     classifyByokUpstreamErrorCode,
     classifyProvidedUpstreamErrorCode,
     callUpstreamWithRetry,
@@ -80,13 +87,21 @@ import {
 } from './upstreamForwarding';
 
 export {
+    buildAnthropicBody,
     buildChatCompletionsBody,
     buildResponsesBody,
+    createAnthropicAdapter,
     createChatCompletionsAdapter,
     createResponsesAdapter,
     GatewayUpstreamHttpError,
+    joinAnthropicMessagesUrl,
 };
-export type { ChatCompletionsAdapterConfig, GatewayUpstreamAttempt, ResponsesAdapterConfig };
+export type {
+    AnthropicAdapterConfig,
+    ChatCompletionsAdapterConfig,
+    GatewayUpstreamAttempt,
+    ResponsesAdapterConfig,
+};
 
 export const GATEWAY_SERVICE_ACCOUNT = INFERENCE_PROXY_SERVICE_ACCOUNT;
 
@@ -104,6 +119,14 @@ export function isChatCompletionsByokProvider(
 ): provider is ChatCompletionsByokProviderId {
     return (CHAT_COMPLETIONS_BYOK_PROVIDERS as readonly string[]).includes(provider);
 }
+
+export type GatewayByokProviderId = ChatCompletionsByokProviderId | 'anthropic';
+
+export function isGatewayByokProvider(provider: string): provider is GatewayByokProviderId {
+    return provider === 'anthropic' || isChatCompletionsByokProvider(provider);
+}
+
+export type GatewayAdapterKind = 'chat-completions' | 'responses' | 'anthropic';
 
 export interface InferenceGatewayDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
@@ -161,8 +184,8 @@ type GatewayBranchState =
       }
     | {
           branch: 'byok';
-          provider: ChatCompletionsByokProviderId;
-          adapterKind: 'chat-completions' | 'responses';
+          provider: GatewayByokProviderId;
+          adapterKind: GatewayAdapterKind;
           record: ByokVaultCredentialRecord;
           originalModel: string;
           serverRequest: ServerTurnRequest;
@@ -451,7 +474,7 @@ async function resolveByokBranch(params: {
         return { ok: false };
     }
     const provider = record.provider;
-    if (!isChatCompletionsByokProvider(provider)) {
+    if (!isGatewayByokProvider(provider)) {
         sendError(
             res,
             400,
@@ -491,11 +514,21 @@ async function resolveByokBranch(params: {
         return { ok: false };
     }
     const spec = BYOK_PROVIDER_MATRIX[provider as ByokProviderId];
-    const adapterKind: 'chat-completions' | 'responses' =
-        provider === 'openai' && effectiveOpenAiApiMode(record.openaiApiMode) === 'responses'
-            ? 'responses'
-            : 'chat-completions';
-    const pathSuffix = adapterKind === 'responses' ? '/responses' : '/chat/completions';
+    const adapterKind: GatewayAdapterKind =
+        provider === 'anthropic'
+            ? 'anthropic'
+            : provider === 'openai' &&
+                effectiveOpenAiApiMode(record.openaiApiMode) === 'responses'
+              ? 'responses'
+              : 'chat-completions';
+    const pathSuffix =
+        adapterKind === 'anthropic'
+            ? (resolvedCustom !== undefined
+                  ? joinAnthropicMessagesUrl(resolvedCustom.url).slice(resolvedCustom.url.length)
+                  : joinAnthropicMessagesUrl(spec.baseUrl).slice(spec.baseUrl.length))
+            : adapterKind === 'responses'
+              ? '/responses'
+              : '/chat/completions';
     const pinnedFetch = deps.pinnedFetch ?? fetchPinnedHttps;
     const redact = (text: string): string => redactUpstreamText(text, [apiKey]);
     const callUpstream = async (
@@ -527,7 +560,7 @@ async function resolveByokBranch(params: {
         ok: true,
         state: {
             branch: 'byok',
-            provider: provider as ChatCompletionsByokProviderId,
+            provider: provider as GatewayByokProviderId,
             adapterKind,
             record,
             originalModel: params.serverRequest.model,
@@ -536,6 +569,40 @@ async function resolveByokBranch(params: {
             inStreamErrorCode: 'byok_upstream_error',
         },
     };
+}
+
+function createBranchAdapter(branch: GatewayBranchState): GatewayProviderAdapter {
+    switch (branch.branch) {
+        case 'provided':
+            return createChatCompletionsAdapter({
+                callUpstream: branch.callUpstream,
+                inStreamErrorCode: branch.inStreamErrorCode,
+                preparedBody: branch.wireBody,
+                includeProviderRouting: true,
+                endpointKind: 'openrouter',
+            });
+        case 'byok':
+            switch (branch.adapterKind) {
+                case 'responses':
+                    return createResponsesAdapter({
+                        callUpstream: branch.callUpstream,
+                        inStreamErrorCode: branch.inStreamErrorCode,
+                    });
+                case 'anthropic':
+                    return createAnthropicAdapter({
+                        callUpstream: branch.callUpstream,
+                        inStreamErrorCode: branch.inStreamErrorCode,
+                    });
+                case 'chat-completions':
+                    return createChatCompletionsAdapter({
+                        callUpstream: branch.callUpstream,
+                        inStreamErrorCode: branch.inStreamErrorCode,
+                        includeProviderRouting: branch.provider === 'openrouter',
+                        endpointKind:
+                            branch.provider === 'openrouter' ? 'openrouter' : 'canonical',
+                    });
+            }
+    }
 }
 
 async function streamBranchTurn(params: {
@@ -552,22 +619,7 @@ async function streamBranchTurn(params: {
     releaseReservation: (reason: string) => Promise<void>;
 }): Promise<void> {
     const { branch, res } = params;
-    const adapter = branch.branch === 'byok' && branch.adapterKind === 'responses'
-        ? createResponsesAdapter({
-              callUpstream: branch.callUpstream,
-              inStreamErrorCode: branch.inStreamErrorCode,
-          })
-        : createChatCompletionsAdapter({
-              callUpstream: branch.callUpstream,
-              inStreamErrorCode: branch.inStreamErrorCode,
-              preparedBody: branch.branch === 'provided' ? branch.wireBody : undefined,
-              includeProviderRouting:
-                  branch.branch === 'provided' || branch.provider === 'openrouter',
-              endpointKind:
-                  branch.branch === 'provided' || branch.provider === 'openrouter'
-                      ? 'openrouter'
-                      : 'canonical',
-          });
+    const adapter = createBranchAdapter(branch);
     let headersSent = false;
     let sawGeneration = false;
     let completed = false;
