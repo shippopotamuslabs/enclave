@@ -17,6 +17,7 @@ import {
     byokAuthHeader,
     BYOK_PROVIDER_MATRIX,
     ByokProviderId,
+    effectiveOpenAiApiMode,
     supportsCustomBaseUrl,
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore } from './byokShared';
@@ -65,6 +66,12 @@ import {
     NormalizedUpstreamUsage,
 } from './chatCompletionsAdapter';
 import {
+    buildResponsesBody,
+    buildResponsesSessionHeaders,
+    createResponsesAdapter,
+    ResponsesAdapterConfig,
+} from './responsesAdapter';
+import {
     classifyByokUpstreamErrorCode,
     classifyProvidedUpstreamErrorCode,
     callUpstreamWithRetry,
@@ -74,10 +81,12 @@ import {
 
 export {
     buildChatCompletionsBody,
+    buildResponsesBody,
     createChatCompletionsAdapter,
+    createResponsesAdapter,
     GatewayUpstreamHttpError,
 };
-export type { ChatCompletionsAdapterConfig, GatewayUpstreamAttempt };
+export type { ChatCompletionsAdapterConfig, GatewayUpstreamAttempt, ResponsesAdapterConfig };
 
 export const GATEWAY_SERVICE_ACCOUNT = INFERENCE_PROXY_SERVICE_ACCOUNT;
 
@@ -153,6 +162,8 @@ type GatewayBranchState =
     | {
           branch: 'byok';
           provider: ChatCompletionsByokProviderId;
+          /** Wire surface chosen once at resolution; never re-routed. */
+          adapterKind: 'chat-completions' | 'responses';
           record: ByokVaultCredentialRecord;
           originalModel: string;
           serverRequest: ServerTurnRequest;
@@ -481,6 +492,11 @@ async function resolveByokBranch(params: {
         return { ok: false };
     }
     const spec = BYOK_PROVIDER_MATRIX[provider as ByokProviderId];
+    const adapterKind: 'chat-completions' | 'responses' =
+        provider === 'openai' && effectiveOpenAiApiMode(record.openaiApiMode) === 'responses'
+            ? 'responses'
+            : 'chat-completions';
+    const pathSuffix = adapterKind === 'responses' ? '/responses' : '/chat/completions';
     const pinnedFetch = deps.pinnedFetch ?? fetchPinnedHttps;
     const redact = (text: string): string => redactUpstreamText(text, [apiKey]);
     const callUpstream = async (
@@ -493,14 +509,20 @@ async function resolveByokBranch(params: {
                 ...spec.fixedHeaders,
                 ...byokAuthHeader(provider as ByokProviderId, apiKey),
                 'Content-Type': 'application/json',
+                // Session-affinity header: Responses mode on the openai
+                // provider only (the allowlist), sanitized by the
+                // adapter helper; absent or invalid threadId sends none.
+                ...(adapterKind === 'responses'
+                    ? buildResponsesSessionHeaders(params.serverRequest)
+                    : {}),
             },
             body: serializedBody,
             redirect: 'manual',
             signal: signal ?? params.signal,
         };
         const response = resolvedCustom
-            ? await pinnedFetch(resolvedCustom, '/chat/completions', init)
-            : await deps.upstreamFetch(`${spec.baseUrl}/chat/completions`, init);
+            ? await pinnedFetch(resolvedCustom, pathSuffix, init)
+            : await deps.upstreamFetch(`${spec.baseUrl}${pathSuffix}`, init);
         return { response, redact };
     };
     return {
@@ -508,6 +530,7 @@ async function resolveByokBranch(params: {
         state: {
             branch: 'byok',
             provider: provider as ChatCompletionsByokProviderId,
+            adapterKind,
             record,
             originalModel: params.serverRequest.model,
             serverRequest: params.serverRequest,
@@ -531,17 +554,22 @@ async function streamBranchTurn(params: {
     releaseReservation: (reason: string) => Promise<void>;
 }): Promise<void> {
     const { branch, res } = params;
-    const adapter = createChatCompletionsAdapter({
-        callUpstream: branch.callUpstream,
-        inStreamErrorCode: branch.inStreamErrorCode,
-        preparedBody: branch.branch === 'provided' ? branch.wireBody : undefined,
-        includeProviderRouting:
-            branch.branch === 'provided' || branch.provider === 'openrouter',
-        endpointKind:
-            branch.branch === 'provided' || branch.provider === 'openrouter'
-                ? 'openrouter'
-                : 'canonical',
-    });
+    const adapter = branch.branch === 'byok' && branch.adapterKind === 'responses'
+        ? createResponsesAdapter({
+              callUpstream: branch.callUpstream,
+              inStreamErrorCode: branch.inStreamErrorCode,
+          })
+        : createChatCompletionsAdapter({
+              callUpstream: branch.callUpstream,
+              inStreamErrorCode: branch.inStreamErrorCode,
+              preparedBody: branch.branch === 'provided' ? branch.wireBody : undefined,
+              includeProviderRouting:
+                  branch.branch === 'provided' || branch.provider === 'openrouter',
+              endpointKind:
+                  branch.branch === 'provided' || branch.provider === 'openrouter'
+                      ? 'openrouter'
+                      : 'canonical',
+          });
     let headersSent = false;
     let sawGeneration = false;
     let completed = false;
