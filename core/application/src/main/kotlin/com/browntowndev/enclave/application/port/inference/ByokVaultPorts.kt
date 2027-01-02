@@ -48,6 +48,7 @@ interface ByokVaultPort {
 
     suspend fun updateMetadata(
         vaultCredentialId: String,
+        provider: ApiProvider,
         label: String? = null,
         baseUrl: String? = null,
         openaiApiMode: OpenAiApiMode? = null,

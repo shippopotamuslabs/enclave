@@ -104,6 +104,7 @@ class UpdateByokVaultCredentialUseCaseTest {
             )
 
             val call = vaultPort.updateCalls.single()
+            assertEquals(ApiProvider.GOOGLE, call.provider)
             assertNull(call.baseUrl)
             assertNull(call.openaiApiMode)
             assertEquals(

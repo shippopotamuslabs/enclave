@@ -6,6 +6,7 @@ import com.browntowndev.enclave.application.usecase.byok.vaultBlockedReasonCode
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.CancellationException
@@ -58,12 +59,16 @@ internal enum class ByokVaultOperation {
     DELETE,
 }
 
+private const val HTTP_STATUS_BAD_REQUEST = 400
+
 /** Plain distinct copy for vault failures; never echoes server text or keys. */
 internal fun byokVaultErrorMessage(
     error: Throwable,
     operation: ByokVaultOperation,
 ): String =
     when (error) {
+        is InferenceModelNotConfiguredException ->
+            error.message?.takeIf { it.isNotBlank() } ?: vaultGenericErrorMessage(operation)
         is ProvidedInferenceException.Unauthenticated ->
             "Your session has expired. Sign in again and try again."
         is ProvidedInferenceException.EntitlementRequired ->
@@ -80,12 +85,24 @@ internal fun byokVaultErrorMessage(
             } else {
                 "Couldn't delete this vault credential. Check your connection and try again."
             }
-        else ->
-            if (operation == ByokVaultOperation.STORE) {
-                "Couldn't store this key in your vault. Check your connection and try again."
+        is ProvidedInferenceException.Upstream ->
+            if (
+                operation == ByokVaultOperation.STORE &&
+                    error.status == HTTP_STATUS_BAD_REQUEST &&
+                    error.code == "invalid_request"
+            ) {
+                "That base URL isn't valid. Use a public https:// URL without query parameters."
             } else {
-                "Couldn't delete this vault credential. Check your connection and try again."
+                vaultGenericErrorMessage(operation)
             }
+        else -> vaultGenericErrorMessage(operation)
+    }
+
+private fun vaultGenericErrorMessage(operation: ByokVaultOperation): String =
+    if (operation == ByokVaultOperation.STORE) {
+        "Couldn't store this key in your vault. Check your connection and try again."
+    } else {
+        "Couldn't delete this vault credential. Check your connection and try again."
     }
 
 /**

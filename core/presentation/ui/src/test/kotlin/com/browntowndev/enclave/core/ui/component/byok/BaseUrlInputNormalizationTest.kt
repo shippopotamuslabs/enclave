@@ -10,10 +10,10 @@ class BaseUrlInputNormalizationTest {
     @Test
     fun `pasted responses suffix strips and selects responses`() {
         val result =
-            normalizeBaseUrlInput(
-                ApiProviderUi.OPENAI,
-                "https://proxy.example.test/v1/responses",
-                OpenAiApiModeUi.CHAT_COMPLETIONS,
+            baseUrlInputTransition(
+                provider = ApiProviderUi.OPENAI,
+                raw = "https://proxy.example.test/v1/responses",
+                currentMode = OpenAiApiModeUi.CHAT_COMPLETIONS,
             )
         assertEquals("https://proxy.example.test/v1", result.baseUrl)
         assertEquals(OpenAiApiModeUi.RESPONSES, result.openaiApiMode)
@@ -22,52 +22,66 @@ class BaseUrlInputNormalizationTest {
     @Test
     fun `pasted chat completions suffix strips and selects chat completions`() {
         val result =
-            normalizeBaseUrlInput(
-                ApiProviderUi.OPENAI,
-                "https://proxy.example.test/v1/chat/completions",
-                OpenAiApiModeUi.RESPONSES,
+            baseUrlInputTransition(
+                provider = ApiProviderUi.OPENAI,
+                raw = "https://proxy.example.test/v1/chat/completions",
+                currentMode = OpenAiApiModeUi.RESPONSES,
             )
         assertEquals("https://proxy.example.test/v1", result.baseUrl)
         assertEquals(OpenAiApiModeUi.CHAT_COMPLETIONS, result.openaiApiMode)
     }
 
     @Test
-    fun `trailing slash trims after suffix strip`() {
+    fun `trailing slash after a completed suffix strips with the suffix`() {
         val result =
-            normalizeBaseUrlInput(
-                ApiProviderUi.OPENAI,
-                "https://proxy.example.test/v1/responses/",
-                OpenAiApiModeUi.CHAT_COMPLETIONS,
+            baseUrlInputTransition(
+                provider = ApiProviderUi.OPENAI,
+                raw = "https://proxy.example.test/v1/responses/",
+                currentMode = OpenAiApiModeUi.CHAT_COMPLETIONS,
             )
         assertEquals("https://proxy.example.test/v1", result.baseUrl)
         assertEquals(OpenAiApiModeUi.RESPONSES, result.openaiApiMode)
     }
 
     @Test
-    fun `non-openai provider keeps suffix and mode`() {
+    fun `non-openai provider keeps suffix and trailing slash live`() {
         val result =
-            normalizeBaseUrlInput(
-                ApiProviderUi.ANTHROPIC,
-                "https://proxy.example.test/v1/responses/",
-                OpenAiApiModeUi.CHAT_COMPLETIONS,
+            baseUrlInputTransition(
+                provider = ApiProviderUi.ANTHROPIC,
+                raw = "https://proxy.example.test/v1/responses/",
+                currentMode = OpenAiApiModeUi.CHAT_COMPLETIONS,
             )
-        assertEquals("https://proxy.example.test/v1/responses", result.baseUrl)
+        assertEquals("https://proxy.example.test/v1/responses/", result.baseUrl)
         assertEquals(OpenAiApiModeUi.CHAT_COMPLETIONS, result.openaiApiMode)
     }
 
     @Test
-    fun `blank input normalizes to null`() {
-        val result = normalizeBaseUrlInput(ApiProviderUi.OPENAI, "  ", OpenAiApiModeUi.RESPONSES)
+    fun `blank input transitions to null`() {
+        val result =
+            baseUrlInputTransition(
+                provider = ApiProviderUi.OPENAI,
+                raw = "  ",
+                currentMode = OpenAiApiModeUi.RESPONSES,
+            )
         assertNull(result.baseUrl)
         assertEquals(OpenAiApiModeUi.RESPONSES, result.openaiApiMode)
     }
 
     @Test
     fun `https validation flags non-https and allows blank and https`() {
-        assertEquals("Use a URL that starts with https://.", baseUrlErrorText("http://proxy.example.test"))
-        assertNull(baseUrlErrorText("https://proxy.example.test/v1"))
-        assertNull(baseUrlErrorText(""))
-        assertNull(baseUrlErrorText(null))
+        assertEquals(
+            "Use a URL that starts with https://.",
+            baseUrlErrorText("http://proxy.example.test", baseUrlEnabled = true),
+        )
+        assertNull(baseUrlErrorText("https://proxy.example.test/v1", baseUrlEnabled = true))
+        assertNull(baseUrlErrorText("", baseUrlEnabled = true))
+        assertNull(baseUrlErrorText(null, baseUrlEnabled = true))
+    }
+
+    @Test
+    fun `https validation stays off while the field is disabled`() {
+        assertNull(baseUrlErrorText("http://proxy.example.test", baseUrlEnabled = false))
+        assertNull(baseUrlErrorText("https://", baseUrlEnabled = false))
     }
 
     @Test
@@ -76,7 +90,6 @@ class BaseUrlInputNormalizationTest {
             baseUrlInputTransition(
                 provider = ApiProviderUi.OPENAI,
                 raw = "https://n.test/v1/chat/completions",
-                previousBaseUrl = "https://a-much-longer-old-host.example.test/some/long/path/v1",
                 currentMode = OpenAiApiModeUi.RESPONSES,
             )
         assertEquals("https://n.test/v1", result.baseUrl)
@@ -89,11 +102,27 @@ class BaseUrlInputNormalizationTest {
             baseUrlInputTransition(
                 provider = ApiProviderUi.OPENAI,
                 raw = "https://proxy.example.test/v1/responses",
-                previousBaseUrl = "https://proxy.example.test/v1/response",
                 currentMode = OpenAiApiModeUi.CHAT_COMPLETIONS,
             )
         assertEquals("https://proxy.example.test/v1", result.baseUrl)
         assertEquals(OpenAiApiModeUi.RESPONSES, result.openaiApiMode)
+    }
+
+    @Test
+    fun `transition is idempotent on a stripped suffix`() {
+        val once =
+            baseUrlInputTransition(
+                provider = ApiProviderUi.OPENAI,
+                raw = "https://proxy.example.test/v1/responses",
+                currentMode = OpenAiApiModeUi.CHAT_COMPLETIONS,
+            )
+        val twice =
+            baseUrlInputTransition(
+                provider = ApiProviderUi.OPENAI,
+                raw = once.baseUrl.orEmpty(),
+                currentMode = once.openaiApiMode,
+            )
+        assertEquals(once, twice)
     }
 
     @Test
@@ -102,7 +131,6 @@ class BaseUrlInputNormalizationTest {
             baseUrlInputTransition(
                 provider = ApiProviderUi.OPENAI,
                 raw = "https://proxy.example.test/",
-                previousBaseUrl = "https://proxy.example.test",
                 currentMode = OpenAiApiModeUi.RESPONSES,
             )
         assertEquals("https://proxy.example.test/", result.baseUrl)
@@ -110,9 +138,21 @@ class BaseUrlInputNormalizationTest {
     }
 
     @Test
+    fun `transition never strips a slash inserted by a multi-character swipe`() {
+        val result =
+            baseUrlInputTransition(
+                provider = ApiProviderUi.OPENAI,
+                raw = "https://proxy.example.test/v1/responsesXYZ",
+                currentMode = OpenAiApiModeUi.CHAT_COMPLETIONS,
+            )
+        assertEquals("https://proxy.example.test/v1/responsesXYZ", result.baseUrl)
+        assertEquals(OpenAiApiModeUi.CHAT_COMPLETIONS, result.openaiApiMode)
+    }
+
+    @Test
     fun `https validation requires a host and accepts an uppercase scheme`() {
-        assertEquals("Use a URL that starts with https://.", baseUrlErrorText("https://"))
-        assertNull(baseUrlErrorText("HTTPS://proxy.example.test/v1"))
+        assertEquals("Use a URL that starts with https://.", baseUrlErrorText("https://", baseUrlEnabled = true))
+        assertNull(baseUrlErrorText("HTTPS://proxy.example.test/v1", baseUrlEnabled = true))
     }
 
     @Test

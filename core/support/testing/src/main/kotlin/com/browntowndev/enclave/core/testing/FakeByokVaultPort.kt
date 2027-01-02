@@ -27,6 +27,7 @@ class FakeByokVaultPort(
         val label: String?,
         val baseUrl: String?,
         val openaiApiMode: OpenAiApiMode?,
+        val provider: ApiProvider = ApiProvider.OPENAI,
     )
     val updateCalls = mutableListOf<UpdateCall>()
     var updated: ByokVaultCredential? = null
@@ -64,11 +65,12 @@ class FakeByokVaultPort(
 
     override suspend fun updateMetadata(
         vaultCredentialId: String,
+        provider: ApiProvider,
         label: String?,
         baseUrl: String?,
         openaiApiMode: OpenAiApiMode?,
     ): ByokVaultCredential {
-        updateCalls += UpdateCall(vaultCredentialId, label, baseUrl, openaiApiMode)
+        updateCalls += UpdateCall(vaultCredentialId, label, baseUrl, openaiApiMode, provider)
         updateFailure?.let { throw it }
         return updated ?: enrolled.copy(
             id = vaultCredentialId,

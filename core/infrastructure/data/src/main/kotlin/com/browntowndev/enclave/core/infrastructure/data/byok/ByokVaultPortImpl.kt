@@ -10,6 +10,8 @@ import com.browntowndev.enclave.application.port.inference.ProvidedInferenceToke
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
+import com.browntowndev.enclave.domain.model.config.supportsByokCustomBaseUrl
+import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -72,6 +74,7 @@ class ByokVaultPortImpl
 
         override suspend fun updateMetadata(
             vaultCredentialId: String,
+            provider: ApiProvider,
             label: String?,
             baseUrl: String?,
             openaiApiMode: OpenAiApiMode?,
@@ -80,9 +83,18 @@ class ByokVaultPortImpl
                 delegate.executeUpdate(
                     vaultCredentialId = vaultCredentialId,
                     label = label?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Unchanged,
-                    baseUrl = baseUrl?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear,
+                    baseUrl =
+                        if (!provider.supportsByokCustomBaseUrl) {
+                            VaultUpdateField.Unchanged
+                        } else {
+                            baseUrl?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear
+                        },
                     openaiApiMode =
-                        openaiApiMode?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear,
+                        if (!provider.supportsOpenAiApiMode) {
+                            VaultUpdateField.Unchanged
+                        } else {
+                            openaiApiMode?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear
+                        },
                 )
             return parseMetadataOrThrow(text)
         }

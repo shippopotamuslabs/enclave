@@ -70,9 +70,7 @@ class EnrollByokVaultCredentialUseCaseImpl
             previousCredentialAlias: String?,
             openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
-            // Vaulted chat runs through the BYOK proxy, which can only
-            // drive OpenAI-compatible providers today. Reject before any
-            // server enroll so no orphan vault row is created.
+            // Reject before enroll: providers without vault proxy chat would orphan a server row.
             if (!provider.supportsByokVaultProxyChat) {
                 throw InferenceModelNotConfiguredException(
                     "${provider.displayName} credentials cannot be stored in the BYOK vault: " +

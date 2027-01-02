@@ -131,6 +131,7 @@ class ByokConfigureFormsTest {
         asset: ApiModelAssetUi,
         onAssetChange: (ApiModelAssetUi) -> Unit,
         baseUrlEnabled: Boolean = true,
+        testConnectionHint: String? = null,
     ) {
         composeExtension.setContent {
             EnclaveTheme {
@@ -145,6 +146,7 @@ class ByokConfigureFormsTest {
                     onSelectReusableCredential = {},
                     onTestConnection = {},
                     baseUrlEnabled = baseUrlEnabled,
+                    testConnectionHint = testConnectionHint,
                 )
             }
         }
@@ -223,6 +225,26 @@ class ByokConfigureFormsTest {
         assert(baseUrlIndex >= 0)
         composeExtension.onAllNodes(anyNode, useUnmergedTree = true)[baseUrlIndex].assertIsNotEnabled()
         composeExtension.onAllNodesWithText("Endpoint API", useUnmergedTree = true)[0].assertDoesNotExist()
+    }
+
+    @Test
+    fun credentialsForm_testConnectionHint_disablesTestButtonAndShowsHint() {
+        setCredentialsForm(
+            asset = credentialsAsset(),
+            onAssetChange = {},
+            testConnectionHint = "Save URL changes to test.",
+        )
+
+        composeExtension.onNodeWithText("Save URL changes to test.", useUnmergedTree = true).assertIsDisplayed()
+        composeExtension.onNodeWithText("Test").assertIsNotEnabled()
+    }
+
+    @Test
+    fun credentialsForm_withoutTestConnectionHint_testButtonStaysEnabled() {
+        setCredentialsForm(asset = credentialsAsset(), onAssetChange = {})
+
+        composeExtension.onNodeWithText("Test").assertIsEnabled()
+        composeExtension.onNodeWithText("Save URL changes to test.", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

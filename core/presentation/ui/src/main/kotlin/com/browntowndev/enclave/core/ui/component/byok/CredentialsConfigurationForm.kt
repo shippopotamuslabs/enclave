@@ -19,15 +19,12 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.OpenAiApiModeUi
 import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
-import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
-import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.domain.model.config.isValidOptionalHttpsBaseUrl
-import com.browntowndev.enclave.domain.model.config.normalizeVaultBaseUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
 // ENC-1435 (LongParameterList): hoisted BYOK form state/callback surface shared by settings configure screens
@@ -44,6 +41,7 @@ fun CredentialsConfigurationForm(
     onSelectReusableCredential: (String?) -> Unit,
     onTestConnection: () -> Unit,
     baseUrlEnabled: Boolean = true,
+    testConnectionHint: String? = null,
 ) {
     val isKeySaved = selectedReusableCredential != null || asset.credentialsId.isNotEmpty()
 
@@ -70,11 +68,10 @@ fun CredentialsConfigurationForm(
         )
 
         CredentialsTestConnectionRow(
-            asset = asset,
-            apiKey = apiKey,
-            selectedReusableCredential = selectedReusableCredential,
+            canTestConnection = apiKey.isNotBlank() || selectedReusableCredential != null || asset.credentialsId.isNotEmpty(),
             connectionTestStatus = connectionTestStatus,
             onTestConnection = onTestConnection,
+            testConnectionHint = testConnectionHint,
         )
 
         EnclaveOutlinedTextField(
@@ -91,40 +88,34 @@ internal data class NormalizedBaseUrlInput(
     val openaiApiMode: OpenAiApiModeUi,
 )
 
-internal fun normalizeBaseUrlInput(
-    provider: ApiProviderUi,
-    raw: String,
-    currentMode: OpenAiApiModeUi,
-): NormalizedBaseUrlInput {
-    val normalized = normalizeVaultBaseUrl(provider.toDomain(), raw, currentMode.toDomain())
-    return NormalizedBaseUrlInput(
-        baseUrl = normalized.baseUrl,
-        openaiApiMode = normalized.openaiApiMode?.toAssignmentUi() ?: currentMode,
-    )
-}
-
 internal fun baseUrlInputTransition(
     provider: ApiProviderUi,
     raw: String,
-    previousBaseUrl: String?,
     currentMode: OpenAiApiModeUi,
 ): NormalizedBaseUrlInput {
-    val isPasteLike = raw.length > (previousBaseUrl ?: "").length + 1
-    val trimmed = raw.trim()
-    val lower = trimmed.lowercase()
-    val hasOpenAiSuffix =
-        provider.supportsOpenAiApiMode &&
-            (lower.endsWith("/responses") || lower.endsWith("/chat/completions") ||
-                lower.trimEnd('/').endsWith("/responses") || lower.trimEnd('/').endsWith("/chat/completions"))
-    return if (isPasteLike || hasOpenAiSuffix) {
-        normalizeBaseUrlInput(provider, raw, currentMode)
-    } else {
-        NormalizedBaseUrlInput(baseUrl = raw.takeIf { it.isNotBlank() }, openaiApiMode = currentMode)
+    if (!provider.supportsOpenAiApiMode) {
+        return NormalizedBaseUrlInput(baseUrl = raw.takeIf { it.isNotBlank() }, openaiApiMode = currentMode)
     }
+    val candidate = raw.trim().trimEnd('/')
+    val lower = candidate.lowercase()
+    val suffix =
+        when {
+            lower.endsWith("/chat/completions") -> OpenAiApiModeUi.CHAT_COMPLETIONS to "/chat/completions"
+            lower.endsWith("/responses") -> OpenAiApiModeUi.RESPONSES to "/responses"
+            else -> null
+        } ?: return NormalizedBaseUrlInput(baseUrl = raw.takeIf { it.isNotBlank() }, openaiApiMode = currentMode)
+    val stripped = candidate.dropLast(suffix.second.length).trimEnd('/')
+    return NormalizedBaseUrlInput(
+        baseUrl = stripped.takeIf { it.isNotBlank() },
+        openaiApiMode = suffix.first,
+    )
 }
 
-internal fun baseUrlErrorText(baseUrl: String?): String? =
-    if (isValidOptionalHttpsBaseUrl(baseUrl)) null else "Use a URL that starts with https://."
+internal fun baseUrlErrorText(
+    baseUrl: String?,
+    baseUrlEnabled: Boolean,
+): String? =
+    if (!baseUrlEnabled || isValidOptionalHttpsBaseUrl(baseUrl)) null else "Use a URL that starts with https://."
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,7 +132,7 @@ private fun CredentialsBaseUrlField(
             )
         ApiProviderUi.DEEPSEEK -> DeepSeekBaseUrlField()
         else -> {
-            val errorText = baseUrlErrorText(asset.baseUrl)
+            val errorText = baseUrlErrorText(asset.baseUrl, baseUrlEnabled)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 EnclaveOutlinedTextField(
                     value = asset.baseUrl ?: "",
@@ -150,7 +141,6 @@ private fun CredentialsBaseUrlField(
                             baseUrlInputTransition(
                                 provider = asset.provider,
                                 raw = raw,
-                                previousBaseUrl = asset.baseUrl,
                                 currentMode = asset.openaiApiMode,
                             )
                         onAssetChange(
@@ -203,24 +193,30 @@ private fun OpenAiEndpointModeField(
 
 @Composable
 private fun CredentialsTestConnectionRow(
-    asset: ApiModelAssetUi,
-    apiKey: String,
-    selectedReusableCredential: ReusableApiCredentialUi?,
+    canTestConnection: Boolean,
     connectionTestStatus: ApiConnectionTestStatus,
     onTestConnection: () -> Unit,
+    testConnectionHint: String?,
 ) {
-    val canTestConnection =
-        apiKey.isNotBlank() ||
-            selectedReusableCredential != null ||
-            asset.credentialsId.isNotEmpty()
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (testConnectionHint != null) {
+            Text(
+                text = testConnectionHint,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium,
+                color = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.weight(1f),
+            )
+        }
         EnclaveTextButton(
             onClick = onTestConnection,
-            enabled = canTestConnection && connectionTestStatus != ApiConnectionTestStatus.TESTING,
+            enabled =
+                canTestConnection &&
+                    testConnectionHint == null &&
+                    connectionTestStatus != ApiConnectionTestStatus.TESTING,
         ) {
             ConnectionTestButtonContent(connectionTestStatus = connectionTestStatus)
         }

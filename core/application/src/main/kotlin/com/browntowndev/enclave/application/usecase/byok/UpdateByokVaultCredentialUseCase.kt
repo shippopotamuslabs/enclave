@@ -48,6 +48,7 @@ class UpdateByokVaultCredentialUseCaseImpl
             val metadata =
                 byokVaultPort.updateMetadata(
                     vaultCredentialId = vaultCredentialId,
+                    provider = provider,
                     label = label,
                     baseUrl = routing.baseUrl,
                     openaiApiMode = routing.openaiApiMode,

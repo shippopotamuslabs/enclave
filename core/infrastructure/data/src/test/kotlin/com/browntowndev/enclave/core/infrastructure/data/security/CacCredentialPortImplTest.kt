@@ -343,10 +343,11 @@ class CacCredentialPortImplTest {
 
         override suspend fun updateMetadata(
             vaultCredentialId: String,
+            provider: ApiProvider,
             label: String?,
             baseUrl: String?,
             openaiApiMode: OpenAiApiMode?,
-        ): ByokVaultCredential = delegate.updateMetadata(vaultCredentialId, label, baseUrl, openaiApiMode)
+        ): ByokVaultCredential = delegate.updateMetadata(vaultCredentialId, provider, label, baseUrl, openaiApiMode)
 
         override suspend fun enrollWithServerProviderId(
             serverProviderId: String,

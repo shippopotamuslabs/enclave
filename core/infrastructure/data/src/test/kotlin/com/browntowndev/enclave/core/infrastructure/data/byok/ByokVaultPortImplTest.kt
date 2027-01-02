@@ -221,6 +221,7 @@ class ByokVaultPortImplTest {
             val credential =
                 portWith(200, body).updateMetadata(
                     vaultCredentialId = "cred-9",
+                    provider = ApiProvider.OPENAI,
                     label = "Renamed",
                     baseUrl = null,
                     openaiApiMode = null,
@@ -234,6 +235,39 @@ class ByokVaultPortImplTest {
             assertTrue(sent.contains(""""label":"Renamed""""), sent)
             assertTrue(sent.contains(""""baseUrl":null"""), sent)
             assertTrue(sent.contains(""""openaiApiMode":null"""), sent)
+        }
+
+    @Test
+    fun `updateMetadata omits baseUrl and mode for a provider without custom base URL support`() =
+        runTest {
+            val body = """{"id":"cred-9","provider":"google","label":"Renamed","createdAtMs":7}"""
+            portWith(200, body).updateMetadata(
+                vaultCredentialId = "cred-9",
+                provider = ApiProvider.GOOGLE,
+                label = "Renamed",
+                baseUrl = "https://proxy.example.test/v1",
+                openaiApiMode = OpenAiApiMode.RESPONSES,
+            )
+            val sent = capturedBody.orEmpty()
+            assertTrue(sent.contains(""""label":"Renamed""""), sent)
+            assertTrue(!sent.contains("baseUrl"), sent)
+            assertTrue(!sent.contains("openaiApiMode"), sent)
+        }
+
+    @Test
+    fun `updateMetadata sends baseUrl and omits mode for anthropic`() =
+        runTest {
+            val body = """{"id":"cred-9","provider":"anthropic","label":"Renamed","createdAtMs":7}"""
+            portWith(200, body).updateMetadata(
+                vaultCredentialId = "cred-9",
+                provider = ApiProvider.ANTHROPIC,
+                label = "Renamed",
+                baseUrl = "https://proxy.example.test/v1",
+                openaiApiMode = OpenAiApiMode.RESPONSES,
+            )
+            val sent = capturedBody.orEmpty()
+            assertTrue(sent.contains(""""baseUrl":"https://proxy.example.test/v1""""), sent)
+            assertTrue(!sent.contains("openaiApiMode"), sent)
         }
 
     @Test
