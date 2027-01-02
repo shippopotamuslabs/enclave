@@ -2,13 +2,17 @@ package com.browntowndev.enclave.core.infrastructure.data.office
 
 import org.w3c.dom.Document
 import org.xml.sax.InputSource
+import org.xml.sax.SAXException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.StringReader
 import java.util.Base64
 import java.util.Locale
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
+import javax.xml.parsers.ParserConfigurationException
 
 internal const val MAX_ZIP_ENTRIES: Int = 2_000
 internal const val MAX_ENTRY_BYTES: Int = 10 * 1024 * 1024
@@ -82,7 +86,11 @@ internal fun readOoxmlArchive(bytes: ByteArray): OoxmlArchiveResult {
 private fun unpackZipEntries(bytes: ByteArray): Map<String, ByteArray>? =
     try {
         ZipInputStream(ByteArrayInputStream(bytes)).use(::readAllZipEntries)
-    } catch (_: Exception) {
+    } catch (_: ZipException) {
+        null
+    } catch (_: IOException) {
+        null
+    } catch (_: IllegalArgumentException) {
         null
     }
 
@@ -132,12 +140,16 @@ private fun normalizeZipPath(rawName: String): String? {
 
 /**
  * Parses an XML entry into a DOM [Document] with unconditional XXE protection.
- * Rejects `<!DOCTYPE` and `<!ENTITY` before invoking the parser so protection
- * does not depend on platform-specific Xerces feature support.
+ * Checks UTF-8, UTF-16LE, and UTF-16BE decodings for `<!DOCTYPE` and `<!ENTITY`
+ * before invoking the parser so protection does not depend on platform-specific
+ * Xerces feature support or BOM encoding.
  */
 internal fun parseXmlDocument(xmlBytes: ByteArray): Document? {
-    val preview = xmlBytes.toString(Charsets.UTF_8)
-    if (FORBIDDEN_XML_DECL_PATTERN.containsMatchIn(preview)) return null
+    val hasForbiddenDecl =
+        listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE).any { charset ->
+            FORBIDDEN_XML_DECL_PATTERN.containsMatchIn(xmlBytes.toString(charset))
+        }
+    if (hasForbiddenDecl) return null
     return try {
         val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = true
@@ -152,7 +164,11 @@ internal fun parseXmlDocument(xmlBytes: ByteArray): Document? {
         val builder = factory.newDocumentBuilder()
         builder.setEntityResolver { _, _ -> InputSource(StringReader("")) }
         builder.parse(ByteArrayInputStream(xmlBytes))
-    } catch (_: Exception) {
+    } catch (_: SAXException) {
+        null
+    } catch (_: IOException) {
+        null
+    } catch (_: ParserConfigurationException) {
         null
     }
 }

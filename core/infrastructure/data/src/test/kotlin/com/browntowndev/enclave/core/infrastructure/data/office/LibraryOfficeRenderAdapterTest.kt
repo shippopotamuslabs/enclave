@@ -65,6 +65,14 @@ class LibraryOfficeRenderAdapterTest {
                 )
             assertEquals(OfficeDocumentRenderResult.InvalidOrCorrupt, adapter.renderToHtml(xxeZip, MimeType.WORD.value))
 
+            val utf16XxeXml =
+                "<?xml version=\"1.0\" encoding=\"UTF-16\"?>" +
+                    "<!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>" +
+                    "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
+                    "<w:body><w:p><w:r><w:t>&xxe;</w:t></w:r></w:p></w:body></w:document>"
+            val utf16XxeZip = buildTestZip(mapOf("word/document.xml" to utf16XxeXml.toByteArray(Charsets.UTF_16LE)))
+            assertEquals(OfficeDocumentRenderResult.InvalidOrCorrupt, adapter.renderToHtml(utf16XxeZip, MimeType.WORD.value))
+
             val traversalZip =
                 buildTestZip(
                     textEntries(

@@ -1,10 +1,14 @@
 package com.browntowndev.enclave.core.infrastructure.data.office
 
 import org.w3c.dom.Element
+import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+internal const val MAX_SHEET_ROWS: Int = 2_000
+internal const val MAX_SHEET_COLS: Int = 100
+private const val MAX_COL_LETTERS: Int = 3
 private val CELL_REF_PATTERN: Regex = Regex("^([A-Za-z]+)(\\d+)$")
 private val BUILT_IN_DATE_FORMAT_IDS: Set<Int> = (14..22).toSet() + setOf(45, 46, 47)
 private val EXCEL_1900_EPOCH: LocalDate = LocalDate.of(1899, 12, 30)
@@ -79,20 +83,27 @@ internal fun formatExcelSerialDate(
     use1904: Boolean,
 ): String {
     val serial = serialText.toDoubleOrNull()?.toLong() ?: return serialText
-    val date =
-        if (use1904) {
-            EXCEL_1904_EPOCH.plusDays(serial)
-        } else {
-            val adjusted = if (serial in 1..LOTUS_LEAP_BUG_LAST_DAY) serial + 1 else serial
-            EXCEL_1900_EPOCH.plusDays(adjusted)
-        }
-    return date.format(DateTimeFormatter.ISO_LOCAL_DATE)
+    return try {
+        val date =
+            if (use1904) {
+                EXCEL_1904_EPOCH.plusDays(serial)
+            } else {
+                val adjusted = if (serial in 1..LOTUS_LEAP_BUG_LAST_DAY) serial + 1 else serial
+                EXCEL_1900_EPOCH.plusDays(adjusted)
+            }
+        date.format(DateTimeFormatter.ISO_LOCAL_DATE)
+    } catch (_: DateTimeException) {
+        serialText
+    } catch (_: ArithmeticException) {
+        serialText
+    }
 }
 
 /** Converts an Excel A1 reference (e.g. `"AB12"`) into zero-based row/column coordinates. */
 internal fun parseCellRef(ref: String?): XlsxCellPosition? {
     val match = ref?.let { CELL_REF_PATTERN.matchEntire(it.trim()) } ?: return null
     val letters = match.groupValues[1].uppercase(Locale.ROOT)
+    if (letters.length > MAX_COL_LETTERS) return null
     val row = match.groupValues[2].toIntOrNull()?.minus(1) ?: return null
     if (row < 0) return null
     var col = 0
@@ -122,8 +133,14 @@ internal fun parseXlsxMerges(worksheetEl: Element): XlsxMergeInfo {
         val start = parseCellRef(parts[0]) ?: return@forEach
         val end = parseCellRef(parts[1]) ?: return@forEach
         if (end.row < start.row || end.col < start.col) return@forEach
-        spans[start] = XlsxMergeSpan(rowSpan = end.row - start.row + 1, colSpan = end.col - start.col + 1)
-        markCoveredCells(start, end, covered)
+        if (start.row >= MAX_SHEET_ROWS || start.col >= MAX_SHEET_COLS) return@forEach
+        val clampedEnd =
+            XlsxCellPosition(
+                row = minOf(end.row, MAX_SHEET_ROWS - 1),
+                col = minOf(end.col, MAX_SHEET_COLS - 1),
+            )
+        spans[start] = XlsxMergeSpan(rowSpan = clampedEnd.row - start.row + 1, colSpan = clampedEnd.col - start.col + 1)
+        markCoveredCells(start, clampedEnd, covered)
     }
     return XlsxMergeInfo(spans, covered)
 }

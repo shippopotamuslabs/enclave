@@ -2,6 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.office
 
 import org.w3c.dom.Element
 
+private const val MAX_DOCX_LIST_LEVEL: Int = 8
+
 private data class DocxRenderContext(
     val entries: Map<String, ByteArray>,
     val rels: Map<String, OoxmlRelationship>,
@@ -60,7 +62,8 @@ private fun appendDocxParagraphOrListItem(
     val numPr = pPr?.let { firstChildElement(it, "numPr") }
     val numId = numPr?.let { firstChildElement(it, "numId") }?.attrValue("val")
     if (numId != null && numId != "0") {
-        val level = numPr.let { firstChildElement(it, "ilvl") }?.attrValue("val")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val level =
+            numPr.let { firstChildElement(it, "ilvl") }?.attrValue("val")?.toIntOrNull()?.coerceIn(0, MAX_DOCX_LIST_LEVEL) ?: 0
         val kind = context.numbering.listKindFor(numId, level)
         syncListStack(listStack, level, kind, out)
         out.append("<li>").append(renderDocxParagraphInner(paragraph, context)).append("</li>")
@@ -134,9 +137,7 @@ private fun appendDocxImage(
         blip?.relationshipIdAttr("embed")
             ?: findFirstDescendant(container, "imagedata")?.relationshipIdAttr("id")
             ?: return
-    val rel = context.rels[relId] ?: return
-    if (rel.isExternal) return
-    val path = resolveZipTarget("word", rel.target) ?: return
+    val path = resolveInternalRelationshipTarget(context.rels, relId, "word") ?: return
     val dataUri = imageDataUri(context.entries, path, context.imageBudget) ?: return
     out.append("<img src=\"").append(dataUri).append("\" alt=\"Embedded image\">")
 }

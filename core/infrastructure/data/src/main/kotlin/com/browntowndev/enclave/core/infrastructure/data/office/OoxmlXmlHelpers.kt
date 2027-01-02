@@ -95,3 +95,14 @@ internal fun isToggleEnabled(element: Element): Boolean {
     val raw = element.attrValue("val")?.lowercase() ?: return true
     return raw != "0" && raw != "false" && raw != "none"
 }
+
+/** Resolves an internal-only relationship [relId] against [baseDir], rejecting external or escaping targets. */
+internal fun resolveInternalRelationshipTarget(
+    rels: Map<String, OoxmlRelationship>,
+    relId: String,
+    baseDir: String,
+): String? {
+    val rel = rels[relId] ?: return null
+    if (rel.isExternal) return null
+    return resolveZipTarget(baseDir, rel.target)
+}

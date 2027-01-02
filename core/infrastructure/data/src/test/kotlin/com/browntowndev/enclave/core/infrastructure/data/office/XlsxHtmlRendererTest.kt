@@ -91,5 +91,44 @@ class XlsxHtmlRendererTest {
         assertEquals(XlsxCellPosition(row = 11, col = 27), parseCellRef("AB12"))
         assertEquals("1904-01-01", formatExcelSerialDate("0", use1904 = true))
         assertEquals("1900-01-01", formatExcelSerialDate("1", use1904 = false))
+        assertEquals("1e15", formatExcelSerialDate("1e15", use1904 = false))
+        assertEquals(null, parseCellRef("ZZZZZZZZZZ1"))
+    }
+
+    @Test
+    fun `clamps oversized mergeCell ranges and out-of-range cell refs safely`() {
+        val entries =
+            textEntries(
+                "xl/workbook.xml" to
+                    """
+                    <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+                              xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+                      <sheets><sheet name="Big" sheetId="1" r:id="rId1"/></sheets>
+                    </workbook>
+                    """.trimIndent(),
+                "xl/_rels/workbook.xml.rels" to
+                    """
+                    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+                      <Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/>
+                    </Relationships>
+                    """.trimIndent(),
+                "xl/worksheets/sheet1.xml" to
+                    """
+                    <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+                      <sheetData>
+                        <row r="1">
+                          <c r="A1" t="inlineStr"><is><t>Top</t></is></c>
+                          <c r="A1048576" t="inlineStr"><is><t>Far</t></is></c>
+                        </row>
+                      </sheetData>
+                      <mergeCells><mergeCell ref="A1:XFD1048576"/></mergeCells>
+                    </worksheet>
+                    """.trimIndent(),
+            )
+
+        val html = requireNotNull(renderXlsxToHtml(entries))
+        assertTrue(html.contains("Top"))
+        assertFalse(html.contains("Far"))
+        assertTrue(html.contains("Enclave shows the first $MAX_SHEET_ROWS rows and $MAX_SHEET_COLS columns."))
     }
 }

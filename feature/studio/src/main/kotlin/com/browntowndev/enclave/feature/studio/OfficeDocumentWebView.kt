@@ -15,7 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.viewinterop.AndroidView
+import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import java.io.ByteArrayInputStream
 import java.util.Locale
@@ -123,3 +125,19 @@ internal fun OfficeDocumentWebView(
 }
 
 private fun Color.toCssHex(): String = String.format(Locale.US, "#%06X", RGB_MASK and toArgb())
+
+@Preview(name = "OfficeDocumentWebView Tonal Light", showBackground = true)
+@Composable
+private fun OfficeDocumentWebViewLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        OfficeDocumentWebView(htmlText = "<!DOCTYPE html><html><head></head><body><p>Preview</p></body></html>")
+    }
+}
+
+@Preview(name = "OfficeDocumentWebView Tonal Dark", showBackground = true)
+@Composable
+private fun OfficeDocumentWebViewDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        OfficeDocumentWebView(htmlText = "<!DOCTYPE html><html><head></head><body><p>Preview</p></body></html>")
+    }
+}

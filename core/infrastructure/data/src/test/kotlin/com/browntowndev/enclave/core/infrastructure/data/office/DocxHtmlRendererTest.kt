@@ -64,7 +64,7 @@ class DocxHtmlRendererTest {
 
         val html = requireNotNull(renderDocxToHtml(entries))
         assertTrue(html.contains("<h2>Summary</h2>"))
-        assertTrue(html.contains("<strong>Styled</strong>") || html.contains("Styled"))
+        assertTrue(html.contains("<s><u><em><strong>Styled</strong></em></u></s>"))
         assertTrue(html.contains("color:#112233"))
         assertTrue(html.contains("background-color:#FEF08A"))
         assertTrue(html.contains("<sup>2</sup>"))

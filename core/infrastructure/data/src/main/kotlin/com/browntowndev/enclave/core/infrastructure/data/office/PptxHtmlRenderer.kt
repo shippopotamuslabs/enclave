@@ -2,6 +2,8 @@ package com.browntowndev.enclave.core.infrastructure.data.office
 
 import org.w3c.dom.Element
 
+private const val MAX_GROUP_DEPTH: Int = 16
+
 private data class PptxSlideRenderContext(
     val entries: Map<String, ByteArray>,
     val rels: Map<String, OoxmlRelationship>,
@@ -38,9 +40,7 @@ private fun resolveOrderedSlidePaths(
     val sldIdLst = firstChildElement(presentationRoot, "sldIdLst") ?: return emptyList()
     return childElements(sldIdLst, "sldId").mapNotNull { sldId ->
         val relId = sldId.relationshipIdAttr("id") ?: return@mapNotNull null
-        val rel = rels[relId] ?: return@mapNotNull null
-        if (rel.isExternal) return@mapNotNull null
-        resolveZipTarget("ppt", rel.target)
+        resolveInternalRelationshipTarget(rels, relId, "ppt")
     }
 }
 
@@ -78,13 +78,15 @@ private fun renderSlideChildren(
     container: Element,
     context: PptxSlideRenderContext,
     out: StringBuilder,
+    depth: Int = 0,
 ) {
+    if (depth > MAX_GROUP_DEPTH) return
     childElements(container).forEach { child ->
         when (child.xmlLocalName()) {
             "sp" -> appendShapeText(child, out)
             "pic" -> appendSlideImage(child, context, out)
             "graphicFrame" -> findFirstDescendant(child, "tbl")?.let { out.append(renderSlideTable(it, ::renderDrawingParagraphInner)) }
-            "grpSp" -> renderSlideChildren(child, context, out)
+            "grpSp" -> renderSlideChildren(child, context, out, depth + 1)
         }
     }
 }
@@ -160,9 +162,7 @@ private fun appendSlideImage(
     out: StringBuilder,
 ) {
     val relId = findFirstDescendant(pic, "blip")?.relationshipIdAttr("embed") ?: return
-    val rel = context.rels[relId] ?: return
-    if (rel.isExternal) return
-    val path = resolveZipTarget("ppt/slides", rel.target) ?: return
+    val path = resolveInternalRelationshipTarget(context.rels, relId, "ppt/slides") ?: return
     val dataUri = imageDataUri(context.entries, path, context.imageBudget) ?: return
     out.append("<img src=\"").append(dataUri).append("\" alt=\"Slide image\">")
 }

@@ -2,9 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.data.office
 
 import org.w3c.dom.Element
 
-private const val MAX_SHEET_ROWS: Int = 2_000
-private const val MAX_SHEET_COLS: Int = 100
-
 private data class XlsxSheetInfo(
     val name: String,
     val path: String,
@@ -48,7 +45,14 @@ internal fun renderXlsxToHtml(entries: Map<String, ByteArray>): String? {
             dateStyleIndices = parseXlsxDateStyleIndices(entries["xl/styles.xml"]),
             use1904 = use1904,
         )
-    val tabCss = buildSheetTabCss(sheets.size)
+    val tabCss =
+        buildString {
+            for (index in sheets.indices) {
+                append("#xlsx-tab-$index:checked~.xlsx-tabs label[for=\"xlsx-tab-$index\"]{")
+                append("background:var(--enclave-accent);color:#FFFFFF;border-color:var(--enclave-accent);}")
+                append("#xlsx-tab-$index:checked~.xlsx-panels .xlsx-panel-$index{display:block;}")
+            }
+        }
     val bodyHtml = buildSheetTabsHtml(sheets, context)
     return wrapOfficeHtmlDocument(title = "Workbook", extraCss = XLSX_CSS + tabCss, bodyHtml = bodyHtml)
 }
@@ -62,22 +66,11 @@ private fun parseWorkbookSheets(
         val state = sheetEl.attrValue("state")?.lowercase()
         if (state == "hidden" || state == "veryhidden") return@mapNotNull null
         val relId = sheetEl.relationshipIdAttr("id") ?: return@mapNotNull null
-        val rel = rels[relId] ?: return@mapNotNull null
-        if (rel.isExternal) return@mapNotNull null
-        val path = resolveZipTarget("xl", rel.target) ?: return@mapNotNull null
+        val path = resolveInternalRelationshipTarget(rels, relId, "xl") ?: return@mapNotNull null
         val name = sheetEl.attrValue("name").orEmpty().ifBlank { "Sheet" }
         XlsxSheetInfo(name = name, path = path)
     }
 }
-
-private fun buildSheetTabCss(sheetCount: Int): String =
-    buildString {
-        for (index in 0 until sheetCount) {
-            append("#xlsx-tab-$index:checked~.xlsx-tabs label[for=\"xlsx-tab-$index\"]{")
-            append("background:var(--enclave-accent);color:#FFFFFF;border-color:var(--enclave-accent);}")
-            append("#xlsx-tab-$index:checked~.xlsx-panels .xlsx-panel-$index{display:block;}")
-        }
-    }
 
 private fun buildSheetTabsHtml(
     sheets: List<XlsxSheetInfo>,
@@ -146,22 +139,36 @@ private fun readWorksheetRow(
     acc: SheetGridAccumulator,
 ) {
     val rowNumber = rowEl.attrValue("r")?.toIntOrNull()?.minus(1) ?: fallbackRowIdx
-    if (rowNumber >= MAX_SHEET_ROWS) {
-        acc.rowsTruncated = true
+    if (rowNumber !in 0 until MAX_SHEET_ROWS) {
+        if (rowNumber >= MAX_SHEET_ROWS) acc.rowsTruncated = true
         return
     }
     childElements(rowEl, "c").forEachIndexed { colIdx, cellEl ->
-        val pos = parseCellRef(cellEl.attrValue("r")) ?: XlsxCellPosition(rowNumber, colIdx)
-        if (pos.col >= MAX_SHEET_COLS) {
-            acc.colsTruncated = true
-            return@forEachIndexed
-        }
-        val text = readCellValue(cellEl, context)
-        if (text.isNotEmpty()) {
-            acc.cells[pos] = text
-            acc.maxRow = maxOf(acc.maxRow, pos.row)
-            acc.maxCol = maxOf(acc.maxCol, pos.col)
-        }
+        recordWorksheetCell(cellEl, rowNumber, colIdx, context, acc)
+    }
+}
+
+private fun recordWorksheetCell(
+    cellEl: Element,
+    rowNumber: Int,
+    colIdx: Int,
+    context: XlsxRenderContext,
+    acc: SheetGridAccumulator,
+) {
+    val pos = parseCellRef(cellEl.attrValue("r")) ?: XlsxCellPosition(rowNumber, colIdx)
+    if (pos.row !in 0 until MAX_SHEET_ROWS) {
+        if (pos.row >= MAX_SHEET_ROWS) acc.rowsTruncated = true
+        return
+    }
+    if (pos.col !in 0 until MAX_SHEET_COLS) {
+        if (pos.col >= MAX_SHEET_COLS) acc.colsTruncated = true
+        return
+    }
+    val text = readCellValue(cellEl, context)
+    if (text.isNotEmpty()) {
+        acc.cells[pos] = text
+        acc.maxRow = maxOf(acc.maxRow, pos.row)
+        acc.maxCol = maxOf(acc.maxCol, pos.col)
     }
 }
 
@@ -196,7 +203,7 @@ private fun buildWorksheetTableHtml(grid: XlsxSheetGrid): String =
         for (r in 0..grid.maxRow) appendWorksheetRowHtml(r, grid, this)
         append("</tbody></table></div>")
         if (grid.rowsTruncated || grid.colsTruncated) {
-            append("<p class=\"truncation-note\">Large sheet truncated to $MAX_SHEET_ROWS rows by $MAX_SHEET_COLS columns.</p>")
+            append("<p class=\"truncation-note\">Enclave shows the first $MAX_SHEET_ROWS rows and $MAX_SHEET_COLS columns.</p>")
         }
     }
 
