@@ -6,6 +6,7 @@ import com.browntowndev.enclave.core.infrastructure.data.local.CacChatBindingDao
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.AfterEach
@@ -87,15 +88,18 @@ class CacChatBindingStoreTest {
         runTest {
             val expected =
                 binding().copy(
-                    replacesItemId = "item-9",
-                    currentStateJson = """{"done":true}""",
-                    schemaJson = """{"version":1,"keys":{}}""",
-                    livingDocumentTitle = "Living Budget",
+                    livingDocumentEditContext =
+                        LivingDocumentEditContext(
+                            replacesItemId = "item-9",
+                            currentStateJson = """{"done":true}""",
+                            schemaJson = """{"version":1,"keys":{}}""",
+                            title = "Living Budget",
+                        ),
                 )
             store.upsert(expected)
 
             assertEquals(expected, store.get("chat-1"))
-            assertEquals("Living Budget", store.get("chat-1")!!.livingDocumentEditContext()!!.title)
+            assertEquals("Living Budget", store.get("chat-1")!!.livingDocumentEditContext!!.title)
         }
 
     @Test

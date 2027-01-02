@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
@@ -110,10 +111,7 @@ class CacSessionLifecycleServiceTest {
         environment: String = "stratum",
         pendingStop: Boolean = false,
         daemonUrl: String = NORMALIZED_DAEMON_URL,
-        replacesItemId: String? = null,
-        currentStateJson: String? = null,
-        schemaJson: String? = null,
-        livingDocumentTitle: String? = null,
+        livingDocumentEditContext: LivingDocumentEditContext? = null,
     ) {
         store.upsert(
             CacChatBinding(
@@ -126,10 +124,7 @@ class CacSessionLifecycleServiceTest {
                 createdAtEpochMs = TEST_NOW,
                 updatedAtEpochMs = TEST_NOW,
                 pendingStop = pendingStop,
-                replacesItemId = replacesItemId,
-                currentStateJson = currentStateJson,
-                schemaJson = schemaJson,
-                livingDocumentTitle = livingDocumentTitle,
+                livingDocumentEditContext = livingDocumentEditContext,
             ),
         )
     }
@@ -634,7 +629,7 @@ class CacSessionLifecycleServiceTest {
                 com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_TEXT,
                 written,
             )
-            assertNull(store.stored("chat-1")!!.replacesItemId)
+            assertNull(store.stored("chat-1")!!.livingDocumentEditContext)
         }
 
     @Test
@@ -790,10 +785,7 @@ class CacSessionLifecycleServiceTest {
             // ENC-1480 acceptance 1: the context persisted at bind carried
             // the heal (no process-local snapshot, no re-resolution).
             val stored = store.stored("chat-1")!!
-            assertEquals("item-9", stored.replacesItemId)
-            assertEquals("""{"done":true}""", stored.currentStateJson)
-            assertEquals("""{"version":1,"keys":{}}""", stored.schemaJson)
-            assertEquals("Living Budget", stored.livingDocumentTitle)
+            assertEquals(context, stored.livingDocumentEditContext)
             val written = writtenContract(binding.sessionId)
             assertTrue(written.contains("replaces_item_id: item-9"), written)
             assertTrue(written.contains("""{"done":true}"""))
@@ -805,10 +797,13 @@ class CacSessionLifecycleServiceTest {
     fun `reattach heal writes the edit context persisted on the binding`() =
         runTest {
             seedBinding(
-                replacesItemId = "living-doc",
-                currentStateJson = """{"balance":10}""",
-                schemaJson = """{"version":1,"keys":{}}""",
-                livingDocumentTitle = "Living Budget",
+                livingDocumentEditContext =
+                    LivingDocumentEditContext(
+                        replacesItemId = "living-doc",
+                        currentStateJson = """{"balance":10}""",
+                        schemaJson = """{"version":1,"keys":{}}""",
+                        title = "Living Budget",
+                    ),
             )
             seedDaemonState()
 

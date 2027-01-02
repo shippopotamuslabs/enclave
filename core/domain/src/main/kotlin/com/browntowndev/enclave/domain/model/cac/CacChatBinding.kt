@@ -43,24 +43,11 @@ data class CacChatBinding(
      * Living-document edit context captured at bind time (ENC-1480, schema
      * v21): the one stored home every contract write reads, so a heal after
      * the provisioning window or process death still writes the replaces
-     * section. Nulls for a non-edit chat (a brand-new document); existing
+     * section. Null for a non-edit chat (a brand-new document); existing
      * rows migrate with nulls.
      */
-    val replacesItemId: String? = null,
-    val currentStateJson: String? = null,
-    val schemaJson: String? = null,
-    val livingDocumentTitle: String? = null,
+    val livingDocumentEditContext: LivingDocumentEditContext? = null,
 ) {
-    /** The bind-time [LivingDocumentEditContext], or null for a non-edit chat. */
-    fun livingDocumentEditContext(): LivingDocumentEditContext? =
-        replacesItemId?.takeIf { it.isNotBlank() }?.let { itemId ->
-            LivingDocumentEditContext(
-                replacesItemId = itemId,
-                currentStateJson = currentStateJson,
-                schemaJson = schemaJson,
-                title = livingDocumentTitle.orEmpty(),
-            )
-        }
 
     /**
      * Copy refreshed from a folded daemon [state]: status and placement are

@@ -139,15 +139,12 @@ class CacSessionLifecycleService
                     // ENC-1480: persist the edit context on the binding row
                     // (the one stored home); every contract write below and
                     // every later heal reads it back from the binding.
-                    replacesItemId = livingDocumentContext?.replacesItemId,
-                    currentStateJson = livingDocumentContext?.currentStateJson,
-                    schemaJson = livingDocumentContext?.schemaJson,
-                    livingDocumentTitle = livingDocumentContext?.title,
+                    livingDocumentEditContext = livingDocumentContext,
                 )
             bindingStore.upsert(binding)
             val ready = provisioningPoller.poll(binding)
             if (ready.status == CacSessionStatus.RUNNING && !ready.pendingStop) {
-                contractWriter.write(ready.sessionId, ready.livingDocumentEditContext())
+                contractWriter.write(ready.sessionId, ready.livingDocumentEditContext)
             }
             return ready
         }
@@ -173,7 +170,7 @@ class CacSessionLifecycleService
             } else if (refreshed.status == CacSessionStatus.RUNNING && !refreshed.pendingStop) {
                 // Heal a contract write missed at bind time (ENC-1094), with
                 // the edit context persisted on the binding (ENC-1480).
-                contractWriter.write(refreshed.sessionId, refreshed.livingDocumentEditContext())
+                contractWriter.write(refreshed.sessionId, refreshed.livingDocumentEditContext)
             }
             return outcomeFor(refreshed, state)
         }
@@ -241,7 +238,7 @@ class CacSessionLifecycleService
                 // Provisioning just completed: deliver the contract now
                 // (ENC-1094), with the edit context persisted on the
                 // binding at createAndBind (ENC-1480).
-                contractWriter.write(updated.sessionId, updated.livingDocumentEditContext())
+                contractWriter.write(updated.sessionId, updated.livingDocumentEditContext)
             }
             return updated
         }
