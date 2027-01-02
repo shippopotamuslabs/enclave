@@ -162,7 +162,6 @@ type GatewayBranchState =
     | {
           branch: 'byok';
           provider: ChatCompletionsByokProviderId;
-          /** Wire surface chosen once at resolution; never re-routed. */
           adapterKind: 'chat-completions' | 'responses';
           record: ByokVaultCredentialRecord;
           originalModel: string;
@@ -509,9 +508,6 @@ async function resolveByokBranch(params: {
                 ...spec.fixedHeaders,
                 ...byokAuthHeader(provider as ByokProviderId, apiKey),
                 'Content-Type': 'application/json',
-                // Session-affinity header: Responses mode on the openai
-                // provider only (the allowlist), sanitized by the
-                // adapter helper; absent or invalid threadId sends none.
                 ...(adapterKind === 'responses'
                     ? buildResponsesSessionHeaders(params.serverRequest)
                     : {}),

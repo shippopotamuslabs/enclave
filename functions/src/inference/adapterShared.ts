@@ -6,41 +6,16 @@ import {
 import { nonNegativeFiniteNumber } from './byokShared';
 import { cachedTokensFromUsage } from './upstreamForwarding';
 
-/**
- * Shared adapter plumbing (ENC-1501 chomp): the upstream SSE stream
- * pump, usage normalization, and message-text helpers used by both
- * wire adapters. Each adapter keeps its own parser, terminal rules,
- * and usage/finish logic; only the transport and the field-name
- * plumbing live here, so the two adapters cannot drift apart on
- * abort handling, redaction boundaries, or token counting.
- */
-
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-// --- Upstream SSE pump ---
-
-/** Hooks an adapter parser supplies to the shared pump. */
 export interface UpstreamSsePumpHooks {
-    /** Decodes one text chunk into normalized events (may set the error state). */
     feed: (text: string) => ServerTurnStreamEvent[];
-    /** Drains any unterminated tail line at end of stream. */
     flush: () => ServerTurnStreamEvent[];
-    /** True once the parser has latched a terminal in-stream error. */
     errored: () => boolean;
 }
 
-/**
- * Pumps one upstream SSE body through an adapter parser: reads each
- * chunk (raced against the abort signal so a disconnect wakes a
- * blocked read even when the transport ignores the signal), yields
- * the parser's events, stops as soon as the parser latches an
- * in-stream error, then feeds the decoder tail and the parser flush.
- * The reader is cancelled on every exit. AbortSignal failures throw;
- * the owning adapter decides the terminal error event, which is why
- * pump completion after `errored()` is silent here.
- */
 export async function* pumpUpstreamSse(
     body: ReadableStream<Uint8Array>,
     signal: AbortSignal | undefined,
@@ -48,6 +23,7 @@ export async function* pumpUpstreamSse(
 ): AsyncIterable<ServerTurnStreamEvent> {
     const reader = body.getReader();
     const decoder = new TextDecoder();
+    // Race each read so disconnect wakes it even when transport ignores abort.
     const readChunk = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
         if (!signal) {
             return reader.read();
@@ -107,20 +83,10 @@ export async function* pumpUpstreamSse(
         try {
             await reader.cancel();
         } catch {
-            // Reader already settled; cancellation is best-effort.
         }
     }
 }
 
-// --- Usage normalization ---
-
-/**
- * Ordered raw-field candidates per adapter dialect. ChatCompletions
- * reads `prompt_tokens`/`completion_tokens` first; Responses reads
- * `input_tokens`/`output_tokens` first. Reasoning details follow the
- * same primary-first order. Cached tokens go through
- * `cachedTokensFromUsage`, which already accepts both detail shapes.
- */
 export interface UpstreamUsageKeyOrders {
     input: readonly string[];
     output: readonly string[];
@@ -185,9 +151,6 @@ export function normalizeUpstreamUsage(
     };
 }
 
-// --- Message text helpers ---
-
-/** The plain text of a message: its content, else its joined text parts. */
 export function plainMessageText(message: ServerTurnMessage): string {
     if (message.content) {
         return message.content;
@@ -201,7 +164,6 @@ export function plainMessageText(message: ServerTurnMessage): string {
     return '';
 }
 
-/** The wire URL for an image part: its URL, else a `data:` URL from its bytes. */
 export function imagePartUrl(
     part: Extract<ServerTurnContentPart, { type: 'image' }>,
 ): string {

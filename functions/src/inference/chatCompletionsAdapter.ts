@@ -19,8 +19,6 @@ import {
     UpstreamUsageKeyOrders,
 } from './adapterShared';
 
-// Compat re-exports (ENC-1501 chomp): the canonical home is now
-// gatewayBoundary beside GatewayProviderAdapter.
 export { GatewayUpstreamHttpError };
 export type { GatewayUpstreamAttempt };
 
@@ -197,7 +195,6 @@ function normalizeFinishReason(raw: string | undefined): EnclaveFinishReason {
     }
 }
 
-/** ChatCompletions dialect order: prompt/completion fields win. */
 const CHAT_COMPLETIONS_USAGE_KEYS: UpstreamUsageKeyOrders = {
     input: ['prompt_tokens', 'input_tokens'],
     output: ['completion_tokens', 'output_tokens'],

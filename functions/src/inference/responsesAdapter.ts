@@ -19,65 +19,9 @@ import {
     UpstreamUsageKeyOrders,
 } from './adapterShared';
 
-/**
- * Responses wire adapter (ENC-1501): builds the OpenAI Responses
- * request body from internal models and normalizes upstream Responses
- * SSE events back into internal stream events. Same call contract as
- * the ChatCompletions adapter (`{response, redact}` attempts, one
- * `GatewayUpstreamHttpError` class) so the gateway handler picks the
- * adapter by deterministic routing and never falls back between them.
- *
- * Wire decisions, from the pre-ENC-1165 Android implementation
- * (`OpenAiRequestMapper`, `AgentLoopOpenAiResponseMapper`,
- * `ResponsesInputMessageSupport`, `ReasoningMapper`):
- *
- * - `systemPrompt` becomes `instructions`; system-role messages stay
- *   in `input` as system items (the historical mapper collapsed
- *   system messages into `instructions`; the gateway keeps the two
- *   surfaces distinct so routing stays visible in tests).
- * - User/system text parts are `input_text`; assistant text parts are
- *   `output_text` (the only text part type the API accepts for
- *   assistant history; the historical SDK path used a plain-string
- *   easy message for the same reason).
- * - Assistant tool calls replay as `function_call` items after the
- *   assistant message item; tool messages replay as
- *   `function_call_output` items (blank output becomes `{}`).
- * - Replayed `reasoningContent` becomes a synthetic `reasoning` item
- *   with one `summary_text` part, only when the request sets
- *   `includeReasoningContent` (mirrors the ChatCompletions
- *   `reasoning_content` gate). The historical Responses path never
- *   replayed reasoning; the gateway emits it only on explicit opt-in.
- * - `reasoningEffort` becomes `reasoning: {effort, summary:'concise'}`
- *   (historical `ReasoningMapper.toSdkReasoning`); `topK` has no
- *   Responses field and is omitted; `maxTokens` becomes
- *   `max_output_tokens`; tool `strict` is omitted (absent) because
- *   gateway tool schemas are arbitrary user JSON, not guaranteed
- *   strict-compatible.
- * - The volatile sidecar is prepended to the last live user message,
- *   mirroring the ChatCompletions adapter (and the Android
- *   `VolatileTurnContextWireSupport` prepend).
- *
- * Stream normalization decisions:
- *
- * - `response.completed` finishes `stop`, or `tool_use` when any
- *   function call was registered; `response.incomplete` with reason
- *   `max_output_tokens` finishes `max_tokens` (with usage, mirroring
- *   the historical incomplete handler); any other incomplete reason,
- *   `response.failed`, and `response.error` are terminal error
- *   events with a generic redacted message (provider text never
- *   surfaces). A stream that ends without a terminal event is a
- *   truncated-stream error, mirroring the ChatCompletions fix.
- * - Function-call finals emit once: at `response.output_item.done`
- *   when seen, else at the terminal event. The historical
- *   done-event text reconciliation (novel-suffix replay) is dropped;
- *   deltas are canonical, as in the ChatCompletions adapter.
- */
-
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-
-// --- Responses request body ---
 
 function wireContentPart(
     part: ServerTurnContentPart,
@@ -116,12 +60,6 @@ function wireMessageContent(
     return parts;
 }
 
-/**
- * Builds the OpenAI Responses body from internal models only.
- * `systemPrompt` becomes `instructions`; the volatile sidecar is
- * prepended to the last live user message, falling back to an
- * appended user item when no user message exists.
- */
 export function buildResponsesBody(
     request: ServerTurnRequest,
 ): Record<string, unknown> {
@@ -204,7 +142,6 @@ export function buildResponsesBody(
     if (sampling.topP !== undefined) {
         body.top_p = sampling.topP;
     }
-    // No `top_k` field exists in the Responses API; `topK` is omitted.
     if (sampling.maxTokens !== undefined) {
         body.max_output_tokens = sampling.maxTokens;
     }
@@ -230,24 +167,12 @@ export function buildResponsesBody(
     return body;
 }
 
-// --- Session header (ENC-1501) ---
-
-/** Upstream session-affinity header, sent only on the OpenAI Responses route. */
 export const RESPONSES_SESSION_HEADER = 'x-opencode-session';
 
 const MAX_THREAD_ID_CHARS = 256;
-// Thread ids are opaque upstream session keys (chat ids, UUIDs, opencode
-// session ids). Anything outside this charset — whitespace, CR/LF, control
-// characters, quotes — can never become a header value: fail closed to no
-// header instead of sanitizing, so a crafted value cannot inject headers.
+// Thread ids outside this charset never become a header value.
 const THREAD_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
 
-/**
- * The session header for a Responses turn, or no header when the
- * request carries no usable `threadId`. The gateway calls this only
- * for the `openai` provider in Responses mode (the allowlist); the
- * sanitization itself lives here with the wire translation.
- */
 export function buildResponsesSessionHeaders(
     request: Pick<ServerTurnRequest, 'threadId'>,
 ): Record<string, string> {
@@ -263,11 +188,8 @@ export function buildResponsesSessionHeaders(
     return { [RESPONSES_SESSION_HEADER]: threadId };
 }
 
-// --- Responses SSE parsing ---
-
 const IN_STREAM_ERROR_MESSAGE = 'Upstream provider error.';
 
-/** Responses dialect order: input/output fields win. */
 const RESPONSES_USAGE_KEYS: UpstreamUsageKeyOrders = {
     input: ['input_tokens', 'prompt_tokens'],
     output: ['output_tokens', 'completion_tokens'],
@@ -275,9 +197,7 @@ const RESPONSES_USAGE_KEYS: UpstreamUsageKeyOrders = {
 };
 
 interface TrackedFunctionCall {
-    /** Provider `call_id`; the downstream tool-call id. */
     id?: string;
-    /** Provider output-item id (`item.id`), not sent downstream. */
     itemId?: string;
     name?: string;
     arguments: string;
@@ -288,14 +208,7 @@ type TerminalKind = 'completed' | 'incomplete_max';
 
 class ResponsesSseParser {
     private readonly lines = new SseLineFeed();
-    /** Tracked calls keyed by tool-call ordinal (0-based among function calls). */
     private readonly calls = new Map<number, TrackedFunctionCall>();
-    /**
-     * Responses `output_index` counts every output item (reasoning,
-     * message, function call). Downstream tool-call indexes are
-     * ordinals among function calls only, so each function-call
-     * output_index maps to its ordinal on first sight.
-     */
     private readonly ordinalByOutputIndex = new Map<number, number>();
     private readonly ordinalByItemId = new Map<string, number>();
     resolvedModelId: string | undefined;
@@ -346,7 +259,6 @@ class ResponsesSseParser {
         return tracked;
     }
 
-    /** Extracts the tracked-call fields from one raw function_call item. */
     private functionCallFields(item: Record<string, unknown>): {
         id?: string;
         itemId?: string;
@@ -363,12 +275,6 @@ class ResponsesSseParser {
         };
     }
 
-    /**
-     * Maps a Responses output_index (or, failing that, an item id) to
-     * the tool-call ordinal downstream events carry. A new
-     * output_index takes the next ordinal; the caller registers the
-     * call immediately, keeping ordinals contiguous from 0.
-     */
     private resolveOrdinal(outputIndex: unknown, itemId: unknown): number {
         if (typeof outputIndex === 'number' && Number.isFinite(outputIndex)) {
             const key = Math.floor(outputIndex);
@@ -417,11 +323,6 @@ class ResponsesSseParser {
         if (isRecord(response.usage)) {
             this.usageRaw = response.usage;
         }
-        // Register calls seen only in the terminal output array (a
-        // completed response with no streamed item events). Array
-        // position is the Responses output_index; the emittedFinal
-        // guard in finalizePendingCalls prevents duplicates for
-        // calls already finalized at output_item.done.
         if (Array.isArray(response.output)) {
             response.output.forEach((rawItem, outputIndex) => {
                 if (!isRecord(rawItem) || rawItem.type !== 'function_call') {
@@ -568,8 +469,6 @@ class ResponsesSseParser {
             case 'response.failed':
             case 'response.error':
             case 'error':
-                // Provider error text never surfaces downstream; the
-                // adapter emits the generic message (redacted).
                 this.inStreamError = true;
                 return [];
             default:
@@ -578,30 +477,12 @@ class ResponsesSseParser {
     }
 }
 
-// --- Responses adapter ---
-
 export interface ResponsesAdapterConfig {
-    /** Performs the upstream POST and returns the attempt with its redactor. */
     callUpstream: (serializedBody: string, signal?: AbortSignal) => Promise<GatewayUpstreamAttempt>;
-    /** Error code for in-stream error chunks. */
     inStreamErrorCode: GatewayErrorCode;
-    /**
-     * Prebuilt wire body for this single turn. The gateway resolves
-     * the body per turn; tests may pin one.
-     */
     preparedBody?: Record<string, unknown>;
 }
 
-/**
- * Responses adapter (ENC-1501): internal models in, normalized
- * stream events out. A non-2xx upstream response throws
- * `GatewayUpstreamHttpError` carrying the unconsumed response so the
- * handler can apply the frozen JSON error taxonomy; in-stream
- * failures yield a terminal `error` event instead. There is no
- * fallback to Chat Completions here or in the gateway: routing is
- * deterministic per credential, and every upstream status is a
- * single-attempt classified error.
- */
 export function createResponsesAdapter(
     config: ResponsesAdapterConfig,
 ): GatewayProviderAdapter {

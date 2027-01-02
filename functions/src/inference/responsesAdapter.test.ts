@@ -14,7 +14,6 @@ import {
 } from './gatewayBoundary';
 import { jsonResponse, sseResponse } from './httpTestFakes';
 
-/** Wraps a Response in the attempt shape the adapter config expects. */
 function attempt(response: Response): GatewayUpstreamAttempt {
     return { response, redact: (text) => text };
 }
@@ -221,8 +220,6 @@ describe('Responses adapter body (ENC-1501)', () => {
     });
 
     it('emits no empty assistant message for a tool-calls-only turn', () => {
-        // Literal server request: the boundary parser rejects a blank tool
-        // message, but the adapter stays total over internal models.
         const literal: ServerTurnRequest = {
             model: 'gpt-5',
             messages: [

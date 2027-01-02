@@ -926,14 +926,12 @@ describe('inferenceGateway OpenAI Responses routing (ENC-1501)', () => {
     });
 
     it('joins a custom base URL to /v1/responses in responses mode', async () => {
-        const pinnedCalls: { url: string; addresses: readonly string[] }[] = [];
+        const pinnedCalls: { url: string; addresses: readonly string[] | undefined }[] = [];
         const harness = makeDeps({
-            resolveCustomBaseUrl: async () => ({
-                normalized: 'https://api.custom-proxy.com/v1',
-                addresses: ['93.184.216.34'],
-            }),
-            pinnedFetch: async (url, _init, addresses) => {
-                pinnedCalls.push({ url, addresses });
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix, _init) => {
+                pinnedCalls.push({ url: `${base.url}${pathSuffix}`, addresses: base.addresses });
                 return responsesSse();
             },
         });
@@ -951,12 +949,10 @@ describe('inferenceGateway OpenAI Responses routing (ENC-1501)', () => {
     it('joins a custom base URL to /v1/chat/completions in chat_completions mode', async () => {
         const pinnedUrls: string[] = [];
         const harness = makeDeps({
-            resolveCustomBaseUrl: async () => ({
-                normalized: 'https://api.custom-proxy.com/v1',
-                addresses: ['93.184.216.34'],
-            }),
-            pinnedFetch: async (url) => {
-                pinnedUrls.push(url);
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix) => {
+                pinnedUrls.push(`${base.url}${pathSuffix}`);
                 return sseResponse([
                     { choices: [{ delta: { content: 'via custom cc' }, finish_reason: 'stop' }] },
                     '[DONE]',
