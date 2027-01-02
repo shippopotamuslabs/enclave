@@ -5,8 +5,14 @@ import {
     createChatCompletionsAdapter,
     GatewayUpstreamAttempt,
     GatewayUpstreamHttpError,
-    normalizeUpstreamUsage,
 } from './chatCompletionsAdapter';
+import { normalizeUpstreamUsage } from './adapterShared';
+
+const CHAT_USAGE_KEYS = {
+    input: ['prompt_tokens', 'input_tokens'],
+    output: ['completion_tokens', 'output_tokens'],
+    reasoningDetails: ['completion_tokens_details', 'output_tokens_details'],
+};
 import { parseEnclaveTurnRequestOrThrow, toServerTurnRequest } from './gatewayBoundary';
 import { jsonResponse, sseResponse } from './httpTestFakes';
 
@@ -347,10 +353,10 @@ describe('ChatCompletions adapter truncated streams (ENC-1500 chomp)', () => {
     });
 
     it('keeps missing usage counts undefined and ignores empty usage chunks', async () => {
-        expect(normalizeUpstreamUsage({ prompt_tokens: 10 })).to.deep.equal({ inputTokens: 10 });
-        expect(normalizeUpstreamUsage({ completion_tokens: 5 })).to.deep.equal({ outputTokens: 5 });
-        expect(normalizeUpstreamUsage({})).to.equal(undefined);
-        expect(normalizeUpstreamUsage({ prompt_tokens: '10' })).to.equal(undefined);
+        expect(normalizeUpstreamUsage({ prompt_tokens: 10 }, CHAT_USAGE_KEYS)).to.deep.equal({ inputTokens: 10 });
+        expect(normalizeUpstreamUsage({ completion_tokens: 5 }, CHAT_USAGE_KEYS)).to.deep.equal({ outputTokens: 5 });
+        expect(normalizeUpstreamUsage({}, CHAT_USAGE_KEYS)).to.equal(undefined);
+        expect(normalizeUpstreamUsage({ prompt_tokens: '10' }, CHAT_USAGE_KEYS)).to.equal(undefined);
 
         const adapter = createChatCompletionsAdapter({
             callUpstream: async () =>

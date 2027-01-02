@@ -513,4 +513,84 @@ describe('Responses adapter stream (ENC-1501)', () => {
         expect(caught).to.be.instanceOf(GatewayUpstreamHttpError);
         expect((caught as GatewayUpstreamHttpError).response.status).to.equal(404);
     });
+
+    it('emits tool calls seen only in the completed output array (ENC-1501 chomp)', async () => {
+        const adapter = createResponsesAdapter({
+            callUpstream: async () => attempt(sseResponse([
+                    {
+                        type: 'response.completed',
+                        response: {
+                            model: 'gpt-5',
+                            status: 'completed',
+                            output: [
+                                { id: 'fc-1', type: 'function_call', call_id: 'call-1', name: 'web_search', arguments: '{"q":"cats"}' },
+                            ],
+                            usage: { input_tokens: 10, output_tokens: 5 },
+                        },
+                    },
+                ])),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        expect(events).to.deep.equal([
+            { type: 'tool_call', id: 'call-1', name: 'web_search', arguments: '{"q":"cats"}' },
+            { type: 'usage', usage: { inputTokens: 10, outputTokens: 5 } },
+            { type: 'done', finishReason: 'tool_use', resolvedModelId: 'gpt-5' },
+        ]);
+    });
+
+    it('indexes tool-call deltas by function-call ordinal, not output_index (ENC-1501 chomp)', async () => {
+        const adapter = createResponsesAdapter({
+            callUpstream: async () => attempt(sseResponse([
+                    {
+                        type: 'response.output_item.added',
+                        output_index: 0,
+                        item: { id: 'rs-1', type: 'reasoning', summary: [] },
+                    },
+                    { type: 'response.reasoning_summary_text.delta', item_id: 'rs-1', output_index: 0, delta: 'thinking' },
+                    {
+                        type: 'response.output_item.added',
+                        output_index: 1,
+                        item: { id: 'fc-1', type: 'function_call', call_id: 'call-1', name: 'web_search', arguments: '' },
+                    },
+                    {
+                        type: 'response.output_item.added',
+                        output_index: 2,
+                        item: { id: 'fc-2', type: 'function_call', call_id: 'call-2', name: 'calc', arguments: '' },
+                    },
+                    { type: 'response.function_call_arguments.delta', output_index: 1, item_id: 'fc-1', delta: '{"q":"cats"}' },
+                    { type: 'response.function_call_arguments.delta', output_index: 2, item_id: 'fc-2', delta: '{}' },
+                    {
+                        type: 'response.completed',
+                        response: {
+                            model: 'gpt-5',
+                            status: 'completed',
+                            output: [
+                                { id: 'rs-1', type: 'reasoning', summary: [] },
+                                { id: 'fc-1', type: 'function_call', call_id: 'call-1', name: 'web_search', arguments: '{"q":"cats"}' },
+                                { id: 'fc-2', type: 'function_call', call_id: 'call-2', name: 'calc', arguments: '{}' },
+                            ],
+                            usage: { input_tokens: 20, output_tokens: 9 },
+                        },
+                    },
+                ])),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        expect(events[0]).to.deep.equal({ type: 'thinking_delta', text: 'thinking' });
+        const deltas = events.filter(
+            (event) => (event as { type: string }).type === 'tool_call_delta',
+        ) as Record<string, unknown>[];
+        expect(deltas.map((event) => event.index)).to.deep.equal([0, 1, 0, 1]);
+        expect(deltas[0]).to.deep.include({ id: 'call-1', name: 'web_search' });
+        expect(deltas[1]).to.deep.include({ id: 'call-2', name: 'calc' });
+        const calls = events.filter(
+            (event) => (event as { type: string }).type === 'tool_call',
+        );
+        expect(calls).to.deep.equal([
+            { type: 'tool_call', id: 'call-1', name: 'web_search', arguments: '{"q":"cats"}' },
+            { type: 'tool_call', id: 'call-2', name: 'calc', arguments: '{}' },
+        ]);
+        expect(events.at(-1)).to.deep.include({ type: 'done', finishReason: 'tool_use' });
+    });
 });

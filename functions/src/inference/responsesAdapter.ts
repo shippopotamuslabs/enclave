@@ -2,19 +2,22 @@ import {
     EnclaveFinishReason,
     GatewayErrorCode,
     GatewayProviderAdapter,
+    GatewayUpstreamAttempt,
+    GatewayUpstreamHttpError,
     ServerTurnContentPart,
     ServerTurnMessage,
     ServerTurnRequest,
     ServerTurnStreamEvent,
     ServerTurnUsage,
 } from './gatewayBoundary';
-import { nonNegativeFiniteNumber } from './byokShared';
 import { SseLineFeed } from './sseLineFeed';
-import { cachedTokensFromUsage } from './upstreamForwarding';
 import {
-    GatewayUpstreamAttempt,
-    GatewayUpstreamHttpError,
-} from './chatCompletionsAdapter';
+    imagePartUrl,
+    normalizeUpstreamUsage,
+    plainMessageText,
+    pumpUpstreamSse,
+    UpstreamUsageKeyOrders,
+} from './adapterShared';
 
 /**
  * Responses wire adapter (ENC-1501): builds the OpenAI Responses
@@ -85,13 +88,7 @@ function wireContentPart(
             ? { type: 'output_text', text: part.text }
             : { type: 'input_text', text: part.text };
     }
-    if (part.url !== undefined) {
-        return { type: 'input_image', image_url: part.url };
-    }
-    const mimeType = part.mimeType ?? 'image/png';
-    const data = part.data ?? '';
-    const url = data.startsWith('data:') ? data : `data:${mimeType};base64,${data}`;
-    return { type: 'input_image', image_url: url };
+    return { type: 'input_image', image_url: imagePartUrl(part) };
 }
 
 function wireTextPart(
@@ -117,19 +114,6 @@ function wireMessageContent(
         }
     }
     return parts;
-}
-
-function plainMessageText(message: ServerTurnMessage): string {
-    if (message.content) {
-        return message.content;
-    }
-    if (message.parts !== undefined) {
-        return message.parts
-            .filter((part) => part.type === 'text')
-            .map((part) => (part.type === 'text' ? part.text : ''))
-            .join('');
-    }
-    return '';
 }
 
 /**
@@ -283,40 +267,12 @@ export function buildResponsesSessionHeaders(
 
 const IN_STREAM_ERROR_MESSAGE = 'Upstream provider error.';
 
-function normalizeResponsesUsage(
-    raw: Record<string, unknown>,
-): ServerTurnUsage | undefined {
-    const inputTokens =
-        nonNegativeFiniteNumber(raw.input_tokens) ?? nonNegativeFiniteNumber(raw.prompt_tokens);
-    const outputTokens =
-        nonNegativeFiniteNumber(raw.output_tokens) ??
-        nonNegativeFiniteNumber(raw.completion_tokens);
-    const cachedTokens = cachedTokensFromUsage(raw);
-    let reasoningTokens: number | undefined;
-    if (isRecord(raw.output_tokens_details)) {
-        reasoningTokens = nonNegativeFiniteNumber(raw.output_tokens_details.reasoning_tokens);
-    }
-    if (reasoningTokens === undefined && isRecord(raw.completion_tokens_details)) {
-        reasoningTokens = nonNegativeFiniteNumber(raw.completion_tokens_details.reasoning_tokens);
-    }
-    const cost = nonNegativeFiniteNumber(raw.cost);
-    if (
-        inputTokens === undefined &&
-        outputTokens === undefined &&
-        cachedTokens === undefined &&
-        reasoningTokens === undefined &&
-        cost === undefined
-    ) {
-        return undefined;
-    }
-    return {
-        inputTokens: inputTokens ?? 0,
-        outputTokens: outputTokens ?? 0,
-        ...(cachedTokens !== undefined ? { cachedTokens } : {}),
-        ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
-        ...(cost !== undefined ? { costUsd: cost } : {}),
-    };
-}
+/** Responses dialect order: input/output fields win. */
+const RESPONSES_USAGE_KEYS: UpstreamUsageKeyOrders = {
+    input: ['input_tokens', 'prompt_tokens'],
+    output: ['output_tokens', 'completion_tokens'],
+    reasoningDetails: ['output_tokens_details', 'completion_tokens_details'],
+};
 
 interface TrackedFunctionCall {
     /** Provider `call_id`; the downstream tool-call id. */
@@ -332,8 +288,16 @@ type TerminalKind = 'completed' | 'incomplete_max';
 
 class ResponsesSseParser {
     private readonly lines = new SseLineFeed();
+    /** Tracked calls keyed by tool-call ordinal (0-based among function calls). */
     private readonly calls = new Map<number, TrackedFunctionCall>();
-    private readonly indexByItemId = new Map<string, number>();
+    /**
+     * Responses `output_index` counts every output item (reasoning,
+     * message, function call). Downstream tool-call indexes are
+     * ordinals among function calls only, so each function-call
+     * output_index maps to its ordinal on first sight.
+     */
+    private readonly ordinalByOutputIndex = new Map<number, number>();
+    private readonly ordinalByItemId = new Map<string, number>();
     resolvedModelId: string | undefined;
     usageRaw: Record<string, unknown> | undefined;
     terminal: TerminalKind | undefined;
@@ -364,33 +328,60 @@ class ResponsesSseParser {
     }
 
     private registerCall(
-        index: number,
+        ordinal: number,
         fields: { id?: string; itemId?: string; name?: string; arguments?: string },
     ): TrackedFunctionCall {
-        let tracked = this.calls.get(index);
+        let tracked = this.calls.get(ordinal);
         if (!tracked) {
             tracked = { arguments: '', emittedFinal: false };
-            this.calls.set(index, tracked);
+            this.calls.set(ordinal, tracked);
         }
         if (fields.id !== undefined) tracked.id = fields.id;
         if (fields.itemId !== undefined) {
             tracked.itemId = fields.itemId;
-            this.indexByItemId.set(fields.itemId, index);
+            this.ordinalByItemId.set(fields.itemId, ordinal);
         }
         if (fields.name !== undefined) tracked.name = fields.name;
         if (fields.arguments !== undefined) tracked.arguments = fields.arguments;
         return tracked;
     }
 
-    private resolveCallIndex(
-        outputIndex: unknown,
-        itemId: unknown,
-    ): number {
+    /** Extracts the tracked-call fields from one raw function_call item. */
+    private functionCallFields(item: Record<string, unknown>): {
+        id?: string;
+        itemId?: string;
+        name?: string;
+        arguments?: string;
+    } {
+        const nonEmpty = (value: unknown): string | undefined =>
+            typeof value === 'string' && value.length > 0 ? value : undefined;
+        return {
+            id: nonEmpty(item.call_id),
+            itemId: nonEmpty(item.id),
+            name: nonEmpty(item.name),
+            arguments: typeof item.arguments === 'string' ? item.arguments : undefined,
+        };
+    }
+
+    /**
+     * Maps a Responses output_index (or, failing that, an item id) to
+     * the tool-call ordinal downstream events carry. A new
+     * output_index takes the next ordinal; the caller registers the
+     * call immediately, keeping ordinals contiguous from 0.
+     */
+    private resolveOrdinal(outputIndex: unknown, itemId: unknown): number {
         if (typeof outputIndex === 'number' && Number.isFinite(outputIndex)) {
-            return Math.floor(outputIndex);
+            const key = Math.floor(outputIndex);
+            const known = this.ordinalByOutputIndex.get(key);
+            if (known !== undefined) {
+                return known;
+            }
+            const ordinal = this.calls.size;
+            this.ordinalByOutputIndex.set(key, ordinal);
+            return ordinal;
         }
         if (typeof itemId === 'string' && itemId.length > 0) {
-            const known = this.indexByItemId.get(itemId);
+            const known = this.ordinalByItemId.get(itemId);
             if (known !== undefined) {
                 return known;
             }
@@ -426,13 +417,31 @@ class ResponsesSseParser {
         if (isRecord(response.usage)) {
             this.usageRaw = response.usage;
         }
-        const outputHasFunctionCall = Array.isArray(response.output)
-            && response.output.some(
-                (item) => isRecord(item) && item.type === 'function_call',
-            );
+        // Register calls seen only in the terminal output array (a
+        // completed response with no streamed item events). Array
+        // position is the Responses output_index; the emittedFinal
+        // guard in finalizePendingCalls prevents duplicates for
+        // calls already finalized at output_item.done.
+        if (Array.isArray(response.output)) {
+            response.output.forEach((rawItem, outputIndex) => {
+                if (!isRecord(rawItem) || rawItem.type !== 'function_call') {
+                    return;
+                }
+                const fields = this.functionCallFields(rawItem);
+                let ordinal = this.ordinalByOutputIndex.get(outputIndex);
+                if (ordinal === undefined && fields.itemId !== undefined) {
+                    ordinal = this.ordinalByItemId.get(fields.itemId);
+                }
+                if (ordinal === undefined) {
+                    ordinal = this.calls.size;
+                }
+                this.ordinalByOutputIndex.set(outputIndex, ordinal);
+                this.registerCall(ordinal, fields);
+            });
+        }
         this.finishReason = kind === 'incomplete_max'
             ? 'max_tokens'
-            : this.calls.size > 0 || outputHasFunctionCall
+            : this.calls.size > 0
               ? 'tool_use'
               : 'stop';
         return this.finalizePendingCalls();
@@ -488,28 +497,21 @@ class ResponsesSseParser {
                 if (!item || item.type !== 'function_call') {
                     return [];
                 }
-                const index = this.resolveCallIndex(parsed.output_index, item.id);
-                const callId = typeof item.call_id === 'string' && item.call_id.length > 0
-                    ? item.call_id
-                    : undefined;
-                const name = typeof item.name === 'string' && item.name.length > 0
-                    ? item.name
-                    : undefined;
-                const args = typeof item.arguments === 'string' ? item.arguments : undefined;
-                const itemId = typeof item.id === 'string' && item.id.length > 0
-                    ? item.id
-                    : undefined;
-                this.registerCall(index, { id: callId, itemId, name, arguments: args });
+                const fields = this.functionCallFields(item);
+                const ordinal = this.resolveOrdinal(parsed.output_index, fields.itemId);
+                this.registerCall(ordinal, fields);
                 return [{
                     type: 'tool_call_delta',
-                    index,
-                    ...(callId !== undefined ? { id: callId } : {}),
-                    ...(name !== undefined ? { name } : {}),
-                    ...(args !== undefined && args.length > 0 ? { argumentsDelta: args } : {}),
+                    index: ordinal,
+                    ...(fields.id !== undefined ? { id: fields.id } : {}),
+                    ...(fields.name !== undefined ? { name: fields.name } : {}),
+                    ...(fields.arguments !== undefined && fields.arguments.length > 0
+                        ? { argumentsDelta: fields.arguments }
+                        : {}),
                 }];
             }
             case 'response.function_call_arguments.delta': {
-                const index = this.resolveCallIndex(parsed.output_index, parsed.item_id);
+                const index = this.resolveOrdinal(parsed.output_index, parsed.item_id);
                 const delta = typeof parsed.delta === 'string' ? parsed.delta : undefined;
                 const tracked = this.registerCall(index, {
                     itemId: typeof parsed.item_id === 'string' ? parsed.item_id : undefined,
@@ -524,7 +526,7 @@ class ResponsesSseParser {
                 }];
             }
             case 'response.function_call_arguments.done': {
-                const index = this.resolveCallIndex(parsed.output_index, parsed.item_id);
+                const index = this.resolveOrdinal(parsed.output_index, parsed.item_id);
                 const args = typeof parsed.arguments === 'string' ? parsed.arguments : undefined;
                 this.registerCall(index, {
                     itemId: typeof parsed.item_id === 'string' ? parsed.item_id : undefined,
@@ -537,28 +539,14 @@ class ResponsesSseParser {
                 if (!item || item.type !== 'function_call') {
                     return [];
                 }
-                const index = this.resolveCallIndex(parsed.output_index, item.id);
-                const callId = typeof item.call_id === 'string' && item.call_id.length > 0
-                    ? item.call_id
-                    : undefined;
-                const name = typeof item.name === 'string' && item.name.length > 0
-                    ? item.name
-                    : undefined;
-                const args = typeof item.arguments === 'string' ? item.arguments : undefined;
-                const itemId = typeof item.id === 'string' && item.id.length > 0
-                    ? item.id
-                    : undefined;
-                const tracked = this.registerCall(index, {
-                    id: callId,
-                    itemId,
-                    name,
-                    arguments: args,
-                });
+                const fields = this.functionCallFields(item);
+                const ordinal = this.resolveOrdinal(parsed.output_index, fields.itemId);
+                const tracked = this.registerCall(ordinal, fields);
                 if (tracked.emittedFinal || tracked.name === undefined) {
                     return [];
                 }
                 tracked.emittedFinal = true;
-                return [this.finalEvent(index, tracked)];
+                return [this.finalEvent(ordinal, tracked)];
             }
             case 'response.completed': {
                 if (!response) {
@@ -639,84 +627,21 @@ export function createResponsesAdapter(
                 yield emitError();
                 return;
             }
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            // Race each read against the abort signal so a disconnect
-            // wakes a blocked upstream read even when the transport
-            // ignores the signal (the finally block cancels the reader).
-            // Mirrors the ChatCompletions adapter read loop.
-            const readChunk = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
-                if (!signal) {
-                    return reader.read();
-                }
-                if (signal.aborted) {
-                    throw new Error('Gateway upstream aborted.');
-                }
-                let onAbort: (() => void) | undefined;
-                const aborted = new Promise<never>((_resolve, reject) => {
-                    onAbort = () => reject(new Error('Gateway upstream aborted.'));
-                    signal.addEventListener('abort', onAbort, { once: true });
-                });
-                try {
-                    return await Promise.race([reader.read(), aborted]);
-                } finally {
-                    if (onAbort) {
-                        signal.removeEventListener('abort', onAbort);
-                    }
-                }
-            };
-            try {
-                for (;;) {
-                    const { done, value } = await readChunk();
-                    if (done) break;
-                    if (value && value.byteLength > 0) {
-                        for (const event of parser.feed(decoder.decode(value, { stream: true }))) {
-                            yield event;
-                        }
-                        if (parser.inStreamError) {
-                            yield emitError();
-                            return;
-                        }
-                    }
-                    if (signal?.aborted) {
-                        throw new Error('Gateway upstream aborted.');
-                    }
-                }
-                const tail = decoder.decode();
-                if (tail.length > 0) {
-                    for (const event of parser.feed(tail)) {
-                        yield event;
-                    }
-                }
-                if (!parser.inStreamError) {
-                    for (const event of parser.flush()) {
-                        yield event;
-                    }
-                }
-            } catch (error) {
-                if (signal?.aborted) {
-                    throw error;
-                }
-                if (parser.inStreamError) {
-                    yield emitError();
-                    return;
-                }
-                throw error;
-            } finally {
-                try {
-                    await reader.cancel();
-                } catch {
-                    // Reader already settled; cancellation is best-effort.
-                }
+            for await (const event of pumpUpstreamSse(response.body, signal, {
+                feed: (text) => parser.feed(text),
+                flush: () => parser.flush(),
+                errored: () => parser.inStreamError,
+            })) {
+                yield event;
             }
             if (parser.inStreamError || parser.terminal === undefined) {
                 yield emitError();
                 return;
             }
             if (parser.usageRaw) {
-                const usage = normalizeResponsesUsage(parser.usageRaw);
+                const usage = normalizeUpstreamUsage(parser.usageRaw, RESPONSES_USAGE_KEYS);
                 if (usage) {
-                    yield { type: 'usage', usage };
+                    yield { type: 'usage', usage: usage as ServerTurnUsage };
                 }
             }
             yield {

@@ -146,6 +146,23 @@ export interface GatewayProviderAdapter {
     ): AsyncIterable<ServerTurnStreamEvent>;
 }
 
+export interface GatewayUpstreamAttempt {
+    response: Response;
+    redact: (text: string) => string;
+}
+
+export class GatewayUpstreamHttpError extends Error {
+    readonly response: Response;
+    readonly redact: (text: string) => string;
+
+    constructor(response: Response, redact: (text: string) => string = (text) => text) {
+        super(`Gateway upstream HTTP ${response.status}.`);
+        this.name = 'GatewayUpstreamHttpError';
+        this.response = response;
+        this.redact = redact;
+    }
+}
+
 export class InvalidEnclaveTurnRequestError extends Error {
     readonly code: 'invalid_request' = 'invalid_request';
     readonly status: 400 = 400;

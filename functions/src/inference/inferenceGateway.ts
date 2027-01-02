@@ -25,6 +25,8 @@ import { ByokVaultCredentialRecord, ByokVaultStore } from './byokVaultStore';
 import { CustomBaseUrl, fetchPinnedHttps, ResolvedCustomBaseUrl } from './customBaseUrl';
 import {
     GatewayErrorCode,
+    GatewayUpstreamAttempt,
+    GatewayUpstreamHttpError,
     parseEnclaveTurnRequest,
     ServerTurnRequest,
     ServerTurnStreamEvent,
@@ -61,10 +63,8 @@ import {
     buildChatCompletionsBody,
     createChatCompletionsAdapter,
     ChatCompletionsAdapterConfig,
-    GatewayUpstreamAttempt,
-    GatewayUpstreamHttpError,
-    NormalizedUpstreamUsage,
 } from './chatCompletionsAdapter';
+import { NormalizedUpstreamUsage } from './adapterShared';
 import {
     buildResponsesBody,
     buildResponsesSessionHeaders,

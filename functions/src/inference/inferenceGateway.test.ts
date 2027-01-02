@@ -181,6 +181,16 @@ function gatewayRequest(body: unknown): FakeRequest {
     return req;
 }
 
+function byokBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        model: 'gpt-5',
+        credentialId: CREDENTIAL_ID,
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+        ...extra,
+    };
+}
+
 async function waitFor(condition: () => boolean): Promise<void> {
     for (let i = 0; i < 200; i++) {
         if (condition()) return;
@@ -456,15 +466,6 @@ describe('inferenceGateway disconnect', () => {
 });
 
 describe('inferenceGateway BYOK branch', () => {
-    function byokBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
-        return {
-            model: 'gpt-5',
-            credentialId: CREDENTIAL_ID,
-            messages: [{ role: 'user', content: 'hi' }],
-            stream: true,
-            ...extra,
-        };
-    }
 
     it('streams text, reasoning, and indexed/index-less tool calls with zero metering', async () => {
         const harness = makeDeps({}, [
@@ -845,15 +846,6 @@ describe('inferenceGateway chomp fixes (ENC-1500)', () => {
 });
 
 describe('inferenceGateway OpenAI Responses routing (ENC-1501)', () => {
-    function byokBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
-        return {
-            model: 'gpt-5',
-            credentialId: CREDENTIAL_ID,
-            messages: [{ role: 'user', content: 'hi' }],
-            stream: true,
-            ...extra,
-        };
-    }
 
     function responsesSse(): Response {
         return sseResponse([

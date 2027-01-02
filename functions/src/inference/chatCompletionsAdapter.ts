@@ -2,15 +2,27 @@ import {
     EnclaveFinishReason,
     GatewayErrorCode,
     GatewayProviderAdapter,
+    GatewayUpstreamAttempt,
+    GatewayUpstreamHttpError,
     ServerTurnContentPart,
     ServerTurnMessage,
     ServerTurnRequest,
     ServerTurnStreamEvent,
     ServerTurnUsage,
 } from './gatewayBoundary';
-import { nonNegativeFiniteNumber } from './byokShared';
 import { SseLineFeed } from './sseLineFeed';
-import { cachedTokensFromUsage } from './upstreamForwarding';
+import {
+    imagePartUrl,
+    normalizeUpstreamUsage,
+    plainMessageText,
+    pumpUpstreamSse,
+    UpstreamUsageKeyOrders,
+} from './adapterShared';
+
+// Compat re-exports (ENC-1501 chomp): the canonical home is now
+// gatewayBoundary beside GatewayProviderAdapter.
+export { GatewayUpstreamHttpError };
+export type { GatewayUpstreamAttempt };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -20,13 +32,7 @@ function wireContentPart(part: ServerTurnContentPart): Record<string, unknown> {
     if (part.type === 'text') {
         return { type: 'text', text: part.text };
     }
-    if (part.url !== undefined) {
-        return { type: 'image_url', image_url: { url: part.url } };
-    }
-    const mimeType = part.mimeType ?? 'image/png';
-    const data = part.data ?? '';
-    const url = data.startsWith('data:') ? data : `data:${mimeType};base64,${data}`;
-    return { type: 'image_url', image_url: { url } };
+    return { type: 'image_url', image_url: { url: imagePartUrl(part) } };
 }
 
 function wireMessageContent(message: ServerTurnMessage): string | Record<string, unknown>[] {
@@ -41,19 +47,6 @@ function wireMessageContent(message: ServerTurnMessage): string | Record<string,
         return parts;
     }
     return message.content ?? '';
-}
-
-function plainMessageText(message: ServerTurnMessage): string {
-    if (message.content) {
-        return message.content;
-    }
-    if (message.parts !== undefined) {
-        return message.parts
-            .filter((part) => part.type === 'text')
-            .map((part) => (part.type === 'text' ? part.text : ''))
-            .join('');
-    }
-    return '';
 }
 
 export type ChatCompletionsEndpointKind = 'openrouter' | 'canonical';
@@ -180,10 +173,6 @@ export function buildChatCompletionsBody(
     return body;
 }
 
-export interface GatewayUpstreamAttempt {
-    response: Response;
-    redact: (text: string) => string;
-}
 
 export interface ChatCompletionsAdapterConfig {
     callUpstream: (serializedBody: string, signal?: AbortSignal) => Promise<GatewayUpstreamAttempt>;
@@ -208,48 +197,12 @@ function normalizeFinishReason(raw: string | undefined): EnclaveFinishReason {
     }
 }
 
-export interface NormalizedUpstreamUsage {
-    inputTokens?: number;
-    outputTokens?: number;
-    cachedTokens?: number;
-    reasoningTokens?: number;
-    costUsd?: number;
-}
-
-export function normalizeUpstreamUsage(
-    raw: Record<string, unknown>,
-): NormalizedUpstreamUsage | undefined {
-    const inputTokens =
-        nonNegativeFiniteNumber(raw.prompt_tokens) ?? nonNegativeFiniteNumber(raw.input_tokens);
-    const outputTokens =
-        nonNegativeFiniteNumber(raw.completion_tokens) ??
-        nonNegativeFiniteNumber(raw.output_tokens);
-    const cachedTokens = cachedTokensFromUsage(raw);
-    let reasoningTokens: number | undefined;
-    if (isRecord(raw.completion_tokens_details)) {
-        reasoningTokens = nonNegativeFiniteNumber(raw.completion_tokens_details.reasoning_tokens);
-    }
-    if (reasoningTokens === undefined && isRecord(raw.output_tokens_details)) {
-        reasoningTokens = nonNegativeFiniteNumber(raw.output_tokens_details.reasoning_tokens);
-    }
-    const cost = nonNegativeFiniteNumber(raw.cost);
-    if (
-        inputTokens === undefined &&
-        outputTokens === undefined &&
-        cachedTokens === undefined &&
-        reasoningTokens === undefined &&
-        cost === undefined
-    ) {
-        return undefined;
-    }
-    return {
-        ...(inputTokens !== undefined ? { inputTokens } : {}),
-        ...(outputTokens !== undefined ? { outputTokens } : {}),
-        ...(cachedTokens !== undefined ? { cachedTokens } : {}),
-        ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
-        ...(cost !== undefined ? { costUsd: cost } : {}),
-    };
-}
+/** ChatCompletions dialect order: prompt/completion fields win. */
+const CHAT_COMPLETIONS_USAGE_KEYS: UpstreamUsageKeyOrders = {
+    input: ['prompt_tokens', 'input_tokens'],
+    output: ['completion_tokens', 'output_tokens'],
+    reasoningDetails: ['completion_tokens_details', 'output_tokens_details'],
+};
 
 interface TrackedToolCall {
     id?: string;
@@ -453,18 +406,6 @@ class ChatCompletionsSseParser {
     }
 }
 
-export class GatewayUpstreamHttpError extends Error {
-    readonly response: Response;
-    readonly redact: (text: string) => string;
-
-    constructor(response: Response, redact: (text: string) => string = (text) => text) {
-        super(`Gateway upstream HTTP ${response.status}.`);
-        this.name = 'GatewayUpstreamHttpError';
-        this.response = response;
-        this.redact = redact;
-    }
-}
-
 export function createChatCompletionsAdapter(
     config: ChatCompletionsAdapterConfig,
 ): GatewayProviderAdapter {
@@ -495,71 +436,12 @@ export function createChatCompletionsAdapter(
                 yield emitError();
                 return;
             }
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            // Race each read so disconnect wakes it even when transport ignores abort.
-            const readChunk = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
-                if (!signal) {
-                    return reader.read();
-                }
-                if (signal.aborted) {
-                    throw new Error('Gateway upstream aborted.');
-                }
-                let onAbort: (() => void) | undefined;
-                const aborted = new Promise<never>((_resolve, reject) => {
-                    onAbort = () => reject(new Error('Gateway upstream aborted.'));
-                    signal.addEventListener('abort', onAbort, { once: true });
-                });
-                try {
-                    return await Promise.race([reader.read(), aborted]);
-                } finally {
-                    if (onAbort) {
-                        signal.removeEventListener('abort', onAbort);
-                    }
-                }
-            };
-            try {
-                for (;;) {
-                    const { done, value } = await readChunk();
-                    if (done) break;
-                    if (value && value.byteLength > 0) {
-                        for (const event of parser.feed(decoder.decode(value, { stream: true }))) {
-                            yield event;
-                        }
-                        if (parser.inStreamError) {
-                            yield emitError();
-                            return;
-                        }
-                    }
-                    if (signal?.aborted) {
-                        throw new Error('Gateway upstream aborted.');
-                    }
-                }
-                const tail = decoder.decode();
-                if (tail.length > 0) {
-                    for (const event of parser.feed(tail)) {
-                        yield event;
-                    }
-                }
-                if (!parser.inStreamError) {
-                    for (const event of parser.flush()) {
-                        yield event;
-                    }
-                }
-            } catch (error) {
-                if (signal?.aborted) {
-                    throw error;
-                }
-                if (parser.inStreamError) {
-                    yield emitError();
-                    return;
-                }
-                throw error;
-            } finally {
-                try {
-                    await reader.cancel();
-                } catch {
-                }
+            for await (const event of pumpUpstreamSse(response.body, signal, {
+                feed: (text) => parser.feed(text),
+                flush: () => parser.flush(),
+                errored: () => parser.inStreamError !== undefined,
+            })) {
+                yield event;
             }
             if (parser.inStreamError) {
                 yield emitError();
@@ -573,7 +455,7 @@ export function createChatCompletionsAdapter(
                 yield call;
             }
             if (parser.usageRaw) {
-                const usage = normalizeUpstreamUsage(parser.usageRaw);
+                const usage = normalizeUpstreamUsage(parser.usageRaw, CHAT_COMPLETIONS_USAGE_KEYS);
                 if (usage) {
                     yield { type: 'usage', usage: usage as ServerTurnUsage };
                 }
