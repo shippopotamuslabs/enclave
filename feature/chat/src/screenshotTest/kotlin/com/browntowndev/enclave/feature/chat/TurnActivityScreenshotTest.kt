@@ -187,6 +187,7 @@ private fun TurnActivityExpandedSample() {
                     isPreview = true,
                     onOpenToolCallsSheet = {},
                     onOpenThinkingSheet = { _, _, _, _ -> },
+                    expandedStateKey = "preview-turn-activity-expanded",
                     initiallyExpanded = true,
                 ),
         )
@@ -266,6 +267,7 @@ private fun TurnActivityFailureExpandedSample() {
                     isPreview = true,
                     onOpenToolCallsSheet = {},
                     onOpenThinkingSheet = { _, _, _, _ -> },
+                    expandedStateKey = "preview-turn-activity-failure-expanded",
                     initiallyExpanded = true,
                 ),
         )

@@ -33,16 +33,19 @@ internal val CrewGeneratingIndicatorReservedHeight = 62.dp
 internal sealed interface MessageListIndicatorPlacement {
     val suppressDuplicateThoughtForHeader: Boolean
     val hasTranscriptSegments: Boolean
-    val hasStreamingThinkingSegment: Boolean
+    val hasRunningActivity: Boolean
+    val hasPhaseLiveHeader: Boolean
 
     data object TopLevel : MessageListIndicatorPlacement {
         override val suppressDuplicateThoughtForHeader: Boolean = false
         override val hasTranscriptSegments: Boolean = false
-        override val hasStreamingThinkingSegment: Boolean = false
+        override val hasRunningActivity: Boolean = false
+        override val hasPhaseLiveHeader: Boolean = false
     }
 
     data class TranscriptTrailing(
-        override val hasStreamingThinkingSegment: Boolean,
+        override val hasRunningActivity: Boolean,
+        override val hasPhaseLiveHeader: Boolean,
     ) : MessageListIndicatorPlacement {
         override val suppressDuplicateThoughtForHeader: Boolean = true
         override val hasTranscriptSegments: Boolean = true
@@ -52,7 +55,8 @@ internal sealed interface MessageListIndicatorPlacement {
 internal data class MessageListTrailingIndicatorsArgs(
     val message: ChatMessage,
     val hasTranscriptSegments: Boolean,
-    val hasStreamingThinkingSegment: Boolean,
+    val hasRunningActivity: Boolean,
+    val hasPhaseLiveHeader: Boolean,
     val chatMode: ChatModeUi,
     val reserveCrewGeneratingSlotState: androidx.compose.runtime.State<Boolean>,
     val isPreview: Boolean,
@@ -70,7 +74,8 @@ internal fun messageListTrailingIndicators(
                     transcriptSegments = messageListTrailingIndicatorsArgs.message.transcriptSegments,
                     chatMode = messageListTrailingIndicatorsArgs.chatMode,
                     placement = MessageListIndicatorPlacement.TranscriptTrailing(
-                        hasStreamingThinkingSegment = messageListTrailingIndicatorsArgs.hasStreamingThinkingSegment,
+                        hasRunningActivity = messageListTrailingIndicatorsArgs.hasRunningActivity,
+                        hasPhaseLiveHeader = messageListTrailingIndicatorsArgs.hasPhaseLiveHeader,
                     ),
                     reserveCrewGeneratingSlot = messageListTrailingIndicatorsArgs.reserveCrewGeneratingSlotState.value,
                     isPreview = messageListTrailingIndicatorsArgs.isPreview,
@@ -182,7 +187,8 @@ internal fun MessageListIndicatorBody(
                     indicatorState = messageListIndicatorBodyArgs.indicatorState,
                     placement = messageListIndicatorBodyArgs.placement,
                     suppressDuplicateThoughtForHeader = messageListIndicatorBodyArgs.placement.suppressDuplicateThoughtForHeader,
-                    hasStreamingThinkingSegment = messageListIndicatorBodyArgs.placement.hasStreamingThinkingSegment,
+                    hasRunningActivity = messageListIndicatorBodyArgs.placement.hasRunningActivity,
+                    hasPhaseLiveHeader = messageListIndicatorBodyArgs.placement.hasPhaseLiveHeader,
                     elapsedSeconds = messageListIndicatorBodyArgs.elapsedSeconds,
                     isThinkingSheetVisible = messageListIndicatorBodyArgs.isThinkingSheetVisible,
                     onToggleThinkingSheet = onToggleThinkingSheet,
@@ -193,7 +199,8 @@ internal fun MessageListIndicatorBody(
                 indicatorState = messageListIndicatorBodyArgs.indicatorState,
                 placement = messageListIndicatorBodyArgs.placement,
                 hasTranscriptSegments = messageListIndicatorBodyArgs.placement.hasTranscriptSegments,
-                hasStreamingThinkingSegment = messageListIndicatorBodyArgs.placement.hasStreamingThinkingSegment,
+                hasRunningActivity = messageListIndicatorBodyArgs.placement.hasRunningActivity,
+                hasPhaseLiveHeader = messageListIndicatorBodyArgs.placement.hasPhaseLiveHeader,
             )
         is IndicatorState.Generating, is IndicatorState.Complete -> {
             IndicatorTopLevelSection(
@@ -274,7 +281,8 @@ internal data class ThinkingIndicatorSectionArgs(
     val indicatorState: IndicatorState.Thinking,
     val placement: MessageListIndicatorPlacement,
     val suppressDuplicateThoughtForHeader: Boolean,
-    val hasStreamingThinkingSegment: Boolean,
+    val hasRunningActivity: Boolean,
+    val hasPhaseLiveHeader: Boolean,
     val elapsedSeconds: Int,
     val isThinkingSheetVisible: Boolean,
     val onToggleThinkingSheet: () -> Unit,
@@ -290,8 +298,11 @@ internal fun ThinkingIndicatorSection(
                 transcriptLayoutShowsTopThinkingIndicator(thinkingIndicatorSectionArgs.indicatorState, thinkingIndicatorSectionArgs
                     .suppressDuplicateThoughtForHeader)
             is MessageListIndicatorPlacement.TranscriptTrailing ->
-                transcriptLayoutShowsTrailingStatusIndicator(thinkingIndicatorSectionArgs.indicatorState, thinkingIndicatorSectionArgs
-                    .hasStreamingThinkingSegment)
+                transcriptLayoutShowsTrailingStatusIndicator(
+                    thinkingIndicatorSectionArgs.indicatorState,
+                    thinkingIndicatorSectionArgs.hasRunningActivity,
+                    thinkingIndicatorSectionArgs.hasPhaseLiveHeader,
+                )
         }
     if (showThinkingIndicator) {
         ThinkingIndicator(
@@ -307,14 +318,15 @@ internal fun ProcessingIndicatorSection(
     indicatorState: IndicatorState.Processing,
     placement: MessageListIndicatorPlacement,
     hasTranscriptSegments: Boolean,
-    hasStreamingThinkingSegment: Boolean,
+    hasRunningActivity: Boolean,
+    hasPhaseLiveHeader: Boolean,
 ) {
     val showProcessingIndicator =
         when (placement) {
             is MessageListIndicatorPlacement.TopLevel ->
                 messageListShowsTopLevelStatusIndicator(indicatorState, hasTranscriptSegments)
             is MessageListIndicatorPlacement.TranscriptTrailing ->
-                transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasStreamingThinkingSegment)
+                transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasRunningActivity, hasPhaseLiveHeader)
         }
     if (showProcessingIndicator) {
         ProcessingIndicator()

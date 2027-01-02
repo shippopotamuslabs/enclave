@@ -30,6 +30,7 @@ import com.browntowndev.enclave.feature.chat.components.error.ChatTurnErrorSurfa
 import com.browntowndev.enclave.feature.chat.components.error.FailedTurnMessageStatus
 import com.browntowndev.enclave.feature.chat.components.messagebubble.MessageBubble
 import com.browntowndev.enclave.feature.chat.mapping.ChatTurnErrorAction
+import com.browntowndev.enclave.feature.chat.mapping.endsWithActivityRun
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 
@@ -50,7 +51,8 @@ internal fun MessageListItem(
                 .fillMaxWidth()
                 .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
     ) {
-        val (hasTranscriptSegments, hasStreamingThinkingSegment) = messageListTranscriptFlags(messageListItemArgs.message)
+        val (hasTranscriptSegments, hasRunningActivity, hasPhaseLiveHeader) =
+            messageListTranscriptFlags(messageListItemArgs.message)
         if (!hasTranscriptSegments) {
             MessageListItemIndicators(
                 messageListItemIndicatorsArgs = MessageListItemIndicatorsArgs(
@@ -83,7 +85,8 @@ internal fun MessageListItem(
                         messageListTrailingIndicatorsArgs = MessageListTrailingIndicatorsArgs(
                             message = messageListItemArgs.message,
                             hasTranscriptSegments = hasTranscriptSegments,
-                            hasStreamingThinkingSegment = hasStreamingThinkingSegment,
+                            hasRunningActivity = hasRunningActivity,
+                            hasPhaseLiveHeader = hasPhaseLiveHeader,
                             chatMode = messageListItemArgs.chatMode,
                             reserveCrewGeneratingSlotState = reserveCrewGeneratingSlotState,
                             isPreview = messageListItemArgs.isPreview,
@@ -173,11 +176,22 @@ private fun rememberReserveCrewGeneratingSlot(
     return state
 }
 
-private fun messageListTranscriptFlags(message: ChatMessage): Pair<Boolean, Boolean> {
+private fun messageListTranscriptFlags(message: ChatMessage): Triple<Boolean, Boolean, Boolean> {
     val hasTranscriptSegments = message.transcriptSegments.isNotEmpty()
-    val hasStreamingThinkingSegment =
+    // Mirrors TurnActivitySummary.hasRunningActivity: a streaming thought or a running
+    // tool wave is live in its run's collapsible header (ENC-1483), so it owns status UI
+    // and the trailing strip stays hidden. A phase-live last run (Thinking indicator at
+    // the transcript end, no streaming segment yet) owns the Thinking strip the same way.
+    // With neither, no live header renders yet and the trailing strip fills the gap.
+    val hasRunningActivity =
         message.transcriptSegments.any { segment ->
-            (segment is TranscriptSegmentUi.ThinkingBlock) && segment.isStreaming
+            when (segment) {
+                is TranscriptSegmentUi.ThinkingBlock -> segment.isStreaming
+                is TranscriptSegmentUi.ToolCallsRow -> segment.isRunning
+                is TranscriptSegmentUi.AnswerBlock, is TranscriptSegmentUi.UserSteer -> false
+            }
         }
-    return hasTranscriptSegments to hasStreamingThinkingSegment
+    val hasPhaseLiveHeader =
+        message.indicatorState is IndicatorState.Thinking && endsWithActivityRun(message.transcriptSegments)
+    return Triple(hasTranscriptSegments, hasRunningActivity, hasPhaseLiveHeader)
 }

@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
@@ -23,6 +26,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ContentUi
+import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ToolCallCardUi
 import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
@@ -451,10 +455,14 @@ class TurnActivityScrollToggleTest {
             // Finished run: summary header, collapsed (no sub-row).
             onAllNodesWithText("Thought 10s").assertCountEquals(1)
             onAllNodesWithText("Thought for 10s").assertCountEquals(0)
-            // Active run: exactly one "Thinking 0s" header, expanded. With
-            // isPreview=true the streaming elapsed stays at zero seconds.
-            onAllNodesWithText("Thinking 0s").assertCountEquals(1)
-            onAllNodesWithText("Thought for 0s", substring = true).assertCountEquals(1)
+            // Active run: exactly one bare "Thinking" header, collapsed by
+            // default (ENC-1481: every run starts collapsed). With
+            // isPreview=true the streaming elapsed stays at zero seconds,
+            // so the header reads bare (ENC-1484: never "Thinking 0s") and
+            // the streaming sub-row stays absent until the user taps.
+            onAllNodesWithText("Thinking").assertCountEquals(1)
+            onAllNodesWithText("Thinking 0s").assertCountEquals(0)
+            onAllNodesWithText("Thought for 0s", substring = true).assertCountEquals(0)
         }
 
     @OptIn(ExperimentalTestApi::class)
@@ -475,11 +483,11 @@ class TurnActivityScrollToggleTest {
         }
 
     // ENC-1463: while a tool wave runs, the live header names the wave
-    // ("Calling 2 tools") instead of the static "Thinking", and the run
-    // stays expanded so both sub-rows show.
+    // ("Calling 2 tools") instead of the static "Thinking" (ENC-1481: the
+    // run starts collapsed, so neither sub-row shows until a tap).
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun runningToolWaveShowsCallingHeaderAndExpandedSubRows(): TestResult =
+    fun runningToolWaveShowsCallingHeaderCollapsedByDefault(): TestResult =
         runComposeUiTest {
             val runningWaveTurn =
                 ChatMessage(
@@ -516,8 +524,169 @@ class TurnActivityScrollToggleTest {
 
             onAllNodesWithText("Calling 2 tools").assertCountEquals(1)
             onAllNodesWithText("Thinking", substring = true).assertCountEquals(0)
-            // Expanded: the finished thought and the tools sub-rows render.
-            onAllNodesWithText("Thought for 10s", substring = true).assertCountEquals(1)
-            onAllNodesWithText("Called 2 tools", substring = true).assertCountEquals(1)
+            // Collapsed by default: neither sub-row renders.
+            onAllNodesWithText("Thought for 10s", substring = true).assertCountEquals(0)
+            onAllNodesWithText("Called 2 tools", substring = true).assertCountEquals(0)
+        }
+
+    // ENC-1481: expanded state changes only on a user tap. A live run
+    // starts collapsed; tapping expands it, and the run finishing (same
+    // message id and anchor ordinal, live flips off) must not reset it.
+    private fun singleThoughtMessage(
+        id: String,
+        streaming: Boolean,
+        durationSeconds: Long?,
+    ) = ChatMessage(
+        id = id,
+        chatId = "chat-1",
+        role = MessageRole.Assistant,
+        content = ContentUi(text = ""),
+        formattedTimestamp = "10:06 AM",
+        transcriptSegments =
+            listOf(
+                TranscriptSegmentUi.ThinkingBlock(
+                    ordinal = 0,
+                    text = "only thought",
+                    durationSeconds = durationSeconds,
+                    thinkingStartTimeMs = if (streaming) 1L else null,
+                    isStreaming = streaming,
+                ),
+            ),
+    )
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun tapExpandedLiveRunStaysExpandedWhenRunFinishes(): TestResult =
+        runComposeUiTest {
+            var current by
+                mutableStateOf(
+                    singleThoughtMessage(
+                        id = "assistant-live-then-finished",
+                        streaming = true,
+                        durationSeconds = null,
+                    ),
+                )
+            setContent {
+                EnclaveTheme {
+                    TranscriptUnderTest(current)
+                }
+            }
+
+            // Live run starts collapsed: header only, no sub-row. Preview
+            // pauses the ticker at zero, so the header reads bare
+            // "Thinking" (ENC-1484: never "Thinking 0s").
+            onAllNodesWithText("Thinking").assertCountEquals(1)
+            onAllNodesWithText("Thinking 0s").assertCountEquals(0)
+            onAllNodesWithText("Thought for 0s", substring = true).assertCountEquals(0)
+
+            onNodeWithText("Thinking").performClick()
+            waitForIdle()
+            // ENC-1484 Bug 1: the expanded streaming sub-row uses live
+            // grammar ("Thinking" at zero preview elapsed), never the
+            // finished "Thought for" lead.
+            onAllNodesWithText("Thinking").assertCountEquals(2)
+            onAllNodesWithText("Thought for", substring = true).assertCountEquals(0)
+
+            // The run finishes under the same anchor: the header becomes
+            // the summary header and the tap-expanded state survives.
+            current =
+                singleThoughtMessage(
+                    id = "assistant-live-then-finished",
+                    streaming = false,
+                    durationSeconds = 5L,
+                )
+            waitForIdle()
+
+            onAllNodesWithText("Thinking", substring = true).assertCountEquals(0)
+            onAllNodesWithText("Thought 5s").assertCountEquals(1)
+            onAllNodesWithText("Thought for 5s", substring = true).assertCountEquals(1)
+        }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun finishedRunStaysCollapsedWhenSegmentsChange(): TestResult =
+        runComposeUiTest {
+            var current by
+                mutableStateOf(
+                    singleThoughtMessage(
+                        id = "assistant-finished-stays-collapsed",
+                        streaming = false,
+                        durationSeconds = 5L,
+                    ),
+                )
+            setContent {
+                EnclaveTheme {
+                    TranscriptUnderTest(current)
+                }
+            }
+
+            onAllNodesWithText("Thought 5s").assertCountEquals(1)
+            onAllNodesWithText("Thought for 5s", substring = true).assertCountEquals(0)
+
+            // Same id and anchor, new duration: the header proves the
+            // recomposition landed, and the run stays collapsed.
+            current =
+                singleThoughtMessage(
+                    id = "assistant-finished-stays-collapsed",
+                    streaming = false,
+                    durationSeconds = 6L,
+                )
+            waitForIdle()
+
+            onAllNodesWithText("Thought 6s").assertCountEquals(1)
+            onAllNodesWithText("Thought for 6s", substring = true).assertCountEquals(0)
+        }
+
+    // ENC-1483 device cell: finished Think+wave run, phase Thinking, no
+    // streaming segment yet (chunkless reasoning gap). Exactly one live
+    // row must show: the phase-live header. The finished summary header
+    // and the trailing strip both stay absent. Public MessageList path.
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun chunklessGapShowsSinglePhaseLiveHeader(): TestResult =
+        runComposeUiTest {
+            val gapTurn =
+                ChatMessage(
+                    id = "assistant-chunkless-gap",
+                    chatId = "chat-1",
+                    role = MessageRole.Assistant,
+                    content = ContentUi(text = ""),
+                    formattedTimestamp = "10:06 AM",
+                    indicatorState =
+                        IndicatorState.Thinking(
+                            thinkingRaw = "first thought",
+                            thinkingDurationSeconds = 2L,
+                            thinkingStartTime = 1L,
+                        ),
+                    transcriptSegments =
+                        listOf(
+                            TranscriptSegmentUi.ThinkingBlock(
+                                ordinal = 0,
+                                text = "first thought done",
+                                durationSeconds = 2L,
+                            ),
+                            TranscriptSegmentUi.ToolCallsRow(
+                                ordinal = 1,
+                                label = "wave",
+                                isRunning = false,
+                                calls = listOf(toolCard("a"), toolCard("b")),
+                                failedCount = 0,
+                            ),
+                        ),
+                )
+            setContent {
+                EnclaveTheme {
+                    TurnActivityMessageListContent(
+                        messages = listOf(user("user-gap", "gap question"), gapTurn),
+                        heightDp = 800,
+                    )
+                }
+            }
+
+            // isPreview pauses the ticker: the live header reads the bare
+            // label, as a streaming header does at zero seconds.
+            onAllNodesWithText("Thinking").assertCountEquals(1)
+            onAllNodesWithText("Thought 2s", substring = true).assertCountEquals(0)
+            onAllNodesWithText("Thinking...", substring = true).assertCountEquals(0)
         }
 }

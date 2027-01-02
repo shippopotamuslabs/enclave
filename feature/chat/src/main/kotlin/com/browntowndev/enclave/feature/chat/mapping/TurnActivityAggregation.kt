@@ -93,10 +93,12 @@ internal fun aggregateTurnActivity(
 
 /**
  * Groups a turn's activity into runs: a run is a maximal sequence of
- * consecutive thinking/tool segments, broken by any answer or user-steer
- * segment. Each run aggregates through [aggregateTurnActivity] on its own
- * slice, so totals are per run, and each summary's first entry ordinal is
- * the anchor where that run's collapsible renders in place.
+ * consecutive thinking/tool segments, broken by any non-blank answer or
+ * user-steer segment. Blank answer segments render no text, so they stay
+ * transparent and never split a run (ENC-1479). Each run aggregates
+ * through [aggregateTurnActivity] on its own slice, so totals are per
+ * run, and each summary's first entry ordinal is the anchor where that
+ * run's collapsible renders in place.
  */
 internal fun aggregateTurnActivityRuns(
     segments: List<TranscriptSegmentUi>,
@@ -113,11 +115,32 @@ internal fun aggregateTurnActivityRuns(
         when (segment) {
             is TranscriptSegmentUi.ThinkingBlock, is TranscriptSegmentUi.ToolCallsRow ->
                 currentRun += segment
-            is TranscriptSegmentUi.AnswerBlock, is TranscriptSegmentUi.UserSteer -> flushRun()
+            is TranscriptSegmentUi.AnswerBlock ->
+                if (segment.text.isNotBlank()) flushRun()
+            is TranscriptSegmentUi.UserSteer -> flushRun()
         }
     }
     flushRun()
     return runs
+}
+
+/**
+ * True when the transcript ends at an activity run: the last activity
+ * segment exists and no non-blank answer or user-steer segment follows it.
+ * Blank answers stay transparent, matching [aggregateTurnActivityRuns]
+ * (ENC-1483). Callers combine this with a Thinking indicator state to
+ * render the last run's header live during a chunkless reasoning gap.
+ */
+internal fun endsWithActivityRun(segments: List<TranscriptSegmentUi>): Boolean {
+    val lastActivityIndex =
+        segments.indexOfLast { segment ->
+            segment is TranscriptSegmentUi.ThinkingBlock || segment is TranscriptSegmentUi.ToolCallsRow
+        }
+    if (lastActivityIndex < 0) return false
+    return segments.drop(lastActivityIndex + 1).none { segment ->
+        segment is TranscriptSegmentUi.UserSteer ||
+            (segment is TranscriptSegmentUi.AnswerBlock && segment.text.isNotBlank())
+    }
 }
 
 /**

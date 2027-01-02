@@ -11,11 +11,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.markdown.StreamableMarkdownText
 import com.browntowndev.enclave.feature.chat.ChatMessage
+import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.components.messagebubble.UserBubble
 import com.browntowndev.enclave.feature.chat.components.toolcalls.ToolCallStatusChip
 import com.browntowndev.enclave.feature.chat.mapping.aggregateTurnActivityRuns
+import com.browntowndev.enclave.feature.chat.mapping.endsWithActivityRun
 
 // ENC-1437 (LongParameterList, kept): screenshot/preview callers pass contentText/isStreaming overrides that derivation from message would change; the 7-param surface is the test-visible contract.
 @Suppress("LongParameterList")
@@ -52,15 +54,24 @@ internal fun AssistantResponseTranscript(
     // run's collapsible renders in place at its first segment's position
     // and the later activity segments of that run do not render again.
     // Text and steer segments keep their in-place order around them.
-    val runByAnchorOrdinal =
-        remember(segments) {
-            aggregateTurnActivityRuns(segments).associateBy { it.entries.first().ordinal }
-        }
+    val runs = remember(segments) { aggregateTurnActivityRuns(segments) }
+    val runByAnchorOrdinal = runs.associateBy { it.entries.first().ordinal }
+    val lastRunAnchorOrdinal = runs.lastOrNull()?.entries?.firstOrNull()?.ordinal
+    // Phase-live last run (ENC-1483): turn phase is Thinking and the
+    // transcript ends at this run, but no thought segment streams yet
+    // (chunkless reasoning gap after a wave). The header renders live and
+    // ticks from the indicator start; the trailing strip hides.
+    val thinkingIndicator = message.indicatorState as? IndicatorState.Thinking
+    val thinkingStartMs: Long? = thinkingIndicator?.thinkingStartTime
+    val phaseLiveAtEnd = (thinkingIndicator != null) && endsWithActivityRun(segments)
     segments.forEach { segment ->
         key(segment.ordinal) {
             when (segment) {
                 is TranscriptSegmentUi.ThinkingBlock, is TranscriptSegmentUi.ToolCallsRow -> {
                     runByAnchorOrdinal[segment.ordinal]?.let { runSummary ->
+                        val phaseLive =
+                            phaseLiveAtEnd && !runSummary.hasRunningActivity &&
+                                segment.ordinal == lastRunAnchorOrdinal
                         TurnActivityCollapsible(
                             args =
                                 TurnActivityCollapsibleArgs(
@@ -69,8 +80,16 @@ internal fun AssistantResponseTranscript(
                                     // streaming thought or running wave counts.
                                     // Message-level isStreaming would mark every
                                     // finished run in a streaming turn as live.
-                                    live = runSummary.hasRunningActivity,
+                                    // Phase-live (ENC-1483) extends only the last
+                                    // run, only at the transcript end.
+                                    live = runSummary.hasRunningActivity || phaseLive,
+                                    liveThinkingStartTimeMs = if (phaseLive) thinkingStartMs else null,
                                     isPreview = isPreview,
+                                    // Message-scoped state key (ENC-1481): the
+                                    // message id plus this run's anchor ordinal,
+                                    // so slot reuse across messages cannot leak
+                                    // one run's expanded state into another.
+                                    expandedStateKey = "${message.id}:${segment.ordinal}",
                                     onOpenToolCallsSheet = onOpenToolCallsSheet,
                                     onOpenThinkingSheet = onOpenThinkingSheet,
                                 ),

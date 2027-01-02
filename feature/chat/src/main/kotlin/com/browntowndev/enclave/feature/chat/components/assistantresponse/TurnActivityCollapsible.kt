@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.R
+import com.browntowndev.enclave.feature.chat.components.DynamicThinkingAnimation
 import com.browntowndev.enclave.feature.chat.TranscriptSegmentUi
 import com.browntowndev.enclave.feature.chat.mapping.TurnActivityEntry
 import com.browntowndev.enclave.feature.chat.mapping.TurnActivityLabel
@@ -79,10 +80,13 @@ private val treeLineBottomInset = 24.dp
 
 /**
  * The per-run activity collapsible (ENC-1446): a lightbulb header over one
- * run's thinking and tool waves in order. Live runs start expanded under a
- * header that names the active entry (ENC-1463); finished turns start
- * collapsed under the aggregate header. Sub-rows open the existing thinking
- * and tool-call sheets; no new detail surface exists behind this row.
+ * run's thinking and tool waves in order. Every run starts collapsed
+ * (ENC-1481): [live] only drives the header, which names the active entry
+ * while the run is live (ENC-1463) and shows the aggregate label after it
+ * finishes. The expanded state changes only on a user tap, so a live run
+ * finishing never resets what the user chose. Sub-rows
+ * open the existing thinking and tool-call sheets; no new detail surface
+ * exists behind this row.
  */
 internal data class TurnActivityCollapsibleArgs(
     val summary: TurnActivitySummary,
@@ -95,8 +99,23 @@ internal data class TurnActivityCollapsibleArgs(
         streaming: Boolean,
         elapsedForComplete: Int,
     ) -> Unit,
-    /** Fixture override for screenshot previews; production derives from [live]. */
+    /**
+     * Stable identity of this run's expanded state, remembered under this
+     * key alone. Production passes a message-scoped key (message id plus
+     * anchor ordinal) so LazyColumn slot reuse across messages cannot leak
+     * one run's tap state into another run, and live transitions never
+     * reset it.
+     */
+    val expandedStateKey: String,
+    /** Fixture override for screenshot previews; production passes null and starts collapsed. */
     val initiallyExpanded: Boolean? = null,
+    /**
+     * Indicator start for a phase-live header (ENC-1483): when the turn
+     * phase is Thinking but no thought segment streams yet (chunkless
+     * reasoning gap after a wave), the header ticks from this start
+     * instead of an active entry. Null in every other state.
+     */
+    val liveThinkingStartTimeMs: Long? = null,
 )
 
 @Composable
@@ -104,15 +123,14 @@ internal fun TurnActivityCollapsible(
     args: TurnActivityCollapsibleArgs,
     modifier: Modifier = Modifier,
 ) {
-    val firstOrdinal = args.summary.entries.first().ordinal
-    var expanded by remember(firstOrdinal, args.live) {
-        mutableStateOf(args.initiallyExpanded ?: args.live)
+    var expanded by remember(args.expandedStateKey) {
+        mutableStateOf(args.initiallyExpanded ?: false)
     }
     // Keeps the tree line drawn for the whole exit animation, not only
     // while [expanded] is true: it drops one animation length after the
     // collapse starts, when the tree has finished shrinking away.
-    var keepTreeLine by remember(firstOrdinal, args.live) {
-        mutableStateOf(args.initiallyExpanded ?: args.live)
+    var keepTreeLine by remember(args.expandedStateKey) {
+        mutableStateOf(args.initiallyExpanded ?: false)
     }
     LaunchedEffect(expanded) {
         if (expanded) {
@@ -122,7 +140,8 @@ internal fun TurnActivityCollapsible(
             keepTreeLine = false
         }
     }
-    val liveState = rememberLiveTurnActivityState(args.summary, args.live, args.isPreview)
+    val liveState =
+        rememberLiveTurnActivityState(args.summary, args.live, args.isPreview, args.liveThinkingStartTimeMs)
     Box(modifier = modifier.fillMaxWidth()) {
         TurnActivityTreeLine(
             visible = expanded || keepTreeLine,
@@ -200,12 +219,20 @@ private fun TurnActivityHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(modifier = Modifier.size(bulbSlotWidth), contentAlignment = Alignment.Center) {
-            Icon(
-                painter = painterResource(R.drawable.lightbulb),
-                contentDescription = null,
-                tint = colors.textMuted,
-                modifier = Modifier.size(bulbIconSize),
-            )
+            // Live runs show the dynamic matrix in the bulb slot; finished
+            // runs keep the lightbulb. Same 46dp slot either way, so the
+            // header text never jumps. The matrix is a fixed 22dp canvas
+            // centered in its slot, close to the 24dp bulb.
+            if (live) {
+                DynamicThinkingAnimation(modifier = Modifier.size(bulbSlotWidth))
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.lightbulb),
+                    contentDescription = null,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(bulbIconSize),
+                )
+            }
         }
         Spacer(modifier = Modifier.width(5.dp))
         if (live) {
@@ -424,10 +451,16 @@ private fun rememberLiveTurnActivityState(
     summary: TurnActivitySummary,
     live: Boolean,
     isPreview: Boolean,
+    fallbackThinkingStartTimeMs: Long?,
 ): LiveTurnActivityState {
     val activeEntry = if (live) activeTurnActivityEntry(summary) else null
     val activeThoughtEntry = activeEntry as? TurnActivityEntry.Thought
-    val elapsedSeconds = rememberStreamingThoughtElapsed(activeThoughtEntry, isPreview)
+    val elapsedSeconds =
+        rememberStreamingThoughtElapsed(
+            activeThoughtEntry,
+            isPreview,
+            if (activeThoughtEntry == null) fallbackThinkingStartTimeMs else null,
+        )
     return LiveTurnActivityState(
         activeEntry = activeEntry,
         elapsedSeconds = elapsedSeconds,
@@ -437,19 +470,36 @@ private fun rememberLiveTurnActivityState(
 
 /**
  * Live tick for a streaming thought, as the retired live row did. A null
- * or finished [entry] returns 0 and starts no ticker, so callers can
+ * or finished [entry] returns 0 and starts no ticker unless
+ * [fallbackStartMs] supplies an indicator start (ENC-1483), so callers can
  * hoist this unconditionally and pass the active thought only.
  */
 @Composable
 private fun rememberStreamingThoughtElapsed(
     entry: TurnActivityEntry.Thought?,
     isPreview: Boolean,
+    fallbackStartMs: Long? = null,
 ): Int {
     val streamingEntry = entry?.takeIf { it.isStreaming }
-    val startMs = streamingEntry?.thinkingStartTimeMs ?: 0L
-    var elapsedSeconds by remember(streamingEntry?.ordinal, startMs) { mutableIntStateOf(0) }
-    if (streamingEntry != null && startMs > 0L && !isPreview) {
-        LaunchedEffect(streamingEntry.ordinal, startMs) {
+    // Phase-live fallback (ENC-1483): no streaming entry in a chunkless
+    // gap, so the tick bases on the indicator start instead.
+    val startMs = streamingEntry?.thinkingStartTimeMs ?: fallbackStartMs
+    val tickerKey: Any = streamingEntry?.ordinal ?: "indicator"
+    // Seed from the start synchronously (ENC-1484): the effect below only
+    // runs after composition, so a zero seed rendered "Thinking 0s" for
+    // the first frame of every new ticker key — a new thought segment,
+    // or the switch to the phase-live indicator start in a gap.
+    var elapsedSeconds by remember(tickerKey, startMs) {
+        mutableIntStateOf(
+            if (startMs != null && startMs > 0L && !isPreview) {
+                ((System.currentTimeMillis() - startMs) / 1000).toInt().coerceAtLeast(0)
+            } else {
+                0
+            },
+        )
+    }
+    if (startMs != null && startMs > 0L && !isPreview) {
+        LaunchedEffect(tickerKey, startMs) {
             while (true) {
                 elapsedSeconds = ((System.currentTimeMillis() - startMs) / 1000).toInt()
                 delay(1.seconds)
