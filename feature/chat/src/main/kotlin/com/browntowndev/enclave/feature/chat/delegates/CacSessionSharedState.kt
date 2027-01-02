@@ -17,6 +17,7 @@ internal class CacSessionSharedState {
     var lastDerivedBanner: CacSessionBannerUi? = null
     var lastBannerPhase: CacSessionPhaseUi? = null
     var startJob: Job? = null
+    var stopJob: Job? = null
 }
 
 /** Chooser-related jobs with one cancellation owner for sheet lifecycle events. */

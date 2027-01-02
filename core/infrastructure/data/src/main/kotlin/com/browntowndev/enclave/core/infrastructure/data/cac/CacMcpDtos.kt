@@ -148,6 +148,16 @@ internal data class CacEnvironmentDto(
     @SerialName("published_checkpoint_ref") val publishedCheckpointRef: String? = null,
 )
 
+/** Wire shape of `session.stop` (`checkpointStopSession`, CAC-117 / ENC-1492). */
+@Serializable
+internal data class CacStopSessionDto(
+    val ok: Boolean = true,
+    val stopped: String? = null,
+    val status: String? = null,
+    @SerialName("checkpoint_id") val checkpointId: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+)
+
 /** Wire shape of `checkpoint.list` entries (CAC-120 / ENC-1493). */
 @Serializable
 internal data class CacSessionCheckpointDto(

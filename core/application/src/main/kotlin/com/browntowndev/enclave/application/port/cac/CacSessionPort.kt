@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.application.port.cac
 
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
@@ -91,7 +92,13 @@ interface CacSessionPort {
 
     suspend fun listSessions(): List<CacSessionState>
 
-    suspend fun stop(sessionId: String)
+    /**
+     * Ends a live session via daemon `checkpointStopSession` (CAC-117 / ENC-1492):
+     * captures and verifies a checkpoint before stopping the sprite, returning
+     * the checkpoint reference when one was captured. Throws [CacRemoteException.DaemonError]
+     * if capture or verification fails (leaving the sprite alive).
+     */
+    suspend fun stop(sessionId: String): CacCheckpointStopResult
 
     suspend fun listEnvironments(): List<CacEnvironmentInfo>
 

@@ -19,8 +19,11 @@ import dagger.assisted.AssistedInject
 import kotlinx.coroutines.CancellationException
 
 /**
- * Retries one tombstoned CAC session stop (ENC-388): the chat is already
- * deleted, so this is purely daemon cleanup. Clears the binding on success
+ * Retries one tombstoned CAC session stop (ENC-388). Strictly scoped to
+ * already-deleted/tombstoned chat cleanup retries (ENC-1492): live user
+ * and agent stops go directly through `CacSessionLifecyclePort.stop` /
+ * `completeAndStop`. On the daemon side `session.stop` routes through
+ * `checkpointStopSession` (CAC-117). Clears the binding on success
  * and on SessionGone, retries with backoff while the daemon is unreachable,
  * and fails (leaving the tombstone) when the configured daemon no longer
  * matches the binding, so it never stops sessions on the wrong daemon.

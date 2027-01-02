@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacCompletionInfo
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
@@ -73,6 +74,12 @@ internal fun CacEnvironmentDto.toDomain(): CacEnvironmentInfo =
         checkpointRef =
             (publishedCheckpointRef ?: checkpointRef)
                 ?.takeIf { it.isNotBlank() },
+    )
+
+internal fun CacStopSessionDto.toDomain(): CacCheckpointStopResult =
+    CacCheckpointStopResult(
+        checkpointId = checkpointId?.takeIf { it.isNotBlank() },
+        expiresAt = expiresAt?.takeIf { it.isNotBlank() },
     )
 
 internal fun CacSessionCheckpointDto.toDomain(): CacSessionCheckpoint =

@@ -643,6 +643,21 @@ internal fun CacSessionPhaseUi.isTerminalPhase(): Boolean =
         this == CacSessionPhaseUi.STOPPED
 
 @Immutable
+sealed interface CacDockStopStateUi {
+    data object Idle : CacDockStopStateUi
+
+    data object Saving : CacDockStopStateUi
+
+    data object Failed : CacDockStopStateUi
+
+    @Immutable
+    data class Saved(
+        val branch: String?,
+        val dateLabel: String,
+    ) : CacDockStopStateUi
+}
+
+@Immutable
 data class CacSessionBannerUi(
     val phase: CacSessionPhaseUi,
     val environment: String,
@@ -651,6 +666,7 @@ data class CacSessionBannerUi(
     val changes: CacDockChangesUi? = null,
     val steps: CacDockStepsUi? = null,
     val pullRequests: CacDockPullRequestsUi? = null,
+    val stopState: CacDockStopStateUi = CacDockStopStateUi.Idle,
 )
 
 /** Dock changes pill counts (ENC-1425): presentation-only totals; clean diff is 0/0. */

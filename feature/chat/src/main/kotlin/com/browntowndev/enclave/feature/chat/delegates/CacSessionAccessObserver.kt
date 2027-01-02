@@ -120,6 +120,8 @@ internal class CacSessionAccessObserver(
         shared.lastDerivedBanner = null
         shared.startJob?.cancel()
         shared.startJob = null
+        shared.stopJob?.cancel()
+        shared.stopJob = null
         hooks.cancelChooserJobs()
         shared.lastBannerPhase = null
         uiState.update {

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
@@ -49,6 +50,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
 import com.browntowndev.enclave.feature.chat.CacDockStepsUi
+import com.browntowndev.enclave.feature.chat.CacDockStopStateUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.R
@@ -88,6 +90,10 @@ fun CacSessionBanner(
                         banner = banner,
                         onStopClick = callbacks.onStopClick,
                         onDismiss = callbacks.onDismiss,
+                    )
+                    CacDockStopNotice(
+                        banner = banner,
+                        onRetryClick = callbacks.onStopClick,
                     )
                     CacDockFlowRow(
                         banner = banner,
@@ -193,6 +199,18 @@ private fun CacDockIdentity(
 
 @Composable
 private fun CacDockPhaseCluster(banner: CacSessionBannerUi) {
+    if (banner.stopState == CacDockStopStateUi.Saving && !banner.phase.isTerminalPhase()) {
+        EnclaveCircularProgressIndicator(modifier = Modifier.size(12.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.cac_dock_saving),
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        return
+    }
     val dotColor =
         when (banner.phase) {
             CacSessionPhaseUi.STARTING,
@@ -235,14 +253,23 @@ private fun CacDockActionButton(
     onDismiss: () -> Unit,
 ) {
     if (!banner.phase.isTerminalPhase()) {
-        EnclaveIconButton(
-            onClick = onStopClick,
-            icon = Icons.Filled.Stop,
-            contentDescription = stringResource(R.string.cac_dock_stop),
-            iconTint = EnclaveThemeAccessor.colors.error,
-            size = 48.dp,
-            withShadow = false,
-        )
+        if (banner.stopState == CacDockStopStateUi.Saving) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                EnclaveCircularProgressIndicator(modifier = Modifier.size(18.dp))
+            }
+        } else {
+            EnclaveIconButton(
+                onClick = onStopClick,
+                icon = Icons.Filled.Bookmark,
+                contentDescription = stringResource(R.string.cac_dock_stop),
+                iconTint = EnclaveThemeAccessor.colors.accent,
+                size = 48.dp,
+                withShadow = false,
+            )
+        }
     } else {
         EnclaveIconButton(
             onClick = onDismiss,

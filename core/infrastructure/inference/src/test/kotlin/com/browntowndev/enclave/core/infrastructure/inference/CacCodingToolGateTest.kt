@@ -407,6 +407,11 @@ class CacCodingToolGateTest {
     fun `stop completes and stops the active session`() =
         runTest {
             seedBinding()
+            lifecycle.stopResult =
+                com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult(
+                    checkpointId = "chk-gate-1",
+                    expiresAt = "2027-02-01T00:00:00Z",
+                )
 
             val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
 
@@ -414,6 +419,8 @@ class CacCodingToolGateTest {
             val result = Json.parseToJsonElement(handled.resultJson).jsonObject
             assertEquals(true, result["ok"]?.jsonPrimitive?.contentOrNull?.toBoolean())
             assertEquals(true, result["stopped"]?.jsonPrimitive?.contentOrNull?.toBoolean())
+            assertEquals("chk-gate-1", result["checkpoint_id"]?.jsonPrimitive?.contentOrNull)
+            assertEquals("2027-02-01T00:00:00Z", result["expires_at"]?.jsonPrimitive?.contentOrNull)
             assertTrue(lifecycle.calls.contains("completeAndStop:chat-1"))
         }
 
@@ -435,6 +442,18 @@ class CacCodingToolGateTest {
             val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
 
             assertEquals("cac_unauthorized", errorCodeOf(decision))
+        }
+
+    @Test
+    fun `stop checkpoint DaemonError surfaces coding_daemon_error`() =
+        runTest {
+            seedBinding()
+            // Stop-stage knob (ENC-1492): the real DaemonError leaves DONE recorded.
+            lifecycle.completeAndStopStopFailure = CacRemoteException.DaemonError("checkpoint_capture_failed")
+
+            val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
+
+            assertEquals("coding_daemon_error", errorCodeOf(decision))
         }
 
     @Test

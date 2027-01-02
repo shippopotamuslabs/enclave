@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.port.cac
 
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
@@ -42,14 +43,14 @@ interface CacSessionLifecyclePort {
     suspend fun completeAndStop(
         chatId: String,
         summary: String? = null,
-    )
+    ): CacCheckpointStopResult
 
     suspend fun failAndStop(
         chatId: String,
         error: String? = null,
-    )
+    ): CacCheckpointStopResult
 
-    suspend fun stop(chatId: String)
+    suspend fun stop(chatId: String): CacCheckpointStopResult
 
     suspend fun onChatDeleted(chatId: String)
 
@@ -108,14 +109,14 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun completeAndStop(
         chatId: String,
         summary: String?,
-    ) = Unit
+    ): CacCheckpointStopResult = CacCheckpointStopResult()
 
     override suspend fun failAndStop(
         chatId: String,
         error: String?,
-    ) = Unit
+    ): CacCheckpointStopResult = CacCheckpointStopResult()
 
-    override suspend fun stop(chatId: String) = Unit
+    override suspend fun stop(chatId: String): CacCheckpointStopResult = CacCheckpointStopResult()
 
     override suspend fun onChatDeleted(chatId: String) = Unit
 

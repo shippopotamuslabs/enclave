@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
@@ -238,8 +239,26 @@ class CacSessionPortImpl
                 client.callTool(endpoint(), "session.list", buildJsonObject {}),
             ).map { it.toDomain() }
 
-        override suspend fun stop(sessionId: String) {
-            sessionToolText(sessionId, "session.stop", sessionArguments(sessionId))
+        /**
+         * Routes through daemon `checkpointStopSession` (CAC-117 / ENC-1492):
+         * returns the verified checkpoint metadata when captured. Failure to
+         * capture or verify returns `isError` and throws [CacRemoteException.DaemonError]
+         * while leaving the sprite alive.
+         */
+        override suspend fun stop(sessionId: String): CacCheckpointStopResult {
+            val text = sessionToolText(sessionId, "session.stop", sessionArguments(sessionId))
+            if (text.isBlank()) return CacCheckpointStopResult()
+            val dto = decodePayload<CacStopSessionDto>(text)
+            // ENC-1492: an explicit ok=false payload is a failed checkpoint
+            // stop even without the MCP isError flag; never report it as a
+            // clean stop (the binding would record STOPPED with no checkpoint).
+            if (!dto.ok) {
+                val status = dto.status?.takeIf { it.isNotBlank() }
+                throw CacRemoteException.DaemonError(
+                    if (status != null) "session stop failed: $status" else "session stop failed",
+                )
+            }
+            return dto.toDomain()
         }
 
         override suspend fun listEnvironments(): List<CacEnvironmentInfo> =

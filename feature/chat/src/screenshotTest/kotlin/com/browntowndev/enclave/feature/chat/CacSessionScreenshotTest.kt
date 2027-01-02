@@ -113,6 +113,96 @@ fun CacBannerStoppedTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "CacDockSaving Tonal Light", showBackground = true)
+@Composable
+fun CacDockSavingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacDockSavingSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSaving Tonal Dark", showBackground = true)
+@Composable
+fun CacDockSavingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacDockSavingSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSaveFailed Tonal Light", showBackground = true)
+@Composable
+fun CacDockSaveFailedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacDockSaveFailedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSaveFailed Tonal Dark", showBackground = true)
+@Composable
+fun CacDockSaveFailedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacDockSaveFailedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSavedBranchDate Tonal Light", showBackground = true)
+@Composable
+fun CacDockSavedBranchDateTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacDockSavedBranchDateSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSavedBranchDate Tonal Dark", showBackground = true)
+@Composable
+fun CacDockSavedBranchDateTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacDockSavedBranchDateSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSavedDateOnly Tonal Light", showBackground = true)
+@Composable
+fun CacDockSavedDateOnlyTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacDockSavedDateOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSavedDateOnly Tonal Dark", showBackground = true)
+@Composable
+fun CacDockSavedDateOnlyTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacDockSavedDateOnlySample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSavedLongBranch Tonal Light", showBackground = true)
+@Composable
+fun CacDockSavedLongBranchTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacDockSavedLongBranchSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacDockSavedLongBranch Tonal Dark", showBackground = true)
+@Composable
+fun CacDockSavedLongBranchTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacDockSavedLongBranchSample() }
+    }
+}
+
+@PreviewTest
 @Preview(name = "CacBannerLongTruncation Tonal Light", showBackground = true)
 @Composable
 fun CacBannerLongTruncationTonalLightPreview() {
@@ -655,6 +745,82 @@ private fun CacBannerStoppedSample() {
             environment = "cac-live-test",
             project = "shippopotamuslabs/enclave",
             branch = "enc-1032-gateway",
+        ),
+    )
+}
+
+@Composable
+private fun CacDockSavingSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1492-checkpoint-stop",
+            changes = CacDockChangesUi(additions = 409, deletions = 111),
+            steps = CacDockStepsUi(done = 12, total = 13),
+            pullRequests = CacDockPullRequestsUi(total = 6, open = 1),
+            stopState = CacDockStopStateUi.Saving,
+        ),
+    )
+}
+
+@Composable
+private fun CacDockSaveFailedSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.RUNNING,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1492-checkpoint-stop",
+            changes = CacDockChangesUi(additions = 409, deletions = 111),
+            steps = CacDockStepsUi(done = 12, total = 13),
+            pullRequests = CacDockPullRequestsUi(total = 6, open = 1),
+            stopState = CacDockStopStateUi.Failed,
+        ),
+    )
+}
+
+@Composable
+private fun CacDockSavedBranchDateSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.STOPPED,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1492-checkpoint-stop",
+            stopState =
+                CacDockStopStateUi.Saved(branch = "enc-1492-checkpoint-stop", dateLabel = "Jan 2"),
+        ),
+    )
+}
+
+@Composable
+private fun CacDockSavedDateOnlySample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.STOPPED,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "enc-1492-checkpoint-stop",
+            stopState = CacDockStopStateUi.Saved(branch = null, dateLabel = "Jan 2"),
+        ),
+    )
+}
+
+@Composable
+private fun CacDockSavedLongBranchSample() {
+    CacDockSample(
+        CacSessionBannerUi(
+            phase = CacSessionPhaseUi.STOPPED,
+            environment = "cac-live-test",
+            project = "shippopotamuslabs/enclave",
+            branch = "feature/enc-1492-a-very-long-checkpoint-branch-name",
+            stopState =
+                CacDockStopStateUi.Saved(
+                    branch = "feature/enc-1492-a-very-long-checkpoint-branch-name",
+                    dateLabel = "Jan 2",
+                ),
         ),
     )
 }
