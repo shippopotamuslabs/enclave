@@ -16,6 +16,7 @@ export interface EnclaveTurnToolCall {
     id: string;
     name: string;
     arguments: string;
+    thoughtSignature?: string;
 }
 
 export interface EnclaveTurnMessage {
@@ -126,8 +127,15 @@ export type EnclaveTurnStreamEvent =
           id?: string;
           name?: string;
           argumentsDelta?: string;
+          thoughtSignature?: string;
       }
-    | { type: 'tool_call'; id: string; name: string; arguments: string }
+    | {
+          type: 'tool_call';
+          id: string;
+          name: string;
+          arguments: string;
+          thoughtSignature?: string;
+      }
     | { type: 'usage'; usage: EnclaveTurnUsage }
     | { type: 'done'; finishReason: EnclaveFinishReason; resolvedModelId?: string }
     | { type: 'error'; code: GatewayErrorCode; message: string };
@@ -259,11 +267,18 @@ function parseToolCall(raw: unknown, path: string): EnclaveTurnToolCall {
     if (typeof raw.arguments !== 'string') {
         fail(`${path}.arguments must be a string.`);
     }
-    return {
+    if (raw.thoughtSignature !== undefined && !isNonBlankString(raw.thoughtSignature)) {
+        fail(`${path}.thoughtSignature must be a non-empty string.`);
+    }
+    const call: EnclaveTurnToolCall = {
         id: (raw.id as string).trim(),
         name: (raw.name as string).trim(),
         arguments: raw.arguments,
     };
+    if (raw.thoughtSignature !== undefined) {
+        call.thoughtSignature = raw.thoughtSignature as string;
+    }
+    return call;
 }
 
 function parseMessage(raw: unknown, path: string): EnclaveTurnMessage {

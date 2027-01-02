@@ -241,3 +241,45 @@ export function imagePartUrl(
     const data = part.data ?? '';
     return data.startsWith('data:') ? data : `data:${mimeType};base64,${data}`;
 }
+
+export const THINKING_BUDGET_BY_EFFORT: Record<string, number> = {
+    low: 1024,
+    medium: 1536,
+    high: 2048,
+    xhigh: 3072,
+};
+
+export function resolveThinkingBudget(
+    sampling: { reasoningEffort?: string; reasoningBudget?: number },
+    adjustExplicitBudget?: (budget: number) => number,
+): number | undefined {
+    if (sampling.reasoningBudget !== undefined && sampling.reasoningBudget > 0) {
+        return adjustExplicitBudget
+            ? adjustExplicitBudget(sampling.reasoningBudget)
+            : sampling.reasoningBudget;
+    }
+    if (sampling.reasoningEffort === undefined) {
+        return undefined;
+    }
+    return THINKING_BUDGET_BY_EFFORT[sampling.reasoningEffort];
+}
+
+export function parseJsonObject(text: string): Record<string, unknown> | undefined {
+    try {
+        const parsed = JSON.parse(text) as unknown;
+        return isRecord(parsed) ? parsed : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export function decodeImageDataPart(
+    part: Extract<ServerTurnContentPart, { type: 'image' }>,
+): { mimeType: string; data: string } {
+    const data = part.data ?? '';
+    const dataUrl = /^data:([^;,]+);base64,([\s\S]*)$/.exec(data);
+    if (dataUrl) {
+        return { mimeType: part.mimeType ?? dataUrl[1], data: dataUrl[2] };
+    }
+    return { mimeType: part.mimeType ?? 'image/png', data };
+}

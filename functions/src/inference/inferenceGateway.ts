@@ -79,6 +79,12 @@ import {
     joinAnthropicMessagesUrl,
 } from './anthropicAdapter';
 import {
+    buildGeminiBody,
+    createGeminiAdapter,
+    GeminiAdapterConfig,
+    joinGeminiUrl,
+} from './geminiAdapter';
+import {
     classifyByokUpstreamErrorCode,
     classifyProvidedUpstreamErrorCode,
     callUpstreamWithRetry,
@@ -89,17 +95,21 @@ import {
 export {
     buildAnthropicBody,
     buildChatCompletionsBody,
+    buildGeminiBody,
     buildResponsesBody,
     createAnthropicAdapter,
     createChatCompletionsAdapter,
+    createGeminiAdapter,
     createResponsesAdapter,
     GatewayUpstreamHttpError,
     joinAnthropicMessagesUrl,
+    joinGeminiUrl,
 };
 export type {
     AnthropicAdapterConfig,
     ChatCompletionsAdapterConfig,
     GatewayUpstreamAttempt,
+    GeminiAdapterConfig,
     ResponsesAdapterConfig,
 };
 
@@ -120,13 +130,13 @@ export function isChatCompletionsByokProvider(
     return (CHAT_COMPLETIONS_BYOK_PROVIDERS as readonly string[]).includes(provider);
 }
 
-export type GatewayByokProviderId = ChatCompletionsByokProviderId | 'anthropic';
+export type GatewayByokProviderId = ChatCompletionsByokProviderId | 'anthropic' | 'google';
 
 export function isGatewayByokProvider(provider: string): provider is GatewayByokProviderId {
-    return provider === 'anthropic' || isChatCompletionsByokProvider(provider);
+    return provider === 'anthropic' || provider === 'google' || isChatCompletionsByokProvider(provider);
 }
 
-export type GatewayAdapterKind = 'chat-completions' | 'responses' | 'anthropic';
+export type GatewayAdapterKind = 'chat-completions' | 'responses' | 'anthropic' | 'gemini';
 
 export interface InferenceGatewayDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
@@ -498,6 +508,15 @@ async function resolveByokBranch(params: {
             return { ok: false };
         }
     }
+    const spec = BYOK_PROVIDER_MATRIX[provider as ByokProviderId];
+    const geminiUrl =
+        provider === 'google'
+            ? joinGeminiUrl(spec.baseUrl, params.serverRequest.model)
+            : undefined;
+    if (provider === 'google' && geminiUrl === undefined) {
+        sendError(res, 400, 'invalid_request', 'Model id is invalid.');
+        return { ok: false };
+    }
     let apiKey: string;
     try {
         apiKey = await openByokApiKey(deps.byokKms, record);
@@ -513,22 +532,25 @@ async function resolveByokBranch(params: {
         sendError(res, 500, 'byok_key_unreadable', 'BYOK credential could not be read.');
         return { ok: false };
     }
-    const spec = BYOK_PROVIDER_MATRIX[provider as ByokProviderId];
     const adapterKind: GatewayAdapterKind =
         provider === 'anthropic'
             ? 'anthropic'
-            : provider === 'openai' &&
-                effectiveOpenAiApiMode(record.openaiApiMode) === 'responses'
-              ? 'responses'
-              : 'chat-completions';
+            : provider === 'google'
+              ? 'gemini'
+              : provider === 'openai' &&
+                  effectiveOpenAiApiMode(record.openaiApiMode) === 'responses'
+                ? 'responses'
+                : 'chat-completions';
     const pathSuffix =
         adapterKind === 'anthropic'
             ? (resolvedCustom !== undefined
                   ? joinAnthropicMessagesUrl(resolvedCustom.url).slice(resolvedCustom.url.length)
                   : joinAnthropicMessagesUrl(spec.baseUrl).slice(spec.baseUrl.length))
-            : adapterKind === 'responses'
-              ? '/responses'
-              : '/chat/completions';
+            : adapterKind === 'gemini'
+              ? (geminiUrl as string).slice(spec.baseUrl.length)
+              : adapterKind === 'responses'
+                ? '/responses'
+                : '/chat/completions';
     const pinnedFetch = deps.pinnedFetch ?? fetchPinnedHttps;
     const redact = (text: string): string => redactUpstreamText(text, [apiKey]);
     const callUpstream = async (
@@ -590,6 +612,11 @@ function createBranchAdapter(branch: GatewayBranchState): GatewayProviderAdapter
                     });
                 case 'anthropic':
                     return createAnthropicAdapter({
+                        callUpstream: branch.callUpstream,
+                        inStreamErrorCode: branch.inStreamErrorCode,
+                    });
+                case 'gemini':
+                    return createGeminiAdapter({
                         callUpstream: branch.callUpstream,
                         inStreamErrorCode: branch.inStreamErrorCode,
                     });
