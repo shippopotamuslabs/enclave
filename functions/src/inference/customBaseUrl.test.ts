@@ -1,13 +1,17 @@
 import { expect } from 'chai';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
 import 'mocha';
 import {
     buildPinnedHttpsRequestOptions,
+    createPinnedHttpsFetch,
     createPinnedLookup,
     CustomBaseUrl,
     CustomBaseUrlHostnameResolver,
     fetchPinnedHttps,
     fetchWithManualRedirect,
     isBlockedIpAddress,
+    PinnedHttpsRequestFactory,
     ResolvedCustomBaseUrl,
 } from './customBaseUrl';
 
@@ -412,3 +416,102 @@ describe('fetchPinnedHttps guards', () => {
         expect(CustomBaseUrl.parse('http://proxy.example.com/v1')).to.equal(undefined);
     });
 });
+describe('fetchPinnedHttps streaming', () => {
+    interface FakeUpstream {
+        factory: PinnedHttpsRequestFactory;
+        options: Record<string, unknown> | undefined;
+        response: Readable & { statusCode?: number; statusMessage?: string; headers: Record<string, string> };
+        requestWrites: string[];
+        calls: number;
+    }
+
+    function fakeUpstream(statusCode: number): FakeUpstream {
+        const response = new Readable({ read() {} }) as FakeUpstream['response'];
+        response.statusCode = statusCode;
+        response.statusMessage = 'OK';
+        response.headers = { 'content-type': 'text/event-stream' };
+        const holder: FakeUpstream = {
+            factory: undefined as never,
+            options: undefined,
+            response,
+            requestWrites: [],
+            calls: 0,
+        };
+        const factory = ((options: Record<string, unknown>, callback: (res: unknown) => void) => {
+            holder.calls += 1;
+            holder.options = options;
+            const request = new EventEmitter() as EventEmitter & {
+                write(chunk: unknown): void;
+                end(): void;
+                destroy(error?: Error): void;
+            };
+            request.write = (chunk: unknown) => {
+                holder.requestWrites.push(String(chunk));
+            };
+            request.end = () => {
+                queueMicrotask(() => callback(response));
+            };
+            request.destroy = () => undefined;
+            return request;
+        }) as unknown as PinnedHttpsRequestFactory;
+        holder.factory = factory;
+        return holder;
+    }
+
+    it('resolves on response head and streams body chunks incrementally', async () => {
+        const upstream = fakeUpstream(200);
+        const fetchPinned = createPinnedHttpsFetch(upstream.factory);
+        const base = await CustomBaseUrl.resolve(
+            'https://proxy.example.com/v1',
+            PUBLIC_RESOLVER,
+        );
+        if (base === undefined) {
+            throw new Error('expected a resolved custom base URL');
+        }
+        const pending = fetchPinned(base, '/chat/completions', {
+            method: 'POST',
+            body: '{"x":1}',
+        });
+        const response = await pending;
+        expect(response.status).to.equal(200);
+        expect(upstream.options?.servername).to.equal('proxy.example.com');
+        expect(upstream.options?.hostname).to.equal('proxy.example.com');
+        expect((upstream.options?.headers as Record<string, string>).host).to.equal(
+            'proxy.example.com',
+        );
+        expect(upstream.options?.lookup).to.be.a('function');
+        expect(upstream.requestWrites).to.deep.equal(['{"x":1}']);
+        const reader = response.body!.getReader();
+        const firstRead = reader.read();
+        upstream.response.push(Buffer.from('data: one\n\n'));
+        const first = await firstRead;
+        expect(Buffer.from(first.value!).toString('utf8')).to.equal('data: one\n\n');
+        const secondRead = reader.read();
+        upstream.response.push(Buffer.from('data: two\n\n'));
+        upstream.response.push(null);
+        const second = await secondRead;
+        expect(Buffer.from(second.value!).toString('utf8')).to.equal('data: two\n\n');
+        expect((await reader.read()).done).to.equal(true);
+    });
+
+    it('surfaces a 3xx response as-is without following redirects', async () => {
+        const upstream = fakeUpstream(302);
+        upstream.response.statusMessage = 'Found';
+        const fetchPinned = createPinnedHttpsFetch(upstream.factory);
+        const base = await CustomBaseUrl.resolve(
+            'https://proxy.example.com/v1',
+            PUBLIC_RESOLVER,
+        );
+        if (base === undefined) {
+            throw new Error('expected a resolved custom base URL');
+        }
+        const response = await fetchPinned(base, '/chat/completions', {
+            method: 'POST',
+            body: '{}',
+        });
+        expect(response.status).to.equal(302);
+        expect(upstream.calls).to.equal(1);
+        upstream.response.push(null);
+    });
+});
+

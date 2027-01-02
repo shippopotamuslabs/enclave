@@ -459,32 +459,29 @@ export function buildPinnedHttpsRequestOptions(
     };
 }
 
-export async function fetchPinnedHttps(
-    base: ResolvedCustomBaseUrl,
-    pathSuffix: string,
-    init: RequestInit,
-): Promise<Response> {
-    if (base.addresses === undefined || base.addresses.length === 0) {
-        throw new TypeError('fetchPinnedHttps: custom base URL has no resolved addresses');
-    }
-    const body = init.body;
-    if (
-        body !== undefined &&
-        body !== null &&
-        typeof body !== 'string' &&
-        !(body instanceof Uint8Array)
-    ) {
-        throw new TypeError('fetchPinnedHttps: unsupported body type');
-    }
-    return new Promise<Response>((resolvePromise, rejectPromise) => {
-        const request = httpsRequest(
-            buildPinnedHttpsRequestOptions(base, pathSuffix, init),
-            (response) => {
-                const chunks: Buffer[] = [];
-                response.on('data', (chunk: Buffer | string) => {
-                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-                });
-                response.on('end', () => {
+export type PinnedHttpsRequestFactory = typeof httpsRequest;
+
+export function createPinnedHttpsFetch(
+    requestFactory: PinnedHttpsRequestFactory = httpsRequest,
+): (base: ResolvedCustomBaseUrl, pathSuffix: string, init: RequestInit) => Promise<Response> {
+    return async (base, pathSuffix, init) => {
+        if (base.addresses === undefined || base.addresses.length === 0) {
+            throw new TypeError('fetchPinnedHttps: custom base URL has no resolved addresses');
+        }
+        const body = init.body;
+        if (
+            body !== undefined &&
+            body !== null &&
+            typeof body !== 'string' &&
+            !(body instanceof Uint8Array)
+        ) {
+            throw new TypeError('fetchPinnedHttps: unsupported body type');
+        }
+        return new Promise<Response>((resolvePromise, rejectPromise) => {
+            let settled = false;
+            const request = requestFactory(
+                buildPinnedHttpsRequestOptions(base, pathSuffix, init),
+                (response) => {
                     const status = response.statusCode ?? 502;
                     const responseHeaders = new Headers();
                     for (const [name, value] of Object.entries(response.headers)) {
@@ -505,8 +502,58 @@ export async function fetchPinnedHttps(
                         status === 304 ||
                         init.method?.toUpperCase() === 'HEAD';
                     try {
+                        if (nullBody) {
+                            response.resume();
+                            resolvePromise(
+                                new Response(null, {
+                                    status,
+                                    statusText: response.statusMessage ?? '',
+                                    headers: responseHeaders,
+                                }),
+                            );
+                            return;
+                        }
+                        const stream = new ReadableStream<Uint8Array>({
+                            start(controller) {
+                                response.on('data', (chunk: Buffer | string) => {
+                                    try {
+                                        controller.enqueue(
+                                            Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk),
+                                        );
+                                    } catch {
+                                        return;
+                                    }
+                                    if (
+                                        controller.desiredSize !== null &&
+                                        controller.desiredSize <= 0
+                                    ) {
+                                        response.pause();
+                                    }
+                                });
+                                response.on('end', () => {
+                                    try {
+                                        controller.close();
+                                    } catch {
+                                    }
+                                });
+                                response.on('error', (error: Error) => {
+                                    try {
+                                        controller.error(error);
+                                    } catch {
+                                    }
+                                });
+                            },
+                            pull() {
+                                response.resume();
+                            },
+                            cancel(reason) {
+                                response.destroy(
+                                    reason instanceof Error ? reason : undefined,
+                                );
+                            },
+                        });
                         resolvePromise(
-                            new Response(nullBody ? null : Buffer.concat(chunks), {
+                            new Response(stream, {
                                 status,
                                 statusText: response.statusMessage ?? '',
                                 headers: responseHeaders,
@@ -515,26 +562,36 @@ export async function fetchPinnedHttps(
                     } catch (error) {
                         rejectPromise(error instanceof Error ? error : new Error(String(error)));
                     }
-                });
-                response.on('error', rejectPromise);
-            },
-        );
-        request.on('error', rejectPromise);
-        if (init.signal) {
-            if (init.signal.aborted) {
-                request.destroy(new Error('fetchPinnedHttps: aborted'));
-            } else {
-                init.signal.addEventListener(
-                    'abort',
-                    () => request.destroy(new Error('fetchPinnedHttps: aborted')),
-                    { once: true },
-                );
+                },
+            );
+            request.on('error', (error: Error) => {
+                if (!settled) {
+                    settled = true;
+                    rejectPromise(error);
+                }
+            });
+            const onResponseSettled = (): void => {
+                settled = true;
+            };
+            request.once?.('response', onResponseSettled);
+            if (init.signal) {
+                if (init.signal.aborted) {
+                    settled = true;
+                    request.destroy(new Error('fetchPinnedHttps: aborted'));
+                } else {
+                    init.signal.addEventListener(
+                        'abort',
+                        () => request.destroy(new Error('fetchPinnedHttps: aborted')),
+                        { once: true },
+                    );
+                }
             }
-        }
-        if (typeof body === 'string' || body instanceof Uint8Array) {
-            request.write(body);
-        }
-        request.end();
-    });
+            if (typeof body === 'string' || body instanceof Uint8Array) {
+                request.write(body);
+            }
+            request.end();
+        });
+    };
 }
 
+export const fetchPinnedHttps = createPinnedHttpsFetch();

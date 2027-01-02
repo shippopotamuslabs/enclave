@@ -1,3 +1,5 @@
+import { SseLineFeed } from './sseLineFeed';
+
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -9,23 +11,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export class SseUsageExtractor {
     usage?: Record<string, unknown>;
-    private buffer = '';
+    private readonly lines = new SseLineFeed();
 
     feed(text: string): void {
-        this.buffer += text;
-        let newline = this.buffer.indexOf('\n');
-        while (newline >= 0) {
-            this.processLine(this.buffer.slice(0, newline));
-            this.buffer = this.buffer.slice(newline + 1);
-            newline = this.buffer.indexOf('\n');
-        }
+        this.lines.feed(text, (line) => this.processLine(line));
     }
 
     flush(): void {
-        if (this.buffer.length > 0) {
-            this.processLine(this.buffer);
-            this.buffer = '';
-        }
+        this.lines.flush((line) => this.processLine(line));
     }
 
     private processLine(line: string): void {
