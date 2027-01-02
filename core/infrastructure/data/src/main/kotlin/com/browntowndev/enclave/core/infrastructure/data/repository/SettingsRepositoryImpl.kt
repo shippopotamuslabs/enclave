@@ -76,8 +76,6 @@ class SettingsRepositoryImpl
                 booleanPreferencesKey(SettingsPreferenceKeys.AUTOMATIC_ERROR_TRACKING_ENABLED)
             private val CAC_DEFAULT_ENVIRONMENT_KEY = stringPreferencesKey("settings_cac_default_environment")
             private val CAC_DEFAULT_PROJECT_KEY = stringPreferencesKey("settings_cac_default_project")
-            private val CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY =
-                intPreferencesKey("settings_cac_idle_stop_threshold_minutes")
             private val CAC_MCP_PASSWORD_PRESENT_KEY =
                 booleanPreferencesKey(SettingsPreferenceKeys.CAC_MCP_PASSWORD_PRESENT)
         }
@@ -178,9 +176,6 @@ class SettingsRepositoryImpl
                             CacConfig(
                                 defaultEnvironment = preferences[CAC_DEFAULT_ENVIRONMENT_KEY] ?: "",
                                 defaultProject = preferences[CAC_DEFAULT_PROJECT_KEY] ?: "",
-                                idleStopThresholdMinutes =
-                                    preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY]
-                                        ?: CacConfig.DEFAULT_IDLE_STOP_THRESHOLD_MINUTES,
                             ),
                         cacPasswordPresent = deriveCacPasswordPresent(preferences),
                         transcriptionMode =
@@ -350,7 +345,6 @@ class SettingsRepositoryImpl
                 preferences.remove(CAC_DAEMON_URL_KEY)
                 preferences[CAC_DEFAULT_ENVIRONMENT_KEY] = config.defaultEnvironment.trim()
                 preferences[CAC_DEFAULT_PROJECT_KEY] = config.defaultProject.trim()
-                preferences[CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY] = config.idleStopThresholdMinutes
             }
         }
 
@@ -371,7 +365,6 @@ class SettingsRepositoryImpl
                 preferences.remove(CAC_DAEMON_URL_KEY)
                 preferences.remove(CAC_DEFAULT_ENVIRONMENT_KEY)
                 preferences.remove(CAC_DEFAULT_PROJECT_KEY)
-                preferences.remove(CAC_IDLE_STOP_THRESHOLD_MINUTES_KEY)
             }
         }
 

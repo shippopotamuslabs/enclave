@@ -15,7 +15,6 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingU
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentApprovalPromptUiState
@@ -71,7 +70,7 @@ import kotlinx.coroutines.launch
 // ENC-1437 (TooManyFunctions, kept): facade over the CacSession* collaborators; ChatViewModel reaches one cohesive session surface here, extraction would scatter it.
 @Suppress("LargeClass", "TooManyFunctions")
 class CacSessionCoordinator
-    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 16 parameters is a distinct CAC use case and a holder would hide the injected graph.
+    // ENC-1437 (LongParameterList, kept): Hilt DI constructor; each of the 15 parameters is a distinct CAC use case and a holder would hide the injected graph.
     @Suppress("LongParameterList")
     @Inject
     constructor(
@@ -83,7 +82,6 @@ class CacSessionCoordinator
         private val getCacEnvironmentForApprovalUseCase: GetCacEnvironmentForApprovalUseCase,
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
         internal val bindCacEnvironmentRepoUseCase: BindCacEnvironmentRepoUseCase,
-        internal val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
         private val startCacProgressPollingUseCase: StartCacProgressPollingUseCase,
         private val stopCacProgressPollingUseCase: StopCacProgressPollingUseCase,
         private val getCacSessionDockUseCase: GetCacSessionDockUseCase,
@@ -128,7 +126,6 @@ class CacSessionCoordinator
                 shared = shared,
                 observeCacBindingUseCase = observeCacBindingUseCase,
                 observeEntitlementStateUseCase = observeEntitlementStateUseCase,
-                stopIdleCacSessionsUseCase = stopIdleCacSessionsUseCase,
                 hooks =
                     CacSessionObserverHooks(
                         telemetry = telemetry,

@@ -19,9 +19,7 @@ import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingU
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StopCacSessionUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
@@ -31,7 +29,6 @@ import com.browntowndev.enclave.core.testing.FakeEntitlementPort
 import com.browntowndev.enclave.core.testing.FakeGitHubPrPort
 import com.browntowndev.enclave.core.testing.FakeGitHubConnectionPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
-import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -41,7 +38,6 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.GitHubConnectionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
-import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -52,9 +48,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
  */
 class CacSessionCoordinatorFixture {
     val lifecyclePort = FakeCacSessionLifecyclePort()
-    val settingsPort = FakeSettingsPort()
     val errorHandler = FakeViewModelErrorHandler()
-    val bindingStore = FakeCacChatBindingStorePort()
     val starterPort = FakeCacSessionProgressStarterPort()
     val sessionPort = FakeCacSessionPort()
     val environmentPort = FakeCacEnvironmentManagementPort()
@@ -90,8 +84,6 @@ class CacSessionCoordinatorFixture {
             getCacEnvironmentForApprovalUseCase = GetCacEnvironmentForApprovalUseCase(environmentPort),
             getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(port),
             bindCacEnvironmentRepoUseCase = BindCacEnvironmentRepoUseCase(environmentPort),
-            stopIdleCacSessionsUseCase =
-                StopIdleCacSessionsUseCase(lifecyclePort, sessionPort, bindingStore, settingsPort, SystemClock()),
             startCacProgressPollingUseCase = StartCacProgressPollingUseCase(starterPort),
             stopCacProgressPollingUseCase = StopCacProgressPollingUseCase(starterPort),
             // Dock lookups resolve through the lifecycle port's own store:
