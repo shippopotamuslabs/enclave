@@ -51,8 +51,8 @@ internal fun Element.attrValue(localName: String): String? {
  * with unqualified attributes such as `<p:sldId id="256" r:id="rId2"/>`.
  */
 internal fun Element.relationshipIdAttr(localName: String = "id"): String? {
-    getAttributeNS(OOXML_REL_NS, localName).takeIf { it.isNotEmpty() }?.let { return it }
-    getAttribute("r:$localName").takeIf { it.isNotEmpty() }?.let { return it }
+    getAttributeNS(OOXML_REL_NS, localName)?.takeIf { it.isNotEmpty() }?.let { return it }
+    getAttribute("r:$localName")?.takeIf { it.isNotEmpty() }?.let { return it }
     return attrValue(localName)
 }
 

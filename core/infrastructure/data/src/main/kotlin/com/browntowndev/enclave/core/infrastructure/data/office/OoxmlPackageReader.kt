@@ -100,8 +100,10 @@ private fun readAllZipEntries(zip: ZipInputStream): Map<String, ByteArray>? {
     var entry = zip.nextEntry
     while (entry != null) {
         if (entries.size >= MAX_ZIP_ENTRIES) return null
-        val name = normalizeZipPath(entry.name) ?: return null
-        if (!entry.isDirectory) {
+        val name = normalizeZipPath(entry.name)
+        if (name == null && !entry.isDirectory) return null
+        if (entry.name.replace('\\', '/').split('/').any { it == ".." }) return null
+        if (!entry.isDirectory && name != null) {
             val data = readEntryBounded(zip, MAX_ENTRY_BYTES, MAX_TOTAL_UNCOMPRESSED_BYTES - totalBytes) ?: return null
             totalBytes += data.size
             entries[name] = data
@@ -144,23 +146,41 @@ private fun normalizeZipPath(rawName: String): String? {
  * before invoking the parser so protection does not depend on platform-specific
  * Xerces feature support or BOM encoding.
  */
-internal fun parseXmlDocument(xmlBytes: ByteArray): Document? {
+internal fun parseXmlDocument(
+    xmlBytes: ByteArray,
+    factory: DocumentBuilderFactory = DocumentBuilderFactory.newInstance(),
+): Document? {
     val hasForbiddenDecl =
         listOf(Charsets.UTF_8, Charsets.UTF_16LE, Charsets.UTF_16BE).any { charset ->
             FORBIDDEN_XML_DECL_PATTERN.containsMatchIn(xmlBytes.toString(charset))
         }
     if (hasForbiddenDecl) return null
     return try {
-        val factory = DocumentBuilderFactory.newInstance()
         factory.isNamespaceAware = true
-        factory.isExpandEntityReferences = false
-        factory.isXIncludeAware = false
+        try {
+            factory.isExpandEntityReferences = false
+        } catch (_: UnsupportedOperationException) {
+            // Android's Harmony XML parser may reject optional JAXP entity flags.
+        }
+        try {
+            factory.isXIncludeAware = false
+        } catch (_: UnsupportedOperationException) {
+            // Android's Harmony DocumentBuilderFactoryImpl does not implement setXIncludeAware.
+        }
         listOf(
             "http://apache.org/xml/features/disallow-doctype-decl" to true,
             "http://xml.org/sax/features/external-general-entities" to false,
             "http://xml.org/sax/features/external-parameter-entities" to false,
             "http://apache.org/xml/features/nonvalidating/load-external-dtd" to false,
-        ).forEach { (feature, value) -> runCatching { factory.setFeature(feature, value) } }
+        ).forEach { (feature, value) ->
+            try {
+                factory.setFeature(feature, value)
+            } catch (_: ParserConfigurationException) {
+                // Unsupported Xerces feature on Android Harmony; DOCTYPE/ENTITY precheck still blocks XXE.
+            } catch (_: UnsupportedOperationException) {
+                // Unsupported Xerces feature on Android Harmony; DOCTYPE/ENTITY precheck still blocks XXE.
+            }
+        }
         val builder = factory.newDocumentBuilder()
         builder.setEntityResolver { _, _ -> InputSource(StringReader("")) }
         builder.parse(ByteArrayInputStream(xmlBytes))
