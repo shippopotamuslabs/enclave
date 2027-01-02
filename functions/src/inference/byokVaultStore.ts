@@ -1,4 +1,5 @@
 import * as admin from 'firebase-admin';
+import { isOpenAiApiMode, OpenAiApiMode } from './customBaseUrl';
 import { BYOK_CAC_BACKUP_PROVIDER_ID, ByokVaultProviderId } from './byokProviderMatrix';
 import { isValidCredentialId } from './credentialId';
 
@@ -17,22 +18,36 @@ export const BYOK_VAULT_ERROR_CODES = [
 ] as const;
 export type ByokVaultErrorCode = (typeof BYOK_VAULT_ERROR_CODES)[number];
 
-/** A stored vault credential: ciphertext envelopes only, never plaintext. */
+/**
+ * A stored vault credential: ciphertext envelopes only, never plaintext.
+ * `baseUrl` (ENC-1499) is the normalized custom upstream origin, absent
+ * meaning the provider's canonical base URL. `openaiApiMode` is stored
+ * only when explicitly set; absent means `DEFAULT_OPENAI_API_MODE`.
+ */
 export interface ByokVaultCredentialRecord {
     id: string;
     provider: ByokVaultProviderId;
     label: string;
+    baseUrl?: string;
+    openaiApiMode?: OpenAiApiMode;
     wrappedDekB64: string;
     nonceB64: string;
     ciphertextB64: string;
     createdAtMs: number;
 }
 
-/** Metadata-only view safe to return to the device. */
+/**
+ * Metadata-only view safe to return to the device. Mirrors the stored
+ * custom fields exactly: `baseUrl`/`openaiApiMode` appear only when set
+ * on the record. An absent mode means the routing default
+ * (`DEFAULT_OPENAI_API_MODE`); the record never gains a stored default.
+ */
 export interface ByokVaultCredentialMetadata {
     id: string;
     provider: ByokVaultProviderId;
     label: string;
+    baseUrl?: string;
+    openaiApiMode?: OpenAiApiMode;
     createdAtMs: number;
 }
 
@@ -43,6 +58,10 @@ export function toByokVaultMetadata(
         id: record.id,
         provider: record.provider,
         label: record.label,
+        ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
+        ...(record.openaiApiMode !== undefined
+            ? { openaiApiMode: record.openaiApiMode }
+            : {}),
         createdAtMs: record.createdAtMs,
     };
 }
@@ -86,6 +105,14 @@ export function createFirestoreByokVaultStore(
         id,
         provider: data.provider as ByokVaultProviderId,
         label: typeof data.label === 'string' ? data.label : '',
+        // Legacy documents predate ENC-1499, and a malformed stored value
+        // must read as unset (canonical upstream), never flow downstream.
+        ...(typeof data.baseUrl === 'string' && data.baseUrl !== ''
+            ? { baseUrl: data.baseUrl }
+            : {}),
+        ...(isOpenAiApiMode(data.openaiApiMode)
+            ? { openaiApiMode: data.openaiApiMode }
+            : {}),
         wrappedDekB64: String(data.wrappedDekB64 ?? ''),
         nonceB64: String(data.nonceB64 ?? ''),
         ciphertextB64: String(data.ciphertextB64 ?? ''),
@@ -104,6 +131,12 @@ export function createFirestoreByokVaultStore(
             await credentialDoc(uid, record.id).set({
                 provider: record.provider,
                 label: record.label,
+                // Custom fields are written only when set, so clearing one
+                // removes the key from the document entirely (ENC-1499).
+                ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
+                ...(record.openaiApiMode !== undefined
+                    ? { openaiApiMode: record.openaiApiMode }
+                    : {}),
                 wrappedDekB64: record.wrappedDekB64,
                 nonceB64: record.nonceB64,
                 ciphertextB64: record.ciphertextB64,

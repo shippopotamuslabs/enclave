@@ -12,7 +12,7 @@ import {
     ByokModelDiscoveryDeps,
     handleByokModelDiscoveryRequest,
 } from './byokModelDiscovery';
-import { handleByokCredentialEnroll } from './byokVault';
+import { handleByokCredentialEnroll, sealByokApiKey } from './byokVault';
 
 /**
  * ENC-1035: BYOK discovery returns the provider's live catalog through
@@ -392,3 +392,236 @@ describe('byokModelDiscovery (ENC-1035)', () => {
         expect(fetch.calls).to.have.lengthOf(0);
     });
 });
+
+describe('byokModelDiscovery custom base URL (ENC-1499)', () => {
+    const publicResolver = async (): Promise<string[]> => ['93.184.216.34'];
+    const privateResolver = async (): Promise<string[]> => ['10.0.0.5'];
+
+    async function makeCustomHarness(
+        discoveryResolver: () => Promise<string[]> = publicResolver,
+    ): Promise<{
+        deps: ByokModelDiscoveryDeps;
+        fetch: FakeFetch;
+        store: InMemoryByokVaultStore;
+        kms: ReturnType<typeof createFakeKmsEnvelopeClient>;
+    }> {
+        const store = new InMemoryByokVaultStore();
+        const kms = createFakeKmsEnvelopeClient(randomBytes(32));
+        await handleByokCredentialEnroll(
+            new FakeRequest({
+                body: {
+                    provider: 'openai',
+                    apiKey: API_KEY,
+                    baseUrl: 'https://proxy.example.com/v1',
+                },
+            }),
+            new FakeResponse(),
+            {
+                verifyIdToken,
+                assertEntitled: async () => undefined,
+                rateLimiter: new InMemoryCallableRateLimiter(),
+                store,
+                kms,
+                nowMs: () => 1_700_000_000_000,
+                newId: () => 'cred-custom',
+                customBaseUrlResolver: publicResolver,
+            },
+        );
+        const fakeFetch = new FakeFetch();
+        return {
+            fetch: fakeFetch,
+            store,
+            kms,
+            deps: {
+                verifyIdToken,
+                assertEntitled: async () => undefined,
+                rateLimiter: new InMemoryCallableRateLimiter(),
+                byokStore: store,
+                byokKms: kms,
+                upstreamFetch: fakeFetch.fetch,
+                nowMs: () => 1_700_000_000_000,
+                customBaseUrlResolver: discoveryResolver,
+            },
+        };
+    }
+
+    it('vaulted custom base URL replaces the canonical upstream for the models fetch', async () => {
+        const { deps, fetch } = await makeCustomHarness();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ data: [{ id: 'custom-model' }] }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', credentialId: 'cred-custom' } }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(200);
+        expect(res.modelsBody().models.map((m) => m.id)).to.deep.equal(['custom-model']);
+        expect(fetch.calls).to.have.lengthOf(1);
+        expect(fetch.calls[0].url).to.equal('https://proxy.example.com/v1/models');
+        expect(fetch.calls[0].init.redirect).to.equal('manual');
+        expect((fetch.calls[0].init.headers as Record<string, string>).Authorization).to.equal(
+            `Bearer ${API_KEY}`,
+        );
+    });
+
+    it('typed apiKey with a baseUrl discovers against the custom upstream (openai)', async () => {
+        const { deps, fetch } = await makeCustomHarness();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ data: [{ id: 'gpt-x' }] }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'openai',
+                    apiKey: 'sk-typed',
+                    baseUrl: 'https://proxy.example.com/v1/',
+                },
+            }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(200);
+        expect(fetch.calls[0].url).to.equal('https://proxy.example.com/v1/models');
+    });
+
+    it('typed apiKey with a baseUrl keeps the anthropic models path and auth', async () => {
+        const { deps, fetch } = await makeCustomHarness();
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ data: [{ id: 'claude-x' }] }), { status: 200 });
+
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'anthropic',
+                    apiKey: 'sk-ant-typed',
+                    baseUrl: 'https://proxy.example.com/v1',
+                },
+            }),
+            res,
+            deps,
+        );
+
+        expect(res.statusCode).to.equal(200);
+        expect(fetch.calls[0].url).to.equal('https://proxy.example.com/v1/models?limit=1000');
+        expect((fetch.calls[0].init.headers as Record<string, string>)['x-api-key']).to.equal(
+            'sk-ant-typed',
+        );
+    });
+
+    it('typed baseUrl on google is a 400 with no upstream call', async () => {
+        const { deps, fetch } = await makeCustomHarness();
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'google',
+                    apiKey: 'goog-typed',
+                    baseUrl: 'https://proxy.example.com/v1',
+                },
+            }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('SSRF targets are a 400 with no upstream call (typed and vaulted)', async () => {
+        const { deps, fetch } = await makeCustomHarness();
+
+        const typed = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'openai',
+                    apiKey: 'sk-typed',
+                    baseUrl: 'https://169.254.169.254/v1',
+                },
+            }),
+            typed,
+            deps,
+        );
+        expect(typed.statusCode).to.equal(400);
+        expect(typed.errorBody().error.code).to.equal('invalid_request');
+
+        const dnsBlocked = await makeCustomHarness(privateResolver);
+        const vaulted = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', credentialId: 'cred-custom' } }),
+            vaulted,
+            dnsBlocked.deps,
+        );
+        expect(vaulted.statusCode).to.equal(400);
+        expect(vaulted.errorBody().error.code).to.equal('invalid_request');
+        expect(dnsBlocked.fetch.calls).to.have.lengthOf(0);
+
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('typed baseUrl resolving to a private address is a 400 with no upstream call', async () => {
+        const { deps, fetch } = await makeCustomHarness(privateResolver);
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'openai',
+                    apiKey: 'sk-typed',
+                    baseUrl: 'https://proxy.example.com/v1',
+                },
+            }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('a tampered stored baseUrl is re-validated and never fetched', async () => {
+        const { deps, fetch, store, kms } = await makeCustomHarness();
+        const sealed = await sealByokApiKey(kms, API_KEY);
+        await store.put('alice', {
+            id: 'cred-bad',
+            provider: 'openai',
+            label: '',
+            baseUrl: 'http://proxy.example.com/v1',
+            ...sealed,
+            createdAtMs: 1,
+        });
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', credentialId: 'cred-bad' } }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('canonical typed discovery never consults the resolver', async () => {
+        let resolverCalls = 0;
+        const { deps, fetch } = await makeCustomHarness(async () => {
+            resolverCalls += 1;
+            return ['93.184.216.34'];
+        });
+        fetch.responseFactory = () =>
+            new Response(JSON.stringify({ data: [{ id: 'gpt-5' }] }), { status: 200 });
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', apiKey: 'sk-typed' } }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(200);
+        expect(fetch.calls[0].url).to.equal('https://api.openai.com/v1/models');
+        expect(resolverCalls).to.equal(0);
+    });
+});
+
