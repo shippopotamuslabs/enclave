@@ -53,6 +53,8 @@ class ChatMessageUiMapperTranscriptTest {
         val block = ui.transcriptSegments.single() as TranscriptSegmentUi.ThinkingBlock
 
         assertTrue(block.isStreaming)
+        // The live header ticker bases its elapsed on this start (ENC-1482).
+        assertEquals(1L, block.thinkingStartTimeMs)
         assertTrue(ui.indicatorState is IndicatorState.Thinking)
     }
 

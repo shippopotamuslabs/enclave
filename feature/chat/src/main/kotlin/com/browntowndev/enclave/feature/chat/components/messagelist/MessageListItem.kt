@@ -50,7 +50,8 @@ internal fun MessageListItem(
                 .fillMaxWidth()
                 .padding(horizontal = EnclaveThemeAccessor.screenHorizontalPadding),
     ) {
-        val (hasTranscriptSegments, hasRunningActivity) = messageListTranscriptFlags(messageListItemArgs.message)
+        val (hasTranscriptSegments, hasRunningActivity, hasRunningToolWave) =
+            messageListTranscriptFlags(messageListItemArgs.message)
         if (!hasTranscriptSegments) {
             MessageListItemIndicators(
                 messageListItemIndicatorsArgs = MessageListItemIndicatorsArgs(
@@ -84,6 +85,7 @@ internal fun MessageListItem(
                             message = messageListItemArgs.message,
                             hasTranscriptSegments = hasTranscriptSegments,
                             hasRunningActivity = hasRunningActivity,
+                            hasRunningToolWave = hasRunningToolWave,
                             chatMode = messageListItemArgs.chatMode,
                             reserveCrewGeneratingSlotState = reserveCrewGeneratingSlotState,
                             isPreview = messageListItemArgs.isPreview,
@@ -173,17 +175,19 @@ private fun rememberReserveCrewGeneratingSlot(
     return state
 }
 
-private fun messageListTranscriptFlags(message: ChatMessage): Pair<Boolean, Boolean> {
+private fun messageListTranscriptFlags(message: ChatMessage): Triple<Boolean, Boolean, Boolean> {
     val hasTranscriptSegments = message.transcriptSegments.isNotEmpty()
     // Mirrors TurnActivitySummary.hasRunningActivity: a streaming thought or a running
-    // tool wave is already live in its run's collapsible, so it owns status UI (ENC-1479).
-    val hasRunningActivity =
+    // tool wave is live in its run's collapsible (ENC-1479). The wave flag alone
+    // drives the trailing thinking strip (ENC-1482): a streaming thought keeps
+    // that strip ticking at the bottom of the screen, a running wave hides it.
+    val hasStreamingThought =
         message.transcriptSegments.any { segment ->
-            when (segment) {
-                is TranscriptSegmentUi.ThinkingBlock -> segment.isStreaming
-                is TranscriptSegmentUi.ToolCallsRow -> segment.isRunning
-                is TranscriptSegmentUi.AnswerBlock, is TranscriptSegmentUi.UserSteer -> false
-            }
+            segment is TranscriptSegmentUi.ThinkingBlock && segment.isStreaming
         }
-    return hasTranscriptSegments to hasRunningActivity
+    val hasRunningToolWave =
+        message.transcriptSegments.any { segment ->
+            segment is TranscriptSegmentUi.ToolCallsRow && segment.isRunning
+        }
+    return Triple(hasTranscriptSegments, hasStreamingThought || hasRunningToolWave, hasRunningToolWave)
 }

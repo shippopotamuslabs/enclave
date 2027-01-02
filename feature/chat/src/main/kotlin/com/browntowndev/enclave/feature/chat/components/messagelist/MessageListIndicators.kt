@@ -34,15 +34,18 @@ internal sealed interface MessageListIndicatorPlacement {
     val suppressDuplicateThoughtForHeader: Boolean
     val hasTranscriptSegments: Boolean
     val hasRunningActivity: Boolean
+    val hasRunningToolWave: Boolean
 
     data object TopLevel : MessageListIndicatorPlacement {
         override val suppressDuplicateThoughtForHeader: Boolean = false
         override val hasTranscriptSegments: Boolean = false
         override val hasRunningActivity: Boolean = false
+        override val hasRunningToolWave: Boolean = false
     }
 
     data class TranscriptTrailing(
         override val hasRunningActivity: Boolean,
+        override val hasRunningToolWave: Boolean,
     ) : MessageListIndicatorPlacement {
         override val suppressDuplicateThoughtForHeader: Boolean = true
         override val hasTranscriptSegments: Boolean = true
@@ -53,6 +56,7 @@ internal data class MessageListTrailingIndicatorsArgs(
     val message: ChatMessage,
     val hasTranscriptSegments: Boolean,
     val hasRunningActivity: Boolean,
+    val hasRunningToolWave: Boolean,
     val chatMode: ChatModeUi,
     val reserveCrewGeneratingSlotState: androidx.compose.runtime.State<Boolean>,
     val isPreview: Boolean,
@@ -71,6 +75,7 @@ internal fun messageListTrailingIndicators(
                     chatMode = messageListTrailingIndicatorsArgs.chatMode,
                     placement = MessageListIndicatorPlacement.TranscriptTrailing(
                         hasRunningActivity = messageListTrailingIndicatorsArgs.hasRunningActivity,
+                        hasRunningToolWave = messageListTrailingIndicatorsArgs.hasRunningToolWave,
                     ),
                     reserveCrewGeneratingSlot = messageListTrailingIndicatorsArgs.reserveCrewGeneratingSlotState.value,
                     isPreview = messageListTrailingIndicatorsArgs.isPreview,
@@ -183,6 +188,7 @@ internal fun MessageListIndicatorBody(
                     placement = messageListIndicatorBodyArgs.placement,
                     suppressDuplicateThoughtForHeader = messageListIndicatorBodyArgs.placement.suppressDuplicateThoughtForHeader,
                     hasRunningActivity = messageListIndicatorBodyArgs.placement.hasRunningActivity,
+                    hasRunningToolWave = messageListIndicatorBodyArgs.placement.hasRunningToolWave,
                     elapsedSeconds = messageListIndicatorBodyArgs.elapsedSeconds,
                     isThinkingSheetVisible = messageListIndicatorBodyArgs.isThinkingSheetVisible,
                     onToggleThinkingSheet = onToggleThinkingSheet,
@@ -194,6 +200,7 @@ internal fun MessageListIndicatorBody(
                 placement = messageListIndicatorBodyArgs.placement,
                 hasTranscriptSegments = messageListIndicatorBodyArgs.placement.hasTranscriptSegments,
                 hasRunningActivity = messageListIndicatorBodyArgs.placement.hasRunningActivity,
+                hasRunningToolWave = messageListIndicatorBodyArgs.placement.hasRunningToolWave,
             )
         is IndicatorState.Generating, is IndicatorState.Complete -> {
             IndicatorTopLevelSection(
@@ -275,6 +282,7 @@ internal data class ThinkingIndicatorSectionArgs(
     val placement: MessageListIndicatorPlacement,
     val suppressDuplicateThoughtForHeader: Boolean,
     val hasRunningActivity: Boolean,
+    val hasRunningToolWave: Boolean,
     val elapsedSeconds: Int,
     val isThinkingSheetVisible: Boolean,
     val onToggleThinkingSheet: () -> Unit,
@@ -290,8 +298,11 @@ internal fun ThinkingIndicatorSection(
                 transcriptLayoutShowsTopThinkingIndicator(thinkingIndicatorSectionArgs.indicatorState, thinkingIndicatorSectionArgs
                     .suppressDuplicateThoughtForHeader)
             is MessageListIndicatorPlacement.TranscriptTrailing ->
-                transcriptLayoutShowsTrailingStatusIndicator(thinkingIndicatorSectionArgs.indicatorState, thinkingIndicatorSectionArgs
-                    .hasRunningActivity)
+                transcriptLayoutShowsTrailingStatusIndicator(
+                    thinkingIndicatorSectionArgs.indicatorState,
+                    thinkingIndicatorSectionArgs.hasRunningActivity,
+                    thinkingIndicatorSectionArgs.hasRunningToolWave,
+                )
         }
     if (showThinkingIndicator) {
         ThinkingIndicator(
@@ -308,13 +319,14 @@ internal fun ProcessingIndicatorSection(
     placement: MessageListIndicatorPlacement,
     hasTranscriptSegments: Boolean,
     hasRunningActivity: Boolean,
+    hasRunningToolWave: Boolean,
 ) {
     val showProcessingIndicator =
         when (placement) {
             is MessageListIndicatorPlacement.TopLevel ->
                 messageListShowsTopLevelStatusIndicator(indicatorState, hasTranscriptSegments)
             is MessageListIndicatorPlacement.TranscriptTrailing ->
-                transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasRunningActivity)
+                transcriptLayoutShowsTrailingStatusIndicator(indicatorState, hasRunningActivity, hasRunningToolWave)
         }
     if (showProcessingIndicator) {
         ProcessingIndicator()

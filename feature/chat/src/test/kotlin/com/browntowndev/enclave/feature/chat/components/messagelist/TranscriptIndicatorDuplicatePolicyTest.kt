@@ -111,6 +111,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Processing,
                 hasRunningActivity = false,
+                hasRunningToolWave = false,
             ),
         )
     }
@@ -121,6 +122,18 @@ class TranscriptIndicatorDuplicatePolicyTest {
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Processing,
                 hasRunningActivity = true,
+                hasRunningToolWave = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `trailing processing strip hidden when streaming thought owns status`() {
+        assertFalse(
+            transcriptLayoutShowsTrailingStatusIndicator(
+                indicatorState = IndicatorState.Processing,
+                hasRunningActivity = true,
+                hasRunningToolWave = false,
             ),
         )
     }
@@ -135,13 +148,14 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingDurationSeconds = 0L,
                     ),
                 hasRunningActivity = false,
+                hasRunningToolWave = false,
             ),
         )
     }
 
     @Test
-    fun `trailing thinking strip hidden when streaming thinking segment owns status`() {
-        assertFalse(
+    fun `trailing thinking strip shown when streaming thinking segment runs without tool wave`() {
+        assertTrue(
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState =
                     IndicatorState.Thinking(
@@ -149,6 +163,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingDurationSeconds = 0L,
                     ),
                 hasRunningActivity = true,
+                hasRunningToolWave = false,
             ),
         )
     }
@@ -163,6 +178,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingDurationSeconds = 242L,
                     ),
                 hasRunningActivity = true,
+                hasRunningToolWave = true,
             ),
         )
     }
@@ -173,6 +189,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Complete(thinkingData = null),
                 hasRunningActivity = false,
+                hasRunningToolWave = false,
             ),
         )
     }
