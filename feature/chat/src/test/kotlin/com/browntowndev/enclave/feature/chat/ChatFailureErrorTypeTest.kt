@@ -59,7 +59,7 @@ class ChatFailureErrorTypeTest {
         assertEquals(OperationErrorType.VALIDATION_FAILED, chatFailureErrorType(CacRemoteException.InvalidUrl))
         assertEquals(OperationErrorType.NETWORK_OFFLINE, chatFailureErrorType(CacRemoteException.Unreachable()))
         assertEquals(OperationErrorType.NETWORK_TIMEOUT, chatFailureErrorType(CacRemoteException.TransportIo(SocketTimeoutException("t"))))
-        assertEquals(OperationErrorType.HTTP_4XX, chatFailureErrorType(CacRemoteException.NotMcpEndpoint))
+        assertEquals(OperationErrorType.VALIDATION_FAILED, chatFailureErrorType(CacRemoteException.NotMcpEndpoint))
         assertEquals(OperationErrorType.HTTP_5XX, chatFailureErrorType(CacRemoteException.DaemonError("boom")))
     }
 

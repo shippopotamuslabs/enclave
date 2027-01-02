@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+import com.browntowndev.enclave.application.telemetry.cacFailureErrorType
 import com.browntowndev.enclave.application.telemetry.catalogFailureErrorType
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
@@ -166,18 +167,7 @@ private fun cacSoftFailureErrorType(code: CacToolErrorCode): OperationErrorType 
             OperationErrorType.HTTP_5XX
     }
 
-private fun cacRemoteErrorType(cause: CacRemoteException): OperationErrorType =
-    when (cause) {
-        is CacRemoteException.Unauthorized -> OperationErrorType.AUTH_UNAUTHENTICATED
-        is CacRemoteException.NotConfigured, is CacRemoteException.SessionGone ->
-            OperationErrorType.RESOURCE_NOT_FOUND
-        is CacRemoteException.InvalidUrl -> OperationErrorType.VALIDATION_FAILED
-        is CacRemoteException.Unreachable -> OperationErrorType.NETWORK_OFFLINE
-        is CacRemoteException.TransportIo ->
-            typedSignalOperationErrorType(cause.cause) ?: OperationErrorType.HTTP_5XX
-        is CacRemoteException.NotMcpEndpoint -> OperationErrorType.HTTP_4XX
-        is CacRemoteException.DaemonError -> OperationErrorType.HTTP_5XX
-    }
+private fun cacRemoteErrorType(cause: CacRemoteException): OperationErrorType = cacFailureErrorType(cause)
 
 private fun providedInferenceErrorType(cause: ProvidedInferenceException): OperationErrorType =
     when (cause) {

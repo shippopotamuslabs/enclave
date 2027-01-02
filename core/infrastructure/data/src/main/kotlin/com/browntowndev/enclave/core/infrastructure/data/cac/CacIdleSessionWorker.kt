@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.WorkerParameters
 import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.application.telemetry.cacFailureErrorType
 import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.TelemetryCoroutineWorker
 import com.browntowndev.enclave.core.infrastructure.data.telemetry.WorkerFailureContext
@@ -69,13 +70,4 @@ class CacIdleSessionWorker
     }
 
 private fun cacOperationErrorType(error: Throwable): OperationErrorType =
-    when (error) {
-        is CacRemoteException.Unreachable -> OperationErrorType.NETWORK_OFFLINE
-        is CacRemoteException.TransportIo -> OperationErrorType.NETWORK_OFFLINE
-        CacRemoteException.Unauthorized -> OperationErrorType.AUTH_UNAUTHENTICATED
-        is CacRemoteException.SessionGone -> OperationErrorType.RESOURCE_NOT_FOUND
-        CacRemoteException.NotConfigured -> OperationErrorType.VALIDATION_FAILED
-        CacRemoteException.InvalidUrl -> OperationErrorType.VALIDATION_FAILED
-        CacRemoteException.NotMcpEndpoint -> OperationErrorType.VALIDATION_FAILED
-        else -> error.genericOperationErrorType()
-    }
+    (error as? CacRemoteException)?.let(::cacFailureErrorType) ?: error.genericOperationErrorType()

@@ -137,6 +137,30 @@ class ToolOutcomeTelemetryTest {
             OperationErrorType.RESOURCE_NOT_FOUND,
             toolExceptionErrorType(CacRemoteException.NotConfigured),
         )
+        assertEquals(
+            OperationErrorType.NETWORK_OFFLINE,
+            toolExceptionErrorType(CacRemoteException.TransportIo()),
+        )
+        assertEquals(
+            OperationErrorType.NETWORK_TIMEOUT,
+            toolExceptionErrorType(CacRemoteException.TransportIo(SocketTimeoutException("timed out"))),
+        )
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            toolExceptionErrorType(CacRemoteException.NotMcpEndpoint),
+        )
+        assertEquals(
+            OperationErrorType.VALIDATION_FAILED,
+            toolExceptionErrorType(CacRemoteException.InvalidUrl),
+        )
+        assertEquals(
+            OperationErrorType.HTTP_5XX,
+            toolExceptionErrorType(CacRemoteException.DaemonError("boom")),
+        )
+        assertEquals(
+            OperationErrorType.RESOURCE_NOT_FOUND,
+            toolExceptionErrorType(CacRemoteException.SessionGone("session-1")),
+        )
     }
 
     // ENC-1186: every CAC soft-failure code pins its closest bounded type.
