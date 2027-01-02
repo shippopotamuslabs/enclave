@@ -2,6 +2,7 @@ import { expect } from 'chai';
 import 'mocha';
 import {
     buildPublicStorageMediaUrl,
+    byokCredentialUpdate,
     inferenceProxy,
     providedExaContents,
     providedExaSearch,
@@ -30,6 +31,10 @@ describe('inference key provisioning exports', () => {
 
     it('exports the ENC-740 inferenceProxy function', () => {
         expect(inferenceProxy).to.be.a('function');
+    });
+
+    it('exports the ENC-1499 byokCredentialUpdate function', () => {
+        expect(byokCredentialUpdate).to.be.a('function');
     });
 
     it('exports the ENC-741 usageLedgerApi function', () => {

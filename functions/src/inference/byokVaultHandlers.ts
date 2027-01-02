@@ -16,11 +16,18 @@ import { KmsEnvelopeClient, openByokApiKey, sealByokApiKey } from './byokKms';
 import {
     BYOK_CAC_BACKUP_PROVIDER_ID,
     ByokVaultProviderId,
+    effectiveOpenAiApiMode,
     isByokVaultProviderId,
+    OpenAiApiMode,
+    supportsCustomBaseUrl,
+    supportsOpenAiApiMode,
 } from './byokProviderMatrix';
 import {
     getDefaultByokKms,
     getDefaultByokStore,
+    parseByokLabelField,
+    parseClearableStringField,
+    parseOpenAiApiModeField,
     parseRequestJson,
     runByokGate,
     trimmedValidByokApiKey,
@@ -31,14 +38,16 @@ import {
     toByokVaultMetadata,
 } from './byokVaultStore';
 import { isValidCredentialId } from './credentialId';
+import {
+    CustomBaseUrl,
+    CustomBaseUrlHostnameResolver,
+} from './customBaseUrl';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
 /**
  * ENC-1159: BYOK vault HTTP handlers (enroll/delete/restore) + wiring.
  * See byokVaultStore.ts / byokKms.ts for storage and envelope encryption.
  */
-
-const MAX_LABEL_CHARS = 80;
 
 export interface ByokVaultDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
@@ -48,6 +57,7 @@ export interface ByokVaultDeps {
     kms: KmsEnvelopeClient;
     nowMs: () => number;
     newId: () => string;
+    customBaseUrlResolver?: CustomBaseUrlHostnameResolver;
 }
 
 const VAULT_GATE_MESSAGES = {
@@ -96,13 +106,6 @@ async function applySupersede(
     await deps.store.delete(uid, supersedesCredentialId);
 }
 
-/**
- * POST {provider, label?, apiKey, supersedesCredentialId?} → enrolls
- * the (trimmed) key under a fresh DEK, or returns the existing record
- * for the same provider and key. Response is metadata only; the
- * plaintext key never appears in any response, log line, or stored
- * document.
- */
 export async function handleByokCredentialEnroll(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -117,26 +120,58 @@ export async function handleByokCredentialEnroll(
             const body = parseRequestJson(req);
             const provider = body?.provider;
             const apiKey = body?.apiKey;
-            const label = typeof body?.label === 'string' ? body.label : '';
+            const labelField = parseByokLabelField(body?.label, false);
+            const label = labelField.kind === 'value' ? labelField.label : '';
             const trimmedApiKey = trimmedValidByokApiKey(apiKey);
             const supersedesRaw = body?.supersedesCredentialId;
             const hasSupersedes = supersedesRaw !== undefined && supersedesRaw !== null;
+            const baseUrlField = parseClearableStringField(body?.baseUrl);
+            const modeField = parseOpenAiApiModeField(body?.openaiApiMode);
             if (
                 typeof provider !== 'string' ||
                 !isByokVaultProviderId(provider) ||
                 trimmedApiKey === undefined ||
-                label.length > MAX_LABEL_CHARS ||
-                (hasSupersedes && !isValidCredentialId(supersedesRaw))
+                labelField.kind === 'invalid' ||
+                (hasSupersedes && !isValidCredentialId(supersedesRaw)) ||
+                baseUrlField.kind === 'invalid' ||
+                modeField.kind === 'invalid' ||
+                (baseUrlField.kind === 'set' && !supportsCustomBaseUrl(provider)) ||
+                (modeField.kind === 'set' && !supportsOpenAiApiMode(provider))
             ) {
                 sendError(res, 400, 'invalid_request', 'Invalid BYOK credential enrollment request.');
                 return;
             }
             const providerId = provider as ByokVaultProviderId;
+            let normalizedBaseUrl: string | undefined;
+            if (baseUrlField.kind === 'set') {
+                const resolved = await CustomBaseUrl.resolve(
+                    baseUrlField.value,
+                    deps.customBaseUrlResolver,
+                );
+                if (!resolved) {
+                    sendError(res, 400, 'invalid_request', 'Invalid BYOK credential enrollment request.');
+                    return;
+                }
+                normalizedBaseUrl = resolved.url;
+            }
+            const openaiApiMode: OpenAiApiMode | undefined =
+                modeField.kind === 'set' ? modeField.value : undefined;
             const supersedesCredentialId = hasSupersedes
                 ? (supersedesRaw as string)
                 : undefined;
             const existingRecords = await deps.store.listByProvider(uid, providerId);
             for (const candidate of existingRecords) {
+                const candidateMode =
+                    providerId === 'openai'
+                        ? effectiveOpenAiApiMode(candidate.openaiApiMode)
+                        : candidate.openaiApiMode;
+                const incomingMode =
+                    providerId === 'openai'
+                        ? effectiveOpenAiApiMode(openaiApiMode)
+                        : openaiApiMode;
+                if (candidate.baseUrl !== normalizedBaseUrl || candidateMode !== incomingMode) {
+                    continue;
+                }
                 let opened: string;
                 try {
                     opened = await openByokApiKey(deps.kms, candidate);
@@ -165,6 +200,8 @@ export async function handleByokCredentialEnroll(
                 id: deps.newId(),
                 provider: providerId,
                 label,
+                ...(normalizedBaseUrl !== undefined ? { baseUrl: normalizedBaseUrl } : {}),
+                ...(openaiApiMode !== undefined ? { openaiApiMode } : {}),
                 ...sealed,
                 createdAtMs: deps.nowMs(),
             };
@@ -177,6 +214,72 @@ export async function handleByokCredentialEnroll(
                 providerId,
             );
             res.status(200).json(toByokVaultMetadata(record));
+        },
+    );
+}
+
+export async function handleByokCredentialUpdate(
+    req: HttpProxyRequestLike,
+    res: HttpProxyResponseLike,
+    deps: ByokVaultDeps,
+): Promise<void> {
+    await runByokVaultHandler(
+        req,
+        res,
+        deps,
+        'byok vault: update failed',
+        async (uid) => {
+            const body = parseRequestJson(req);
+            const credentialId = body?.credentialId;
+            const labelField = parseByokLabelField(body?.label, true);
+            const baseUrlField = parseClearableStringField(body?.baseUrl);
+            const modeField = parseOpenAiApiModeField(body?.openaiApiMode);
+            if (
+                !body ||
+                !isValidCredentialId(credentialId) ||
+                labelField.kind === 'invalid' ||
+                baseUrlField.kind === 'invalid' ||
+                modeField.kind === 'invalid'
+            ) {
+                sendError(res, 400, 'invalid_request', 'Invalid BYOK credential update request.');
+                return;
+            }
+            const record = await deps.store.get(uid, credentialId);
+            if (!record) {
+                sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
+                return;
+            }
+            if (
+                (baseUrlField.kind === 'set' && !supportsCustomBaseUrl(record.provider)) ||
+                (modeField.kind === 'set' && !supportsOpenAiApiMode(record.provider))
+            ) {
+                sendError(res, 400, 'invalid_request', 'Invalid BYOK credential update request.');
+                return;
+            }
+            const updated: ByokVaultCredentialRecord = { ...record };
+            if (labelField.kind === 'value') {
+                updated.label = labelField.label;
+            }
+            if (baseUrlField.kind === 'cleared') {
+                delete updated.baseUrl;
+            } else if (baseUrlField.kind === 'set') {
+                const resolved = await CustomBaseUrl.resolve(
+                    baseUrlField.value,
+                    deps.customBaseUrlResolver,
+                );
+                if (!resolved) {
+                    sendError(res, 400, 'invalid_request', 'Invalid BYOK credential update request.');
+                    return;
+                }
+                updated.baseUrl = resolved.url;
+            }
+            if (modeField.kind === 'cleared') {
+                delete updated.openaiApiMode;
+            } else if (modeField.kind === 'set') {
+                updated.openaiApiMode = modeField.value;
+            }
+            await deps.store.put(uid, updated);
+            res.status(200).json(toByokVaultMetadata(updated));
         },
     );
 }
@@ -320,6 +423,8 @@ function byokVaultFunction(
 }
 
 export const byokCredentialEnroll = byokVaultFunction(handleByokCredentialEnroll);
+
+export const byokCredentialUpdate = byokVaultFunction(handleByokCredentialUpdate);
 
 export const byokCredentialDelete = byokVaultFunction(handleByokCredentialDelete);
 

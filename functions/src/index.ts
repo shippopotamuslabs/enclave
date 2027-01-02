@@ -29,7 +29,7 @@ export {
 } from './inference/providedSearch';
 export { providedImageGeneration, providedVideoGeneration } from './inference/providedMedia';
 export { providedFalModelCatalog } from './inference/falModelCatalog';
-export { byokCredentialEnroll, byokCredentialDelete, byokCacCredentialRestore } from './inference/byokVault';
+export { byokCredentialEnroll, byokCredentialUpdate, byokCredentialDelete, byokCacCredentialRestore } from './inference/byokVault';
 export {
     userContentEnroll, userContentEncrypt, userContentDecrypt,
     userContentEncryptBatch, userContentDecryptBatch,

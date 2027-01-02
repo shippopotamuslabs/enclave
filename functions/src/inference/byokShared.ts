@@ -19,6 +19,7 @@ import {
     createGcpKmsEnvelopeClient,
     KmsEnvelopeClient,
 } from './byokKms';
+import { isOpenAiApiMode, OpenAiApiMode } from './byokProviderMatrix';
 import { ByokVaultStore, createFirestoreByokVaultStore } from './byokVaultStore';
 
 /** Shared BYOK plumbing for the vault handlers and the proxy (ENC-1159). */
@@ -68,6 +69,59 @@ export function trimmedValidByokApiKey(value: unknown): string | undefined {
         return undefined;
     }
     return trimmed;
+}
+
+export type ClearableFieldParse<T> =
+    | { kind: 'absent' }
+    | { kind: 'cleared' }
+    | { kind: 'set'; value: T }
+    | { kind: 'invalid' };
+
+export function parseClearableStringField(value: unknown): ClearableFieldParse<string> {
+    if (value === undefined) {
+        return { kind: 'absent' };
+    }
+    if (value === null) {
+        return { kind: 'cleared' };
+    }
+    if (typeof value !== 'string') {
+        return { kind: 'invalid' };
+    }
+    return value.trim() === '' ? { kind: 'cleared' } : { kind: 'set', value };
+}
+
+export function parseOpenAiApiModeField(value: unknown): ClearableFieldParse<OpenAiApiMode> {
+    const parsed = parseClearableStringField(value);
+    if (parsed.kind !== 'set') {
+        return parsed;
+    }
+    const trimmed = parsed.value.trim();
+    return isOpenAiApiMode(trimmed) ? { kind: 'set', value: trimmed } : { kind: 'invalid' };
+}
+
+export const MAX_BYOK_LABEL_CHARS = 80;
+
+export type ByokLabelFieldParse =
+    | { kind: 'absent' }
+    | { kind: 'value'; label: string }
+    | { kind: 'invalid' };
+
+export function parseByokLabelField(
+    value: unknown,
+    invalidNonString: boolean,
+): ByokLabelFieldParse {
+    if (value === undefined) {
+        return { kind: 'absent' };
+    }
+    if (value === null) {
+        return { kind: 'value', label: '' };
+    }
+    if (typeof value !== 'string') {
+        return invalidNonString ? { kind: 'invalid' } : { kind: 'value', label: '' };
+    }
+    return value.length > MAX_BYOK_LABEL_CHARS
+        ? { kind: 'invalid' }
+        : { kind: 'value', label: value };
 }
 
 export function parseRequestJson(

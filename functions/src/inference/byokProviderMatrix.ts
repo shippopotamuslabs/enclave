@@ -111,6 +111,36 @@ export function isByokProviderId(value: unknown): value is ByokProviderId {
     );
 }
 
+export const CUSTOM_BASE_URL_PROVIDER_IDS = ['openai', 'anthropic'] as const;
+export type CustomBaseUrlProviderId = (typeof CUSTOM_BASE_URL_PROVIDER_IDS)[number];
+
+export function supportsCustomBaseUrl(provider: unknown): provider is CustomBaseUrlProviderId {
+    return (
+        typeof provider === 'string' &&
+        (CUSTOM_BASE_URL_PROVIDER_IDS as readonly string[]).includes(provider)
+    );
+}
+
+export const OPENAI_API_MODES = ['responses', 'chat_completions'] as const;
+export type OpenAiApiMode = (typeof OPENAI_API_MODES)[number];
+
+export const DEFAULT_OPENAI_API_MODE: OpenAiApiMode = 'responses';
+
+export function isOpenAiApiMode(value: unknown): value is OpenAiApiMode {
+    return (
+        typeof value === 'string' &&
+        (OPENAI_API_MODES as readonly string[]).includes(value)
+    );
+}
+
+export function supportsOpenAiApiMode(provider: unknown): boolean {
+    return provider === 'openai';
+}
+
+export function effectiveOpenAiApiMode(mode: OpenAiApiMode | undefined): OpenAiApiMode {
+    return mode ?? DEFAULT_OPENAI_API_MODE;
+}
+
 /**
  * True when `path` is on the provider's POST allowlist. Paths carrying a
  * query string, traversal segments, or backslashes never match: the

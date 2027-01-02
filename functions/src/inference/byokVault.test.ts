@@ -1,12 +1,15 @@
 import { randomBytes } from 'node:crypto';
 import { expect } from 'chai';
-import { EventEmitter } from 'node:events';
 import 'mocha';
-import { InMemoryCallableRateLimiter } from '../security/callableGuard';
 import {
+    countingByokVaultStore as countingStore,
     createFakeKmsEnvelopeClient,
-    delegatingByokVaultStore,
-    InMemoryByokVaultStore,
+    FAKE_BYOK_API_KEY as API_KEY,
+    FAKE_CAC_PASSWORD as CAC_PASSWORD,
+    FakeVaultResponse as FakeResponse,
+    fakeVaultRequest as enrollRequest,
+    makeFakeByokVaultDeps as makeDeps,
+    makeFakeVaultFirestore,
 } from './byokTestFakes';
 import {
     ByokVaultDeps,
@@ -24,137 +27,7 @@ import {
 } from './byokProviderMatrix';
 import {
     ByokVaultCredentialRecord,
-    ByokVaultStore,
 } from './byokVaultStore';
-
-const API_KEY = 'sk-' + 'test-byok-key-do-not-log';
-const CAC_PASSWORD = 'cac-mcp-test-password-do-not-log';
-const VALID_TOKEN = 'valid-' + 'token';
-const VALID_AUTH_HEADER = 'Bearer ' + VALID_TOKEN;
-
-class FakeRequest extends EventEmitter {
-    method?: string = 'POST';
-    headers: { authorization?: string } = { authorization: VALID_AUTH_HEADER };
-    body: unknown;
-
-    constructor(
-        overrides: {
-            method?: string;
-            headers?: { authorization?: string };
-            body?: unknown;
-        } = {},
-    ) {
-        super();
-        Object.assign(this, overrides);
-        if (overrides.headers) {
-            this.headers = overrides.headers;
-        }
-        if (overrides.body !== undefined) {
-            this.body = overrides.body;
-        }
-    }
-}
-
-class FakeResponse extends EventEmitter {
-    statusCode = 0;
-    headersSent = false;
-    jsonBody: unknown;
-    ended = false;
-
-    status(code: number): this {
-        this.statusCode = code;
-        return this;
-    }
-
-    json(body: unknown): void {
-        this.jsonBody = body;
-        this.headersSent = true;
-    }
-
-    writeHead(): void {
-        this.headersSent = true;
-    }
-
-    write(): boolean {
-        this.headersSent = true;
-        return true;
-    }
-
-    end(): void {
-        this.ended = true;
-        this.headersSent = true;
-    }
-
-    errorBody(): { error: { code: string; message: string } } {
-        return this.jsonBody as { error: { code: string; message: string } };
-    }
-
-    expectNoApiKey(): void {
-        expect(JSON.stringify(this.jsonBody ?? '')).to.not.include(API_KEY);
-    }
-}
-
-function makeDeps(overrides: Partial<ByokVaultDeps> = {}): {
-    deps: ByokVaultDeps;
-    store: InMemoryByokVaultStore;
-} {
-    const store = new InMemoryByokVaultStore();
-    let sequence = 0;
-    const deps: ByokVaultDeps = {
-        verifyIdToken: async (idToken) => {
-            if (idToken === VALID_TOKEN) {
-                return { uid: 'user-a' };
-            }
-            if (idToken === 'token-b') {
-                return { uid: 'user-b' };
-            }
-            throw Object.assign(new Error('bad token'), { code: 'auth/invalid' });
-        },
-        assertEntitled: async (uid) => {
-            if (uid !== 'user-a' && uid !== 'user-b') {
-                throw Object.assign(new Error('no entitlement'), {
-                    code: 'permission-denied',
-                });
-            }
-        },
-        rateLimiter: new InMemoryCallableRateLimiter(),
-        store,
-        kms: createFakeKmsEnvelopeClient(randomBytes(32)),
-        nowMs: () => 1_700_000_000_000,
-        newId: () => `cred-${++sequence}`,
-        ...overrides,
-    };
-    return { deps, store };
-}
-
-function countingStore(inner: InMemoryByokVaultStore): {
-    store: ByokVaultStore;
-    calls: { put: number; get: number; delete: number };
-} {
-    const calls = { put: 0, get: 0, delete: 0 };
-    const store = delegatingByokVaultStore(inner, {
-        put: async (uid, record) => {
-            calls.put += 1;
-            return inner.put(uid, record);
-        },
-        get: async (uid, id) => {
-            calls.get += 1;
-            return inner.get(uid, id);
-        },
-        delete: async (uid, id) => {
-            calls.delete += 1;
-            return inner.delete(uid, id);
-        },
-    });
-    return { store, calls };
-}
-
-function enrollRequest(body: unknown, headers?: { authorization?: string }): FakeRequest {
-    return new FakeRequest({
-        body,
-        ...(headers ? { headers } : {}),
-    });
-}
 
 describe('byokVault envelope', () => {
     it('seals with real AES-GCM + fake KMS wrap: ciphertext differs, roundtrip restores', async () => {
@@ -760,47 +633,8 @@ describe('byokCredentialDelete tenant isolation', () => {
 });
 
 describe('Firestore vault store credential-id funnel guard (ENC-1020)', () => {
-    function makeFakeFirestore() {
-        const touched = { collection: 0, doc: 0 };
-        const docRef = {
-            set: async (): Promise<void> => undefined,
-            get: async (): Promise<{ exists: boolean; data: () => undefined }> => ({
-                exists: false,
-                data: () => undefined,
-            }),
-            delete: async (): Promise<void> => undefined,
-        };
-        const credentialCollection = {
-            doc: (_id: string) => {
-                touched.doc += 1;
-                return docRef;
-            },
-        };
-        const userDoc = {
-            collection: (_name: string) => credentialCollection,
-        };
-        const usersCollection = {
-            doc: (_id: string) => {
-                touched.doc += 1;
-                return userDoc;
-            },
-        };
-        const firestore = {
-            collection: (_name: string) => {
-                touched.collection += 1;
-                return usersCollection;
-            },
-        };
-        return {
-            firestore: firestore as unknown as Parameters<
-                typeof createFirestoreByokVaultStore
-            >[0],
-            touched,
-        };
-    }
-
     it('get/delete with invalid ids return undefined/false without touching Firestore', async () => {
-        const { firestore, touched } = makeFakeFirestore();
+        const { firestore, touched } = makeFakeVaultFirestore();
         const store = createFirestoreByokVaultStore(firestore);
         for (const bad of ['a/b', '..', '', '__x__', 'a b', 'users/x']) {
             expect(await store.get('user-a', bad), bad).to.equal(undefined);
@@ -811,7 +645,7 @@ describe('Firestore vault store credential-id funnel guard (ENC-1020)', () => {
     });
 
     it('put with an invalid id throws without touching Firestore', async () => {
-        const { firestore, touched } = makeFakeFirestore();
+        const { firestore, touched } = makeFakeVaultFirestore();
         const store = createFirestoreByokVaultStore(firestore);
         const record: ByokVaultCredentialRecord = {
             id: 'a/b',
@@ -835,7 +669,7 @@ describe('Firestore vault store credential-id funnel guard (ENC-1020)', () => {
     });
 
     it('valid ids still reach Firestore', async () => {
-        const { firestore, touched } = makeFakeFirestore();
+        const { firestore, touched } = makeFakeVaultFirestore();
         const store = createFirestoreByokVaultStore(firestore);
         expect(await store.get('user-a', 'cred-1')).to.equal(undefined);
         expect(touched.collection).to.equal(1);

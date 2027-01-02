@@ -1,5 +1,10 @@
 import * as admin from 'firebase-admin';
-import { BYOK_CAC_BACKUP_PROVIDER_ID, ByokVaultProviderId } from './byokProviderMatrix';
+import {
+    BYOK_CAC_BACKUP_PROVIDER_ID,
+    ByokVaultProviderId,
+    isOpenAiApiMode,
+    OpenAiApiMode,
+} from './byokProviderMatrix';
 import { isValidCredentialId } from './credentialId';
 
 /** BYOK vault credential store (ENC-1159): record types + Firestore impl. */
@@ -22,6 +27,8 @@ export interface ByokVaultCredentialRecord {
     id: string;
     provider: ByokVaultProviderId;
     label: string;
+    baseUrl?: string;
+    openaiApiMode?: OpenAiApiMode;
     wrappedDekB64: string;
     nonceB64: string;
     ciphertextB64: string;
@@ -33,6 +40,8 @@ export interface ByokVaultCredentialMetadata {
     id: string;
     provider: ByokVaultProviderId;
     label: string;
+    baseUrl?: string;
+    openaiApiMode?: OpenAiApiMode;
     createdAtMs: number;
 }
 
@@ -43,6 +52,10 @@ export function toByokVaultMetadata(
         id: record.id,
         provider: record.provider,
         label: record.label,
+        ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
+        ...(record.openaiApiMode !== undefined
+            ? { openaiApiMode: record.openaiApiMode }
+            : {}),
         createdAtMs: record.createdAtMs,
     };
 }
@@ -82,15 +95,25 @@ export function createFirestoreByokVaultStore(
         firestore.collection('users').doc(uid).collection(BYOK_VAULT_COLLECTION);
     const credentialDoc = (uid: string, id: string) => credentialCollection(uid).doc(id);
 
-    const toRecord = (id: string, data: admin.firestore.DocumentData): ByokVaultCredentialRecord => ({
-        id,
-        provider: data.provider as ByokVaultProviderId,
-        label: typeof data.label === 'string' ? data.label : '',
-        wrappedDekB64: String(data.wrappedDekB64 ?? ''),
-        nonceB64: String(data.nonceB64 ?? ''),
-        ciphertextB64: String(data.ciphertextB64 ?? ''),
-        createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
-    });
+    const toRecord = (id: string, data: admin.firestore.DocumentData): ByokVaultCredentialRecord => {
+        const baseUrl =
+            typeof data.baseUrl === 'string' && data.baseUrl.length > 0
+                ? data.baseUrl
+                : undefined;
+        return {
+            id,
+            provider: data.provider as ByokVaultProviderId,
+            label: typeof data.label === 'string' ? data.label : '',
+            ...(baseUrl !== undefined ? { baseUrl } : {}),
+            ...(isOpenAiApiMode(data.openaiApiMode)
+                ? { openaiApiMode: data.openaiApiMode }
+                : {}),
+            wrappedDekB64: String(data.wrappedDekB64 ?? ''),
+            nonceB64: String(data.nonceB64 ?? ''),
+            ciphertextB64: String(data.ciphertextB64 ?? ''),
+            createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
+        };
+    };
 
     return {
         async put(uid, record) {
@@ -104,6 +127,10 @@ export function createFirestoreByokVaultStore(
             await credentialDoc(uid, record.id).set({
                 provider: record.provider,
                 label: record.label,
+                ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
+                ...(record.openaiApiMode !== undefined
+                    ? { openaiApiMode: record.openaiApiMode }
+                    : {}),
                 wrappedDekB64: record.wrappedDekB64,
                 nonceB64: record.nonceB64,
                 ciphertextB64: record.ciphertextB64,
