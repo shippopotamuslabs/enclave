@@ -105,13 +105,17 @@ class TranscriptIndicatorDuplicatePolicyTest {
         )
     }
 
+    // ENC-1483 matrix: a live collapsible header owns status (running
+    // activity, or a phase-live last run in a chunkless gap); the trailing
+    // strip shows only where no live header renders, so exactly one live
+    // indicator row shows in every cell.
     @Test
-    fun `trailing processing strip shown when no running activity segment owns status`() {
+    fun `trailing processing strip shown when idle with no running activity`() {
         assertTrue(
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Processing,
                 hasRunningActivity = false,
-                hasRunningToolWave = false,
+                hasPhaseLiveHeader = false,
             ),
         )
     }
@@ -122,7 +126,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Processing,
                 hasRunningActivity = true,
-                hasRunningToolWave = true,
+                hasPhaseLiveHeader = false,
             ),
         )
     }
@@ -133,13 +137,13 @@ class TranscriptIndicatorDuplicatePolicyTest {
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Processing,
                 hasRunningActivity = true,
-                hasRunningToolWave = false,
+                hasPhaseLiveHeader = false,
             ),
         )
     }
 
     @Test
-    fun `trailing thinking strip shown when no running activity segment owns status`() {
+    fun `trailing thinking strip shown in idle gap with no live header`() {
         assertTrue(
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState =
@@ -148,14 +152,14 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingDurationSeconds = 0L,
                     ),
                 hasRunningActivity = false,
-                hasRunningToolWave = false,
+                hasPhaseLiveHeader = false,
             ),
         )
     }
 
     @Test
-    fun `trailing thinking strip shown when streaming thinking segment runs without tool wave`() {
-        assertTrue(
+    fun `trailing thinking strip hidden when single streaming thought owns status`() {
+        assertFalse(
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState =
                     IndicatorState.Thinking(
@@ -163,7 +167,44 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingDurationSeconds = 0L,
                     ),
                 hasRunningActivity = true,
-                hasRunningToolWave = false,
+                hasPhaseLiveHeader = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `trailing thinking strip hidden in finished wave then streaming thought cell`() {
+        // Segment-present cell (ENC-1483): Think+Tools finished, then a
+        // second thought streaming with no answer between. Aggregation
+        // keeps one live run (see TurnActivityAggregationTest), so its
+        // header owns status and the trailing strip must not duplicate it.
+        assertFalse(
+            transcriptLayoutShowsTrailingStatusIndicator(
+                indicatorState =
+                    IndicatorState.Thinking(
+                        thinkingRaw = "second thought",
+                        thinkingDurationSeconds = 19L,
+                    ),
+                hasRunningActivity = true,
+                hasPhaseLiveHeader = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `trailing thinking strip hidden in device screenshot cell`() {
+        // Device-real cell (ENC-1483): finished Think+Tools run, phase
+        // Thinking, no streaming segment yet (chunkless reasoning gap).
+        // The last run header renders phase-live, so it owns status.
+        assertFalse(
+            transcriptLayoutShowsTrailingStatusIndicator(
+                indicatorState =
+                    IndicatorState.Thinking(
+                        thinkingRaw = "first thought",
+                        thinkingDurationSeconds = 2L,
+                    ),
+                hasRunningActivity = false,
+                hasPhaseLiveHeader = true,
             ),
         )
     }
@@ -178,7 +219,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
                         thinkingDurationSeconds = 242L,
                     ),
                 hasRunningActivity = true,
-                hasRunningToolWave = true,
+                hasPhaseLiveHeader = false,
             ),
         )
     }
@@ -189,7 +230,7 @@ class TranscriptIndicatorDuplicatePolicyTest {
             transcriptLayoutShowsTrailingStatusIndicator(
                 indicatorState = IndicatorState.Complete(thinkingData = null),
                 hasRunningActivity = false,
-                hasRunningToolWave = false,
+                hasPhaseLiveHeader = false,
             ),
         )
     }

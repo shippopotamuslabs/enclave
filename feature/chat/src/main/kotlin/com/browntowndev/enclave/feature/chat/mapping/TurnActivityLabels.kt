@@ -42,9 +42,11 @@ internal fun activeTurnActivityEntry(summary: TurnActivitySummary): TurnActivity
 
 /**
  * Live header for the active entry (ENC-1463): "Thinking 12s" while a
- * thought streams, "Calling 3 tools" while a tool wave runs. A null or
- * finished entry falls back to the bare "Thinking"; the header only
- * calls this for live runs.
+ * thought streams, "Calling 3 tools" while a tool wave runs. A finished
+ * entry falls back to the bare "Thinking". A null entry with a positive
+ * elapsed reads "Thinking 12s" too: the phase-live header (ENC-1483) has
+ * no active entry during a chunkless reasoning gap and ticks from the
+ * indicator start instead. The header only calls this for live runs.
  */
 internal fun liveTurnActivityHeaderLabel(
     entry: TurnActivityEntry?,
@@ -63,7 +65,12 @@ internal fun liveTurnActivityHeaderLabel(
             } else {
                 "Thinking"
             }
-        null -> "Thinking"
+        null ->
+            if (elapsedSeconds > 0) {
+                "Thinking ${formatTurnActivityDuration(elapsedSeconds.toLong())}"
+            } else {
+                "Thinking"
+            }
     }
 
 /** "6 files touched" / "1 file touched"; null when nothing was touched. */

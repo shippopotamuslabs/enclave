@@ -345,7 +345,10 @@ class TurnActivityAggregationTest {
             "Thinking",
             liveTurnActivityHeaderLabel(finished.entries.single(), elapsedSeconds = 9),
         )
-        assertEquals("Thinking", liveTurnActivityHeaderLabel(null, elapsedSeconds = 9))
+        // ENC-1483 phase-live header: no active entry in a chunkless gap,
+        // so a positive indicator elapsed still ticks in the label.
+        assertEquals("Thinking 9s", liveTurnActivityHeaderLabel(null, elapsedSeconds = 9))
+        assertEquals("Thinking", liveTurnActivityHeaderLabel(null, elapsedSeconds = 0))
     }
 
     @Test
@@ -450,6 +453,56 @@ class TurnActivityAggregationTest {
 
         assertEquals(1, runs.size)
         assertEquals(listOf(0, 2, 4), runs.single().entries.map { it.ordinal })
+    }
+
+    // ENC-1483 screenshot cell: a missing answer segment (no AnswerBlock at
+    // all between the wave and the next thought) is transparent like a blank
+    // one, so the streaming thought extends the same live run instead of
+    // starting a second finished/live pair.
+    @Test
+    fun missing_answer_between_wave_and_streaming_thought_keeps_one_live_run() {
+        val runs =
+            aggregateTurnActivityRuns(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 2L),
+                    wave(ordinal = 1, card("a"), card("b")),
+                    thought(ordinal = 2, isStreaming = true),
+                ),
+            )
+
+        assertEquals(1, runs.size)
+        assertEquals(listOf(0, 1, 2), runs.single().entries.map { it.ordinal })
+        assertTrue(runs.single().hasRunningActivity)
+        val active = activeTurnActivityEntry(runs.single())
+        assertTrue(active is TurnActivityEntry.Thought)
+        assertEquals(2, active?.ordinal)
+    }
+
+    // ENC-1483: the phase-live predicate looks only at what follows the
+    // last activity segment. Blank answers stay transparent.
+    @Test
+    fun ends_with_activity_run_true_only_at_transcript_end() {
+        assertTrue(
+            endsWithActivityRun(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 2L),
+                    wave(ordinal = 1, card("a"), card("b")),
+                ),
+            ),
+        )
+        assertTrue(
+            endsWithActivityRun(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 2L),
+                    wave(ordinal = 1, card("a")),
+                    answer(ordinal = 2, text = "   "),
+                ),
+            ),
+        )
+        assertTrue(!endsWithActivityRun(listOf(thought(ordinal = 0), answer(ordinal = 1))))
+        assertTrue(!endsWithActivityRun(listOf(thought(ordinal = 0), steer(ordinal = 1))))
+        assertTrue(!endsWithActivityRun(listOf(answer(ordinal = 0))))
+        assertTrue(!endsWithActivityRun(emptyList()))
     }
 
     @Test

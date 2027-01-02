@@ -26,6 +26,7 @@ import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
 import com.browntowndev.enclave.feature.chat.ChatMessage
 import com.browntowndev.enclave.feature.chat.ChatModelConfigurationUi
 import com.browntowndev.enclave.feature.chat.ContentUi
+import com.browntowndev.enclave.feature.chat.IndicatorState
 import com.browntowndev.enclave.feature.chat.MessageRole
 import com.browntowndev.enclave.feature.chat.ToolCallCardUi
 import com.browntowndev.enclave.feature.chat.ToolCallStatusUi
@@ -625,5 +626,58 @@ class TurnActivityScrollToggleTest {
 
             onAllNodesWithText("Thought 6s").assertCountEquals(1)
             onAllNodesWithText("Thought for 6s", substring = true).assertCountEquals(0)
+        }
+
+    // ENC-1483 device cell: finished Think+wave run, phase Thinking, no
+    // streaming segment yet (chunkless reasoning gap). Exactly one live
+    // row must show: the phase-live header. The finished summary header
+    // and the trailing strip both stay absent. Public MessageList path.
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun chunklessGapShowsSinglePhaseLiveHeader(): TestResult =
+        runComposeUiTest {
+            val gapTurn =
+                ChatMessage(
+                    id = "assistant-chunkless-gap",
+                    chatId = "chat-1",
+                    role = MessageRole.Assistant,
+                    content = ContentUi(text = ""),
+                    formattedTimestamp = "10:06 AM",
+                    indicatorState =
+                        IndicatorState.Thinking(
+                            thinkingRaw = "first thought",
+                            thinkingDurationSeconds = 2L,
+                            thinkingStartTime = 1L,
+                        ),
+                    transcriptSegments =
+                        listOf(
+                            TranscriptSegmentUi.ThinkingBlock(
+                                ordinal = 0,
+                                text = "first thought done",
+                                durationSeconds = 2L,
+                            ),
+                            TranscriptSegmentUi.ToolCallsRow(
+                                ordinal = 1,
+                                label = "wave",
+                                isRunning = false,
+                                calls = listOf(toolCard("a"), toolCard("b")),
+                                failedCount = 0,
+                            ),
+                        ),
+                )
+            setContent {
+                EnclaveTheme {
+                    TurnActivityMessageListContent(
+                        messages = listOf(user("user-gap", "gap question"), gapTurn),
+                        heightDp = 800,
+                    )
+                }
+            }
+
+            // isPreview pauses the ticker: the live header reads the bare
+            // label, as a streaming header does at zero seconds.
+            onAllNodesWithText("Thinking").assertCountEquals(1)
+            onAllNodesWithText("Thought 2s", substring = true).assertCountEquals(0)
+            onAllNodesWithText("Thinking...", substring = true).assertCountEquals(0)
         }
 }

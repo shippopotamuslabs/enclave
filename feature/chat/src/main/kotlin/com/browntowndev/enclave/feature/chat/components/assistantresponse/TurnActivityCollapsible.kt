@@ -109,6 +109,13 @@ internal data class TurnActivityCollapsibleArgs(
     val expandedStateKey: String,
     /** Fixture override for screenshot previews; production passes null and starts collapsed. */
     val initiallyExpanded: Boolean? = null,
+    /**
+     * Indicator start for a phase-live header (ENC-1483): when the turn
+     * phase is Thinking but no thought segment streams yet (chunkless
+     * reasoning gap after a wave), the header ticks from this start
+     * instead of an active entry. Null in every other state.
+     */
+    val liveThinkingStartTimeMs: Long? = null,
 )
 
 @Composable
@@ -133,7 +140,8 @@ internal fun TurnActivityCollapsible(
             keepTreeLine = false
         }
     }
-    val liveState = rememberLiveTurnActivityState(args.summary, args.live, args.isPreview)
+    val liveState =
+        rememberLiveTurnActivityState(args.summary, args.live, args.isPreview, args.liveThinkingStartTimeMs)
     Box(modifier = modifier.fillMaxWidth()) {
         TurnActivityTreeLine(
             visible = expanded || keepTreeLine,
@@ -443,10 +451,16 @@ private fun rememberLiveTurnActivityState(
     summary: TurnActivitySummary,
     live: Boolean,
     isPreview: Boolean,
+    fallbackThinkingStartTimeMs: Long?,
 ): LiveTurnActivityState {
     val activeEntry = if (live) activeTurnActivityEntry(summary) else null
     val activeThoughtEntry = activeEntry as? TurnActivityEntry.Thought
-    val elapsedSeconds = rememberStreamingThoughtElapsed(activeThoughtEntry, isPreview)
+    val elapsedSeconds =
+        rememberStreamingThoughtElapsed(
+            activeThoughtEntry,
+            isPreview,
+            if (activeThoughtEntry == null) fallbackThinkingStartTimeMs else null,
+        )
     return LiveTurnActivityState(
         activeEntry = activeEntry,
         elapsedSeconds = elapsedSeconds,
@@ -456,19 +470,24 @@ private fun rememberLiveTurnActivityState(
 
 /**
  * Live tick for a streaming thought, as the retired live row did. A null
- * or finished [entry] returns 0 and starts no ticker, so callers can
+ * or finished [entry] returns 0 and starts no ticker unless
+ * [fallbackStartMs] supplies an indicator start (ENC-1483), so callers can
  * hoist this unconditionally and pass the active thought only.
  */
 @Composable
 private fun rememberStreamingThoughtElapsed(
     entry: TurnActivityEntry.Thought?,
     isPreview: Boolean,
+    fallbackStartMs: Long? = null,
 ): Int {
     val streamingEntry = entry?.takeIf { it.isStreaming }
-    val startMs = streamingEntry?.thinkingStartTimeMs ?: 0L
-    var elapsedSeconds by remember(streamingEntry?.ordinal, startMs) { mutableIntStateOf(0) }
-    if (streamingEntry != null && startMs > 0L && !isPreview) {
-        LaunchedEffect(streamingEntry.ordinal, startMs) {
+    // Phase-live fallback (ENC-1483): no streaming entry in a chunkless
+    // gap, so the tick bases on the indicator start instead.
+    val startMs = streamingEntry?.thinkingStartTimeMs ?: fallbackStartMs
+    val tickerKey: Any = streamingEntry?.ordinal ?: "indicator"
+    var elapsedSeconds by remember(tickerKey, startMs) { mutableIntStateOf(0) }
+    if (startMs != null && startMs > 0L && !isPreview) {
+        LaunchedEffect(tickerKey, startMs) {
             while (true) {
                 elapsedSeconds = ((System.currentTimeMillis() - startMs) / 1000).toInt()
                 delay(1.seconds)

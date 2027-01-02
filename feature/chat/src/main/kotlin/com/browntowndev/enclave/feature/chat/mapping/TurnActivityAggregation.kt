@@ -125,6 +125,25 @@ internal fun aggregateTurnActivityRuns(
 }
 
 /**
+ * True when the transcript ends at an activity run: the last activity
+ * segment exists and no non-blank answer or user-steer segment follows it.
+ * Blank answers stay transparent, matching [aggregateTurnActivityRuns]
+ * (ENC-1483). Callers combine this with a Thinking indicator state to
+ * render the last run's header live during a chunkless reasoning gap.
+ */
+internal fun endsWithActivityRun(segments: List<TranscriptSegmentUi>): Boolean {
+    val lastActivityIndex =
+        segments.indexOfLast { segment ->
+            segment is TranscriptSegmentUi.ThinkingBlock || segment is TranscriptSegmentUi.ToolCallsRow
+        }
+    if (lastActivityIndex < 0) return false
+    return segments.drop(lastActivityIndex + 1).none { segment ->
+        segment is TranscriptSegmentUi.UserSteer ||
+            (segment is TranscriptSegmentUi.AnswerBlock && segment.text.isNotBlank())
+    }
+}
+
+/**
  * Distinct workspace paths a wave touched (ENC-1446): the structured
  * `touchedFilePath` the mapper derives from the raw parser field, counted
  * only for completed calls — a failed, cancelled, or interrupted write
