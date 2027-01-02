@@ -56,4 +56,17 @@ data class CacChatBindingEntity(
     val outboxDir: String = "",
     @ColumnInfo(name = "outbox_guidance", defaultValue = "''")
     val outboxGuidance: String = "",
+    /**
+     * Living-document edit context captured at bind time (ENC-1480, schema
+     * v21): one stored home per binding that every contract write reads.
+     * Nullable; nulls mean a non-edit chat. Existing rows migrate null.
+     */
+    @ColumnInfo(name = "replaces_item_id")
+    val replacesItemId: String? = null,
+    @ColumnInfo(name = "current_state_json")
+    val currentStateJson: String? = null,
+    @ColumnInfo(name = "schema_json")
+    val schemaJson: String? = null,
+    @ColumnInfo(name = "living_document_title")
+    val livingDocumentTitle: String? = null,
 )

@@ -39,7 +39,16 @@ data class CacChatBinding(
      */
     val outboxDir: String = "",
     val outboxGuidance: String = "",
+    /**
+     * Living-document edit context captured at bind time (ENC-1480, schema
+     * v21): the one stored home every contract write reads, so a heal after
+     * the provisioning window or process death still writes the replaces
+     * section. Null for a non-edit chat (a brand-new document); existing
+     * rows migrate with nulls.
+     */
+    val livingDocumentEditContext: LivingDocumentEditContext? = null,
 ) {
+
     /**
      * Copy refreshed from a folded daemon [state]: status and placement are
      * taken from the daemon, falling back to this binding's values when the

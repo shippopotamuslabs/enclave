@@ -1,13 +1,10 @@
 package com.browntowndev.enclave.application.services.cac
 
-import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
-import com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase
 import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
 import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
-import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
 import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
@@ -15,9 +12,9 @@ import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
+import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.library.LibraryItem
-import com.browntowndev.enclave.domain.model.library.LibraryItemState
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
 import com.browntowndev.enclave.domain.model.library.LibrarySourceKind
@@ -61,7 +58,6 @@ class CacSessionLifecycleServiceTest {
             com.browntowndev.enclave.core.testing.FakeCacArtifactPort(),
         itemPort: com.browntowndev.enclave.core.testing.FakeLibraryItemPort =
             com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
-        statePort: FakeLibraryItemStatePort = FakeLibraryItemStatePort(),
         telemetry: com.browntowndev.enclave.core.testing.FakeTelemetry =
             com.browntowndev.enclave.core.testing.FakeTelemetry(),
     ): CacSessionLifecycleService =
@@ -77,7 +73,6 @@ class CacSessionLifecycleServiceTest {
             ),
             LivingContractWriter(
                 sessionPort,
-                BuildLivingDocumentEditContextUseCase(GetAttachedLibraryDocumentUseCase(itemPort), statePort),
                 telemetry,
                 object : com.browntowndev.enclave.domain.util.Clock {
                     override fun currentTimeMillis(): Long = TEST_NOW
@@ -116,6 +111,7 @@ class CacSessionLifecycleServiceTest {
         environment: String = "stratum",
         pendingStop: Boolean = false,
         daemonUrl: String = NORMALIZED_DAEMON_URL,
+        livingDocumentEditContext: LivingDocumentEditContext? = null,
     ) {
         store.upsert(
             CacChatBinding(
@@ -128,6 +124,7 @@ class CacSessionLifecycleServiceTest {
                 createdAtEpochMs = TEST_NOW,
                 updatedAtEpochMs = TEST_NOW,
                 pendingStop = pendingStop,
+                livingDocumentEditContext = livingDocumentEditContext,
             ),
         )
     }
@@ -626,6 +623,13 @@ class CacSessionLifecycleServiceTest {
                 )
             assertTrue(written.contains("window.CACBridge.getState()"))
             assertTrue(written.contains("outbox/outbox-manifest.json"))
+            // Brand-new document (ENC-1480 acceptance 3): the base contract
+            // is byte-identical, with no replaces section.
+            assertEquals(
+                com.browntowndev.enclave.domain.model.cac.LivingDocumentContract.CONTRACT_TEXT,
+                written,
+            )
+            assertNull(store.stored("chat-1")!!.livingDocumentEditContext)
         }
 
     @Test
@@ -743,7 +747,7 @@ class CacSessionLifecycleServiceTest {
         }
 
     @Test
-    fun `provisioning completion heal writes the edit context captured at createAndBind`() =
+    fun `provisioning completion heal writes the edit context persisted on the binding`() =
         runTest {
             sessionPort.createStatus = CacSessionStatus.PROVISIONING
             sessionPort.provisioningGetStateResponses = 100
@@ -751,7 +755,8 @@ class CacSessionLifecycleServiceTest {
                 com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext(
                     replacesItemId = "item-9",
                     currentStateJson = """{"done":true}""",
-                    schemaJson = null,
+                    schemaJson = """{"version":1,"keys":{}}""",
+                    title = "Living Budget",
                 )
             val service = newService(pollTimeoutMs = 1L)
 
@@ -777,53 +782,60 @@ class CacSessionLifecycleServiceTest {
                 )
 
             assertEquals(CacSessionStatus.RUNNING, refreshed!!.status)
+            // ENC-1480 acceptance 1: the context persisted at bind carried
+            // the heal (no process-local snapshot, no re-resolution).
+            val stored = store.stored("chat-1")!!
+            assertEquals(context, stored.livingDocumentEditContext)
             val written = writtenContract(binding.sessionId)
             assertTrue(written.contains("replaces_item_id: item-9"), written)
             assertTrue(written.contains("""{"done":true}"""))
+            assertTrue(written.contains("""{"version":1,"keys":{}}"""))
+            assertTrue(written.contains("Document title: Living Budget"))
         }
 
     @Test
-    fun `reattach heal writes the edit context resolved for the chat`() =
+    fun `reattach heal writes the edit context persisted on the binding`() =
         runTest {
-            seedBinding()
+            seedBinding(
+                livingDocumentEditContext =
+                    LivingDocumentEditContext(
+                        replacesItemId = "living-doc",
+                        currentStateJson = """{"balance":10}""",
+                        schemaJson = """{"version":1,"keys":{}}""",
+                        title = "Living Budget",
+                    ),
+            )
             seedDaemonState()
-            val itemPort = FakeLibraryItemPort()
-            val statePort = FakeLibraryItemStatePort()
-            seedAttachedLivingDocument(itemPort, statePort)
 
-            val outcome = newService(itemPort = itemPort, statePort = statePort).reattach("chat-1")
+            val outcome = newService().reattach("chat-1")
 
             assertTrue(outcome is CacReattachOutcome.Active, outcome.toString())
+            // ENC-1480 acceptance 2: reattach heals from the binding alone.
             val written = writtenContract("session-1")
             assertTrue(written.contains("replaces_item_id: living-doc"), written)
             assertTrue(written.contains("""{"balance":10}"""))
+            assertTrue(written.contains("""{"version":1,"keys":{}}"""))
+            assertTrue(written.contains("Document title: Living Budget"))
         }
 
     @Test
-    fun `reattach heal falls back to the plain contract when edit context resolution fails`() =
+    fun `reattach heal writes the plain contract for a non-edit binding`() =
         runTest {
             seedBinding()
             seedDaemonState()
+            // Even with a document attached to the chat, a binding stored
+            // without an edit context never gains a replaces section
+            // (ENC-1480 acceptance 4): the binding is the only owner.
             val itemPort = FakeLibraryItemPort()
-            val statePort = FakeLibraryItemStatePort()
             itemPort.seed(attachedDocument(id = "living-doc", chatId = "chat-1"))
-            statePort.failure = IllegalStateException("decrypt failed")
 
-            val outcome = newService(itemPort = itemPort, statePort = statePort).reattach("chat-1")
+            val outcome = newService(itemPort = itemPort).reattach("chat-1")
 
             assertTrue(outcome is CacReattachOutcome.Active, outcome.toString())
             val written = writtenContract("session-1")
             assertTrue(written.contains("window.CACBridge.getState()"))
             assertFalse(written.contains("This session replaces a document"), written)
         }
-
-    private suspend fun seedAttachedLivingDocument(
-        itemPort: FakeLibraryItemPort,
-        statePort: FakeLibraryItemStatePort,
-    ) {
-        itemPort.seed(attachedDocument(id = "living-doc", chatId = "chat-1"))
-        statePort.saveState(LibraryItemState("living-doc", """{"balance":10}""", 7L))
-    }
 
     private suspend fun writtenContract(sessionId: String): String =
         sessionPort.readFile(

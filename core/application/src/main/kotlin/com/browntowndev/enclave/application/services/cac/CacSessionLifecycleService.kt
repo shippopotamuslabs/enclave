@@ -136,15 +136,15 @@ class CacSessionLifecycleService
                     workdir = created.workdir,
                     outboxDir = created.outboxDir,
                     outboxGuidance = created.outboxGuidance,
+                    // ENC-1480: persist the edit context on the binding row
+                    // (the one stored home); every contract write below and
+                    // every later heal reads it back from the binding.
+                    livingDocumentEditContext = livingDocumentContext,
                 )
             bindingStore.upsert(binding)
-            // ENC-1469: remember the edit context so a heal after the poll
-            // window expires (still PROVISIONING here) writes the replaces
-            // section; a fresh bind without one must not inherit a stale one.
-            contractWriter.remember(chatId, livingDocumentContext)
             val ready = provisioningPoller.poll(binding)
             if (ready.status == CacSessionStatus.RUNNING && !ready.pendingStop) {
-                contractWriter.write(ready.sessionId, livingDocumentContext)
+                contractWriter.write(ready.sessionId, ready.livingDocumentEditContext)
             }
             return ready
         }
@@ -169,8 +169,8 @@ class CacSessionLifecycleService
                 pullSessionArtifacts(refreshed, chatId)
             } else if (refreshed.status == CacSessionStatus.RUNNING && !refreshed.pendingStop) {
                 // Heal a contract write missed at bind time (ENC-1094), with
-                // the edit context (ENC-1469) instead of a plain contract.
-                contractWriter.writeHealed(refreshed.sessionId, chatId)
+                // the edit context persisted on the binding (ENC-1480).
+                contractWriter.write(refreshed.sessionId, refreshed.livingDocumentEditContext)
             }
             return outcomeFor(refreshed, state)
         }
@@ -199,7 +199,6 @@ class CacSessionLifecycleService
         }
 
         override suspend fun onChatDeleted(chatId: String) {
-            contractWriter.forget(chatId)
             val binding = bindingStore.get(chatId) ?: return
             try {
                 if (currentEndpointUrlOrNull() != binding.daemonUrl) {
@@ -237,8 +236,9 @@ class CacSessionLifecycleService
                 !updated.pendingStop
             ) {
                 // Provisioning just completed: deliver the contract now
-                // (ENC-1094), with the edit context (ENC-1469).
-                contractWriter.writeHealed(updated.sessionId, chatId)
+                // (ENC-1094), with the edit context persisted on the
+                // binding at createAndBind (ENC-1480).
+                contractWriter.write(updated.sessionId, updated.livingDocumentEditContext)
             }
             return updated
         }
@@ -308,7 +308,6 @@ class CacSessionLifecycleService
             recordOutcome: suspend (String) -> Unit,
         ) {
             val binding = bindingStore.get(chatId) ?: return
-            contractWriter.forget(chatId)
             if (!recordTerminalOutcome(binding, terminalStatus, recordOutcome)) return
             stopAndRecord(binding.copy(status = terminalStatus, updatedAtEpochMs = nowMillis()))
             pullSessionArtifacts(binding, chatId)

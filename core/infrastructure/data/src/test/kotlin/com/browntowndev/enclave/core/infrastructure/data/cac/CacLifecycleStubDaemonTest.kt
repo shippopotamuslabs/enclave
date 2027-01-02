@@ -75,21 +75,12 @@ class CacLifecycleStubDaemonTest {
                 ),
                 com.browntowndev.enclave.application.services.cac.LivingContractWriter(
                     sessionPort,
-                    emptyEditContextUseCase(),
                     com.browntowndev.enclave.core.testing.FakeTelemetry(),
                     SystemClock(),
                 ),
                 clock = SystemClock(),
             )
     }
-
-    private fun emptyEditContextUseCase() =
-        com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase(
-            com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
-                com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
-            ),
-            com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
-        )
 
     @AfterEach
     fun tearDown() {

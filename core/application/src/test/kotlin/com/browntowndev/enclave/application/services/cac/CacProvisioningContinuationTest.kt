@@ -62,7 +62,6 @@ class CacProvisioningContinuationTest {
                     ),
                     LivingContractWriter(
                         sessionPort,
-                        emptyEditContextUseCase(),
                         com.browntowndev.enclave.core.testing.FakeTelemetry(),
                         com.browntowndev.enclave.domain.util.SystemClock(),
                     ),
@@ -111,14 +110,6 @@ class CacProvisioningContinuationTest {
             assertTrue(result is CacToolOutcome.CommandCompleted, result.toString())
             assertEquals(1, sessionPort.calls.count { it == "createSession" }, sessionPort.calls.toString())
         }
-
-    private fun emptyEditContextUseCase() =
-        com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase(
-            com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
-                com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
-            ),
-            com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
-        )
 
     private companion object {
         const val TEST_NOW = 1_000L
