@@ -139,7 +139,6 @@ class SettingsRepositoryImplTest {
                 CacConfig(
                     defaultEnvironment = " stratum ",
                     defaultProject = " cac-live-test ",
-                    idleStopThresholdMinutes = 45,
                 ),
             )
 
@@ -147,7 +146,6 @@ class SettingsRepositoryImplTest {
                 CacConfig(
                     defaultEnvironment = "stratum",
                     defaultProject = "cac-live-test",
-                    idleStopThresholdMinutes = 45,
                 ),
                 repository.settingsFlow.first().cacConfig,
             )

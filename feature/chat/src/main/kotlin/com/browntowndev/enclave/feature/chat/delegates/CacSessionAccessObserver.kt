@@ -5,8 +5,6 @@ import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase
-import com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase
-import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
@@ -17,7 +15,6 @@ import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
 import com.browntowndev.enclave.feature.chat.toUi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,7 +23,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 
 /** Coordinator-owned callbacks the observer needs without holding the coordinator. */
 internal class CacSessionObserverHooks(
@@ -60,15 +56,13 @@ internal fun stateForAccess(
  * access gating and per-chat binding observation with chat-switch reset.
  * Banner derivation and polling stay with the coordinator behind
  * [CacSessionObserverHooks]; shared banner state lives in
- * [CacSessionSharedState]. The idle-check on chat open is silent and
- * best-effort (ENC-389).
+ * [CacSessionSharedState].
  */
 internal class CacSessionAccessObserver(
     private val uiState: MutableStateFlow<CacSessionUiState>,
     private val shared: CacSessionSharedState,
     private val observeCacBindingUseCase: ObserveCacBindingUseCase,
     private val observeEntitlementStateUseCase: ObserveEntitlementStateUseCase,
-    private val stopIdleCacSessionsUseCase: StopIdleCacSessionsUseCase,
     private val hooks: CacSessionObserverHooks,
 ) {
     fun observeEntitlementAccess(scope: CoroutineScope) {
@@ -112,17 +106,14 @@ internal class CacSessionAccessObserver(
     ) {
         chatIdState
             .onEach { chatId ->
-                resetForChatSwitch(scope, chatId)
+                resetForChatSwitch(chatId)
             }.flatMapLatest { chatId ->
                 if (chatId == null) flowOf(null) else observeCacBindingUseCase(chatId)
             }.onEach { binding -> hooks.publishBinding(binding) }
             .launchIn(scope)
     }
 
-    fun resetForChatSwitch(
-        scope: CoroutineScope,
-        chatId: String?,
-    ) {
+    fun resetForChatSwitch(chatId: String?) {
         hooks.onChatSwitchReset(chatId)
         shared.derivation = CacBannerDerivation()
         shared.lastBinding = null
@@ -139,27 +130,6 @@ internal class CacSessionAccessObserver(
                 isStarting = false,
                 isPendingStop = false,
             ).resetCacSheets()
-        }
-        if (chatId != null) launchIdleChatCheck(scope, chatId)
-    }
-
-    private fun launchIdleChatCheck(
-        scope: CoroutineScope,
-        chatId: String,
-    ) {
-        // On-chat-open idle check (ENC-389): silent and
-        // best-effort; the periodic worker is the backstop.
-        scope.launch {
-            try {
-                stopIdleCacSessionsUseCase.checkChat(chatId)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                DebugLog.d(
-                    CacSessionCoordinator.TAG,
-                    "CAC idle check on chat open failed (" + error.javaClass.simpleName + ")",
-                )
-            }
         }
     }
 }

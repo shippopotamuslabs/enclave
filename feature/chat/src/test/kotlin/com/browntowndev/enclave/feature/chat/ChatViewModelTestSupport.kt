@@ -214,17 +214,6 @@ object ChatViewModelTestSupport {
                         com.browntowndev.enclave.core.testing
                             .FakeCacEnvironmentManagementPort(),
                     ),
-                stopIdleCacSessionsUseCase =
-                    com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
-                        cacLifecyclePort,
-                        cacSessionPort,
-                        com.browntowndev.enclave.core.testing
-                            .FakeCacChatBindingStorePort(),
-                        com.browntowndev.enclave.core.testing
-                            .FakeSettingsPort(),
-                        com.browntowndev.enclave.domain.util
-                            .SystemClock(),
-                    ),
                 startCacProgressPollingUseCase =
                     com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase(
                         com.browntowndev.enclave.core.testing

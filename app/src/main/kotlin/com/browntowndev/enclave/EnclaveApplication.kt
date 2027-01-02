@@ -5,7 +5,6 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import com.browntowndev.enclave.app.telemetry.OtelSdkInitializer
-import com.browntowndev.enclave.application.usecase.cac.ScheduleCacIdleSessionCheckUseCase
 import com.browntowndev.enclave.application.usecase.content.ObserveUserContentEnrollUseCase
 import com.browntowndev.enclave.application.usecase.content.RewriteLegacyCloudDataUseCase
 import com.browntowndev.enclave.application.usecase.chat.ReconcileDeadTurnsUseCase
@@ -50,8 +49,6 @@ class EnclaveApplication :
         fun workerFactory(): HiltWorkerFactory
 
         fun scheduleTelemetryUploadUseCase(): ScheduleTelemetryUploadUseCase
-
-        fun scheduleCacIdleSessionCheckUseCase(): ScheduleCacIdleSessionCheckUseCase
 
         fun reconcileDeadTurnsUseCase(): ReconcileDeadTurnsUseCase
 
@@ -128,7 +125,6 @@ class EnclaveApplication :
         GlobalErrorHandler.attach(entryPoint.viewModelErrorHandler())
         entryPoint.otelSdkInitializer().initialize()
         scheduleTelemetryUploadUseCase()
-        entryPoint.scheduleCacIdleSessionCheckUseCase()()
 
         entryPoint.toolEnvelopeParserFacadeInstaller().install()
 

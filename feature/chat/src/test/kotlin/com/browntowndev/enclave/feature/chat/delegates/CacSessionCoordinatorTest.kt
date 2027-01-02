@@ -60,9 +60,7 @@ import org.junit.jupiter.api.Test
 class CacSessionCoordinatorTest {
     private val fixture = CacSessionCoordinatorFixture()
     private val lifecyclePort = fixture.lifecyclePort
-    private val settingsPort = fixture.settingsPort
     private val errorHandler = fixture.errorHandler
-    private val bindingStore = fixture.bindingStore
     private val starterPort = fixture.starterPort
     private val sessionPort = fixture.sessionPort
     private val environmentPort = fixture.environmentPort
@@ -665,35 +663,6 @@ class CacSessionCoordinatorTest {
             assertEquals(ChatOperationNames.CAC_SESSION_START, startRequest.operationName)
             assertEquals(FailureClassification.EXCEPTIONAL, startRequest.classification)
             assertEquals(OperationErrorType.HTTP_5XX, startRequest.errorType)
-        }
-
-    @Test
-    fun `opening a chat runs the idle check for its bound session`() =
-        runTest {
-            settingsPort.seed(
-                SettingsData(
-                    cacConfig =
-                        CacConfig(idleStopThresholdMinutes = 30),
-                ),
-            )
-            bindingStore.upsert(binding())
-            sessionPort.seedState(
-                CacSessionState(
-                    sessionId = "session-1",
-                    status = CacSessionStatus.IDLE,
-                    lastActivityAt =
-                        java.time.Instant
-                            .now()
-                            .minus(2, java.time.temporal.ChronoUnit.HOURS)
-                            .toString(),
-                ),
-            )
-
-            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
-            runCurrent()
-            runCurrent()
-
-            assertTrue(lifecyclePort.calls.contains("stop:chat-1"))
         }
 
     @Test
@@ -2478,14 +2447,6 @@ class CacSessionCoordinatorTest {
                         com.browntowndev.enclave.application.usecase.security.ObserveEntitlementStateUseCase(
                             fixture.entitlementPort,
                         ),
-                    stopIdleCacSessionsUseCase =
-                        com.browntowndev.enclave.application.usecase.cac.StopIdleCacSessionsUseCase(
-                            lifecyclePort,
-                            sessionPort,
-                            fixture.bindingStore,
-                            settingsPort,
-                            com.browntowndev.enclave.domain.util.SystemClock(),
-                        ),
                     hooks =
                         CacSessionObserverHooks(
                             telemetry = fixture.telemetry,
@@ -2515,7 +2476,7 @@ class CacSessionCoordinatorTest {
                 )
             }
 
-            observer.resetForChatSwitch(backgroundScope, "chat-2")
+            observer.resetForChatSwitch("chat-2")
             runCurrent()
 
             assertEquals(CacPrSheetUiState(), coordinator.uiState.value.prSheet)
