@@ -264,7 +264,10 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             }),
         );
         const withUserMessages = withUser.messages as Record<string, unknown>[];
-        expect(withUserMessages[1].content).to.deep.equal([
+        // The leading assistant turn drops (user-first rule), leaving
+        // the live user message first with the volatile prepend.
+        expect(withUserMessages).to.have.lengthOf(1);
+        expect(withUserMessages[0].content).to.deep.equal([
             { type: 'text', text: 'volatile note\n\nlive question' },
         ]);
 
@@ -281,7 +284,7 @@ describe('Anthropic adapter body (ENC-1502)', () => {
         });
     });
 
-    it('gates replayed reasoning on includeReasoningContent as an unsigned thinking block', () => {
+    it('drops replayed reasoningContent (no signature in the boundary)', () => {
         const history = [
             {
                 role: 'assistant',
@@ -290,20 +293,14 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             },
             { role: 'user', content: 'hi' },
         ];
-        const gated = buildAnthropicBody(serverRequest({ messages: history }));
-        const gatedMessages = gated.messages as Record<string, unknown>[];
-        expect(gatedMessages[0].content).to.deep.equal([
-            { type: 'text', text: 'x', cache_control: { type: 'ephemeral' } },
-        ]);
-
-        const open = buildAnthropicBody(
-            serverRequest({ messages: history, includeReasoningContent: true }),
-        );
-        const openMessages = open.messages as Record<string, unknown>[];
-        expect(openMessages[0].content).to.deep.equal([
-            { type: 'thinking', thinking: 'hidden reasoning' },
-            { type: 'text', text: 'x', cache_control: { type: 'ephemeral' } },
-        ]);
+        for (const extra of [{}, { includeReasoningContent: true }]) {
+            const body = buildAnthropicBody(serverRequest({ messages: history, ...extra }));
+            expect(JSON.stringify(body)).to.not.include('"thinking"');
+            expect(JSON.stringify(body)).to.not.include('hidden reasoning');
+            expect(body.messages).to.deep.equal([
+                { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+            ]);
+        }
     });
 
     it('maps thinking budgets from effort and explicit budget (historical values)', () => {
@@ -386,6 +383,77 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             ).tool_choice,
         ).to.deep.equal({ type: 'tool', name: 'calc' });
         expect(buildAnthropicBody(serverRequest({ tools }))).to.not.have.property('tool_choice');
+    });
+
+    it('downgrades forced tool_choice to auto while thinking is enabled', () => {
+        const tools = [{ name: 'calc', parameters: { type: 'object' } }];
+        const effort = { reasoningEffort: 'high' as const };
+        expect(
+            buildAnthropicBody(serverRequest({ tools, toolChoice: 'required', ...effort }))
+                .thinking,
+        ).to.deep.equal({ type: 'enabled', budget_tokens: 2048 });
+        expect(
+            buildAnthropicBody(serverRequest({ tools, toolChoice: 'required', ...effort }))
+                .tool_choice,
+        ).to.deep.equal({ type: 'auto' });
+        expect(
+            buildAnthropicBody(
+                serverRequest({
+                    tools,
+                    toolChoice: { type: 'function', name: 'calc' },
+                    ...effort,
+                }),
+            ).tool_choice,
+        ).to.deep.equal({ type: 'auto' });
+        expect(
+            buildAnthropicBody(serverRequest({ tools, toolChoice: 'auto', ...effort }))
+                .tool_choice,
+        ).to.deep.equal({ type: 'auto' });
+        expect(
+            buildAnthropicBody(serverRequest({ tools, toolChoice: 'none', ...effort }))
+                .tool_choice,
+        ).to.deep.equal({ type: 'none' });
+    });
+
+    it('clamps temperature to [0, 1] at emission', () => {
+        expect(buildAnthropicBody(serverRequest({ temperature: 1.5 })).temperature).to.equal(1);
+        expect(buildAnthropicBody(serverRequest({ temperature: 0.7 })).temperature).to.equal(0.7);
+    });
+
+    it('drops leading assistant messages so the first wire message is user', () => {
+        const body = buildAnthropicBody(
+            serverRequest({
+                model: 'some-other-model',
+                messages: [
+                    { role: 'assistant', content: 'stale opener' },
+                    { role: 'user', content: 'hi' },
+                    { role: 'assistant', content: 'ok' },
+                    { role: 'user', content: 'next' },
+                ],
+            }),
+        );
+        expect(body.messages).to.deep.equal([
+            { role: 'user', content: [{ type: 'text', text: 'hi' }] },
+            { role: 'assistant', content: [{ type: 'text', text: 'ok' }] },
+            { role: 'user', content: [{ type: 'text', text: 'next' }] },
+        ]);
+    });
+
+    it('falls back to a user message carrying system text for system-only history', () => {
+        const body = buildAnthropicBody(
+            serverRequest({
+                systemPrompt: 'Prompt.',
+                messages: [{ role: 'system', content: 'Only system.' }],
+            }),
+        );
+        expect(body.messages).to.deep.equal([
+            {
+                role: 'user',
+                content: [{ type: 'text', text: 'Prompt.\n\nOnly system.' }],
+            },
+        ]);
+        const system = body.system as Record<string, unknown>[];
+        expect(system.map((block) => block.text)).to.deep.equal(['Prompt.', 'Only system.']);
     });
 });
 
@@ -519,6 +587,29 @@ describe('Anthropic adapter stream (ENC-1502)', () => {
         expect(nestedEvents[0]).to.deep.equal({
             type: 'usage',
             usage: { inputTokens: 10, outputTokens: 20, reasoningTokens: 3 },
+        });
+    });
+
+    it('keeps cache_read_input_tokens unclamped when it exceeds input_tokens', async () => {
+        const adapter = createAnthropicAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        messageStart({
+                            input_tokens: 10,
+                            output_tokens: 1,
+                            cache_read_input_tokens: 40,
+                        }),
+                        messageDelta('end_turn', { output_tokens: 5 }),
+                        { type: 'message_stop' },
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        expect(events[0]).to.deep.equal({
+            type: 'usage',
+            usage: { inputTokens: 10, outputTokens: 5, cachedTokens: 40 },
         });
     });
 

@@ -3,7 +3,6 @@ import {
     GatewayErrorCode,
     GatewayProviderAdapter,
     GatewayUpstreamAttempt,
-    GatewayUpstreamHttpError,
     ServerTurnContentPart,
     ServerTurnRequest,
     ServerTurnStreamEvent,
@@ -13,10 +12,10 @@ import { SseLineFeed } from './sseLineFeed';
 import {
     normalizeUpstreamUsage,
     plainMessageText,
-    pumpUpstreamSse,
+    runUpstreamSseAdapter,
     UpstreamUsageKeyOrders,
 } from './adapterShared';
-import { nonNegativeFiniteNumber } from './byokShared';
+import { isRecord, nonNegativeFiniteNumber } from './byokShared';
 
 /**
  * Anthropic Messages wire adapter (ENC-1502): builds the Messages API
@@ -57,13 +56,21 @@ import { nonNegativeFiniteNumber } from './byokShared';
  *   alternation. Image parts become `image` blocks (URL source for
  *   `url`, base64 source for `data`); assistant image parts are
  *   dropped because assistant turns cannot carry images.
- * - Replayed `reasoningContent` becomes a leading `thinking` block,
- *   but only when the request sets `includeReasoningContent`
- *   (mirroring the sibling adapters' gate). The boundary carries no
- *   thinking signature, so the block is unsigned; the historical
- *   wire mapper dropped replayed reasoning entirely. Anthropic
- *   requires signatures on real thinking blocks, so unsigned replay
- *   targets Anthropic-compatible endpoints and stays opt-in.
+ * - `temperature` clamps to [0, 1] at emission on the
+ *   thinking-disabled path. Forced tool choice is incompatible with
+ *   extended thinking, so while thinking is enabled `required` and
+ *   a named function both downgrade to `{type: 'auto'}`; `auto` and
+ *   `none` pass through unchanged.
+ * - Wire messages are normalized to the API's user-first rule:
+ *   leading assistant messages drop, and a history that
+ *   leaves no wire message (system-only) falls back to one user
+ *   message carrying the system text.
+ * - Replayed `reasoningContent` is dropped, restoring the
+ *   historical wire-mapper behavior: the boundary carries no
+ *   thinking signature and Anthropic requires one on real thinking
+ *   blocks, so unsigned replay would be rejected. (The sibling
+ *   adapters replay reasoning on explicit opt-in; Anthropic waits
+ *   for a signature-bearing boundary field.)
  * - Prompt caching follows `AnthropicPromptCacheSupport`: markers
  *   (`cache_control: {type: 'ephemeral'}`) go on the last system
  *   block, the last tool definition, and the last block of the
@@ -77,11 +84,13 @@ import { nonNegativeFiniteNumber } from './byokShared';
  * Stream normalization decisions:
  *
  * - `message_start` usage (input/cache tokens, model) merges with
- *   `message_delta` usage (output tokens win, input/cache override
- *   when present, mirroring the historical handler). Cached tokens
- *   are `cache_read_input_tokens` (already routed to `cachedTokens`
- *   by `cachedTokensFromUsage`); cache-creation tokens have no
- *   normalized field and are dropped. Reasoning tokens come from
+ *   `message_delta` usage into one record (delta wins per key,
+ *   mirroring the historical handler). Cached tokens are
+ *   `cache_read_input_tokens`, overwritten unclamped after
+ *   normalization: Anthropic cache reads are disjoint from
+ *   `input_tokens`, so the shared clamp against input would
+ *   undercount them. Cache-creation tokens have no normalized
+ *   field and are dropped. Reasoning tokens come from
  *   the historical extractor: nested
  *   `completion_tokens_details.reasoning_tokens` wins over a
  *   top-level `reasoning_tokens` (non-standard gateway fields;
@@ -98,10 +107,6 @@ import { nonNegativeFiniteNumber } from './byokShared';
  *   and an SSE `error` event is a terminal error whose provider
  *   message passes through the attempt redactor.
  */
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-    return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 // --- Messages URL join ---
 
@@ -232,22 +237,14 @@ interface WireMessage {
 }
 
 /**
- * Builds the Anthropic Messages body from internal models only.
- * `systemPrompt` plus system-role messages become `system` text
- * blocks; the volatile sidecar prepends the last live user message,
- * falling back to an appended user message when none exists.
+ * The `system` text blocks: `systemPrompt` first, then each
+ * system-role message's text. The last block carries the ephemeral
+ * cache marker when the model family supports prompt caching.
  */
-export function buildAnthropicBody(request: ServerTurnRequest): Record<string, unknown> {
-    const { sampling } = request;
-    const thinkingBudget = resolveAnthropicThinkingBudget(sampling);
-    let maxTokens = sampling.maxTokens ?? ANTHROPIC_DEFAULT_MAX_TOKENS;
-    if (thinkingBudget !== undefined && maxTokens <= thinkingBudget) {
-        maxTokens = thinkingBudget + ANTHROPIC_DEFAULT_MAX_TOKENS;
-    }
-    const clampedBudget =
-        thinkingBudget !== undefined ? Math.min(thinkingBudget, maxTokens - 1) : undefined;
-    const useCaching = supportsAnthropicPromptCaching(request.model);
-
+function buildSystemBlocks(
+    request: ServerTurnRequest,
+    useCaching: boolean,
+): Record<string, unknown>[] {
     const systemBlocks: Record<string, unknown>[] = [];
     if (request.systemPrompt !== undefined && request.systemPrompt.length > 0) {
         systemBlocks.push({ type: 'text', text: request.systemPrompt });
@@ -264,7 +261,22 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
     if (useCaching && systemBlocks.length > 0) {
         systemBlocks[systemBlocks.length - 1].cache_control = { ...EPHEMERAL_CACHE_CONTROL };
     }
+    return systemBlocks;
+}
 
+interface BuiltWireMessages {
+    wireMessages: WireMessage[];
+    /** Index of the last live (non-tool-result) user wire message, or -1. */
+    lastLiveUserIndex: number;
+}
+
+/**
+ * Converts the non-system history to merged user/assistant wire
+ * messages (system rows become `system` blocks, handled by
+ * `buildSystemBlocks`). Leading assistant messages drop so the
+ * first wire message is a user message, as the API requires.
+ */
+function buildWireMessages(request: ServerTurnRequest): BuiltWireMessages {
     const wireMessages: WireMessage[] = [];
     const appendWireMessage = (wire: WireMessage): number => {
         const last = wireMessages[wireMessages.length - 1];
@@ -296,13 +308,8 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
         }
         if (message.role === 'assistant') {
             const blocks: Record<string, unknown>[] = [];
-            if (
-                sampling.includeReasoningContent === true &&
-                message.reasoningContent !== undefined &&
-                message.reasoningContent.length > 0
-            ) {
-                blocks.push({ type: 'thinking', thinking: message.reasoningContent });
-            }
+            // Replayed reasoningContent drops: the boundary carries
+            // no thinking signature, and the API requires one.
             if (message.content) {
                 blocks.push({ type: 'text', text: message.content });
             }
@@ -347,6 +354,36 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
         }
     }
 
+    let droppedLeading = 0;
+    while (wireMessages.length > 0 && wireMessages[0].role === 'assistant') {
+        wireMessages.shift();
+        droppedLeading += 1;
+    }
+    return {
+        wireMessages,
+        lastLiveUserIndex: lastLiveUserIndex >= 0 ? lastLiveUserIndex - droppedLeading : -1,
+    };
+}
+
+/**
+ * Builds the Anthropic Messages body from internal models only.
+ * `systemPrompt` plus system-role messages become `system` text
+ * blocks; the volatile sidecar prepends the last live user message,
+ * falling back to an appended user message when none exists.
+ */
+export function buildAnthropicBody(request: ServerTurnRequest): Record<string, unknown> {
+    const { sampling } = request;
+    const thinkingBudget = resolveAnthropicThinkingBudget(sampling);
+    let maxTokens = sampling.maxTokens ?? ANTHROPIC_DEFAULT_MAX_TOKENS;
+    if (thinkingBudget !== undefined && maxTokens <= thinkingBudget) {
+        maxTokens = thinkingBudget + ANTHROPIC_DEFAULT_MAX_TOKENS;
+    }
+    const clampedBudget =
+        thinkingBudget !== undefined ? Math.min(thinkingBudget, maxTokens - 1) : undefined;
+    const useCaching = supportsAnthropicPromptCaching(request.model);
+    const systemBlocks = buildSystemBlocks(request, useCaching);
+    const { wireMessages, lastLiveUserIndex } = buildWireMessages(request);
+
     if (useCaching && wireMessages.length >= 2) {
         const stableTail = wireMessages[wireMessages.length - 2];
         const lastBlock = stableTail.content[stableTail.content.length - 1];
@@ -370,6 +407,22 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
         }
     }
 
+    if (wireMessages.length === 0) {
+        // The API requires a non-empty messages array. A system-only
+        // history (or one whose only turns were dropped above) has
+        // no wire message left, so fall back to one user message
+        // carrying the system text (the volatile sidecar already
+        // appended its own user message above when present).
+        const systemText = systemBlocks
+            .map((block) => (typeof block.text === 'string' ? block.text : ''))
+            .filter((text) => text.length > 0)
+            .join('\n\n');
+        wireMessages.push({
+            role: 'user',
+            content: [{ type: 'text', text: systemText || 'Continue.' }],
+        });
+    }
+
     const body: Record<string, unknown> = {
         model: request.model,
         max_tokens: maxTokens,
@@ -385,7 +438,7 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
         // ENC-58eb1194c: temperature/topP/topK are dropped while
         // thinking is enabled (above); otherwise they pass through.
         if (sampling.temperature !== undefined) {
-            body.temperature = sampling.temperature;
+            body.temperature = Math.min(1, Math.max(0, sampling.temperature));
         }
         if (sampling.topP !== undefined) {
             body.top_p = sampling.topP;
@@ -410,12 +463,20 @@ export function buildAnthropicBody(request: ServerTurnRequest): Record<string, u
     }
     if (request.toolChoice !== undefined) {
         const choice = request.toolChoice;
+        // Forced tool choice is incompatible with extended
+        // thinking: while thinking is enabled, `required` and a
+        // named function both downgrade to auto; auto/none pass
+        // through unchanged.
         body.tool_choice =
             typeof choice === 'string'
                 ? choice === 'required'
-                    ? { type: 'any' }
+                    ? clampedBudget !== undefined
+                        ? { type: 'auto' }
+                        : { type: 'any' }
                     : { type: choice }
-                : { type: 'tool', name: choice.name };
+                : clampedBudget !== undefined
+                  ? { type: 'auto' }
+                  : { type: 'tool', name: choice.name };
     }
     return body;
 }
@@ -518,33 +579,33 @@ class AnthropicSseParser {
     }
 
     /**
-     * Merges `message_start` and `message_delta` usage the way the
-     * historical handler did: delta output tokens win, delta input
-     * and cache tokens override the start values when present, and
-     * reasoning tokens come from the historical extractor (delta
-     * first). Undefined when neither record carries any count.
+     * Merges `message_start` and `message_delta` usage into one raw
+     * record (delta wins per key, mirroring the historical handler)
+     * and normalizes it once. Reasoning tokens keep the historical
+     * extractor order (delta first). Cache reads overwrite the
+     * normalized value unclamped: Anthropic `cache_read_input_tokens`
+     * is disjoint from `input_tokens`, so the shared clamp against
+     * input would undercount it. Undefined when neither record
+     * carries any count.
      */
     mergedUsage(): ServerTurnUsage | undefined {
-        const pick = (key: string): number | undefined =>
-            nonNegativeFiniteNumber(this.deltaUsageRaw?.[key]) ??
-            nonNegativeFiniteNumber(this.startUsageRaw?.[key]);
-        const synthetic: Record<string, unknown> = {};
-        const input = pick('input_tokens');
-        const output = pick('output_tokens');
-        const cacheRead = pick('cache_read_input_tokens');
-        if (input !== undefined) synthetic.input_tokens = input;
-        if (output !== undefined) synthetic.output_tokens = output;
-        if (cacheRead !== undefined) synthetic.cache_read_input_tokens = cacheRead;
-        const usage = normalizeUpstreamUsage(synthetic, ANTHROPIC_USAGE_KEYS);
+        const mergedRaw: Record<string, unknown> = {
+            ...this.startUsageRaw,
+            ...this.deltaUsageRaw,
+        };
+        const normalized = normalizeUpstreamUsage(mergedRaw, ANTHROPIC_USAGE_KEYS);
         const reasoning =
             extractAnthropicReasoningTokens(this.deltaUsageRaw) ??
             extractAnthropicReasoningTokens(this.startUsageRaw);
-        if (!usage) {
+        if (!normalized) {
             return reasoning !== undefined
                 ? { inputTokens: 0, outputTokens: 0, reasoningTokens: reasoning }
                 : undefined;
         }
-        return reasoning !== undefined ? { ...usage, reasoningTokens: reasoning } : usage;
+        const cacheRead = nonNegativeFiniteNumber(mergedRaw.cache_read_input_tokens);
+        const withCache =
+            cacheRead !== undefined ? { ...normalized, cachedTokens: cacheRead } : normalized;
+        return reasoning !== undefined ? { ...withCache, reasoningTokens: reasoning } : withCache;
     }
 
     /** Tool finals not yet emitted (message_stop backstop for the adapter). */
@@ -821,46 +882,25 @@ export function createAnthropicAdapter(
             signal?: AbortSignal,
         ): AsyncIterable<ServerTurnStreamEvent> {
             const body = config.preparedBody ?? buildAnthropicBody(request);
-            const attempt = await config.callUpstream(JSON.stringify(body), signal);
-            const { response, redact } = attempt;
-            if (response.status < 200 || response.status >= 300) {
-                throw new GatewayUpstreamHttpError(response, redact);
-            }
-            const parser = new AnthropicSseParser();
-            const emitError = (): ServerTurnStreamEvent => ({
-                type: 'error',
-                code: config.inStreamErrorCode,
-                message: redact(parser.inStreamError?.message ?? IN_STREAM_ERROR_MESSAGE),
-            });
-            if (!response.body) {
-                yield emitError();
-                return;
-            }
-            for await (const event of pumpUpstreamSse(response.body, signal, {
-                feed: (text) => parser.feed(text),
-                flush: () => parser.flush(),
-                errored: () => parser.inStreamError !== undefined,
-            })) {
-                yield event;
-            }
-            if (parser.inStreamError || !parser.sawMessageStop) {
-                yield emitError();
-                return;
-            }
-            for (const call of parser.finalizePendingToolCalls()) {
-                yield call;
-            }
-            const usage = parser.mergedUsage();
-            if (usage) {
-                yield { type: 'usage', usage };
-            }
-            yield {
-                type: 'done',
-                finishReason: parser.finishReason,
-                ...(parser.resolvedModelId !== undefined
-                    ? { resolvedModelId: parser.resolvedModelId }
-                    : {}),
-            };
+            yield* runUpstreamSseAdapter(
+                {
+                    body,
+                    callUpstream: config.callUpstream,
+                    inStreamErrorCode: config.inStreamErrorCode,
+                    createParser: () => new AnthropicSseParser(),
+                    feed: (parser, text) => parser.feed(text),
+                    flush: (parser) => parser.flush(),
+                    errored: (parser) => parser.inStreamError !== undefined,
+                    isTerminal: (parser) => parser.sawMessageStop,
+                    errorMessage: (parser) =>
+                        parser.inStreamError?.message ?? IN_STREAM_ERROR_MESSAGE,
+                    finalize: (parser) => parser.finalizePendingToolCalls(),
+                    usage: (parser) => parser.mergedUsage(),
+                    finishReason: (parser) => parser.finishReason,
+                    resolvedModelId: (parser) => parser.resolvedModelId,
+                },
+                signal,
+            );
         },
     };
 }
