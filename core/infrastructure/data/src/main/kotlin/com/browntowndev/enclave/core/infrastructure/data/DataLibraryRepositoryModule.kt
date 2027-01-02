@@ -3,9 +3,11 @@ package com.browntowndev.enclave.core.infrastructure.data
 import com.browntowndev.enclave.application.port.repository.LibraryFolderPort
 import com.browntowndev.enclave.application.port.repository.LibraryItemPort
 import com.browntowndev.enclave.application.port.repository.LibraryItemStatePort
+import com.browntowndev.enclave.application.port.repository.LibraryOfficeRenderPort
 import com.browntowndev.enclave.application.port.repository.LibraryPdfRenderPort
 import com.browntowndev.enclave.core.infrastructure.data.local.EnclaveDatabase
 import com.browntowndev.enclave.core.infrastructure.data.local.LibraryItemSyncDao
+import com.browntowndev.enclave.core.infrastructure.data.office.LibraryOfficeRenderAdapter
 import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryFolderRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryItemRepositoryImpl
 import com.browntowndev.enclave.core.infrastructure.data.repository.LibraryItemStateRepositoryImpl
@@ -36,6 +38,10 @@ abstract class DataLibraryRepositoryModule {
     @Binds
     @Singleton
     abstract fun bindLibraryPdfRenderAdapter(impl: LibraryPdfPageRenderAdapter): LibraryPdfRenderPort
+
+    @Binds
+    @Singleton
+    abstract fun bindLibraryOfficeRenderAdapter(impl: LibraryOfficeRenderAdapter): LibraryOfficeRenderPort
 
     /** ENC-1064 rebalance: holds the library-item sync DAO provider. The provider lives in the companion because a static @Provides may sit beside abstract @Binds methods in this module. */
     companion object {

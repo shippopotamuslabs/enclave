@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUs
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytesUseCase
 import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdfPageUseCase
+import com.browntowndev.enclave.application.usecase.library.RenderLibraryOfficeDocumentUseCase
 import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
 import com.browntowndev.enclave.application.telemetry.Telemetry
@@ -21,6 +22,7 @@ class LibraryDocumentViewerItemDeps
         val getLibraryItemById: GetLibraryItemByIdUseCase,
         val readLibraryItemBytes: ReadLibraryItemBytesUseCase,
         val renderPdfPage: RenderLibraryItemPdfPageUseCase,
+        val renderOfficeDocument: RenderLibraryOfficeDocumentUseCase,
         val shareStudioMedia: ShareStudioMediaUseCase,
         val telemetry: Telemetry,
     )

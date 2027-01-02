@@ -31,11 +31,46 @@ class LibraryMimeResolverTest {
     }
 
     @Test
-    fun documentFormatFor_classifiesHtmlPdfAndOther() {
+    fun documentFormatFor_classifiesHtmlPdfOfficeAndOther() {
         assertEquals(LibraryDocumentFormat.HTML, LibraryMimeResolver.documentFormatFor("text/html", isInteractiveHtml = false))
         assertEquals(LibraryDocumentFormat.HTML, LibraryMimeResolver.documentFormatFor("APPLICATION/XHTML+XML", isInteractiveHtml = false))
         assertEquals(LibraryDocumentFormat.HTML, LibraryMimeResolver.documentFormatFor("application/octet-stream", isInteractiveHtml = true))
         assertEquals(LibraryDocumentFormat.PDF, LibraryMimeResolver.documentFormatFor("application/pdf", isInteractiveHtml = false))
+        assertEquals(LibraryDocumentFormat.OFFICE, LibraryMimeResolver.documentFormatFor(MimeType.WORD.value, isInteractiveHtml = false))
+        assertEquals(LibraryDocumentFormat.OFFICE, LibraryMimeResolver.documentFormatFor(MimeType.EXCEL.value, isInteractiveHtml = false))
+        assertEquals(
+            LibraryDocumentFormat.OFFICE,
+            LibraryMimeResolver.documentFormatFor(MimeType.POWERPOINT.value, isInteractiveHtml = false),
+        )
+        assertEquals(
+            LibraryDocumentFormat.OFFICE,
+            LibraryMimeResolver.documentFormatFor(
+                "APPLICATION/VND.MS-WORD.DOCUMENT.MACROENABLED.12; charset=binary",
+                isInteractiveHtml = false,
+            ),
+        )
+        assertEquals(
+            LibraryDocumentFormat.OFFICE,
+            LibraryMimeResolver.documentFormatFor("application/vnd.ms-excel.sheet.macroenabled.12", isInteractiveHtml = false),
+        )
+        assertEquals(
+            LibraryDocumentFormat.OFFICE,
+            LibraryMimeResolver.documentFormatFor("application/vnd.ms-powerpoint.presentation.macroenabled.12", isInteractiveHtml = false),
+        )
+        assertEquals(LibraryDocumentFormat.OFFICE, LibraryMimeResolver.documentFormatFor("application/msword", isInteractiveHtml = false))
+        assertEquals(
+            LibraryDocumentFormat.OFFICE,
+            LibraryMimeResolver.documentFormatFor("application/vnd.ms-excel", isInteractiveHtml = false),
+        )
+        assertEquals(
+            LibraryDocumentFormat.OFFICE,
+            LibraryMimeResolver.documentFormatFor("application/vnd.ms-powerpoint", isInteractiveHtml = false),
+        )
         assertEquals(LibraryDocumentFormat.OTHER, LibraryMimeResolver.documentFormatFor("text/markdown", isInteractiveHtml = false))
+        assertEquals(LibraryDocumentFormat.OTHER, LibraryMimeResolver.documentFormatFor("text/plain", isInteractiveHtml = false))
+        assertEquals(
+            LibraryDocumentFormat.OTHER,
+            LibraryMimeResolver.documentFormatFor("application/octet-stream", isInteractiveHtml = false),
+        )
     }
 }

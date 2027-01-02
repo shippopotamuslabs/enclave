@@ -66,9 +66,10 @@ internal enum class LibraryDocumentViewerOverflowAction {
 }
 
 /**
- * Fullscreen document viewer (ENC-1088): living HTML in a bridge-backed
- * WebView, paged PDF renders, or a named error state (ENC-1314). The
- * top bar offers Open in Library, Share, Pin to History, and Delete.
+ * Fullscreen document viewer (ENC-1088, ENC-1486): living HTML in a
+ * bridge-backed WebView, Office documents in a script-free WebView, paged
+ * PDF renders, or a named error state (ENC-1314). The top bar offers Open
+ * in Library, Share, Pin to History, and Delete.
  */
 @Composable
 internal fun LibraryDocumentViewerContent(
@@ -195,6 +196,12 @@ private fun LibraryDocumentViewerBody(
                 htmlText = content.htmlText,
                 initialStateJson = content.initialStateJson,
                 onStateChanged = callbacks.onStateChanged,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        is LibraryDocumentContent.Office -> {
+            OfficeDocumentWebView(
+                htmlText = content.htmlText,
                 modifier = Modifier.fillMaxSize(),
             )
         }
