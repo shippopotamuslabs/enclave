@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.office
 
 import com.browntowndev.enclave.application.port.repository.LibraryOfficeRenderPort
 import com.browntowndev.enclave.application.port.repository.OfficeDocumentRenderResult
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -11,7 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Pure-Kotlin OOXML-to-HTML adapter for [LibraryOfficeRenderPort] (ENC-1486).
+ * Pure-Kotlin OOXML-to-HTML adapter for [LibraryOfficeRenderPort].
  * Runs off the main thread with zero external dependencies, strict zip-bomb/XXE
  * guards, and deterministic classification of legacy and encrypted OLE2 files.
  */
@@ -28,12 +29,16 @@ class LibraryOfficeRenderAdapter
                     when (val archive = readOoxmlArchive(bytes)) {
                         OoxmlArchiveResult.Ole2Encrypted -> OfficeDocumentRenderResult.PasswordProtected
                         OoxmlArchiveResult.Ole2Legacy -> OfficeDocumentRenderResult.UnsupportedLegacyFormat
-                        OoxmlArchiveResult.Invalid -> OfficeDocumentRenderResult.InvalidOrCorrupt
+                        OoxmlArchiveResult.Invalid -> {
+                            DebugLog.w(TAG, "Office archive rejected as invalid for mimeType=$mimeType size=${bytes.size}")
+                            OfficeDocumentRenderResult.InvalidOrCorrupt
+                        }
                         is OoxmlArchiveResult.Loaded -> renderLoadedArchive(archive.entries, mimeType)
                     }
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    DebugLog.w(TAG, "Office document render failed for mimeType=$mimeType", e)
                     OfficeDocumentRenderResult.InvalidOrCorrupt
                 }
             }
@@ -56,7 +61,12 @@ class LibraryOfficeRenderAdapter
             return if (html != null) {
                 OfficeDocumentRenderResult.Rendered(html)
             } else {
+                DebugLog.w(TAG, "Office renderer produced null HTML for mimeType=$normalizedMime entries=${entries.size}")
                 OfficeDocumentRenderResult.InvalidOrCorrupt
             }
+        }
+
+        private companion object {
+            const val TAG: String = "LibraryOfficeRenderAdapter"
         }
     }

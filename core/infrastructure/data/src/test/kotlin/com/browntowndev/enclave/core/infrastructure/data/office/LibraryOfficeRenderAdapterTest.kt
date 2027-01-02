@@ -4,8 +4,11 @@ import com.browntowndev.enclave.application.port.repository.OfficeDocumentRender
 import com.browntowndev.enclave.domain.model.artifact.MimeType
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import javax.xml.parsers.DocumentBuilder
+import javax.xml.parsers.DocumentBuilderFactory
 
 class LibraryOfficeRenderAdapterTest {
     private val adapter = LibraryOfficeRenderAdapter()
@@ -138,5 +141,64 @@ class LibraryOfficeRenderAdapterTest {
                     ),
                 )
             assertEquals(OfficeDocumentRenderResult.InvalidOrCorrupt, adapter.renderToHtml(oversizedZip, MimeType.WORD.value))
+        }
+
+    @Test
+    fun `parses xml cleanly when factory rejects setXIncludeAware like Android Harmony`() {
+        val delegate = DocumentBuilderFactory.newInstance()
+        val harmonyLikeFactory =
+            object : DocumentBuilderFactory() {
+                override fun newDocumentBuilder(): DocumentBuilder = delegate.newDocumentBuilder()
+
+                override fun setAttribute(
+                    name: String?,
+                    value: Any?,
+                ) = delegate.setAttribute(name, value)
+
+                override fun getAttribute(name: String?): Any? = delegate.getAttribute(name)
+
+                override fun setFeature(
+                    name: String?,
+                    value: Boolean,
+                ) = throw UnsupportedOperationException("feature unsupported on Harmony")
+
+                override fun getFeature(name: String?): Boolean = delegate.getFeature(name)
+
+                override fun setXIncludeAware(state: Boolean) {
+                    throw UnsupportedOperationException("setXIncludeAware unsupported on Harmony")
+                }
+
+                override fun setExpandEntityReferences(expandEntityRef: Boolean) {
+                    throw UnsupportedOperationException("setExpandEntityReferences unsupported on Harmony")
+                }
+            }
+        val xml =
+            "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
+                "<w:body><w:p><w:r><w:t>Hello Harmony</w:t></w:r></w:p></w:body></w:document>"
+
+        val parsed = parseXmlDocument(xml.toByteArray(Charsets.UTF_8), harmonyLikeFactory)
+
+        assertNotNull(parsed)
+    }
+
+    @Test
+    fun `renders docx zip containing root directory entry`() =
+        runTest {
+            val zip =
+                buildTestZip(
+                    mapOf(
+                        "./" to ByteArray(0),
+                        "word/document.xml" to
+                            (
+                                "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">" +
+                                    "<w:body><w:p><w:r><w:t>Root Dir Ok</w:t></w:r></w:p></w:body></w:document>"
+                            ).toByteArray(Charsets.UTF_8),
+                    ),
+                )
+
+            val result = adapter.renderToHtml(zip, MimeType.WORD.value)
+
+            assertTrue(result is OfficeDocumentRenderResult.Rendered)
+            assertTrue((result as OfficeDocumentRenderResult.Rendered).html.contains("Root Dir Ok"))
         }
 }
