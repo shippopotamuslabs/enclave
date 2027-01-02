@@ -1007,11 +1007,44 @@ describe('inferenceGateway OpenAI Responses routing (ENC-1501)', () => {
         expect(harness.fetch.calls[0].init.headers).to.not.have.property('x-opencode-session');
     });
 
-    it('sends the session header only in responses mode with a valid threadId', async () => {
-        const okHarness = makeDeps({}, [responsesSse()]);
-        await seedByok(okHarness.store, okHarness.kms, 'openai', { openaiApiMode: 'responses' });
+    it('sends the session header only for custom base URLs in responses mode with a valid threadId', async () => {
+        const canonicalHarness = makeDeps({}, [responsesSse()]);
+        await seedByok(canonicalHarness.store, canonicalHarness.kms, 'openai', {
+            openaiApiMode: 'responses',
+        });
+        await run(
+            gatewayRequest(byokBody({ threadId: 'ses_abc-123' })),
+            canonicalHarness.deps,
+        );
+        expect(canonicalHarness.fetch.calls[0].init.headers).to.not.have.property(
+            'x-opencode-session',
+        );
+        const canonicalBody = JSON.parse(
+            canonicalHarness.fetch.calls[0].init.body as string,
+        ) as Record<string, unknown>;
+        expect(canonicalBody.store).to.equal(false);
+        expect(canonicalBody.prompt_cache_key).to.equal('ses_abc-123');
+
+        const pinnedInits: RequestInit[] = [];
+        const okHarness = makeDeps({
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (_base, _pathSuffix, init) => {
+                pinnedInits.push(init);
+                return responsesSse();
+            },
+        });
+        await seedByok(okHarness.store, okHarness.kms, 'openai', {
+            openaiApiMode: 'responses',
+            baseUrl: 'https://api.custom-proxy.com/v1',
+        });
         await run(gatewayRequest(byokBody({ threadId: 'ses_abc-123' })), okHarness.deps);
-        expect(okHarness.fetch.calls[0].init.headers?.['x-opencode-session']).to.equal('ses_abc-123');
+        expect(pinnedInits[0].headers).to.deep.include({
+            'x-opencode-session': 'ses_abc-123',
+        });
+        const customBody = JSON.parse(pinnedInits[0].body as string) as Record<string, unknown>;
+        expect(customBody.store).to.equal(false);
+        expect(customBody.prompt_cache_key).to.equal('ses_abc-123');
 
         const ccHarness = makeDeps({}, [sseResponse(['[DONE]'])]);
         await seedByok(ccHarness.store, ccHarness.kms, 'openai', { openaiApiMode: 'chat_completions' });

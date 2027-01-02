@@ -54,10 +54,28 @@ function wireMessageContent(
     }
     if (message.parts !== undefined) {
         for (const part of message.parts) {
+            if (role === 'assistant' && part.type === 'image') {
+                continue;
+            }
             parts.push(wireContentPart(part, role));
         }
     }
     return parts;
+}
+
+const MAX_THREAD_ID_CHARS = 256;
+const THREAD_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
+
+function validThreadId(threadId: string | undefined): string | undefined {
+    if (
+        threadId === undefined ||
+        threadId.length === 0 ||
+        threadId.length > MAX_THREAD_ID_CHARS ||
+        !THREAD_ID_PATTERN.test(threadId)
+    ) {
+        return undefined;
+    }
+    return threadId;
 }
 
 export function buildResponsesBody(
@@ -75,16 +93,6 @@ export function buildResponsesBody(
             continue;
         }
         if (message.role === 'assistant') {
-            if (
-                request.sampling.includeReasoningContent === true &&
-                message.reasoningContent !== undefined &&
-                message.reasoningContent.length > 0
-            ) {
-                input.push({
-                    type: 'reasoning',
-                    summary: [{ type: 'summary_text', text: message.reasoningContent }],
-                });
-            }
             const content = wireMessageContent(message, 'assistant');
             if (content.length > 0) {
                 input.push({ role: 'assistant', content });
@@ -131,21 +139,31 @@ export function buildResponsesBody(
         model: request.model,
         input,
         stream: true,
+        store: false,
     };
+    const threadId = validThreadId(request.threadId);
+    if (threadId !== undefined) {
+        body.prompt_cache_key = threadId;
+    }
     if (request.systemPrompt !== undefined && request.systemPrompt.length > 0) {
         body.instructions = request.systemPrompt;
     }
     const { sampling } = request;
-    if (sampling.temperature !== undefined) {
-        body.temperature = sampling.temperature;
-    }
-    if (sampling.topP !== undefined) {
-        body.top_p = sampling.topP;
+    const reasoningEnabled =
+        (sampling.reasoningEffort !== undefined && sampling.reasoningEffort !== 'none') ||
+        sampling.reasoningBudget !== undefined;
+    if (!reasoningEnabled) {
+        if (sampling.temperature !== undefined) {
+            body.temperature = sampling.temperature;
+        }
+        if (sampling.topP !== undefined) {
+            body.top_p = sampling.topP;
+        }
     }
     if (sampling.maxTokens !== undefined) {
         body.max_output_tokens = sampling.maxTokens;
     }
-    if (sampling.reasoningEffort !== undefined) {
+    if (sampling.reasoningEffort !== undefined && sampling.reasoningEffort !== 'none') {
         body.reasoning = { effort: sampling.reasoningEffort, summary: 'concise' };
     }
     if (request.tools.length > 0) {
@@ -158,7 +176,7 @@ export function buildResponsesBody(
                 parameters: tool.parameters,
             }));
     }
-    if (request.toolChoice !== undefined) {
+    if (request.tools.length > 0 && request.toolChoice !== undefined) {
         body.tool_choice =
             typeof request.toolChoice === 'string'
                 ? request.toolChoice
@@ -169,20 +187,15 @@ export function buildResponsesBody(
 
 export const RESPONSES_SESSION_HEADER = 'x-opencode-session';
 
-const MAX_THREAD_ID_CHARS = 256;
-// Thread ids outside this charset never become a header value.
-const THREAD_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]*$/;
-
 export function buildResponsesSessionHeaders(
     request: Pick<ServerTurnRequest, 'threadId'>,
+    options: { customBaseUrl?: boolean } = {},
 ): Record<string, string> {
-    const threadId = request.threadId;
-    if (
-        threadId === undefined ||
-        threadId.length === 0 ||
-        threadId.length > MAX_THREAD_ID_CHARS ||
-        !THREAD_ID_PATTERN.test(threadId)
-    ) {
+    if (options.customBaseUrl === false) {
+        return {};
+    }
+    const threadId = validThreadId(request.threadId);
+    if (threadId === undefined) {
         return {};
     }
     return { [RESPONSES_SESSION_HEADER]: threadId };
@@ -204,7 +217,7 @@ interface TrackedFunctionCall {
     emittedFinal: boolean;
 }
 
-type TerminalKind = 'completed' | 'incomplete_max';
+type TerminalKind = 'completed' | 'incomplete_max' | 'incomplete_other';
 
 class ResponsesSseParser {
     private readonly lines = new SseLineFeed();
@@ -216,6 +229,7 @@ class ResponsesSseParser {
     terminal: TerminalKind | undefined;
     finishReason: EnclaveFinishReason | undefined;
     inStreamError = false;
+    inStreamErrorMessage: string | undefined;
 
     feed(text: string): ServerTurnStreamEvent[] {
         const events: ServerTurnStreamEvent[] = [];
@@ -255,7 +269,12 @@ class ResponsesSseParser {
             this.ordinalByItemId.set(fields.itemId, ordinal);
         }
         if (fields.name !== undefined) tracked.name = fields.name;
-        if (fields.arguments !== undefined) tracked.arguments = fields.arguments;
+        if (
+            fields.arguments !== undefined &&
+            (fields.arguments.length > 0 || tracked.arguments.length === 0)
+        ) {
+            tracked.arguments = fields.arguments;
+        }
         return tracked;
     }
 
@@ -276,6 +295,12 @@ class ResponsesSseParser {
     }
 
     private resolveOrdinal(outputIndex: unknown, itemId: unknown): number {
+        if (typeof itemId === 'string' && itemId.length > 0) {
+            const knownByItem = this.ordinalByItemId.get(itemId);
+            if (knownByItem !== undefined) {
+                return knownByItem;
+            }
+        }
         if (typeof outputIndex === 'number' && Number.isFinite(outputIndex)) {
             const key = Math.floor(outputIndex);
             const known = this.ordinalByOutputIndex.get(key);
@@ -285,12 +310,6 @@ class ResponsesSseParser {
             const ordinal = this.calls.size;
             this.ordinalByOutputIndex.set(key, ordinal);
             return ordinal;
-        }
-        if (typeof itemId === 'string' && itemId.length > 0) {
-            const known = this.ordinalByItemId.get(itemId);
-            if (known !== undefined) {
-                return known;
-            }
         }
         return this.calls.size === 0 ? 0 : Math.max(...this.calls.keys()) + 1;
     }
@@ -342,10 +361,31 @@ class ResponsesSseParser {
         }
         this.finishReason = kind === 'incomplete_max'
             ? 'max_tokens'
-            : this.calls.size > 0
-              ? 'tool_use'
-              : 'stop';
+            : kind === 'incomplete_other'
+              ? 'other'
+              : this.calls.size > 0
+                ? 'tool_use'
+                : 'stop';
         return this.finalizePendingCalls();
+    }
+
+    private latchError(
+        parsed: Record<string, unknown>,
+        response: Record<string, unknown> | undefined,
+    ): void {
+        this.inStreamError = true;
+        const candidates: unknown[] = [
+            isRecord(response?.error) ? response.error.message : undefined,
+            parsed.message,
+            isRecord(parsed.error) ? parsed.error.message : undefined,
+            typeof parsed.error === 'string' ? parsed.error : undefined,
+        ];
+        for (const candidate of candidates) {
+            if (typeof candidate === 'string' && candidate.trim().length > 0) {
+                this.inStreamErrorMessage = candidate;
+                return;
+            }
+        }
     }
 
     private processLine(line: string): ServerTurnStreamEvent[] {
@@ -460,16 +500,23 @@ class ResponsesSseParser {
                 const details = response && isRecord(response.incomplete_details)
                     ? response.incomplete_details
                     : undefined;
-                if (!response || details?.reason !== 'max_output_tokens') {
-                    this.inStreamError = true;
+                if (!response) {
+                    this.latchError(parsed, response);
                     return [];
                 }
-                return this.settleTerminal('incomplete_max', response);
+                if (details?.reason === 'max_output_tokens') {
+                    return this.settleTerminal('incomplete_max', response);
+                }
+                if (details?.reason === 'content_filter') {
+                    return this.settleTerminal('incomplete_other', response);
+                }
+                this.latchError(parsed, response);
+                return [];
             }
             case 'response.failed':
             case 'response.error':
             case 'error':
-                this.inStreamError = true;
+                this.latchError(parsed, response);
                 return [];
             default:
                 return [];
@@ -502,7 +549,7 @@ export function createResponsesAdapter(
             const emitError = (): ServerTurnStreamEvent => ({
                 type: 'error',
                 code: config.inStreamErrorCode,
-                message: redact(IN_STREAM_ERROR_MESSAGE),
+                message: redact(parser.inStreamErrorMessage ?? IN_STREAM_ERROR_MESSAGE),
             });
             if (!response.body) {
                 yield emitError();

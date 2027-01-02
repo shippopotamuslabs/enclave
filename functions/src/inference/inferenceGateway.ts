@@ -509,7 +509,9 @@ async function resolveByokBranch(params: {
                 ...byokAuthHeader(provider as ByokProviderId, apiKey),
                 'Content-Type': 'application/json',
                 ...(adapterKind === 'responses'
-                    ? buildResponsesSessionHeaders(params.serverRequest)
+                    ? buildResponsesSessionHeaders(params.serverRequest, {
+                          customBaseUrl: resolvedCustom !== undefined,
+                      })
                     : {}),
             },
             body: serializedBody,

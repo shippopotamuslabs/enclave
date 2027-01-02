@@ -106,26 +106,23 @@ describe('Responses adapter body (ENC-1501)', () => {
             role: 'user',
             content: [{ type: 'input_text', text: 'earlier' }],
         });
+        expect(input.some((item) => item.type === 'reasoning')).to.equal(false);
         expect(input[2]).to.deep.equal({
-            type: 'reasoning',
-            summary: [{ type: 'summary_text', text: 'hidden reasoning' }],
-        });
-        expect(input[3]).to.deep.equal({
             role: 'assistant',
             content: [{ type: 'output_text', text: 'checking' }],
         });
-        expect(input[4]).to.deep.equal({
+        expect(input[3]).to.deep.equal({
             type: 'function_call',
             call_id: 'call-1',
             name: 'web_search',
             arguments: '{"q":"cats"}',
         });
-        expect(input[5]).to.deep.equal({
+        expect(input[4]).to.deep.equal({
             type: 'function_call_output',
             call_id: 'call-1',
             output: '{"results":[]}',
         });
-        const lastUserContent = input[6].content as Record<string, unknown>[];
+        const lastUserContent = input[5].content as Record<string, unknown>[];
         expect(lastUserContent[0]).to.deep.equal({
             type: 'input_text',
             text: 'Today is Tuesday.\n\nWhat is this?',
@@ -149,10 +146,12 @@ describe('Responses adapter body (ENC-1501)', () => {
         expect(body).to.not.have.property('strict');
         expect(body.tool_choice).to.deep.equal({ type: 'function', name: 'web_search' });
         expect(body).to.deep.include({
-            temperature: 0.7,
-            top_p: 0.9,
             max_output_tokens: 2048,
+            store: false,
         });
+        expect(body).to.not.have.property('temperature');
+        expect(body).to.not.have.property('top_p');
+        expect(body).to.not.have.property('prompt_cache_key');
         expect(body.reasoning).to.deep.equal({ effort: 'high', summary: 'concise' });
         expect(body).to.not.have.property('top_k');
         expect(body).to.not.have.property('provider');
@@ -191,32 +190,87 @@ describe('Responses adapter body (ENC-1501)', () => {
         });
     });
 
-    it('gates reasoning replay on includeReasoningContent', () => {
-        const gated = buildResponsesBody(
-            serverRequest({
-                messages: [
-                    { role: 'assistant', content: 'x', reasoningContent: 'secret chain' },
-                    { role: 'user', content: 'hi' },
-                ],
-            }),
-        );
-        const gatedInput = gated.input as Record<string, unknown>[];
-        expect(gatedInput.some((item) => item.type === 'reasoning')).to.equal(false);
+    it('never emits synthetic reasoning items on replay', () => {
+        for (const includeReasoningContent of [undefined, true] as const) {
+            const body = buildResponsesBody(
+                serverRequest({
+                    includeReasoningContent,
+                    messages: [
+                        { role: 'assistant', content: 'x', reasoningContent: 'secret chain' },
+                        { role: 'user', content: 'hi' },
+                    ],
+                }),
+            );
+            const input = body.input as Record<string, unknown>[];
+            expect(input.some((item) => item.type === 'reasoning')).to.equal(false);
+            expect(input[0]).to.deep.equal({
+                role: 'assistant',
+                content: [{ type: 'output_text', text: 'x' }],
+            });
+        }
+    });
 
-        const open = buildResponsesBody(
+    it('skips image parts on assistant messages', () => {
+        const body = buildResponsesBody(
             serverRequest({
-                includeReasoningContent: true,
                 messages: [
-                    { role: 'assistant', content: 'x', reasoningContent: 'secret chain' },
+                    {
+                        role: 'assistant',
+                        content: 'looking',
+                        parts: [{ type: 'image', url: 'https://example.com/cat.png' }],
+                    },
                     { role: 'user', content: 'hi' },
                 ],
             }),
         );
-        const openInput = open.input as Record<string, unknown>[];
-        expect(openInput[0]).to.deep.equal({
-            type: 'reasoning',
-            summary: [{ type: 'summary_text', text: 'secret chain' }],
+        expect(JSON.stringify(body.input)).to.not.include('input_image');
+        const input = body.input as Record<string, unknown>[];
+        expect(input[0]).to.deep.equal({
+            role: 'assistant',
+            content: [{ type: 'output_text', text: 'looking' }],
         });
+    });
+
+    it('sets store false and prompt_cache_key from a valid threadId only', () => {
+        const withThread = buildResponsesBody(serverRequest({ threadId: 'ses_abc-123' }));
+        expect(withThread.store).to.equal(false);
+        expect(withThread.prompt_cache_key).to.equal('ses_abc-123');
+
+        const badThread = buildResponsesBody(serverRequest({ threadId: 'has space' }));
+        expect(badThread.store).to.equal(false);
+        expect(badThread).to.not.have.property('prompt_cache_key');
+
+        const absent = buildResponsesBody(serverRequest());
+        expect(absent).to.not.have.property('prompt_cache_key');
+    });
+
+    it('drops temperature and top_p when reasoning is enabled, keeps them when none', () => {
+        const effort = buildResponsesBody(
+            serverRequest({ reasoningEffort: 'high', temperature: 0.7, topP: 0.9 }),
+        );
+        expect(effort).to.not.have.property('temperature');
+        expect(effort).to.not.have.property('top_p');
+        expect(effort.reasoning).to.deep.equal({ effort: 'high', summary: 'concise' });
+
+        const budget = buildResponsesBody(
+            serverRequest({ reasoningBudget: 1024, temperature: 0.7, topP: 0.9 }),
+        );
+        expect(budget).to.not.have.property('temperature');
+        expect(budget).to.not.have.property('top_p');
+        expect(budget).to.not.have.property('reasoning');
+
+        const none = buildResponsesBody(
+            serverRequest({ reasoningEffort: 'none', temperature: 0.7, topP: 0.9 }),
+        );
+        expect(none).to.not.have.property('reasoning');
+        expect(none.temperature).to.equal(0.7);
+        expect(none.top_p).to.equal(0.9);
+    });
+
+    it('omits tool_choice when no tools are declared', () => {
+        const body = buildResponsesBody(serverRequest({ toolChoice: 'auto' }));
+        expect(body).to.not.have.property('tool_choice');
+        expect(body).to.not.have.property('tools');
     });
 
     it('emits no empty assistant message for a tool-calls-only turn', () => {
@@ -257,7 +311,7 @@ describe('Responses adapter body (ENC-1501)', () => {
             expect(body.tool_choice).to.equal(choice);
         }
         const noneBody = buildResponsesBody(serverRequest({ reasoningEffort: 'none' }));
-        expect(noneBody.reasoning).to.deep.equal({ effort: 'none', summary: 'concise' });
+        expect(noneBody).to.not.have.property('reasoning');
         const absentBody = buildResponsesBody(serverRequest());
         expect(absentBody).to.not.have.property('reasoning');
         expect(absentBody).to.not.have.property('instructions');
@@ -286,6 +340,18 @@ describe('Responses session header (ENC-1501)', () => {
         expect(buildResponsesSessionHeaders({ threadId: 't'.repeat(256) })).to.deep.equal({
             [RESPONSES_SESSION_HEADER]: 't'.repeat(256),
         });
+        expect(
+            buildResponsesSessionHeaders(
+                { threadId: 'ses_abc-123' },
+                { customBaseUrl: false },
+            ),
+        ).to.deep.equal({});
+        expect(
+            buildResponsesSessionHeaders(
+                { threadId: 'ses_abc-123' },
+                { customBaseUrl: true },
+            ),
+        ).to.deep.equal({ [RESPONSES_SESSION_HEADER]: 'ses_abc-123' });
     });
 });
 
@@ -394,8 +460,8 @@ describe('Responses adapter stream (ENC-1501)', () => {
         ]);
     });
 
-    it('errors on incomplete with any other reason', async () => {
-        const adapter = createResponsesAdapter({
+    it('finishes other on incomplete content_filter and errors on other reasons', async () => {
+        const filtered = createResponsesAdapter({
             callUpstream: async () => attempt(sseResponse([
                     { type: 'response.output_text.delta', delta: 'partial' },
                     {
@@ -404,21 +470,42 @@ describe('Responses adapter stream (ENC-1501)', () => {
                             model: 'gpt-5',
                             status: 'incomplete',
                             incomplete_details: { reason: 'content_filter' },
+                            usage: { input_tokens: 5, output_tokens: 3 },
                         },
                     },
                 ])),
             inStreamErrorCode: 'byok_upstream_error',
         });
-        const events = await collect(adapter);
-        expect(events).to.deep.equal([
+        expect(await collect(filtered)).to.deep.equal([
+            { type: 'text_delta', text: 'partial' },
+            { type: 'usage', usage: { inputTokens: 5, outputTokens: 3 } },
+            { type: 'done', finishReason: 'other', resolvedModelId: 'gpt-5' },
+        ]);
+
+        const other = createResponsesAdapter({
+            callUpstream: async () => attempt(sseResponse([
+                    { type: 'response.output_text.delta', delta: 'partial' },
+                    {
+                        type: 'response.incomplete',
+                        response: {
+                            model: 'gpt-5',
+                            status: 'incomplete',
+                            incomplete_details: { reason: 'unknown_reason' },
+                        },
+                    },
+                ])),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        expect(await collect(other)).to.deep.equal([
             { type: 'text_delta', text: 'partial' },
             { type: 'error', code: 'byok_upstream_error', message: 'Upstream provider error.' },
         ]);
     });
 
-    it('errors generically on response.failed without leaking provider text', async () => {
+    it('preserves the redacted provider message on response.failed', async () => {
         const adapter = createResponsesAdapter({
-            callUpstream: async () => attempt(sseResponse([
+            callUpstream: async () => ({
+                response: sseResponse([
                     { type: 'response.output_text.delta', delta: 'before' },
                     {
                         type: 'response.failed',
@@ -428,18 +515,20 @@ describe('Responses adapter stream (ENC-1501)', () => {
                             error: { code: 'server_error', message: 'secret provider detail' },
                         },
                     },
-                ])),
+                ]),
+                redact: (text: string) => text.split('secret').join('[redacted]'),
+            }),
             inStreamErrorCode: 'byok_upstream_error',
         });
         const events = await collect(adapter);
         expect(events).to.deep.equal([
             { type: 'text_delta', text: 'before' },
-            { type: 'error', code: 'byok_upstream_error', message: 'Upstream provider error.' },
+            { type: 'error', code: 'byok_upstream_error', message: '[redacted] provider detail' },
         ]);
         expect(JSON.stringify(events)).to.not.include('secret provider detail');
     });
 
-    it('errors generically on response.error', async () => {
+    it('preserves the provider message on response.error', async () => {
         const adapter = createResponsesAdapter({
             callUpstream: async () => attempt(sseResponse([
                     { type: 'response.error', code: 'overloaded', message: 'try later', param: null },
@@ -448,7 +537,7 @@ describe('Responses adapter stream (ENC-1501)', () => {
         });
         const events = await collect(adapter);
         expect(events).to.deep.equal([
-            { type: 'error', code: 'provided_upstream_error', message: 'Upstream provider error.' },
+            { type: 'error', code: 'provided_upstream_error', message: 'try later' },
         ]);
     });
 
@@ -589,5 +678,44 @@ describe('Responses adapter stream (ENC-1501)', () => {
             { type: 'tool_call', id: 'call-2', name: 'calc', arguments: '{}' },
         ]);
         expect(events.at(-1)).to.deep.include({ type: 'done', finishReason: 'tool_use' });
+    });
+
+    it('resolves ordinals by item id before output_index and keeps accumulated arguments on empty done', async () => {
+        const adapter = createResponsesAdapter({
+            callUpstream: async () => attempt(sseResponse([
+                    {
+                        type: 'response.output_item.added',
+                        output_index: 0,
+                        item: { id: 'fc-1', type: 'function_call', call_id: 'call-1', name: 'web_search', arguments: '' },
+                    },
+                    { type: 'response.function_call_arguments.delta', output_index: 7, item_id: 'fc-1', delta: '{"q"' },
+                    {
+                        type: 'response.output_item.done',
+                        output_index: 0,
+                        item: { id: 'fc-1', type: 'function_call', call_id: 'call-1', name: 'web_search', arguments: '' },
+                    },
+                    {
+                        type: 'response.completed',
+                        response: {
+                            model: 'gpt-5',
+                            status: 'completed',
+                            output: [
+                                { id: 'fc-1', type: 'function_call', call_id: 'call-1', name: 'web_search', arguments: '' },
+                            ],
+                            usage: { input_tokens: 10, output_tokens: 5 },
+                        },
+                    },
+                ])),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        const deltas = events.filter(
+            (event) => (event as { type: string }).type === 'tool_call_delta',
+        ) as Record<string, unknown>[];
+        expect(deltas.map((event) => event.index)).to.deep.equal([0, 0]);
+        const calls = events.filter((event) => (event as { type: string }).type === 'tool_call');
+        expect(calls).to.deep.equal([
+            { type: 'tool_call', id: 'call-1', name: 'web_search', arguments: '{"q"' },
+        ]);
     });
 });
