@@ -10,8 +10,8 @@
 use enclave_desktop_domain::download::ModelFormat;
 use serde::{Deserialize, Serialize};
 
-use crate::InferenceError;
 use crate::engine::{FinishReason, InferenceEngine, InferenceRequest, InferenceResponse};
+use crate::InferenceError;
 
 /// OpenAI-compatible chat completions request body.
 #[derive(Debug, Serialize)]
@@ -109,9 +109,9 @@ impl InferenceEngine for ApiTransport {
             role: "system".into(),
             content: request.system_prompt.clone(),
         })
-        .chain(request.messages.iter().map(|(role, content)| ChatMessage {
-            role: role.clone(),
-            content: content.clone(),
+        .chain(request.messages.iter().map(|m| ChatMessage {
+            role: m.role.clone(),
+            content: m.content.clone(),
         }))
         .collect();
 
@@ -164,6 +164,7 @@ impl InferenceEngine for ApiTransport {
             text: choice.message.content.unwrap_or_default(),
             reasoning: choice.message.reasoning_content,
             finish_reason,
+            ..Default::default()
         })
     }
 

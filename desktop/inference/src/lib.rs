@@ -17,6 +17,9 @@ use tokio::sync::mpsc;
 
 pub mod api_transport;
 pub mod engine;
+pub mod gateway_boundary;
+pub mod gateway_sse;
+pub mod gateway_transport;
 #[cfg(feature = "llama")]
 pub mod llama_engine;
 pub mod process_thinking_tokens;
@@ -26,7 +29,11 @@ pub mod transport;
 mod test_utils;
 
 pub use api_transport::ApiTransport;
-pub use engine::{InferenceEngine, InferenceFactory, InferenceRequest, InferenceResponse};
+pub use engine::{
+    FinishReason, InferenceEngine, InferenceFactory, InferenceMessageInput, InferenceRequest,
+    InferenceResponse, InferenceToolCall, InferenceToolDefinition, InferenceUsage,
+};
+pub use gateway_transport::{GatewayInferenceEngine, GatewayTokenProvider};
 #[cfg(feature = "llama")]
 pub use llama_engine::LlamaEngine;
 pub use transport::EngineTransport;
@@ -43,6 +50,62 @@ pub enum InferenceError {
     NoModel,
     #[error("Serialization error: {0}")]
     Serialization(String),
+    #[error("Gateway inference requires a valid signed-in session")]
+    Unauthenticated,
+    #[error("Gateway inference is not available for this account ({0})")]
+    EntitlementRequired(String),
+    #[error("Gateway inference key is not provisioned yet")]
+    KeyNotProvisioned,
+    #[error("Monthly inference allowance exhausted")]
+    AllowanceExhausted,
+    #[error("Gateway inference rate limit exceeded. Please try again later.")]
+    RateLimited { retry_after_ms: Option<u64> },
+    #[error("Gateway inference upstream error (status={status}, code={code}).")]
+    Upstream {
+        status: u16,
+        code: String,
+        retry_after_ms: Option<u64>,
+    },
+    #[error("Model stream ended unexpectedly without finish signal")]
+    StreamEndedUnexpectedly,
+}
+
+/// Map a gateway error `code` to a typed error. Provided-only billing/key
+/// codes map to their typed variants only when `include_provided_only_codes`
+/// is set, so BYOK turns never surface Enclave Cloud plan copy.
+pub(crate) fn map_gateway_error_code(
+    status: u16,
+    code: &str,
+    fallback_code: &str,
+    include_provided_only_codes: bool,
+    retry_after_ms: Option<u64>,
+) -> InferenceError {
+    match code {
+        "unauthenticated" => InferenceError::Unauthenticated,
+        "entitlement_required" => InferenceError::EntitlementRequired(code.to_string()),
+        "rate_limited" => InferenceError::RateLimited { retry_after_ms },
+        "allowance_exceeded" | "allowance_exhausted" if include_provided_only_codes => {
+            InferenceError::AllowanceExhausted
+        }
+        "provided_key_not_provisioned" | "key_not_provisioned" if include_provided_only_codes => {
+            InferenceError::KeyNotProvisioned
+        }
+        _ => InferenceError::Upstream {
+            status,
+            code: if code.trim().is_empty() {
+                fallback_code.to_string()
+            } else {
+                code.to_string()
+            },
+            retry_after_ms,
+        },
+    }
+}
+
+/// Parse a `Retry-After` delay-seconds header into milliseconds.
+pub(crate) fn parse_retry_after_ms(value: Option<&str>) -> Option<u64> {
+    let seconds: u64 = value?.trim().parse().ok()?;
+    Some(seconds.saturating_mul(1000))
 }
 
 impl From<String> for InferenceError {
@@ -237,17 +300,17 @@ impl InferenceService for AgentEngineInferenceService {
 
         // Build the engine request from chat history + the new prompt. The
         // prompt is appended as the final user turn.
-        let mut messages: Vec<(String, String)> = history
+        let mut messages: Vec<InferenceMessageInput> = history
             .iter()
             .map(|msg| {
                 let role = match msg.sender {
                     enclave_desktop_domain::models::MessageSender::User => "user",
                     enclave_desktop_domain::models::MessageSender::Assistant => "assistant",
                 };
-                (role.to_string(), msg.text.clone())
+                InferenceMessageInput::new(role, msg.text.clone())
             })
             .collect();
-        messages.push(("user".to_string(), prompt.to_string()));
+        messages.push(InferenceMessageInput::new("user", prompt.to_string()));
 
         let request = InferenceRequest {
             system_prompt: self.system_prompt.clone(),
@@ -273,7 +336,7 @@ impl InferenceService for AgentEngineInferenceService {
             let parser_for_callback = parser.clone();
 
             let result = engine.complete_turn_streaming(&request, &move |piece: &str| {
-                use process_thinking_tokens::{SegmentKind, process_thinking_tokens};
+                use process_thinking_tokens::{process_thinking_tokens, SegmentKind};
 
                 let mut parser = parser_for_callback.lock().expect("stream parser lock");
                 let state = process_thinking_tokens(
@@ -588,6 +651,78 @@ mod tests {
         assert!(got_complete);
     }
 
+    #[test]
+    fn gateway_error_mapping_table() {
+        let provided = |status, code| {
+            map_gateway_error_code(status, code, "provided_upstream_error", true, None)
+        };
+        let byok =
+            |status, code| map_gateway_error_code(status, code, "byok_upstream_error", false, None);
+
+        assert!(matches!(
+            provided(401, "unauthenticated"),
+            InferenceError::Unauthenticated
+        ));
+        assert!(matches!(
+            byok(401, "unauthenticated"),
+            InferenceError::Unauthenticated
+        ));
+        assert!(matches!(
+            provided(403, "entitlement_required"),
+            InferenceError::EntitlementRequired(_)
+        ));
+        assert!(matches!(
+            provided(429, "rate_limited"),
+            InferenceError::RateLimited {
+                retry_after_ms: None
+            }
+        ));
+        assert!(matches!(
+            provided(402, "allowance_exceeded"),
+            InferenceError::AllowanceExhausted
+        ));
+        assert!(matches!(
+            byok(402, "allowance_exceeded"),
+            InferenceError::Upstream { status: 402, .. }
+        ));
+        assert!(matches!(
+            provided(403, "provided_key_not_provisioned"),
+            InferenceError::KeyNotProvisioned
+        ));
+        assert!(matches!(
+            byok(403, "key_not_provisioned"),
+            InferenceError::Upstream { status: 403, .. }
+        ));
+        assert!(matches!(
+            provided(502, "provided_upstream_error"),
+            InferenceError::Upstream { status: 502, .. }
+        ));
+        assert!(matches!(
+            byok(500, "byok_key_rejected"),
+            InferenceError::Upstream { status: 500, .. }
+        ));
+        assert!(matches!(
+            byok(404, "credential_not_found"),
+            InferenceError::Upstream { status: 404, .. }
+        ));
+        assert!(matches!(
+            provided(500, ""),
+            InferenceError::Upstream { code, .. } if code == "provided_upstream_error"
+        ));
+        assert!(matches!(
+            byok(500, ""),
+            InferenceError::Upstream { code, .. } if code == "byok_upstream_error"
+        ));
+    }
+
+    #[test]
+    fn retry_after_parses_delay_seconds() {
+        assert_eq!(parse_retry_after_ms(Some("2")), Some(2000));
+        assert_eq!(parse_retry_after_ms(Some(" 0 ")), Some(0));
+        assert_eq!(parse_retry_after_ms(Some("soon")), None);
+        assert_eq!(parse_retry_after_ms(None), None);
+    }
+
     /// Wait for a stream to drain without asserting on its contents — used to
     /// ensure the spawned blocking task completes before the next assertion.
     async fn drain_stream() {
@@ -631,6 +766,7 @@ mod tests {
                 text: "Hello World".into(),
                 reasoning: None,
                 finish_reason: FinishReason::Stop,
+                ..Default::default()
             })
         }
 

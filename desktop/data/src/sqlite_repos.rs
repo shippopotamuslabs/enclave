@@ -275,6 +275,7 @@ impl SettingsRepository for SqliteSettingsRepository {
                     local_model_path: None,
                     api_key: None,
                     api_endpoint: None,
+                    api_credential_id: None,
                     selected_model_id: None,
                 }),
             }

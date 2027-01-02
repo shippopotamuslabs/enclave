@@ -8,14 +8,133 @@ use std::sync::Arc;
 
 use crate::InferenceError;
 
+/// A tool call as replayed into a later request or returned by a turn.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct InferenceToolCall {
+    pub id: Option<String>,
+    pub name: String,
+    pub arguments_json: String,
+    pub thought_signature: Option<String>,
+}
+
+/// One conversation message at the engine edge.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct InferenceMessageInput {
+    pub role: String,
+    pub content: String,
+    pub tool_calls: Vec<InferenceToolCall>,
+    pub tool_call_id: Option<String>,
+    pub provider_reasoning_content: Option<String>,
+}
+
+impl InferenceMessageInput {
+    pub fn new(role: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            role: role.into(),
+            content: content.into(),
+            ..Default::default()
+        }
+    }
+}
+
+/// A tool declaration available to the model for one turn.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InferenceToolDefinition {
+    pub name: String,
+    pub description: Option<String>,
+    pub parameters_json: String,
+}
+
+/// Reasoning effort on the gateway wire (`none`/`low`/`medium`/`high`/`xhigh`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReasoningEffort {
+    None,
+    Low,
+    Medium,
+    High,
+    XHigh,
+}
+
+impl ReasoningEffort {
+    pub fn wire_value(&self) -> &'static str {
+        match self {
+            ReasoningEffort::None => "none",
+            ReasoningEffort::Low => "low",
+            ReasoningEffort::Medium => "medium",
+            ReasoningEffort::High => "high",
+            ReasoningEffort::XHigh => "xhigh",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataCollectionPolicy {
+    Allow,
+    Deny,
+}
+
+impl DataCollectionPolicy {
+    pub fn wire_value(&self) -> &'static str {
+        match self {
+            DataCollectionPolicy::Allow => "allow",
+            DataCollectionPolicy::Deny => "deny",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoutingSort {
+    Price,
+    Latency,
+    Throughput,
+}
+
+impl RoutingSort {
+    pub fn wire_value(&self) -> &'static str {
+        match self {
+            RoutingSort::Price => "price",
+            RoutingSort::Latency => "latency",
+            RoutingSort::Throughput => "throughput",
+        }
+    }
+}
+
+/// OpenRouter routing preferences carried on gateway turns.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GatewayRoutingPreferences {
+    pub order: Option<Vec<String>>,
+    pub only: Option<Vec<String>>,
+    pub allow_fallbacks: Option<bool>,
+    pub require_parameters: Option<bool>,
+    pub zdr: Option<bool>,
+    pub data_collection: Option<DataCollectionPolicy>,
+    pub sort: Option<RoutingSort>,
+}
+
 /// A request to generate a model response — the host-side equivalent of
 /// `agent_core`'s `ModelRequest`, simplified for the engine layer.
 #[derive(Debug, Clone)]
 pub struct InferenceRequest {
     /// System prompt (e.g. "You are Enclave, a helpful AI assistant.").
     pub system_prompt: String,
-    /// Conversation history as (role, content) pairs, oldest first.
-    pub messages: Vec<(String, String)>,
+    /// Conversation history, oldest first.
+    pub messages: Vec<InferenceMessageInput>,
+    /// Per-turn volatile context (gateway `volatileContext`).
+    pub volatile_context: Option<String>,
+    /// Image URIs attached to the last user message on gateway turns.
+    pub image_uris: Vec<String>,
+    /// Tool declarations for this turn.
+    pub tools: Vec<InferenceToolDefinition>,
+    /// Whether the model may call tools this turn.
+    pub allow_tool_call: bool,
+    /// Gateway reasoning effort; `None` omits the field.
+    pub reasoning_effort: Option<ReasoningEffort>,
+    /// Whether provider reasoning is replayed on assistant messages.
+    pub include_reasoning_content: bool,
+    /// OpenRouter routing preferences for gateway turns.
+    pub open_router_routing: Option<GatewayRoutingPreferences>,
+    /// Conversation id sent as gateway `threadId`.
+    pub thread_id: Option<String>,
     /// Sampling temperature (0.0 = greedy, 1.0 = creative).
     pub temperature: f32,
     /// Top-k sampling (0 = disabled).
@@ -47,6 +166,14 @@ impl Default for InferenceRequest {
         Self {
             system_prompt: String::new(),
             messages: Vec::new(),
+            volatile_context: None,
+            image_uris: Vec::new(),
+            tools: Vec::new(),
+            allow_tool_call: true,
+            reasoning_effort: None,
+            include_reasoning_content: false,
+            open_router_routing: None,
+            thread_id: None,
             temperature: 0.7,
             top_k: 40,
             top_p: 0.95,
@@ -63,9 +190,18 @@ impl Default for InferenceRequest {
     }
 }
 
-/// The engine's response — mirrors `agent_core`'s `ModelResponse` but without
-/// the tool-call parsing (that's `agent_core`'s job).
-#[derive(Debug, Clone)]
+/// Normalized token usage for one gateway turn.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct InferenceUsage {
+    pub input_tokens: u32,
+    pub output_tokens: u32,
+    pub cached_tokens: Option<u32>,
+    pub reasoning_tokens: Option<u32>,
+    pub cost_usd: Option<f64>,
+}
+
+/// The engine's response — mirrors `agent_core`'s `ModelResponse`.
+#[derive(Debug, Clone, Default)]
 pub struct InferenceResponse {
     /// The assistant's text output.
     pub text: String,
@@ -73,11 +209,19 @@ pub struct InferenceResponse {
     pub reasoning: Option<String>,
     /// Why generation stopped (stop token, max tokens, etc.).
     pub finish_reason: FinishReason,
+    /// Structured tool calls emitted by the model, if any.
+    pub tool_calls: Vec<InferenceToolCall>,
+    /// Token usage reported by the transport, if any.
+    pub usage: Option<InferenceUsage>,
+    /// Server-resolved model id (gateway `done` event), if any.
+    pub resolved_model_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum FinishReason {
+    #[default]
     Stop,
+    ToolUse,
     MaxTokens,
     Error,
 }
@@ -145,14 +289,45 @@ pub trait InferenceEngine: Send + Sync {
     fn request_stop(&self) {}
 }
 
+/// True when `endpoint` names a local/self-hosted host (`localhost`,
+/// `127.0.0.1`, `::1`, or a `*.local` name). Cloud `api://` endpoints route
+/// to the gateway engine instead of a direct provider call.
+pub fn is_local_self_hosted_endpoint(endpoint: &str) -> bool {
+    match endpoint_host(endpoint).as_deref() {
+        Some("localhost") | Some("127.0.0.1") | Some("::1") => true,
+        Some(host) => host.ends_with(".local"),
+        None => false,
+    }
+}
+
+fn endpoint_host(endpoint: &str) -> Option<String> {
+    let trimmed = endpoint.trim();
+    let after_scheme = trimmed.split("://").nth(1).unwrap_or(trimmed);
+    let authority = after_scheme.split(['/', '?', '#']).next()?;
+    let hostport = authority.rsplit('@').next()?;
+    if let Some(rest) = hostport.strip_prefix('[') {
+        rest.split(']').next().map(|h| h.to_lowercase())
+    } else {
+        Some(
+            hostport
+                .split(':')
+                .next()
+                .unwrap_or(hostport)
+                .to_lowercase(),
+        )
+    }
+}
+
 /// Factory that selects the right engine for a model format. Mirrors the
 /// Android `InferenceFactoryPort` / `InferenceFactoryImpl`.
 pub struct InferenceFactory {
     /// The local llama.cpp engine (if compiled with the `llama` feature).
     #[cfg(feature = "llama")]
     llama_engine: Option<Arc<dyn InferenceEngine>>,
-    /// The API transport engine (always available — works with Ollama, OpenAI, etc.).
+    /// Direct OpenAI-compatible transport for local/self-hosted endpoints.
     api_engine: Option<Arc<dyn InferenceEngine>>,
+    /// Normalized gateway transport for cloud `api://` models.
+    gateway_engine: Option<Arc<dyn InferenceEngine>>,
 }
 
 impl InferenceFactory {
@@ -161,6 +336,7 @@ impl InferenceFactory {
             #[cfg(feature = "llama")]
             llama_engine: None,
             api_engine: None,
+            gateway_engine: None,
         }
     }
 
@@ -179,9 +355,15 @@ impl InferenceFactory {
         self
     }
 
-    /// Register an API transport engine.
+    /// Register the direct API transport engine (local/self-hosted only).
     pub fn with_api(mut self, engine: Arc<dyn InferenceEngine>) -> Self {
         self.api_engine = Some(engine);
+        self
+    }
+
+    /// Register the gateway engine (cloud `api://` models).
+    pub fn with_gateway(mut self, engine: Arc<dyn InferenceEngine>) -> Self {
+        self.gateway_engine = Some(engine);
         self
     }
 
@@ -220,9 +402,19 @@ impl InferenceFactory {
         }
     }
 
-    /// Get the API transport engine (for cloud/Ollama models).
+    /// Get the direct API transport engine (local/self-hosted endpoints).
     pub fn api_engine(&self) -> Result<Arc<dyn InferenceEngine>, InferenceError> {
         self.api_engine.clone().ok_or(InferenceError::NoModel)
+    }
+
+    /// Select the API engine for `endpoint`: direct transport for
+    /// local/self-hosted hosts, gateway transport for cloud endpoints.
+    pub fn resolve_api(&self, endpoint: &str) -> Result<Arc<dyn InferenceEngine>, InferenceError> {
+        if is_local_self_hosted_endpoint(endpoint) {
+            self.api_engine()
+        } else {
+            self.gateway_engine.clone().ok_or(InferenceError::NoModel)
+        }
     }
 }
 
@@ -256,10 +448,63 @@ mod tests {
     fn mock_engine_complete_turn() {
         let engine = crate::test_utils::MockEngine::new(ModelFormat::GGUF);
         let req = InferenceRequest {
-            messages: vec![("user".into(), "Hello".into())],
+            messages: vec![InferenceMessageInput::new("user", "Hello")],
             ..Default::default()
         };
         let resp = engine.complete_turn(&req).expect("turn");
         assert!(resp.text.contains("Hello"));
+    }
+
+    #[test]
+    fn local_endpoint_predicate_matches_self_hosted_hosts() {
+        for endpoint in [
+            "http://localhost:11434/v1",
+            "http://127.0.0.1:11434/v1",
+            "http://[::1]:11434/v1",
+            "https://myhost.local:8080/v1",
+            "localhost:11434",
+        ] {
+            assert!(is_local_self_hosted_endpoint(endpoint), "{endpoint}");
+        }
+        for endpoint in [
+            "https://api.openai.com/v1",
+            "https://generativelanguage.googleapis.com/v1beta",
+            "https://us-central1-enclave-497101.cloudfunctions.net",
+            "",
+        ] {
+            assert!(!is_local_self_hosted_endpoint(endpoint), "{endpoint}");
+        }
+    }
+
+    #[test]
+    fn resolve_api_routes_local_to_direct_and_cloud_to_gateway() {
+        let direct: Arc<dyn InferenceEngine> =
+            Arc::new(crate::test_utils::MockEngine::new(ModelFormat::GGUF));
+        let gateway: Arc<dyn InferenceEngine> =
+            Arc::new(crate::test_utils::MockEngine::new(ModelFormat::ONNX));
+        let factory = InferenceFactory::new()
+            .with_api(direct.clone())
+            .with_gateway(gateway.clone());
+
+        assert!(Arc::ptr_eq(
+            &factory
+                .resolve_api("http://localhost:11434/v1")
+                .expect("local"),
+            &direct
+        ));
+        assert!(Arc::ptr_eq(
+            &factory
+                .resolve_api("https://api.openai.com/v1")
+                .expect("cloud"),
+            &gateway
+        ));
+    }
+
+    #[test]
+    fn resolve_gguf_unaffected_by_api_selection() {
+        let factory = InferenceFactory::new().with_api(Arc::new(
+            crate::test_utils::MockEngine::new(ModelFormat::GGUF),
+        ));
+        assert!(factory.resolve(ModelFormat::GGUF).is_err());
     }
 }
