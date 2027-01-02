@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.enforcePinningInvariant
 import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -31,15 +32,15 @@ internal object GatewayRequestMapper {
         allowToolCall: Boolean,
         options: GenerationOptions,
         openRouterRouting: OpenRouterRoutingConfiguration?,
+        resolvedImageParts: Map<String, EnclaveImagePartDto> = emptyMap(),
     ): EnclaveTurnRequestDto {
-        val sampling = samplingFields(options)
         val sendTools = allowToolCall && availableTools.isNotEmpty()
         return EnclaveTurnRequestDto(
             model = modelId,
             credentialId = credentialId?.takeIf { it.isNotBlank() },
             systemPrompt = systemPrompt.takeIf { it.isNotBlank() },
             volatileContext = volatileContext(provider = provider, contextSidecars = contextSidecars, options = options),
-            messages = mappedMessages(sessionMessages, options),
+            messages = mappedMessages(sessionMessages, options, resolvedImageParts),
             tools =
                 if (sendTools) {
                     availableTools.sortedBy { it.name }.map { it.toGatewayTool() }
@@ -47,31 +48,6 @@ internal object GatewayRequestMapper {
                     null
                 },
             toolChoice = if (sendTools) EnclaveToolChoiceDto.Auto else null,
-            temperature = sampling.temperature,
-            topP = sampling.topP,
-            topK = sampling.topK,
-            maxTokens = sampling.maxTokens,
-            reasoningEffort = sampling.reasoningEffort,
-            reasoningBudget = sampling.reasoningBudget,
-            includeReasoningContent = sampling.includeReasoningContent,
-            openRouterRouting = openRouterRouting?.let { routingPreferences(it) },
-            threadId = options.chatId?.value?.takeIf { it.isNotBlank() },
-            stream = true,
-        )
-    }
-
-    private data class SamplingFields(
-        val temperature: Double?,
-        val topP: Double?,
-        val topK: Int?,
-        val maxTokens: Int?,
-        val reasoningEffort: String?,
-        val reasoningBudget: Int?,
-        val includeReasoningContent: Boolean?,
-    )
-
-    private fun samplingFields(options: GenerationOptions): SamplingFields =
-        SamplingFields(
             temperature = if (options.temperatureDisabled) null else options.temperature?.toDouble(),
             topP = if (options.topPDisabled) null else options.topP?.toDouble(),
             topK = if (options.topKDisabled) null else options.topK,
@@ -79,23 +55,37 @@ internal object GatewayRequestMapper {
             reasoningEffort = options.reasoningEffort?.wireValue,
             reasoningBudget = options.reasoningBudget.takeIf { it > 0 },
             includeReasoningContent = true.takeIf { options.includeReasoningContentOnRequest },
+            openRouterRouting = openRouterRouting?.let { routingPreferences(it) },
+            threadId = options.chatId?.value?.takeIf { it.isNotBlank() },
+            stream = true,
         )
+    }
 
     private fun mappedMessages(
         sessionMessages: List<AgentLoopMessage>,
         options: GenerationOptions,
+        resolvedImageParts: Map<String, EnclaveImagePartDto>,
     ): List<EnclaveMessageDto> {
-        val imageParts = options.imageUris.mapNotNull { imagePartForUri(it) }
+        fun resolvedParts(): List<EnclaveImagePartDto> =
+            options.imageUris.map { uri ->
+                imagePartForUri(uri) ?: resolvedImageParts[uri]
+                    ?: throw ProvidedInferenceException.Upstream(0, "gateway_image_unresolved")
+            }
         val lastUserIndex =
             sessionMessages.indexOfLast { message ->
                 message.role == Role.USER && message.metadata().toolCallId == null
             }
-        return sessionMessages.mapIndexedNotNull { index, message ->
+        val emittedToolCallIds = mutableSetOf<String>()
+        val result = mutableListOf<EnclaveMessageDto>()
+        sessionMessages.forEachIndexed { index, message ->
+            val parts = if (index == lastUserIndex) resolvedParts() else emptyList()
             message.toGatewayMessage(
                 options = options,
-                imageParts = if (index == lastUserIndex) imageParts else emptyList(),
-            )
+                imageParts = parts,
+                emittedToolCallIds = emittedToolCallIds,
+            )?.let { result += it }
         }
+        return result
     }
 
     /**
@@ -111,9 +101,7 @@ internal object GatewayRequestMapper {
         contextSidecars: String?,
         options: GenerationOptions,
     ): String? {
-        // Mirrors `RustLoopInferenceService.deliverPreRetrievalAsOpenAiSidecar`.
-        val sidecarDelivered =
-            provider == ApiProvider.OPENAI || provider == ApiProvider.XAI || provider == ApiProvider.OPENROUTER
+        val sidecarDelivered = provider?.deliversPreRetrievalAsOpenAiSidecar == true
         val volatile = if (sidecarDelivered) options.volatileTurnContext else null
         return VolatileTurnContextWireSupport.combinedLatestUserPrepends(
             volatileTurnContext = volatile,
@@ -124,10 +112,14 @@ internal object GatewayRequestMapper {
     private fun AgentLoopMessage.toGatewayMessage(
         options: GenerationOptions,
         imageParts: List<EnclaveImagePartDto>,
+        emittedToolCallIds: MutableSet<String>,
     ): EnclaveMessageDto? {
         val meta = metadata()
         val toolCallId = meta.toolCallId
         if (toolCallId != null) {
+            // Orphan tool results (their assistant call was dropped or
+            // never emitted) would be rejected upstream; drop the row.
+            if (toolCallId !in emittedToolCallIds) return null
             return EnclaveMessageDto(
                 role = "tool",
                 content = content.ifBlank { "{}" },
@@ -139,7 +131,7 @@ internal object GatewayRequestMapper {
             return EnclaveMessageDto(role = "system", content = formatted).takeIf { formatted.isNotBlank() }
         }
         return when (role) {
-            Role.ASSISTANT -> assistantMessage(options)
+            Role.ASSISTANT -> assistantMessage(options, emittedToolCallIds)
             Role.SYSTEM -> EnclaveMessageDto(role = "system", content = content).takeIf { content.isNotBlank() }
             else ->
                 EnclaveMessageDto(
@@ -150,7 +142,10 @@ internal object GatewayRequestMapper {
         }
     }
 
-    private fun AgentLoopMessage.assistantMessage(options: GenerationOptions): EnclaveMessageDto? {
+    private fun AgentLoopMessage.assistantMessage(
+        options: GenerationOptions,
+        emittedToolCallIds: MutableSet<String>,
+    ): EnclaveMessageDto? {
         val meta = metadata()
         val keptCalls =
             meta.rawToolCalls
@@ -164,6 +159,7 @@ internal object GatewayRequestMapper {
                     )
                 }
         if (content.isBlank() && keptCalls.isEmpty()) return null
+        keptCalls.forEach { emittedToolCallIds += it.id }
         return EnclaveMessageDto(
             role = "assistant",
             content = content.takeIf { it.isNotBlank() },
@@ -189,11 +185,12 @@ internal object GatewayRequestMapper {
     }
 
     /**
-     * Maps one attached-image URI onto a boundary image part. HTTP(S)
-     * URIs ride as `url`; `data:image/...;base64,` URIs decompose into
-     * `data` plus `mimeType`. Other schemes (`content://`, file paths)
-     * cannot be represented without resolving bytes, which this pure
-     * mapper does not do, so they yield no part.
+     * Classifies one attached-image URI onto a boundary image part.
+     * HTTP(S) URIs ride as `url`; `data:image/...;base64,` URIs
+     * decompose into `data` plus `mimeType`. Staged file URIs classify
+     * to null here and must arrive pre-resolved via `resolvedImageParts`
+     * (the service resolves bytes fail-closed); an unclassified URI
+     * with no resolved part fails the turn instead of dropping silently.
      */
     internal fun imagePartForUri(uri: String): EnclaveImagePartDto? {
         val trimmed = uri.trim()

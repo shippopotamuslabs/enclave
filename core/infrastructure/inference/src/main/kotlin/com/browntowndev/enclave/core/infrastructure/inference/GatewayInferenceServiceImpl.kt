@@ -26,7 +26,9 @@ import com.browntowndev.enclave.domain.model.telemetry.SpanKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
 import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,15 +50,29 @@ import java.io.IOException
  * [ProvidedInferenceException.Upstream] so a provider failure can never
  * trigger Enclave Cloud plan or provisioning copy.
  */
-// ENC-1434 (LongParameterList): mirrors the former Provided/BYOK proxy constructor inputs (identity plus shared ports).
+/**
+ * Turn identity for [GatewayInferenceServiceImpl]: exactly one of the
+ * Enclave Provided lane (no credential) or a BYOK vaulted lane
+ * (credential id plus provider routing inputs).
+ */
+internal sealed interface GatewayIdentity {
+    data object Provided : GatewayIdentity
+
+    data class Vaulted(
+        val credentialId: String,
+        val provider: ApiProvider,
+        val providerBaseUrl: String? = null,
+        val openRouterRouting: OpenRouterRoutingConfiguration? = null,
+    ) : GatewayIdentity
+}
+
+// ENC-1434 (LongParameterList): gateway identity plus the shared Provided ports.
 @Suppress("LongParameterList")
 internal class GatewayInferenceServiceImpl(
+    private val identity: GatewayIdentity,
     private val modelId: String,
     private val modelType: ModelType,
-    private val vaultCredentialId: String?,
-    private val provider: ApiProvider?,
-    private val providerBaseUrl: String? = null,
-    private val openRouterRouting: OpenRouterRoutingConfiguration? = null,
+    private val decryptImageBytes: ((ByteArray) -> ByteArray?)? = null,
     private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
     private val tokenPort: ProvidedInferenceTokenPort,
     private val endpointPort: ProvidedEndpointsPort,
@@ -65,7 +81,14 @@ internal class GatewayInferenceServiceImpl(
 ) : RustCompatibleInferenceService {
     private val sseParser = GatewaySseParser()
 
-    private val isProvided: Boolean get() = vaultCredentialId == null
+    private val vault: GatewayIdentity.Vaulted? = identity as? GatewayIdentity.Vaulted
+
+    // Kept as a derived field: factory identity/reflection seams read it.
+    private val vaultCredentialId: String? = vault?.credentialId
+
+    private val provider: ApiProvider? get() = vault?.provider
+
+    private val isProvided: Boolean get() = identity is GatewayIdentity.Provided
 
     private val logTag: String get() = if (isProvided) TAG_PROVIDED else TAG_BYOK
 
@@ -82,17 +105,16 @@ internal class GatewayInferenceServiceImpl(
     override val resolvedModelId: String? get() = modelId
 
     override val telemetryProvider: String?
-        get() =
-            if (isProvided || provider == null) {
-                sanitizeTelemetryProvider(baseUrl, fallback = "provided")
-            } else {
-                sanitizeTelemetryProvider(
-                    rawUrl =
-                        providerBaseUrl ?: provider.defaultBaseUrl()
-                            ?: defaultProxyProviderBaseUrl(provider),
-                    fallback = provider.name.lowercase(),
-                )
-            }
+        get() {
+            val currentVault = vault ?: return sanitizeTelemetryProvider(baseUrl, fallback = "provided")
+            val currentProvider = currentVault.provider
+            return sanitizeTelemetryProvider(
+                rawUrl =
+                    currentVault.providerBaseUrl ?: currentProvider.defaultBaseUrl()
+                        ?: defaultProxyProviderBaseUrl(currentProvider),
+                fallback = currentProvider.name.lowercase(),
+            )
+        }
 
     override fun sendPrompt(
         prompt: String,
@@ -143,6 +165,7 @@ internal class GatewayInferenceServiceImpl(
                     endpointPort.url(INFERENCE_GATEWAY_FUNCTION)?.takeIf { it.isNotBlank() }
                         ?: throw InferenceModelNotConfiguredException(endpointNotConfiguredMessage)
                 validateProviderEligible()
+                val resolvedImageParts = resolveGatewayStagedImageParts(options.imageUris, decryptImageBytes, logTag)
                 val requestBody =
                     GatewayRequestMapper
                         .buildRequest(
@@ -156,6 +179,7 @@ internal class GatewayInferenceServiceImpl(
                             allowToolCall = allowToolCall,
                             options = options,
                             openRouterRouting = turnRoutingConfiguration(),
+                            resolvedImageParts = resolvedImageParts,
                         ).toJson()
                 val request =
                     Request
@@ -192,9 +216,10 @@ internal class GatewayInferenceServiceImpl(
      */
     private fun validateProviderEligible() {
         if (isProvided) return
-        if (provider == null || !provider.supportsByokVaultProxyChat) {
+        val currentProvider = provider
+        if (currentProvider == null || !currentProvider.supportsByokVaultProxyChat) {
             throw InferenceModelNotConfiguredException(
-                "${provider?.displayName ?: "BYOK"} credentials cannot use the BYOK proxy.",
+                "${currentProvider?.displayName ?: "BYOK"} credentials cannot use the BYOK proxy.",
             )
         }
     }
@@ -203,7 +228,7 @@ internal class GatewayInferenceServiceImpl(
         if (isProvided) {
             providedModelRoutingPort.snapshot.value[modelId] ?: OpenRouterRoutingConfiguration()
         } else {
-            openRouterRouting
+            vault?.openRouterRouting
         }
 
     private suspend fun streamTurn(
@@ -243,8 +268,38 @@ internal class GatewayInferenceServiceImpl(
             when (provider) {
                 ApiProvider.OPENAI -> "https://api.openai.com/v1"
                 ApiProvider.ANTHROPIC -> "https://api.anthropic.com/v1"
-                ApiProvider.OPENROUTER -> "https://openrouter.ai/api/v1"
                 else -> null
             }
     }
 }
+
+/**
+ * Resolves staged attachment URIs (encrypted cache files) into
+ * base64 image parts fail-closed: any URI the pure classifier
+ * cannot represent must decrypt and read cleanly, or the turn
+ * fails typed instead of silently sending a text-only turn.
+ * Http/data URIs classify in the mapper and never reach here.
+ */
+internal suspend fun resolveGatewayStagedImageParts(
+    imageUris: List<String>,
+    decryptImageBytes: ((ByteArray) -> ByteArray?)?,
+    logTag: String,
+): Map<String, EnclaveImagePartDto> {
+    val stagedUris = imageUris.filter { GatewayRequestMapper.imagePartForUri(it) == null }
+    if (stagedUris.isEmpty()) return emptyMap()
+    val resolved = mutableMapOf<String, EnclaveImagePartDto>()
+    for (uri in stagedUris) {
+        val payload =
+            try {
+                withContext(Dispatchers.IO) { fromUri(uri, decryptImageBytes) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                DebugLog.w(logTag, "Gateway image resolution failed scheme=${uri.substringBefore(':')} error=${e.message}")
+                throw ProvidedInferenceException.Upstream(0, "gateway_image_unresolved")
+            }
+        resolved[uri] = EnclaveImagePartDto(data = payload.base64, mimeType = payload.mimeType)
+    }
+    return resolved
+}
+

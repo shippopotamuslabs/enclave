@@ -33,7 +33,10 @@ import okio.buffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.io.File
 import java.math.BigDecimal
+import java.nio.file.Files
+import java.util.Base64
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -75,12 +78,13 @@ class GatewayInferenceServiceImplTest {
         body: ResponseBody,
         token: String? = "test-id-token",
         gatewayUrl: String? = "https://example.test/inferenceGateway",
+        decryptImageBytes: ((ByteArray) -> ByteArray?)? = null,
     ): GatewayInferenceServiceImpl =
         GatewayInferenceServiceImpl(
+            identity = GatewayIdentity.Provided,
             modelId = "openai/gpt-5",
             modelType = ModelType.MAIN,
-            vaultCredentialId = null,
-            provider = null,
+            decryptImageBytes = decryptImageBytes,
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(gatewayUrl = gatewayUrl),
             telemetry = telemetry,
@@ -97,11 +101,14 @@ class GatewayInferenceServiceImplTest {
         providerBaseUrl: String? = null,
     ): GatewayInferenceServiceImpl =
         GatewayInferenceServiceImpl(
+            identity =
+                GatewayIdentity.Vaulted(
+                    credentialId = "cred-42",
+                    provider = provider,
+                    providerBaseUrl = providerBaseUrl,
+                ),
             modelId = modelId,
             modelType = ModelType.MAIN,
-            vaultCredentialId = "cred-42",
-            provider = provider,
-            providerBaseUrl = providerBaseUrl,
             tokenPort = FakeProvidedInferenceTokenPort(token),
             endpointPort = FakeProvidedEndpointsPort(gatewayUrl = gatewayUrl),
             telemetry = FakeTelemetry(),
@@ -483,6 +490,103 @@ class GatewayInferenceServiceImplTest {
                 thrown is CancellationException || deferred.isCancelled,
                 "expected cancellation, was $thrown",
             )
+        }
+
+    @Test
+    fun `staged file image resolves to a base64 data part on the request`() =
+        runBlocking {
+            val pngBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3)
+            val dir = Files.createTempDirectory("gateway-img-test").toFile()
+            try {
+                val staged = File(dir, "chat-images/pic.png")
+                staged.parentFile.mkdirs()
+                staged.writeBytes(pngBytes)
+                val service = providedService(body = sseBody(stopSse))
+
+                val result =
+                    service.completeSingleTurn(
+                        sessionMessages = messages(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                        availableTools = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = {},
+                        onThinkingToken = {},
+                        options =
+                            GenerationOptions(
+                                reasoningBudget = 0,
+                                imageUris = listOf(staged.toURI().toString()),
+                            ),
+                    )
+
+                assertEquals("Hello", result.assistantText)
+                val expectedBase64 = Base64.getEncoder().encodeToString(pngBytes)
+                val body = capturedBody.orEmpty()
+                assertTrue(body.contains(""""data":"$expectedBase64""""), body)
+                assertTrue(body.contains(""""mimeType":"image/png""""), body)
+            } finally {
+                dir.deleteRecursively()
+            }
+        }
+
+    @Test
+    fun `unresolvable staged image fails typed before any request is sent`() =
+        runBlocking {
+            val service = providedService(body = sseBody(stopSse))
+            val thrown =
+                runCatching {
+                    service.completeSingleTurn(
+                        sessionMessages = messages(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                        availableTools = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = {},
+                        onThinkingToken = {},
+                        options =
+                            GenerationOptions(
+                                reasoningBudget = 0,
+                                imageUris = listOf("file:///nonexistent/chat-images/missing.png"),
+                            ),
+                    )
+                }.exceptionOrNull()
+
+            assertTrue(thrown is ProvidedInferenceException.Upstream, "$thrown")
+            assertEquals(
+                "gateway_image_unresolved",
+                (thrown as ProvidedInferenceException.Upstream).code,
+            )
+            assertEquals(null, capturedRequest)
+        }
+
+    @Test
+    fun `content uri image fails typed instead of silently dropping to text-only`() =
+        runBlocking {
+            val service = byokService(body = sseBody(stopSse))
+            val thrown =
+                runCatching {
+                    service.completeSingleTurn(
+                        sessionMessages = messages(),
+                        systemPrompt = "",
+                        contextSidecars = null,
+                        availableTools = emptyList(),
+                        allowToolCall = false,
+                        onTextToken = {},
+                        onThinkingToken = {},
+                        options =
+                            GenerationOptions(
+                                reasoningBudget = 0,
+                                imageUris = listOf("content://media/external/images/1"),
+                            ),
+                    )
+                }.exceptionOrNull()
+
+            assertTrue(thrown is ProvidedInferenceException.Upstream, "$thrown")
+            assertEquals(
+                "gateway_image_unresolved",
+                (thrown as ProvidedInferenceException.Upstream).code,
+            )
+            assertEquals(null, capturedRequest)
         }
 
     /** Queue-backed SSE source: producer offers chunks; close() unblocks reads. */

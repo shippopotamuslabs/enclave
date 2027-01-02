@@ -8,7 +8,6 @@ import com.browntowndev.enclave.application.port.inference.INFERENCE_GATEWAY_FUN
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_FAL_MODEL_CATALOG_FUNCTION
-import com.browntowndev.enclave.application.port.inference.PROVIDED_INFERENCE_PROXY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_LIVE_CATALOG_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_USAGE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_WEB_EXTRACT_FUNCTION
@@ -30,7 +29,6 @@ class FakeProvidedInferenceTokenPort(
 // ENC-1436 (LongParameterList): Test fixture mirrors ProvidedEndpointsPort URLs; external test modules construct it with named ctor args.
 @Suppress("LongParameterList")
 class FakeProvidedEndpointsPort(
-    var inferenceUrl: String? = "https://example.test/inferenceProxy",
     var gatewayUrl: String? = "https://example.test/inferenceGateway",
     var usageUrl: String? = "https://example.test/providedUsage",
     var webSearchUrl: String? = "https://example.test/providedWebSearch",
@@ -47,7 +45,6 @@ class FakeProvidedEndpointsPort(
 ) : ProvidedEndpointsPort {
     override fun url(functionName: String): String? =
         mapOf(
-            PROVIDED_INFERENCE_PROXY_FUNCTION to inferenceUrl,
             INFERENCE_GATEWAY_FUNCTION to gatewayUrl,
             PROVIDED_USAGE_FUNCTION to usageUrl,
             PROVIDED_WEB_SEARCH_FUNCTION to webSearchUrl,

@@ -2,7 +2,6 @@ package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
-import com.browntowndev.enclave.domain.model.inference.AgentFinishReason
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
 import com.browntowndev.enclave.domain.model.inference.AgentModelTurnUsage
 import com.browntowndev.enclave.domain.model.inference.AgentRawToolCall
@@ -27,8 +26,9 @@ import kotlin.coroutines.resumeWithException
  * type is authoritative. Unknown event types are ignored for forward
  * compatibility, and malformed lines are skipped, never thrown — a bad
  * chunk must not crash the turn (mirrors the former Provided parser's
- * tolerance). Final `tool_call` events are authoritative when present
- * (every server adapter emits them); delta assembly is the fallback.
+ * tolerance). Final `tool_call` events override the matching
+ * delta-assembled call (by id, then name, then position); calls seen
+ * only as deltas are retained.
  */
 internal class GatewaySseParser {
     internal class TrackedToolCall(
@@ -106,11 +106,11 @@ internal class GatewaySseParser {
                 else -> gatewayErrorException(includeProvidedOnlyCodes)
             } ?: if (!sawDone) ProvidedInferenceException.StreamEndedUnexpectedly() else null
         failure?.let { throw it }
-        val calls = finalToolCalls.ifEmpty { assembledGatewayDeltaCalls() }
+        val calls = mergedGatewayToolCalls()
         return AgentModelTurnResult(
             assistantText = text.toString().takeIf { it.isNotBlank() },
             toolCalls = calls,
-            finishReason = finishReason.toGatewayFinishReason(hasToolCalls = calls.isNotEmpty()),
+            finishReason = ProviderFinishReasonMapper.fromGateway(finishReason, calls.isNotEmpty()),
             providerReasoningContent = reasoning.toString().takeIf { it.isNotBlank() },
             resolvedModelId = resolvedModelId,
             usage = usage,
@@ -271,10 +271,33 @@ private fun GatewaySseParser.SseState.assembledGatewayDeltaCalls(): List<AgentRa
         }
     }
 
-private fun String?.toGatewayFinishReason(hasToolCalls: Boolean): AgentFinishReason =
-    when {
-        hasToolCalls || this == "tool_use" -> AgentFinishReason.ToolUse
-        isNullOrBlank() || this == "stop" -> AgentFinishReason.Stop
-        this == "max_tokens" -> AgentFinishReason.MaxTokens
-        else -> AgentFinishReason.Other(this)
+/**
+ * Merges final `tool_call` events into the delta-assembled calls: each
+ * final overrides the first unconsumed assembled call matching by id,
+ * then by name, then by position (adapters emit finals in delta
+ * order). Assembled calls no final claims are retained; a delta-only
+ * thought signature survives when the final carries none.
+ */
+private fun GatewaySseParser.SseState.mergedGatewayToolCalls(): List<AgentRawToolCall> {
+    if (finalToolCalls.isEmpty()) return assembledGatewayDeltaCalls()
+    val merged = assembledGatewayDeltaCalls().toMutableList()
+    val consumed = mutableSetOf<Int>()
+    fun firstUnconsumed(matches: (AgentRawToolCall) -> Boolean): Int? =
+        merged.indices.firstOrNull { index -> index !in consumed && matches(merged[index]) }
+    for (finalCall in finalToolCalls) {
+        val matchIndex =
+            firstUnconsumed { call -> finalCall.id != null && call.id == finalCall.id }
+                ?: firstUnconsumed { call -> call.name == finalCall.name }
+                ?: firstUnconsumed { true }
+        if (matchIndex == null) {
+            merged += finalCall
+        } else {
+            consumed += matchIndex
+            merged[matchIndex] =
+                finalCall.copy(
+                    thoughtSignature = finalCall.thoughtSignature ?: merged[matchIndex].thoughtSignature,
+                )
+        }
     }
+    return merged
+}

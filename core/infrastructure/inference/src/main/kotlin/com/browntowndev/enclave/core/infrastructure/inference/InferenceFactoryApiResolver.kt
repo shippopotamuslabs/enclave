@@ -24,6 +24,7 @@ internal class InferenceFactoryApiResolver(
     private val providedHttpClient: okhttp3.OkHttpClient,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,
     private val activeCache: ActiveServiceCache,
+    private val decryptImageBytes: ((ByteArray) -> ByteArray?)? = null,
 ) {
     /**
      * By-config resolution result (ENC-1165): only vaulted rows
@@ -36,15 +37,23 @@ internal class InferenceFactoryApiResolver(
         val vaultCredentialId: String,
     )
 
-    internal fun buildVaultedProxyService(inputs: ResolvedApiInputs): GatewayInferenceServiceImpl =
+    internal fun buildVaultedProxyService(
+        inputs: ResolvedApiInputs,
+        modelType: ModelType = ModelType.MAIN,
+    ): GatewayInferenceServiceImpl =
         GatewayInferenceServiceImpl(
+            identity =
+                GatewayIdentity.Vaulted(
+                    credentialId = inputs.vaultCredentialId,
+                    provider = inputs.apiCreds.provider,
+                    providerBaseUrl =
+                        inputs.apiCreds.baseUrl?.takeIf { it.isNotBlank() }
+                            ?: inputs.apiCreds.provider.defaultBaseUrl(),
+                    openRouterRouting = inputs.apiConfig.openRouterRouting,
+                ),
             modelId = inputs.apiConfig.modelId,
-            modelType = ModelType.MAIN,
-            vaultCredentialId = inputs.vaultCredentialId,
-            provider = inputs.apiCreds.provider,
-            providerBaseUrl =
-                inputs.apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: inputs.apiCreds.provider.defaultBaseUrl(),
-            openRouterRouting = inputs.apiConfig.openRouterRouting,
+            modelType = modelType,
+            decryptImageBytes = decryptImageBytes,
             tokenPort = providedTokenPort,
             endpointPort = providedEndpointPort,
             telemetry = telemetry,
@@ -162,17 +171,14 @@ internal class InferenceFactoryApiResolver(
             activeCache.removeServiceFor(modelType)
 
             val newService =
-                GatewayInferenceServiceImpl(
-                    modelId = apiConfig.modelId,
+                buildVaultedProxyService(
+                    inputs =
+                        ResolvedApiInputs(
+                            apiConfig = apiConfig,
+                            apiCreds = apiCreds,
+                            vaultCredentialId = resolved.vaultCredentialId,
+                        ),
                     modelType = modelType,
-                    vaultCredentialId = resolved.vaultCredentialId,
-                    provider = apiCreds.provider,
-                    providerBaseUrl = resolvedBaseUrl,
-                    openRouterRouting = apiConfig.openRouterRouting,
-                    tokenPort = providedTokenPort,
-                    endpointPort = providedEndpointPort,
-                    telemetry = telemetry,
-                    okHttpClient = providedHttpClient,
                 )
 
             val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)

@@ -31,6 +31,7 @@ class GatewayRequestMapperTest {
         provider: ApiProvider? = null,
         openRouterRouting: OpenRouterRoutingConfiguration? = null,
         modelId: String = "model-1",
+        resolvedImageParts: Map<String, EnclaveImagePartDto> = emptyMap(),
     ): JsonObject =
         GatewayRequestMapper
             .buildRequest(
@@ -44,6 +45,7 @@ class GatewayRequestMapperTest {
                 allowToolCall = allowToolCall,
                 options = options,
                 openRouterRouting = openRouterRouting,
+                resolvedImageParts = resolvedImageParts,
             ).toJson()
 
     private fun messagesOf(body: JsonObject): JsonArray = body["messages"] as JsonArray
@@ -131,11 +133,16 @@ class GatewayRequestMapperTest {
                         AgentLoopMessage(id = "m2", role = Role.USER, content = "second"),
                     ),
                 options = options,
+                resolvedImageParts =
+                    mapOf(
+                        "content://media/external/images/1" to
+                            EnclaveImagePartDto(data = "U1RBR0VE", mimeType = "image/jpeg"),
+                    ),
             )
 
         assertNull(messageAt(body, 0)["parts"])
         val parts = messageAt(body, 1)["parts"] as JsonArray
-        assertEquals(2, parts.size)
+        assertEquals(3, parts.size)
         val urlPart = parts[0] as JsonObject
         assertEquals("image", field(urlPart, "type"))
         assertEquals("https://example.test/cat.png", field(urlPart, "url"))
@@ -145,14 +152,91 @@ class GatewayRequestMapperTest {
         assertEquals("iVBORw0KGgo=", field(dataPart, "data"))
         assertEquals("image/png", field(dataPart, "mimeType"))
         assertNull(dataPart["url"])
+        val stagedPart = parts[2] as JsonObject
+        assertEquals("U1RBR0VE", field(stagedPart, "data"))
+        assertEquals("image/jpeg", field(stagedPart, "mimeType"))
     }
 
     @Test
-    fun `tool result rows map to tool role with call id and blank content becomes empty object`() {
+    fun `unresolved staged image uri fails the mapping instead of dropping silently`() {
+        val thrown =
+            runCatching {
+                build(
+                    options =
+                        GenerationOptions(
+                            reasoningBudget = 0,
+                            imageUris = listOf("content://media/external/images/1"),
+                        ),
+                )
+            }.exceptionOrNull()
+        assertTrue(
+            thrown is com.browntowndev.enclave.domain.model.error.ProvidedInferenceException.Upstream,
+            "$thrown",
+        )
+        assertEquals(
+            "gateway_image_unresolved",
+            (thrown as com.browntowndev.enclave.domain.model.error.ProvidedInferenceException.Upstream).code,
+        )
+    }
+
+    @Test
+    fun `tool result for a dropped blank-id call is dropped as an orphan`() {
+        val metadata =
+            "{\"raw_tool_calls\":[{\"name\":\"web_search\",\"arguments_json\":\"{}\"}]}"
         val body =
             build(
                 sessionMessages =
                     listOf(
+                        AgentLoopMessage(id = "m1", role = Role.USER, content = "hi"),
+                        AgentLoopMessage(id = "m2", role = Role.ASSISTANT, content = "", metadataJson = metadata),
+                        AgentLoopMessage(
+                            id = "m3",
+                            role = Role.USER,
+                            content = "result",
+                            metadataJson = "{\"call_id\":\"call-1\"}",
+                        ),
+                        AgentLoopMessage(id = "m4", role = Role.USER, content = "next"),
+                    ),
+            )
+
+        assertEquals(2, messagesOf(body).size)
+        assertEquals("user", field(messageAt(body, 0), "role"))
+        assertEquals("next", field(messageAt(body, 1), "content"))
+    }
+
+    @Test
+    fun `tool result paired with an emitted assistant call is kept`() {
+        val metadata =
+            "{\"raw_tool_calls\":[{\"id\":\"call-1\",\"name\":\"web_search\",\"arguments_json\":\"{}\"}]}"
+        val body =
+            build(
+                sessionMessages =
+                    listOf(
+                        AgentLoopMessage(id = "m1", role = Role.ASSISTANT, content = "", metadataJson = metadata),
+                        AgentLoopMessage(
+                            id = "m2",
+                            role = Role.USER,
+                            content = "result",
+                            metadataJson = "{\"call_id\":\"call-1\"}",
+                        ),
+                    ),
+            )
+
+        assertEquals(2, messagesOf(body).size)
+        assertEquals("assistant", field(messageAt(body, 0), "role"))
+        assertEquals("tool", field(messageAt(body, 1), "role"))
+        assertEquals("call-1", field(messageAt(body, 1), "toolCallId"))
+    }
+
+    @Test
+    fun `tool result rows map to tool role with call id and blank content becomes empty object`() {
+        val metadata =
+            "{\"raw_tool_calls\":[{\"id\":\"call-1\",\"name\":\"web_search\",\"arguments_json\":\"{}\"}]}"
+        val body =
+            build(
+                sessionMessages =
+                    listOf(
+                        AgentLoopMessage(id = "m0", role = Role.ASSISTANT, content = "", metadataJson = metadata),
                         AgentLoopMessage(
                             id = "m1",
                             role = Role.USER,
@@ -161,7 +245,7 @@ class GatewayRequestMapperTest {
                         ),
                     ),
             )
-        val row = messageAt(body, 0)
+        val row = messageAt(body, 1)
 
         assertEquals("tool", field(row, "role"))
         assertEquals("call-1", field(row, "toolCallId"))

@@ -71,6 +71,16 @@ enum class ApiProvider(
     val supportsRealtimeVoice: Boolean
         get() = false
 
+    /**
+     * True when pre-retrieval (volatile) context is delivered as a
+     * separate sidecar instead of being prepended into the live user
+     * message: the Rust loop skips its prepend for these providers, and
+     * the gateway mapper sends the text as the boundary
+     * `volatileContext` field for exactly this set.
+     */
+    val deliversPreRetrievalAsOpenAiSidecar: Boolean
+        get() = this == OPENAI || this == XAI || this == OPENROUTER
+
     /** Default sampling temperature for a newly created BYOK preset. */
     fun defaultPresetTemperature(): Double =
         when (this) {
