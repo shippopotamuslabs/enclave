@@ -123,7 +123,6 @@ internal fun ByokCredentialsSection(byokCredentialsSectionArgs: ByokCredentialsS
             onApiKeyChange = byokCredentialsSectionArgs.onApiKeyChange,
             onSelectReusableCredential = byokCredentialsSectionArgs.onSelectReusableApiCredential,
             onTestConnection = byokCredentialsSectionArgs.onTestApiProviderConnection,
-            baseUrlEnabled = !byokCredentialsSectionArgs.uiState.apiProviderEditor.vaultEnrollmentApplies,
         )
         byokCredentialsSectionArgs.uiState.apiProviderEditor.vaultSaveError?.let { message ->
             Text(

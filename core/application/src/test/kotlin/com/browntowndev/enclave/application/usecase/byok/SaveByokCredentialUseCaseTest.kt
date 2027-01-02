@@ -200,6 +200,98 @@ class SaveByokCredentialUseCaseTest {
         }
 
     @Test
+    fun `signed-in custom base URL typed key is blocked with no enroll and no local save`() =
+        runTest {
+            val enroll = RecordingEnrollUseCase()
+            val repository = FakeApiModelPort()
+            val saveLocal = RecordingSaveLocalUseCase()
+            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository)
+
+            val outcome =
+                useCase(
+                    credentials = credentials(baseUrl = "https://opencode.example/v1"),
+                    apiKey = "sk-typed",
+                    isSignedIn = true,
+                )
+
+            val blocked = outcome as SaveByokCredentialOutcome.Blocked
+            assertEquals(VaultBlockedReason.CUSTOM_BASE_URL_UNSUPPORTED, blocked.reason.reasonCode)
+            assertEquals(
+                "Custom base URLs aren't supported for vault-stored OpenAI credentials. " +
+                    "Clear the Base URL field to store the key in your vault.",
+                blocked.reason.message,
+            )
+            assertEquals(VaultRowShape.NEW_CREDENTIAL, blocked.reason.rowShape)
+            assertTrue(enroll.calls.isEmpty())
+            assertTrue(saveLocal.calls.isEmpty())
+        }
+
+    @Test
+    fun `signed-out custom base URL typed key reports the auth block first`() =
+        runTest {
+            val enroll = RecordingEnrollUseCase()
+            val useCase =
+                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), FakeApiModelPort())
+
+            val outcome =
+                useCase(
+                    credentials = credentials(baseUrl = "https://opencode.example/v1"),
+                    apiKey = "sk-typed",
+                    isSignedIn = false,
+                )
+
+            val blocked = outcome as SaveByokCredentialOutcome.Blocked
+            assertEquals(VaultBlockedReason.AUTH_UNAUTHENTICATED, blocked.reason.reasonCode)
+            assertTrue(enroll.calls.isEmpty())
+        }
+
+    @Test
+    fun `signed-in default base URL typed key still enrolls`() =
+        runTest {
+            val enroll = RecordingEnrollUseCase()
+            val repository = seededEnrolledRepository()
+            val useCase =
+                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), repository)
+
+            val outcome =
+                useCase(
+                    credentials =
+                        credentials(
+                            provider = ApiProvider.OPENROUTER,
+                            baseUrl = ApiProvider.OPENROUTER.defaultBaseUrl(),
+                        ),
+                    apiKey = "sk-typed",
+                    isSignedIn = true,
+                )
+
+            assertTrue(outcome is SaveByokCredentialOutcome.Enrolled)
+            assertEquals(1, enroll.calls.size)
+        }
+
+    @Test
+    fun `signed-in ZAI coding preset typed key still enrolls`() =
+        runTest {
+            val enroll = RecordingEnrollUseCase()
+            val repository = seededEnrolledRepository()
+            val useCase =
+                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), repository)
+
+            val outcome =
+                useCase(
+                    credentials =
+                        credentials(
+                            provider = ApiProvider.ZAI,
+                            baseUrl = com.browntowndev.enclave.domain.model.inference.ZaiEndpoint.CODING.baseUrl,
+                        ),
+                    apiKey = "sk-typed",
+                    isSignedIn = true,
+                )
+
+            assertTrue(outcome is SaveByokCredentialOutcome.Enrolled)
+            assertEquals(1, enroll.calls.size)
+        }
+
+    @Test
     fun `enroll persistence failure propagates unchanged`() =
         runTest {
             val cause = IllegalStateException("db boom")
@@ -240,15 +332,33 @@ class SaveByokCredentialUseCaseTest {
             assertEquals("Enrolled vault credential row not found", thrown?.message)
         }
 
+
+    private fun seededEnrolledRepository(): FakeApiModelPort =
+        FakeApiModelPort().apply {
+            seedCredentials(
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("local-7"),
+                        displayName = "Main",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                        encryptedApiKey = null,
+                    ),
+                ),
+            )
+        }
+
     private fun credentials(
         id: String = "",
         provider: ApiProvider = ApiProvider.OPENAI,
         alias: String = "openai",
+        baseUrl: String? = null,
     ) =
         ApiCredentials(
             id = ApiCredentialsId(id),
             displayName = "Main",
             provider = provider,
+            baseUrl = baseUrl,
             credentialAlias = alias,
         )
 

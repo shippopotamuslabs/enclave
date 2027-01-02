@@ -3,6 +3,10 @@ package com.browntowndev.enclave.feature.settings
 import com.browntowndev.enclave.application.usecase.byok.BlockedSaveReason
 import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.VaultBlockedReason
+import com.browntowndev.enclave.application.usecase.byok.VaultRowShape
+import com.browntowndev.enclave.application.usecase.byok.blockedSaveReason
+import com.browntowndev.enclave.application.usecase.byok.hasCustomBaseUrl
 import com.browntowndev.enclave.application.usecase.byok.salvageBlockedReason
 import com.browntowndev.enclave.application.usecase.settings.ApiModelDiscoveryRequest
 import com.browntowndev.enclave.application.usecase.settings.ApiProviderDraft
@@ -355,11 +359,10 @@ internal class ByokProvidersCoordinator
                     com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
                         .vaultCredentialIdFromAlias(it) != null
                 }
-            if (sourceCredentialAlias != null && sharedVaultAlias == null) {
-                // Salvage blocked branch (ENC-1168): its two sub-branches
-                // only via the shared gate codes; emission converges
-                // here with the gate-blocked path above.
-                val blockedReason = salvageBlockedReason(isSignedIn, notApplicable.provider, notApplicable.rowShape)
+            // Salvage (ENC-1168) + ENC-1496 refusal converge below.
+            val blockedReason =
+                blankKeyBlockedReason(isSignedIn, notApplicable, assetDraft, sourceCredentialAlias, sharedVaultAlias)
+            if (blockedReason != null) {
                 apiState.clearSavingCredentials()
                 enqueueBlockedSave(scope, blockedReason, callbacks.onShowSnackbar)
                 return
@@ -376,6 +379,46 @@ internal class ByokProvidersCoordinator
                         onSuccess = callbacks.onSuccess,
                         onShowSnackbar = callbacks.onShowSnackbar,
                     ),
+            )
+        }
+
+        /**
+         * The blank-key blocked reason, if any (ENC-1168 device-key source;
+         * ENC-1496: a blank-key edit of a vaulted row or sharing a vaulted
+         * credential with a custom base URL would persist a URL the vault
+         * proxy never drives, so it refuses visibly like the typed-key gate).
+         */
+        private fun blankKeyBlockedReason(
+            isSignedIn: Boolean,
+            notApplicable: VaultedCredentialSaveOutcome.NotApplicable,
+            assetDraft: ApiModelAssetUi,
+            sourceCredentialAlias: String?,
+            sharedVaultAlias: String?,
+        ): BlockedSaveReason? =
+            when {
+                sourceCredentialAlias != null && sharedVaultAlias == null ->
+                    salvageBlockedReason(isSignedIn, notApplicable.provider, notApplicable.rowShape)
+                else ->
+                    vaultCustomBaseUrlBlockedReason(
+                        assetDraft,
+                        notApplicable.provider,
+                        notApplicable.rowShape,
+                        sharedVaultAlias,
+                    )
+            }
+
+        private fun vaultCustomBaseUrlBlockedReason(
+            assetDraft: ApiModelAssetUi,
+            provider: ApiProvider,
+            rowShape: VaultRowShape,
+            sharedVaultAlias: String?,
+        ): BlockedSaveReason? {
+            val isVaultEdit = assetDraft.draftVaultValues().isVaulted || sharedVaultAlias != null
+            if (!isVaultEdit || !hasCustomBaseUrl(provider, assetDraft.baseUrl)) return null
+            return blockedSaveReason(
+                code = VaultBlockedReason.CUSTOM_BASE_URL_UNSUPPORTED,
+                provider = provider,
+                rowShape = rowShape,
             )
         }
 

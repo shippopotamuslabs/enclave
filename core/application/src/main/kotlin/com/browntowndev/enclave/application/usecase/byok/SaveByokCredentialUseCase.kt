@@ -71,6 +71,10 @@ class SaveByokCredentialUseCaseImpl
                 vaultBlockedReasonCode(
                     isSignedIn = isSignedIn,
                     provider = credentials.provider,
+                    // ENC-1496: a custom base URL blocks enrollment
+                    // here (one gate owner); the enrolled path below
+                    // still passes baseUrl = null to the enroll call.
+                    baseUrl = credentials.baseUrl,
                 )
             if (blockedCode != null) {
                 return SaveByokCredentialOutcome.Blocked(

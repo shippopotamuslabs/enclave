@@ -37,7 +37,6 @@ fun CredentialsConfigurationForm(
     onApiKeyChange: (String) -> Unit,
     onSelectReusableCredential: (String?) -> Unit,
     onTestConnection: () -> Unit,
-    baseUrlEnabled: Boolean = true,
 ) {
     val isKeySaved = selectedReusableCredential != null || asset.credentialsId.isNotEmpty()
 
@@ -50,7 +49,6 @@ fun CredentialsConfigurationForm(
         CredentialsBaseUrlField(
             asset = asset,
             onAssetChange = onAssetChange,
-            baseUrlEnabled = baseUrlEnabled,
         )
 
         ApiKeyWithReuseSection(
@@ -85,7 +83,6 @@ fun CredentialsConfigurationForm(
 private fun CredentialsBaseUrlField(
     asset: ApiModelAssetUi,
     onAssetChange: (ApiModelAssetUi) -> Unit,
-    baseUrlEnabled: Boolean,
 ) {
     when (asset.provider) {
         ApiProviderUi.ZAI ->
@@ -95,10 +92,12 @@ private fun CredentialsBaseUrlField(
             )
         ApiProviderUi.DEEPSEEK -> DeepSeekBaseUrlField()
         else ->
+            // ENC-1496: always editable. A custom URL for a
+            // vault-stored credential is refused at save (the vault
+            // proxy drives canonical endpoints only).
             EnclaveOutlinedTextField(
                 value = asset.baseUrl ?: "",
                 onValueChange = { onAssetChange(asset.copy(baseUrl = it)) },
-                enabled = baseUrlEnabled,
                 label = { Text("Base URL (Optional)") },
                 modifier = Modifier.fillMaxWidth(),
             )

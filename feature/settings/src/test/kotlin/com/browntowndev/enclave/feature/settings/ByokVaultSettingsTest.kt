@@ -40,7 +40,66 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
         assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.ANTHROPIC))
         assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.GOOGLE))
         assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.FAL))
+        // ENC-1496: a custom base URL opts out of enrollment (the vault
+        // proxy drives canonical endpoints only); blank still enrolls.
+        assertFalse(
+            byokVaultEnrollmentApplies(
+                isSignedIn = true,
+                provider = ApiProvider.OPENAI,
+                baseUrl = "https://opencode.example/v1",
+            ),
+        )
+        assertTrue(
+            byokVaultEnrollmentApplies(
+                isSignedIn = true,
+                provider = ApiProvider.OPENAI,
+                baseUrl = "  ",
+            ),
+        )
     }
+
+    @Test
+    fun `blank-key edit of a vaulted row with a custom base URL is refused and saves nothing`() =
+        runTest {
+            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+            val vaultPort = FakeByokVaultPort()
+            val repository = FakeApiModelPort()
+            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        assetDraft =
+                            draftUi(
+                                credentialsId = "local-9",
+                                vaultId = "cred-1",
+                                baseUrl = "https://opencode.example/v1",
+                            ),
+                    ),
+                )
+            var succeeded = false
+            var snackbar: String? = null
+
+            coordinator.onSaveApiCredentials(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow(""),
+                callbacks =
+                    VaultSaveCallbacks(
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = { snackbar = it },
+                    ),
+                isSignedIn = true,
+            )
+            advanceUntilIdle()
+
+            assertFalse(succeeded)
+            assertEquals(
+                "Custom base URLs aren't supported for vault-stored OpenAI credentials. " +
+                    "Clear the Base URL field to store the key in your vault.",
+                snackbar,
+            )
+            assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
+        }
 
     @Test
     fun `signed-in toggle-on save enrolls and the local row carries no key material`() =
@@ -533,7 +592,7 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
         }
 
     @Test
-    fun `vault enroll ignores a custom base URL and uses the canonical provider base`() =
+    fun `vault enroll refuses a custom base URL instead of silently using the canonical provider base`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
@@ -547,6 +606,8 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                         assetDraft = draftUi(baseUrl = "https://custom.example.test/v1"),
                     ),
                 )
+            var succeeded = false
+            var snackbar: String? = null
 
             coordinator.onSaveApiCredentials(
                 scope = this,
@@ -554,15 +615,21 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
                 currentApiKey = MutableStateFlow("sk-secret"),
                 callbacks =
                     VaultSaveCallbacks(
-                        onSuccess = { _, _ -> },
-                        onShowSnackbar = {},
+                        onSuccess = { _, _ -> succeeded = true },
+                        onShowSnackbar = { snackbar = it },
                     ),
                 isSignedIn = true,
             )
             advanceUntilIdle()
 
-            val saved = repository.saveCredentialsCalls.single()
-            assertEquals(ApiProvider.OPENAI.defaultBaseUrl(), saved.credentials.baseUrl)
+            assertFalse(succeeded)
+            assertEquals(
+                "Custom base URLs aren't supported for vault-stored OpenAI credentials. " +
+                    "Clear the Base URL field to store the key in your vault.",
+                snackbar,
+            )
+            assertTrue(vaultPort.enrollCalls.isEmpty())
+            assertTrue(repository.saveCredentialsCalls.isEmpty())
         }
 
     @Test

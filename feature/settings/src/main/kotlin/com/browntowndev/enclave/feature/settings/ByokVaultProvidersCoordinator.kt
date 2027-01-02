@@ -202,6 +202,9 @@ internal class ByokVaultProvidersCoordinator(
             vaultBlockedReasonCode(
                 isSignedIn = isSignedIn,
                 provider = provider,
+                // ENC-1496: a custom base URL refuses the typed-key
+                // save visibly; the shared save use case gates again.
+                baseUrl = assetDraft.baseUrl,
             )
         if (blockedCode != null) {
             return VaultedCredentialSaveOutcome.Blocked(blockedSaveReason(blockedCode, provider, rowShape))

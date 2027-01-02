@@ -457,13 +457,6 @@ class SettingsUiStateAssembler
                         selectedReusableCredential = selectedReusableCredential,
                         presetDraft = normalizedPresetDraft,
                         connectionTestStatus = apiState.connectionTestStatus,
-                        vaultEnrollmentApplies =
-                            apiState.assetDraft?.let { draft ->
-                                byokVaultEnrollmentApplies(
-                                    isSignedIn = authState is AuthState.Authenticated,
-                                    provider = draft.provider.toDomain(),
-                                )
-                            } ?: false,
                         vaultSaveError = apiState.vaultSaveError,
                         isSavingCredentials = apiState.isSavingCredentials,
                         parameterSupport = parameterSupport.toUi(),

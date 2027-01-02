@@ -22,16 +22,20 @@ internal const val BYOK_VAULT_TEST_CONNECTION_NOTE =
  * when no blocked branch applies (signed in and a
  * proxy-chat-capable provider; new, vaulted, and legacy rows all
  * enroll, ENC-1172), without building a
- * [BlockedSaveReason]. The screen uses it only to disable the
- * custom base-URL field (the proxy drives canonical endpoints).
+ * [BlockedSaveReason]. ENC-1496: a custom base URL also blocks
+ * enrollment (the vault proxy drives canonical endpoints only).
+ * The base-URL field stays editable; the save refuses a custom
+ * URL visibly instead of the screen disabling the field.
  */
 internal fun byokVaultEnrollmentApplies(
     isSignedIn: Boolean,
     provider: ApiProvider,
+    baseUrl: String? = null,
 ): Boolean =
     vaultBlockedReasonCode(
         isSignedIn = isSignedIn,
         provider = provider,
+        baseUrl = baseUrl,
     ) == null
 
 /** ENC-1168: the one vault log tag, defined here and referenced by the vault coordinator. */

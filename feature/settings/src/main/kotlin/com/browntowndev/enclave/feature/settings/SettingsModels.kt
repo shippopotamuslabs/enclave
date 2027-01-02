@@ -315,7 +315,6 @@ data class ApiProviderEditorUiState(
     val parameterSupport: ApiModelParameterSupportUi = ApiModelParameterSupportUi.DEFAULT,
     val discovery: ApiModelDiscoveryUiState = ApiModelDiscoveryUiState(),
     val connectionTestStatus: ApiConnectionTestStatus = ApiConnectionTestStatus.IDLE,
-    val vaultEnrollmentApplies: Boolean = false,
     val vaultSaveError: String? = null,
     val isSavingCredentials: Boolean = false,
     val isOpenRouterProvidersSheetOpen: Boolean = false,
