@@ -100,11 +100,11 @@ describe('gatewayBoundary (ENC-1498)', () => {
     });
 
     describe('parseEnclaveTurnRequest valid', () => {
-        it('parses a minimal request and defaults stream to false', () => {
+        it('parses a minimal request and defaults stream to true', () => {
             const request = expectValid(minimalBody());
             expect(request.model).to.equal('openai/gpt-5');
             expect(request.messages).to.deep.equal([{ role: 'user', content: 'hi' }]);
-            expect(request.stream).to.equal(false);
+            expect(request.stream).to.equal(true);
             expect(request.credentialId).to.equal(undefined);
             expect(request.tools).to.equal(undefined);
         });
@@ -162,8 +162,46 @@ describe('gatewayBoundary (ENC-1498)', () => {
                 maxTokens: 1,
                 reasoningBudget: 0,
                 reasoningEffort: 'none',
-                stream: false,
+                stream: true,
             });
+        });
+
+        it('accepts empty-string content on tool messages', () => {
+            const request = expectValid({
+                ...minimalBody(),
+                messages: [{ role: 'tool', toolCallId: 'c1', content: '' }],
+            });
+            expect(request.messages[0].content).to.equal('');
+        });
+
+        it('rejects explicit stream:false', () => {
+            expectInvalid({ ...minimalBody(), stream: false });
+        });
+
+        it('trims stored identifiers', () => {
+            const request = expectValid({
+                model: '  openai/gpt-5  ',
+                credentialId: '  cred-1  ',
+                threadId: '  thread-1  ',
+                messages: [
+                    {
+                        role: 'assistant',
+                        toolCalls: [{ id: '  call-1  ', name: '  web_search  ', arguments: '{}' }],
+                    },
+                    { role: 'tool', toolCallId: '  call-1  ', content: '{}' },
+                ],
+                tools: [{ name: '  web_search  ', parameters: {} }],
+            });
+            expect(request.model).to.equal('openai/gpt-5');
+            expect(request.credentialId).to.equal('cred-1');
+            expect(request.threadId).to.equal('thread-1');
+            expect(request.tools?.[0].name).to.equal('web_search');
+            expect(request.messages[0].toolCalls?.[0]).to.deep.equal({
+                id: 'call-1',
+                name: 'web_search',
+                arguments: '{}',
+            });
+            expect(request.messages[1].toolCallId).to.equal('call-1');
         });
 
         it('drops unknown top-level and routing keys instead of copying them', () => {
@@ -231,10 +269,6 @@ describe('gatewayBoundary (ENC-1498)', () => {
                 messages: [{ role: 'tool', toolCallId: 'c1', parts: [] }],
             });
             expectInvalid({ ...minimalBody(), messages: [{ role: 'user', content: '' }] });
-            expectInvalid({
-                ...minimalBody(),
-                messages: [{ role: 'tool', toolCallId: 'c1', content: '' }],
-            });
             expectInvalid({
                 ...minimalBody(),
                 messages: [{ role: 'assistant', content: '', reasoningContent: 'x' }],

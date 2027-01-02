@@ -242,7 +242,11 @@ function parseToolCall(raw: unknown, path: string): EnclaveTurnToolCall {
     if (typeof raw.arguments !== 'string') {
         fail(`${path}.arguments must be a string.`);
     }
-    return { id: raw.id, name: raw.name, arguments: raw.arguments };
+    return {
+        id: (raw.id as string).trim(),
+        name: (raw.name as string).trim(),
+        arguments: raw.arguments,
+    };
 }
 
 function parseMessage(raw: unknown, path: string): EnclaveTurnMessage {
@@ -293,7 +297,7 @@ function parseMessage(raw: unknown, path: string): EnclaveTurnMessage {
         fail(`${path}.toolCallId is required on tool messages.`);
     }
     const hasBody =
-        (typeof raw.content === 'string' && raw.content.length > 0) ||
+        (typeof raw.content === 'string' && (raw.content.length > 0 || role === 'tool')) ||
         (parts !== undefined && parts.length > 0) ||
         toolCalls !== undefined;
     if (!hasBody) {
@@ -310,7 +314,7 @@ function parseMessage(raw: unknown, path: string): EnclaveTurnMessage {
         message.toolCalls = toolCalls;
     }
     if (raw.toolCallId !== undefined) {
-        message.toolCallId = raw.toolCallId as string;
+        message.toolCallId = (raw.toolCallId as string).trim();
     }
     if (raw.reasoningContent !== undefined) {
         message.reasoningContent = raw.reasoningContent as string;
@@ -338,7 +342,7 @@ function parseToolDefinition(raw: unknown, path: string): EnclaveTurnToolDefinit
         fail(`${path}.parameters must be JSON data.`);
     }
     const tool: EnclaveTurnToolDefinition = {
-        name: raw.name,
+        name: (raw.name as string).trim(),
         parameters,
     };
     if (raw.description !== undefined) {
@@ -352,7 +356,7 @@ function parseToolChoice(raw: unknown, path: string): EnclaveTurnToolChoice {
         return raw;
     }
     if (isRecord(raw) && raw.type === 'function' && isNonBlankString(raw.name)) {
-        return { type: 'function', name: raw.name };
+        return { type: 'function', name: raw.name.trim() };
     }
     fail(`${path} is invalid.`);
 }
@@ -452,7 +456,14 @@ function parseOrThrow(value: unknown): EnclaveTurnRequest {
     if (!isNonBlankString(value.model)) {
         fail('model must be a non-empty string.');
     }
-    if (value.credentialId !== undefined && !isValidCredentialId(value.credentialId)) {
+    const model = value.model.trim();
+    const credentialId =
+        value.credentialId === undefined
+            ? undefined
+            : typeof value.credentialId === 'string'
+              ? value.credentialId.trim()
+              : value.credentialId;
+    if (credentialId !== undefined && !isValidCredentialId(credentialId)) {
         fail('credentialId is invalid.');
     }
     const systemPrompt = parseOptionalString(value.systemPrompt, 'systemPrompt');
@@ -527,17 +538,20 @@ function parseOrThrow(value: unknown): EnclaveTurnRequest {
         if (!isNonBlankString(value.threadId)) {
             fail('threadId must be a non-empty string.');
         }
-        threadId = value.threadId;
+        threadId = value.threadId.trim();
     }
     const stream = parseBoolean(value.stream, 'stream');
+    if (stream === false) {
+        fail('stream must be true.');
+    }
 
     const request: EnclaveTurnRequest = {
-        model: value.model,
+        model,
         messages,
-        stream: stream ?? false,
+        stream: stream ?? true,
     };
-    if (value.credentialId !== undefined) {
-        request.credentialId = value.credentialId as string;
+    if (credentialId !== undefined) {
+        request.credentialId = credentialId as string;
     }
     if (systemPrompt !== undefined) {
         request.systemPrompt = systemPrompt;
