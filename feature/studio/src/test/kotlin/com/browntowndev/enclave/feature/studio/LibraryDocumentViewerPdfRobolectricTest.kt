@@ -1,18 +1,5 @@
 package com.browntowndev.enclave.feature.studio
 
-import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
-import com.browntowndev.enclave.application.usecase.library.GetLibraryItemInteractiveStateUseCase
-import com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytesUseCase
-import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdfPageUseCase
-import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
-import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
-import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
-import com.browntowndev.enclave.core.testing.FakeLibraryBlobUploadSyncPort
-import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
-import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
-import com.browntowndev.enclave.core.testing.FakeLibraryPdfRenderPort
-import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import kotlinx.coroutines.Dispatchers
@@ -31,48 +18,22 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
- * PDF-success viewer tests (ENC-1314): the plain-JUnit
- * [LibraryDocumentViewerViewModelTest] cannot decode any page (its
- * BitmapFactory stub returns null), so first-page rendering, on-demand
- * paging, and the docgen/legacy PDF paths run here under Robolectric,
- * where the fake render port returns the decodable fixture-page.png.
- * The undecodable-page error case stays in the plain test class.
+ * PDF-success viewer tests (ENC-1314) running under Robolectric so
+ * BitmapFactory decodes the committed fixture-page.png.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
 class LibraryDocumentViewerPdfRobolectricTest {
     private val testDispatcher = StandardTestDispatcher()
-    private val itemPort = FakeLibraryItemPort()
-    private val uploadPort = FakeLibraryBlobUploadSyncPort()
-    private val statePort = FakeLibraryItemStatePort()
-    private val pdfRenderPort = FakeLibraryPdfRenderPort()
-    private val telemetry = FakeTelemetry()
-    private val sharePort = FakeShareMediaPort()
-
+    private val harness = LibraryDocumentViewerTestHarness()
     private lateinit var viewModel: LibraryDocumentViewerViewModel
 
     @BeforeEach
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        pdfRenderPort.pngBytes =
+        harness.pdfRenderPort.pngBytes =
             requireNotNull(javaClass.getResourceAsStream("/library/fixture-page.png")).readBytes()
-        viewModel =
-            LibraryDocumentViewerViewModel(
-                itemDeps =
-                    LibraryDocumentViewerItemDeps(
-                        getLibraryItemById = GetLibraryItemByIdUseCase(itemPort),
-                        readLibraryItemBytes = ReadLibraryItemBytesUseCase(itemPort, uploadPort),
-                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, uploadPort, pdfRenderPort),
-                        shareStudioMedia = ShareStudioMediaUseCase(sharePort),
-                        telemetry = telemetry,
-                    ),
-                stateDeps =
-                    LibraryDocumentViewerStateDeps(
-                        getInteractiveState = GetLibraryItemInteractiveStateUseCase(statePort),
-                        saveInteractiveState = SaveLibraryItemInteractiveStateUseCase(statePort),
-                        setPinnedToHistory = SetLibraryItemPinnedToHistoryUseCase(itemPort),
-                    ),
-            )
+        viewModel = harness.createViewModel()
     }
 
     @AfterEach
@@ -83,33 +44,37 @@ class LibraryDocumentViewerPdfRobolectricTest {
     @Test
     fun `load PDF item renders first page and pages on demand without duplicates`() =
         runTest(testDispatcher.scheduler) {
-            pdfRenderPort.pageCount = 3
-            uploadPort.localFiles["file:///doc.pdf"] = byteArrayOf(37, 80, 68, 70)
-            itemPort.seed(sampleItem(id = "pdf-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
+            harness.pdfRenderPort.pageCount = 3
+            harness.uploadPort.localFiles["file:///doc.pdf"] = byteArrayOf(37, 80, 68, 70)
+            harness.itemPort.seed(sampleItem(id = "pdf-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
             viewModel.load("pdf-1")
             awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
 
             val loaded = requireNotNull(viewModel.uiState.value)
             assertTrue(loaded.content is LibraryDocumentContent.Pdf)
             assertEquals(3, (loaded.content as? LibraryDocumentContent.Pdf)?.pageCount)
-            assertEquals(OperationOutcomeKind.SUCCESS, telemetry.emittedOperationOutcomes.single().outcome)
+            assertEquals(OperationOutcomeKind.SUCCESS, harness.telemetry.emittedOperationOutcomes.single().outcome)
 
             viewModel.onPdfPageRequested(2)
             viewModel.onPdfPageRequested(2)
             runCurrent()
-            awaitState { pdfRenderPort.requests.count { it.pageIndex == 2 } == 1 }
+            awaitState { harness.pdfRenderPort.requests.count { it.pageIndex == 2 } == 1 }
 
-            assertEquals(1, pdfRenderPort.requests.count { it.pageIndex == 2 })
+            assertEquals(1, harness.pdfRenderPort.requests.count { it.pageIndex == 2 })
             assertTrue(
-                pdfRenderPort.requests.filter { it.pageIndex == 0 }.single().pdfBytes.contentEquals(byteArrayOf(37, 80, 68, 70)),
+                harness.pdfRenderPort.requests
+                    .filter { it.pageIndex == 0 }
+                    .single()
+                    .pdfBytes
+                    .contentEquals(byteArrayOf(37, 80, 68, 70)),
             )
         }
 
     @Test
     fun `toggle pin updates History pin on the item`() =
         runTest(testDispatcher.scheduler) {
-            uploadPort.localFiles["file:///doc.pdf"] = byteArrayOf(37, 80, 68, 70)
-            itemPort.seed(sampleItem(id = "doc-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
+            harness.uploadPort.localFiles["file:///doc.pdf"] = byteArrayOf(37, 80, 68, 70)
+            harness.itemPort.seed(sampleItem(id = "doc-1", mimeType = "application/pdf", localUri = "file:///doc.pdf"))
             viewModel.load("doc-1")
             awaitState { viewModel.uiState.value?.content is LibraryDocumentContent.Pdf }
 
@@ -117,7 +82,6 @@ class LibraryDocumentViewerPdfRobolectricTest {
             runCurrent()
 
             assertTrue(requireNotNull(viewModel.uiState.value).pinnedToHistory)
-            assertTrue(requireNotNull(itemPort.getItemById("doc-1")).pinnedToHistory)
+            assertTrue(requireNotNull(harness.itemPort.getItemById("doc-1")).pinnedToHistory)
         }
-
 }

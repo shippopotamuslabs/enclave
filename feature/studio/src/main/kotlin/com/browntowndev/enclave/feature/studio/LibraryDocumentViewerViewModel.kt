@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.browntowndev.enclave.application.port.repository.OfficeDocumentRenderResult
 import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.telemetry.emitFailureOutcomeSafely
 import com.browntowndev.enclave.application.telemetry.emitSuccessOutcomeSafely
@@ -13,6 +14,7 @@ import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUs
 import com.browntowndev.enclave.application.usecase.library.GetLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytesUseCase
 import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdfPageUseCase
+import com.browntowndev.enclave.application.usecase.library.RenderLibraryOfficeDocumentUseCase
 import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
 import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
 import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
@@ -79,6 +81,11 @@ sealed class LibraryDocumentContent {
         val initialStateJson: String,
     ) : LibraryDocumentContent()
 
+    /** Converted Office document HTML rendered in a script-free WebView (ENC-1486). */
+    class Office(
+        val htmlText: String,
+    ) : LibraryDocumentContent()
+
     /** Paged-PDF render state: total pages plus decoded page bitmaps. */
     class Pdf(
         val pageCount: Int,
@@ -108,6 +115,7 @@ class LibraryDocumentViewerViewModel
         private val getLibraryItemById: GetLibraryItemByIdUseCase get() = itemDeps.getLibraryItemById
         private val readLibraryItemBytes: ReadLibraryItemBytesUseCase get() = itemDeps.readLibraryItemBytes
         private val renderPdfPage: RenderLibraryItemPdfPageUseCase get() = itemDeps.renderPdfPage
+        private val renderOfficeDocument: RenderLibraryOfficeDocumentUseCase get() = itemDeps.renderOfficeDocument
         private val shareStudioMedia: ShareStudioMediaUseCase get() = itemDeps.shareStudioMedia
         private val getInteractiveState: GetLibraryItemInteractiveStateUseCase get() = stateDeps.getInteractiveState
         private val setPinnedToHistory: SetLibraryItemPinnedToHistoryUseCase get() = stateDeps.setPinnedToHistory
@@ -170,6 +178,13 @@ class LibraryDocumentViewerViewModel
             when (LibraryMimeResolver.documentFormatFor(item.mimeType, item.isInteractiveHtml)) {
                 LibraryDocumentFormat.HTML -> loadHtml(item, generation)
                 LibraryDocumentFormat.PDF -> loadPdf(item, generation)
+                LibraryDocumentFormat.OFFICE -> {
+                    val result = renderOfficeDocument(item.id)
+                    if (generation != loadGeneration) return
+                    val (state, errorType) = officeOpenOutcome(item, result)
+                    _uiState.value = state
+                    itemDeps.telemetry.recordOpenOutcome(errorType)
+                }
                 LibraryDocumentFormat.OTHER -> {
                     _uiState.value =
                         LibraryDocumentViewerUiState(
@@ -382,6 +397,36 @@ internal fun isValidStatePayload(stateJson: String): Boolean {
         false
     }
 }
+
+/** Maps an Office render result to viewer state and bounded telemetry error type (ENC-1486). */
+private fun officeOpenOutcome(
+    item: LibraryItem,
+    result: OfficeDocumentRenderResult?,
+): Pair<LibraryDocumentViewerUiState, OperationErrorType?> =
+    when (result) {
+        null ->
+            openErrorState(item, "This document could not be loaded. Its file may be missing or damaged.") to
+                OperationErrorType.RESOURCE_NOT_FOUND
+        is OfficeDocumentRenderResult.Rendered ->
+            LibraryDocumentViewerUiState(
+                itemId = item.id,
+                title = item.title,
+                content = LibraryDocumentContent.Office(htmlText = result.html),
+                pinnedToHistory = item.pinnedToHistory,
+            ) to null
+        OfficeDocumentRenderResult.UnsupportedLegacyFormat ->
+            openErrorState(
+                item,
+                "Legacy Office formats (.doc, .xls, .ppt) are not supported. " +
+                    "Save the file as .docx, .xlsx, or .pptx to view it.",
+            ) to OperationErrorType.VALIDATION_FAILED
+        OfficeDocumentRenderResult.PasswordProtected ->
+            openErrorState(item, "Password-protected Office files cannot be opened here.") to
+                OperationErrorType.VALIDATION_FAILED
+        OfficeDocumentRenderResult.InvalidOrCorrupt ->
+            openErrorState(item, "This Office document could not be opened. Its file may be missing or damaged.") to
+                OperationErrorType.VALIDATION_FAILED
+    }
 
 /** Error state for one failed open (ENC-1314). */
 private fun openErrorState(

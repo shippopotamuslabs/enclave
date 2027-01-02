@@ -55,6 +55,26 @@ internal fun interceptedLivingHtml(
     return body.toByteArray(Charsets.UTF_8)
 }
 
+/** Applies hardened offline defaults shared by the living-HTML and Office document WebViews. */
+internal fun WebSettings.applyHardenedLibraryDefaults(
+    allowJavaScript: Boolean,
+    allowZoom: Boolean,
+) {
+    javaScriptEnabled = allowJavaScript
+    domStorageEnabled = false
+    databaseEnabled = false
+    allowFileAccess = false
+    allowContentAccess = false
+    allowFileAccessFromFileURLs = false
+    setGeolocationEnabled(false)
+    setSupportZoom(allowZoom)
+    builtInZoomControls = allowZoom
+    displayZoomControls = false
+    useWideViewPort = allowZoom
+    loadWithOverviewMode = allowZoom
+    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+}
+
 /**
  * Fullscreen living-HTML surface (ENC-1088). Serves the document from the
  * intercepted local URL so no file or network access exists; subresources
@@ -80,18 +100,7 @@ internal fun LivingHtmlWebView(
         AndroidView(
             factory = {
                 WebView(it).apply {
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = false
-                        databaseEnabled = false
-                        allowFileAccess = false
-                        allowContentAccess = false
-                        allowFileAccessFromFileURLs = false
-                        setGeolocationEnabled(false)
-                        builtInZoomControls = false
-                        displayZoomControls = false
-                        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    }
+                    settings.applyHardenedLibraryDefaults(allowJavaScript = true, allowZoom = false)
                     addJavascriptInterface(CACBridgeNative { json -> currentOnStateChanged(json) }, "__cacNative")
                     webViewClient =
                         object : WebViewClient() {

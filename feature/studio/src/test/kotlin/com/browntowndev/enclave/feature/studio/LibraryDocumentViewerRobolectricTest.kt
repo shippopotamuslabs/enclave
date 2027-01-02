@@ -5,22 +5,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import com.browntowndev.enclave.application.usecase.library.GetLibraryItemByIdUseCase
-import com.browntowndev.enclave.application.usecase.library.GetLibraryItemInteractiveStateUseCase
-import com.browntowndev.enclave.application.usecase.library.ReadLibraryItemBytesUseCase
-import com.browntowndev.enclave.application.usecase.library.RenderLibraryItemPdfPageUseCase
-import com.browntowndev.enclave.application.usecase.library.SaveLibraryItemInteractiveStateUseCase
-import com.browntowndev.enclave.application.usecase.library.SetLibraryItemPinnedToHistoryUseCase
-import com.browntowndev.enclave.application.usecase.studio.ShareStudioMediaUseCase
-import com.browntowndev.enclave.core.testing.FakeLibraryBlobUploadSyncPort
-import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
-import com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort
-import com.browntowndev.enclave.core.testing.FakeLibraryPdfRenderPort
-import com.browntowndev.enclave.core.testing.FakeShareMediaPort
-import com.browntowndev.enclave.core.testing.FakeTelemetry
+import com.browntowndev.enclave.application.port.repository.OfficeDocumentRenderResult
 import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.domain.model.artifact.MimeType
 import com.browntowndev.enclave.domain.model.library.LibraryItem
 import com.browntowndev.enclave.domain.model.library.LibraryProvenance
 import com.browntowndev.enclave.domain.model.library.LibrarySegment
@@ -40,13 +29,9 @@ import org.junit.jupiter.api.extension.RegisterExtension
 import org.robolectric.junit.jupiter.RobolectricExtension
 
 /**
- * ENC-1314 proof: a fixture PDF (library/fixture.pdf) renders its page into
- * the detail screen — page content shows, the placeholder tile does not —
- * and an unloadable document shows the named error state instead.
- *
- * Robolectric cannot run the live PdfRenderer (see LibraryPreviewRenderersTest),
- * so the fake render port returns fixture-page.png, the pdftoppm render of
- * the same fixture PDF bytes the production adapter would rasterize.
+ * ENC-1314 / ENC-1486 proof: fixture PDF and DOCX documents render into the
+ * detail screen without placeholder tiles, while unloadable documents show the
+ * named error state.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @ExtendWith(RobolectricExtension::class)
@@ -55,34 +40,13 @@ class LibraryDocumentViewerRobolectricTest {
     @RegisterExtension
     val composeExtension = ComposeRuleExtension()
 
-    private val itemPort = FakeLibraryItemPort()
-    private val uploadPort = FakeLibraryBlobUploadSyncPort()
-    private val statePort = FakeLibraryItemStatePort()
-    private val pdfRenderPort = FakeLibraryPdfRenderPort()
-    private val telemetry = FakeTelemetry()
-
+    private val harness = LibraryDocumentViewerTestHarness()
     private lateinit var viewModel: LibraryDocumentViewerViewModel
 
     @BeforeEach
     fun setup() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        viewModel =
-            LibraryDocumentViewerViewModel(
-                itemDeps =
-                    LibraryDocumentViewerItemDeps(
-                        getLibraryItemById = GetLibraryItemByIdUseCase(itemPort),
-                        readLibraryItemBytes = ReadLibraryItemBytesUseCase(itemPort, uploadPort),
-                        renderPdfPage = RenderLibraryItemPdfPageUseCase(itemPort, uploadPort, pdfRenderPort),
-                        shareStudioMedia = ShareStudioMediaUseCase(FakeShareMediaPort()),
-                        telemetry = telemetry,
-                    ),
-                stateDeps =
-                    LibraryDocumentViewerStateDeps(
-                        getInteractiveState = GetLibraryItemInteractiveStateUseCase(statePort),
-                        saveInteractiveState = SaveLibraryItemInteractiveStateUseCase(statePort),
-                        setPinnedToHistory = SetLibraryItemPinnedToHistoryUseCase(itemPort),
-                    ),
-            )
+        viewModel = harness.createViewModel()
     }
 
     @AfterEach
@@ -94,10 +58,10 @@ class LibraryDocumentViewerRobolectricTest {
     fun fixturePdfRendersPageContentIntoDetailScreen() {
         val fixturePdf = requireNotNull(javaClass.getResourceAsStream("/library/fixture.pdf")).readBytes()
         val fixturePagePng = requireNotNull(javaClass.getResourceAsStream("/library/fixture-page.png")).readBytes()
-        uploadPort.localFiles["file:///fixture.pdf"] = fixturePdf
-        pdfRenderPort.pageCount = 1
-        pdfRenderPort.pngBytes = fixturePagePng
-        itemPort.seed(
+        harness.uploadPort.localFiles["file:///fixture.pdf"] = fixturePdf
+        harness.pdfRenderPort.pageCount = 1
+        harness.pdfRenderPort.pngBytes = fixturePagePng
+        harness.itemPort.seed(
             LibraryItem(
                 id = "pdf-1",
                 title = "AI Model Releases: Week of June 22, 2026",
@@ -128,14 +92,50 @@ class LibraryDocumentViewerRobolectricTest {
         composeExtension.onNodeWithContentDescription("Page 1").assertIsDisplayed()
         composeExtension.onNodeWithText("AI Model Releases: Week of June 22, 2026").assertIsDisplayed()
         composeExtension.onNodeWithText("No preview available").assertDoesNotExist()
-        assertTrue(pdfRenderPort.requests.single().pdfBytes.contentEquals(fixturePdf))
+        assertTrue(harness.pdfRenderPort.requests.single().pdfBytes.contentEquals(fixturePdf))
+    }
+
+    @Test
+    fun docxDocumentLoadsIntoOfficeViewerWithoutErrorState() {
+        val docxBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
+        harness.uploadPort.localFiles["file:///quarterly.docx"] = docxBytes
+        harness.officeRenderPort.result =
+            OfficeDocumentRenderResult.Rendered("<!DOCTYPE html><html><head></head><body><h1>Quarterly</h1></body></html>")
+        harness.itemPort.seed(
+            LibraryItem(
+                id = "docx-1",
+                title = "Quarterly.docx",
+                mimeType = MimeType.WORD.value,
+                segment = LibrarySegment.DOCUMENTS,
+                createdAt = 100L,
+                modifiedAt = 200L,
+                provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, sessionId = "session-1"),
+                localUri = "file:///quarterly.docx",
+            ),
+        )
+
+        viewModel.load("docx-1")
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            viewModel.uiState.value?.content is LibraryDocumentContent.Office
+        }
+        val state = requireNotNull(viewModel.uiState.value)
+
+        composeExtension.setContent {
+            EnclaveTheme {
+                LibraryDocumentViewerContent(state = state, callbacks = LibraryDocumentViewerCallbacks())
+            }
+        }
+
+        composeExtension.onNodeWithText("Quarterly.docx").assertIsDisplayed()
+        composeExtension.onNodeWithText("This document type cannot be opened here.").assertDoesNotExist()
+        assertTrue(harness.officeRenderPort.requests.single().bytes.contentEquals(docxBytes))
     }
 
     @Test
     fun unloadableDocumentShowsNamedErrorState() {
-        pdfRenderPort.returnsNull = true
-        uploadPort.localFiles["file:///broken.pdf"] = byteArrayOf(1, 2, 3)
-        itemPort.seed(
+        harness.pdfRenderPort.returnsNull = true
+        harness.uploadPort.localFiles["file:///broken.pdf"] = byteArrayOf(1, 2, 3)
+        harness.itemPort.seed(
             LibraryItem(
                 id = "pdf-broken",
                 title = "Broken.pdf",
