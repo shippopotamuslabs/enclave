@@ -33,7 +33,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -137,6 +143,10 @@ class TurnSession internal constructor(
     private val dropped = CopyOnWriteArrayList<TurnPhaseTransition.Dropped>()
 
     @Volatile private var fenced = false
+    private val publisher =
+        TurnSnapshotPublisher(mutex, hooks.publishCoalescer, { fenced }, projector::projectAll) {
+            snapshotPort.publish(key, it)
+        }
     internal val steerView = TurnSessionSteerView(mutex, hooks.steering, phasesByMessage, projector) { fenced }
 
     /** Every dropped event, in order. */
@@ -163,6 +173,7 @@ class TurnSession internal constructor(
      */
     internal fun fence() {
         fenced = true
+        publisher.cancelJobOnly()
         phasesByMessage.entries.forEach { (messageId, phase) ->
             if (phase is TurnPhase.Active) {
                 phasesByMessage.replace(messageId, phase, TurnPhase.Terminal(TurnOutcome.Cancelled))
@@ -183,7 +194,7 @@ class TurnSession internal constructor(
             accumulatorManager.toMessagesState().messages.keys.forEach { messageId ->
                 phasesByMessage.putIfAbsent(messageId, TurnPhase.Active(TurnStage.LOADING))
             }
-            hooks.steering.adoptPending(key.assistantMessageId); publishLocked()
+            hooks.steering.adoptPending(key.assistantMessageId); publisher.publishLocked()
         }
     }
 
@@ -215,7 +226,7 @@ class TurnSession internal constructor(
         val messageId = accumulatorManager.messageIdForModelType(state.modelType)
         if (messageId == null) {
             recordDropLocked(unroutableDrop(event))
-            publishLocked()
+            publisher.publishLocked()
             return null
         }
         return messageId
@@ -235,13 +246,6 @@ class TurnSession internal constructor(
         recordDropLocked(TurnPhaseTransition.Dropped(phase, event, TurnPhaseDropReason.TERMINAL_PHASE))
         return true
     }
-
-    private fun unroutableDrop(event: TurnPhaseEvent): TurnPhaseTransition.Dropped =
-        TurnPhaseTransition.Dropped(
-            phase = TurnPhase.Active(TurnStage.LOADING),
-            event = event,
-            reason = TurnPhaseDropReason.UNKNOWN_MESSAGE,
-        )
 
     /** Offers one phase event for [messageId]. Terminal events settle and persist through this session. */
     suspend fun offer(
@@ -288,14 +292,7 @@ class TurnSession internal constructor(
     // Cancellation is rethrown by the inner catch, then captured here so the settle still runs.
     private suspend fun captureDriverError(block: suspend TurnSession.() -> Unit): Throwable? =
         try {
-            try {
-                block(this)
-                null
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                error
-            }
+            publisher.captureError { block(this) }
         } catch (error: CancellationException) {
             error
         }
@@ -367,7 +364,7 @@ class TurnSession internal constructor(
                     is TurnPhase.Active ->
                         if (known) {
                             phasesByMessage[messageId] = transition.phase
-                            publishLocked()
+                            publisher.publishLocked()
                             emptyList()
                         } else {
                             recordDropLocked(
@@ -455,7 +452,7 @@ class TurnSession internal constructor(
         // settle must not overwrite them or publish after eviction.
         if (fenced) return emptyList()
         commitOutcomesLocked(candidateOutcomes, candidateCurrents, persistError)
-        publishLocked()
+        publisher.publishLocked()
         // Post-persist parity runs after the mutex releases (see
         // runParityAfterLock); hand the committed payload to the caller.
         return if (persistError == null && payload.isNotEmpty() && !fenced) payload else emptyList()
@@ -520,9 +517,86 @@ class TurnSession internal constructor(
         hooks.onDropped(droppedEvent)
     }
 
-    private suspend fun publishLocked() {
-        val snapshot = projector.projectAll()
-        if (!fenced && hooks.publishCoalescer.tryClaim(snapshot)) snapshotPort.publish(key, snapshot)
+}
+
+private fun unroutableDrop(event: TurnPhaseEvent): TurnPhaseTransition.Dropped =
+    TurnPhaseTransition.Dropped(
+        phase = TurnPhase.Active(TurnStage.LOADING),
+        event = event,
+        reason = TurnPhaseDropReason.UNKNOWN_MESSAGE,
+    )
+
+private class TurnSnapshotPublisher(
+    private val mutex: Mutex,
+    private val coalescer: TurnPublishCoalescer,
+    private val isFenced: () -> Boolean,
+    private val projectSnapshot: () -> AccumulatedMessages,
+    private val publishSnapshot: suspend (AccumulatedMessages) -> Unit,
+) {
+    @Volatile private var job: Job? = null
+    private var activeScope: CoroutineScope? = null
+
+    suspend fun publishLocked() {
+        val snapshot = projectSnapshot()
+        if (isFenced()) {
+            cancel()
+            return
+        }
+        if (coalescer.tryClaim(snapshot)) {
+            cancel()
+            publishSnapshot(snapshot)
+        } else {
+            schedule()
+        }
+    }
+
+    suspend fun captureError(block: suspend () -> Unit): Throwable? =
+        coroutineScope {
+            activeScope = this
+            try {
+                block()
+                null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                error
+            } finally {
+                activeScope = null
+                cancel()
+            }
+        }
+
+    fun schedule() {
+        val scope = activeScope ?: return
+        if (job?.isActive == true) return
+        val delayMs = coalescer.remainingWindowMs()
+        job =
+            scope.launch {
+                delay(delayMs)
+                flushPending()
+            }
+    }
+
+    fun cancelJobOnly() {
+        job?.cancel()
+        job = null
+    }
+
+    fun cancel() {
+        cancelJobOnly()
+        coalescer.clearPending()
+    }
+
+    private suspend fun flushPending() {
+        val currentJob = currentCoroutineContext()[Job]
+        mutex.withLock {
+            if (job === currentJob) job = null
+            if (isFenced()) return@withLock
+            val snapshot = projectSnapshot()
+            if (coalescer.claimTrailingFlush(snapshot)) {
+                publishSnapshot(snapshot)
+            }
+        }
     }
 }
 
@@ -583,15 +657,17 @@ private fun AccumulatedMessages.structuralSignature(): List<MessageStructuralSig
  * - the window has elapsed;
  * - the snapshot's structural signature differs from the last published
  *   one, so visible state (tool calls, media, telemetry, sources and their
- *   extracted flags, stage) never waits for the next generation event. Pure text growth inside the window still
- *   coalesces: dropped intermediates lose nothing because publishes are
- *   whole-value replaces and the terminal carries final state.
+ *   extracted flags, stage) never waits for the next generation event. Pure
+ *   text growth inside the window defers to a trailing-edge flush;
+ *   structural and terminal publishes cancel any pending flush and publish
+ *   immediately.
  */
 internal class TurnPublishCoalescer(
     private val clock: Clock,
 ) {
     private var lastPublishMs: Long? = null
     private var lastPublishedSignature: List<MessageStructuralSignature>? = null
+    private var hasPendingDeferred: Boolean = false
 
     fun tryClaim(snapshot: AccumulatedMessages): Boolean {
         val nowMs = clock.currentTimeMillis()
@@ -606,8 +682,29 @@ internal class TurnPublishCoalescer(
         if (allowed) {
             lastPublishMs = nowMs
             lastPublishedSignature = signature
+            hasPendingDeferred = false
+        } else {
+            hasPendingDeferred = true
         }
         return allowed
+    }
+
+    fun remainingWindowMs(): Long {
+        val lastMs = lastPublishMs ?: return 0L
+        val elapsed = clock.currentTimeMillis() - lastMs
+        return if (elapsed < 0L) 0L else (SNAPSHOT_COALESCE_WINDOW_MS - elapsed).coerceAtLeast(0L)
+    }
+
+    fun claimTrailingFlush(snapshot: AccumulatedMessages): Boolean {
+        if (!hasPendingDeferred) return false
+        lastPublishMs = clock.currentTimeMillis()
+        lastPublishedSignature = snapshot.structuralSignature()
+        hasPendingDeferred = false
+        return true
+    }
+
+    fun clearPending() {
+        hasPendingDeferred = false
     }
 }
 

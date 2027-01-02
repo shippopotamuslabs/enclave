@@ -18,10 +18,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * for the window. Publishes are whole-value replaces, so dropped
  * intermediates lose no state.
  *
- * Edge semantics differ per pipeline stage by design: this stage is
- * leading-plus-trailing; `TurnSession` publishing is drop-inside-window
- * (with a structural bypass). The shared window itself lives in
- * [SNAPSHOT_COALESCE_WINDOW_MS].
+ * Both this stage and `TurnSession` publishing use leading-plus-trailing
+ * coalescing; `TurnSession` also bypasses the window for structural changes.
+ * The shared window itself lives in [SNAPSHOT_COALESCE_WINDOW_MS].
  */
 internal fun Flow<AccumulatedMessages?>.throttleNonTerminalSnapshotEmissions(
     windowMs: Long = SNAPSHOT_COALESCE_WINDOW_MS,

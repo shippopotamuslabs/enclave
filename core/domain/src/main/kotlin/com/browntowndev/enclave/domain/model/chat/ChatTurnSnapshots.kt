@@ -62,11 +62,12 @@ fun AccumulatedMessages?.isTerminalSnapshot(): Boolean =
  * snapshot/text stage of the chat streaming pipeline.
  *
  * Each stage may add up to one window of delay, so the end-to-end budget
- * stacks across stages: `TurnSession` drops non-terminal publishes inside
- * the window, the session interactor throttle collapses to the latest
- * value per window, and the markdown feeder appends at most once per
- * window. Snapshot stages bypass the window for terminal snapshots, so
- * turn completion never waits out the stacked budget. Tune the total
- * latency here only; per-stage windows must not drift apart.
+ * stacks across stages: `TurnSession` coalesces non-terminal publishes inside
+ * the window with a trailing-edge flush (bypassing for structural changes),
+ * the session interactor throttle collapses to the latest value per window,
+ * and the markdown feeder appends at most once per window. Snapshot stages
+ * bypass the window for terminal snapshots, so turn completion never waits
+ * out the stacked budget. Tune the total latency here only; per-stage windows
+ * must not drift apart.
  */
 const val SNAPSHOT_COALESCE_WINDOW_MS: Long = 50L

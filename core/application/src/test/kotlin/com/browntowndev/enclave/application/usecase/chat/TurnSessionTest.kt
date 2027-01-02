@@ -40,6 +40,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -1123,6 +1124,167 @@ class TurnSessionTest {
         // The window restarts from the stepped-back time.
         assertFalse(coalescer.tryClaim(snapshot))
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `deferred text snapshot flushes on trailing edge after stream pauses`() =
+        runTest {
+            val clock = TestClock()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val pauseGate = CompletableDeferred<Unit>()
+            val session =
+                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
+            session.start()
+            // Start snapshot published at t=0.
+            assertEquals(1, snapshotPort.publishes.size)
+
+            val job =
+                async {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
+                        // Stage advance LOADING -> GENERATING is structural, publishes immediately.
+                        assertEquals(2, snapshotPort.publishes.size)
+                        applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
+                        applyGenerationState(
+                            MessageGenerationState.GeneratingText(" the file now.", ModelType.DEFAULT),
+                        )
+                        pauseGate.await()
+                        applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+                    }
+                }
+            runCurrent()
+
+            // Before window expires, only the leading-edge snapshot has published.
+            assertEquals(2, snapshotPort.publishes.size)
+            assertEquals(
+                "Setting",
+                snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
+            )
+
+            // Advancing virtual time past the coalesce window flushes the deferred tail.
+            advanceTimeBy(SNAPSHOT_COALESCE_WINDOW_MS)
+            runCurrent()
+
+            assertEquals(3, snapshotPort.publishes.size)
+            assertEquals(
+                "Setting up the file now.",
+                snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
+            )
+
+            pauseGate.complete(Unit)
+            job.await()
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `structural bypass cancels pending trailing flush`() =
+        runTest {
+            val clock = TestClock()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val pauseGate = CompletableDeferred<Unit>()
+            val session =
+                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
+            session.start()
+
+            val job =
+                async {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
+                        applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
+                        // Tool call is structural: publishes immediately and cancels the trailing flush.
+                        applyGenerationState(
+                            MessageGenerationState.ToolCallsStarted(
+                                calls =
+                                    listOf(
+                                        AgentToolCall(
+                                            callId = "c1",
+                                            name = "web_search",
+                                            argumentsJson = """{"query":"witcher"}""",
+                                        ),
+                                    ),
+                                modelType = ModelType.DEFAULT,
+                            ),
+                        )
+                        pauseGate.await()
+                        applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+                    }
+                }
+            runCurrent()
+
+            assertEquals(3, snapshotPort.publishes.size)
+            assertEquals(
+                "Setting up",
+                snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
+            )
+
+            advanceTimeBy(SNAPSHOT_COALESCE_WINDOW_MS)
+            runCurrent()
+
+            // No duplicate trailing publish after the structural publish already carried the text.
+            assertEquals(3, snapshotPort.publishes.size)
+
+            pauseGate.complete(Unit)
+            job.await()
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `terminal publish cancels pending trailing flush`() =
+        runTest {
+            val clock = TestClock()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val session =
+                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
+            session.start()
+
+            session.execute {
+                applyGenerationState(MessageGenerationState.GeneratingText("hel", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.GeneratingText("lo", ModelType.DEFAULT))
+                applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+            }
+
+            assertEquals(3, snapshotPort.publishes.size)
+            val terminal = snapshotPort.publishes.last().second.messages.getValue(assistantMessageId)
+            assertTrue(terminal.isComplete)
+            assertEquals("hello", terminal.content)
+
+            advanceTimeBy(SNAPSHOT_COALESCE_WINDOW_MS)
+            runCurrent()
+
+            assertEquals(3, snapshotPort.publishes.size)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `fence cancels pending trailing flush`() =
+        runTest {
+            val clock = TestClock()
+            val snapshotPort = FakeActiveChatTurnSnapshotPort()
+            val pauseGate = CompletableDeferred<Unit>()
+            val session =
+                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
+            session.start()
+
+            val job =
+                async {
+                    session.execute {
+                        applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
+                        applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
+                        pauseGate.await()
+                    }
+                }
+            runCurrent()
+            assertEquals(2, snapshotPort.publishes.size)
+
+            session.fence()
+            advanceTimeBy(SNAPSHOT_COALESCE_WINDOW_MS)
+            runCurrent()
+
+            assertEquals(2, snapshotPort.publishes.size)
+
+            pauseGate.complete(Unit)
+            job.await()
+        }
 
     private fun session(
         chatPort: FakeChatPort,
