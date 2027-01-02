@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
@@ -175,6 +176,91 @@ class CacSessionPortImplTest {
 
             assertTrue(server.requests.all { it.url == "https://daemon.example.com/mcp" })
             assertTrue(server.requests.all { it.authorization == "Bearer $CAC_TEST_PASSWORD" })
+        }
+
+    @Test
+    fun `listSessionCheckpoints sends filters and decodes checkpoint summaries`() =
+        runTest {
+            configureValidEndpoint()
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(
+                requestId = 2,
+                text =
+                    """
+                    [
+                      {
+                        "checkpoint_id": "chk-1",
+                        "session_id": "session-1",
+                        "environment": "stratum",
+                        "repo": "shippopotamuslabs/enclave",
+                        "branch": "feat/checkpoints",
+                        "head_commit": "abc1234",
+                        "title": "Checkpoint work",
+                        "taken_at": "2027-01-01T10:00:00Z",
+                        "last_activity_at": "2027-01-01T10:05:00Z",
+                        "expires_at": "2027-01-31T10:00:00Z",
+                        "dirty_at_capture": true
+                      }
+                    ]
+                    """.trimIndent(),
+            )
+
+            val list = port.listSessionCheckpoints(environment = "stratum", branch = "feat/checkpoints")
+
+            assertEquals(1, list.size)
+            assertEquals("chk-1", list[0].checkpointId)
+            assertEquals("feat/checkpoints", list[0].branch)
+            assertEquals("abc1234", list[0].headCommit)
+            assertEquals(true, list[0].dirtyAtCapture)
+            val body = server.requests[2].body
+            assertTrue(body.contains("checkpoint.list"))
+            assertTrue(body.contains("stratum"))
+            assertTrue(body.contains("feat/checkpoints"))
+        }
+
+    @Test
+    fun `createSession forwards branch and checkpoint_id and maps structured checkpoint errors`() =
+        runTest {
+            configureValidEndpoint()
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(
+                requestId = 2,
+                text =
+                    """{"ok":false,"code":"checkpoint_expired","error":"expired","checkpoint_id":"chk-old","expires_at":"2027-01-01T00:00:00Z"}""",
+                isError = true,
+            )
+
+            var expired: CacRemoteException.CheckpointExpired? = null
+            try {
+                port.createSession(
+                    CacCreateSessionRequest(
+                        environment = "stratum",
+                        project = "enclave",
+                        branch = "main",
+                        checkpointId = "chk-old",
+                    ),
+                )
+            } catch (error: CacRemoteException.CheckpointExpired) {
+                expired = error
+            }
+            assertEquals("chk-old", expired?.checkpointId)
+            assertEquals("2027-01-01T00:00:00Z", expired?.expiresAt)
+            assertTrue(server.requests[2].body.contains("checkpoint_id"))
+            assertTrue(server.requests[2].body.contains("branch"))
+
+            server.enqueueToolText(
+                requestId = 3,
+                text = """{"ok":false,"code":"checkpoint_restore_failed","error":"fork failed","checkpoint_id":"chk-bad"}""",
+                isError = true,
+            )
+            var restoreFailed: CacRemoteException.CheckpointRestoreFailed? = null
+            try {
+                port.createSession(CacCreateSessionRequest(environment = "stratum", checkpointId = "chk-bad"))
+            } catch (error: CacRemoteException.CheckpointRestoreFailed) {
+                restoreFailed = error
+            }
+            assertEquals("chk-bad", restoreFailed?.checkpointId)
+            assertEquals("fork failed", restoreFailed?.detail)
         }
 
     private fun configureValidEndpoint() {

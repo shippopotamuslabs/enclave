@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsPar
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
 import com.browntowndev.enclave.domain.model.inference.ListLibraryDocumentsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
+import com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams
 import com.browntowndev.enclave.domain.model.inference.ManageMemoriesParams
 import com.browntowndev.enclave.domain.model.inference.ProfileAnalysisTools
 import com.browntowndev.enclave.domain.model.inference.ReadContextReferenceParams
@@ -77,6 +78,8 @@ internal class ToolArgumentsCodecDelegate(
             ToolDefinition.EDIT_FILE.name -> json.decodeFromString<EditFileParamsDto>(normalized).toDomain()
             ToolDefinition.LIST_CODING_ENVIRONMENTS.name ->
                 json.decodeFromString<ListCodingEnvironmentsParamsDto>(normalized).toDomain()
+            ToolDefinition.LIST_SESSION_CHECKPOINTS.name ->
+                json.decodeFromString<ListSessionCheckpointsParamsDto>(normalized).toDomain()
             else -> decodeRemainingCodingTools(toolName, normalized)
         }
 
@@ -192,6 +195,8 @@ internal class ToolArgumentsCodecDelegate(
     fun encodeCodingParams(params: ToolParameters): String =
         when (params) {
             is ListCodingEnvironmentsParams -> json.encodeToString(ListCodingEnvironmentsParamsDto.fromDomain())
+            is ListSessionCheckpointsParams ->
+                json.encodeToString(ListSessionCheckpointsParamsDto.fromDomain(params))
             is ListProcessesParams -> json.encodeToString(ListProcessesParamsDto.fromDomain())
             is ReadProcessLogParams -> json.encodeToString(ReadProcessLogParamsDto.fromDomain(params))
             is KillProcessParams -> json.encodeToString(KillProcessParamsDto.fromDomain(params))

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacFailureInfo
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
@@ -72,6 +73,20 @@ internal fun CacEnvironmentDto.toDomain(): CacEnvironmentInfo =
         checkpointRef =
             (publishedCheckpointRef ?: checkpointRef)
                 ?.takeIf { it.isNotBlank() },
+    )
+
+internal fun CacSessionCheckpointDto.toDomain(): CacSessionCheckpoint =
+    CacSessionCheckpoint(
+        checkpointId = checkpointId,
+        environment = environment,
+        repo = repo,
+        branch = branch,
+        headCommit = headCommit,
+        title = title,
+        takenAt = takenAt,
+        lastActivityAt = lastActivityAt,
+        expiresAt = expiresAt,
+        dirtyAtCapture = dirtyAtCapture,
     )
 
 /**

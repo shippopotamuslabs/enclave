@@ -42,6 +42,10 @@
         {
           "alias": "repo",
           "canonical": "project"
+        },
+        {
+          "alias": "checkpointId",
+          "canonical": "checkpoint_id"
         }
       ],
       "special_values": []
@@ -152,7 +156,16 @@
       "tool_name": "start_coding_session",
       "ordered_fields": [
         "environment",
-        "project"
+        "project",
+        "branch",
+        "checkpoint_id"
+      ]
+    },
+    {
+      "tool_name": "list_session_checkpoints",
+      "ordered_fields": [
+        "environment",
+        "branch"
       ]
     },
     {

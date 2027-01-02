@@ -24,6 +24,7 @@ import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
@@ -334,8 +335,11 @@ class CacSessionCoordinator
                         val chatId = chatIdState?.value ?: activeChatIdOwner.ensurePersistedChatId().value
                         startCacSessionUseCase(
                             chatId = chatId,
-                            environment = environment,
-                            project = project.takeIf { it.isNotBlank() },
+                            request =
+                                CacCreateSessionRequest(
+                                    environment = environment,
+                                    project = project.takeIf { it.isNotBlank() },
+                                ),
                         )
                     } catch (error: CancellationException) {
                         throw error

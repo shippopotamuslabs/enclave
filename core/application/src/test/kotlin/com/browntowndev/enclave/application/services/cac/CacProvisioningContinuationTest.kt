@@ -10,6 +10,7 @@ import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.TestClock
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
 import com.browntowndev.enclave.domain.model.chat.ChatId
@@ -69,7 +70,11 @@ class CacProvisioningContinuationTest {
                     pollTimeoutMs = 50L,
                 ) { TEST_NOW }
 
-            val created = lifecycle.createAndBind("chat-1", environment = "stratum", project = "enclave")
+            val created =
+                lifecycle.createAndBind(
+                    "chat-1",
+                    CacCreateSessionRequest(environment = "stratum", project = "enclave"),
+                )
 
             assertEquals(CacSessionStatus.PROVISIONING, created.status)
             assertEquals(CacSessionStatus.PROVISIONING, store.stored("chat-1")!!.status)

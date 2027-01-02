@@ -1,18 +1,21 @@
 package com.browntowndev.enclave.application.port.cac
 
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 
 /**
  * Outbound port for remote coding sessions on the user's CAC daemon
  * (ENC-379/385), implemented in `:core:infrastructure:data` over the MCP
- * client. Methods mirror the daemon's `session.*` tools plus `env.list`;
- * environment authoring tools (`env.setup_*`, `env.set_script`, ...) and
+ * client. Methods mirror the daemon's `session.*` tools plus `env.list`
+ * and `checkpoint.list`; environment authoring tools (`env.setup_*`,
+ * `env.set_script`, ...) and
  * `session.post_message` / `session.set_waiting` are excluded by design.
  *
  * Implementations throw [CacRemoteException] subtypes for transport,
@@ -21,15 +24,15 @@ import com.browntowndev.enclave.domain.model.cac.CacTodoItem
  * [CacRemoteException.InvalidUrl], [CacRemoteException.Unreachable],
  * [CacRemoteException.Unauthorized], [CacRemoteException.NotMcpEndpoint],
  * or [CacRemoteException.TransportIo]; session-scoped methods may also
- * throw [CacRemoteException.SessionGone] and [CacRemoteException.DaemonError].
+ * throw [CacRemoteException.SessionGone] and [CacRemoteException.DaemonError];
+ * [createSession] may also throw [CacRemoteException.CheckpointExpired]
+ * and [CacRemoteException.CheckpointRestoreFailed] when an explicit
+ * checkpoint_id is supplied.
  */
 // ENC-1432 (TooManyFunctions): port contract: the method set is the interface surface external implementers mirror
 @Suppress("TooManyFunctions")
 interface CacSessionPort {
-    suspend fun createSession(
-        environment: String? = null,
-        project: String? = null,
-    ): CacCreatedSession
+    suspend fun createSession(request: CacCreateSessionRequest): CacCreatedSession
 
     suspend fun execute(
         sessionId: String,
@@ -91,4 +94,9 @@ interface CacSessionPort {
     suspend fun stop(sessionId: String)
 
     suspend fun listEnvironments(): List<CacEnvironmentInfo>
+
+    suspend fun listSessionCheckpoints(
+        environment: String? = null,
+        branch: String? = null,
+    ): List<CacSessionCheckpoint>
 }

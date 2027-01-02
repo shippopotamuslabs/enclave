@@ -25,6 +25,19 @@ data class StartCodingSessionParams(
         required = false,
     )
     val project: String? = null,
+    @ToolParam(
+        description =
+            "Optional git branch name to check out on a fresh or branch start for a repo-bound environment.",
+        required = false,
+    )
+    val branch: String? = null,
+    @ToolParam(
+        description =
+            "Optional session checkpoint_id from list_session_checkpoints to restore directly. " +
+                "Never silently falls back to fresh on expiry or restore failure.",
+        required = false,
+    )
+    val checkpoint_id: String? = null,
 ) : ToolParameters
 
 @Serializable
@@ -81,6 +94,20 @@ data class EditFileParams(
 
 @Serializable
 class ListCodingEnvironmentsParams : ToolParameters
+
+@Serializable
+data class ListSessionCheckpointsParams(
+    @ToolParam(
+        description = "Optional environment name to filter checkpoints.",
+        required = false,
+    )
+    val environment: String? = null,
+    @ToolParam(
+        description = "Optional git branch name to filter checkpoints.",
+        required = false,
+    )
+    val branch: String? = null,
+) : ToolParameters
 
 @Serializable
 class ListProcessesParams : ToolParameters

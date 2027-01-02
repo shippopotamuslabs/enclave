@@ -17,6 +17,7 @@ import com.browntowndev.enclave.domain.model.inference.ListCodingEnvironmentsPar
 import com.browntowndev.enclave.domain.model.inference.ListConversationsParams
 import com.browntowndev.enclave.domain.model.inference.ListLibraryDocumentsParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
+import com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams
 import com.browntowndev.enclave.domain.model.inference.ManageMemoriesParams
 import com.browntowndev.enclave.domain.model.inference.MemoryAction
 import com.browntowndev.enclave.domain.model.inference.ReadContextReferenceParams
@@ -436,12 +437,25 @@ internal data class ReadFindingsParamsDto(
 internal data class StartCodingSessionParamsDto(
     val environment: String? = null,
     val project: String? = null,
+    val branch: String? = null,
+    val checkpoint_id: String? = null,
 ) {
-    fun toDomain(): StartCodingSessionParams = StartCodingSessionParams(environment = environment, project = project)
+    fun toDomain(): StartCodingSessionParams =
+        StartCodingSessionParams(
+            environment = environment,
+            project = project,
+            branch = branch,
+            checkpoint_id = checkpoint_id,
+        )
 
     companion object {
         fun fromDomain(params: StartCodingSessionParams): StartCodingSessionParamsDto =
-            StartCodingSessionParamsDto(environment = params.environment, project = params.project)
+            StartCodingSessionParamsDto(
+                environment = params.environment,
+                project = params.project,
+                branch = params.branch,
+                checkpoint_id = params.checkpoint_id,
+            )
     }
 }
 
@@ -505,6 +519,20 @@ internal class ListCodingEnvironmentsParamsDto {
 
     companion object {
         fun fromDomain(): ListCodingEnvironmentsParamsDto = ListCodingEnvironmentsParamsDto()
+    }
+}
+
+@Serializable
+internal data class ListSessionCheckpointsParamsDto(
+    val environment: String? = null,
+    val branch: String? = null,
+) {
+    fun toDomain(): ListSessionCheckpointsParams =
+        ListSessionCheckpointsParams(environment = environment, branch = branch)
+
+    companion object {
+        fun fromDomain(params: ListSessionCheckpointsParams): ListSessionCheckpointsParamsDto =
+            ListSessionCheckpointsParamsDto(environment = params.environment, branch = params.branch)
     }
 }
 

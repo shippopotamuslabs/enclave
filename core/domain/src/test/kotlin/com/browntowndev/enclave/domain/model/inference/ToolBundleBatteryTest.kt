@@ -43,9 +43,10 @@ class ToolBundleBatteryTest {
     @Test
     fun `coding family always bundles list_coding_environments and run_command with start_coding_session`() {
         val expanded = ToolDefinition.expandFamiliesAndPrerequisites(listOf(ToolDefinition.START_CODING_SESSION.name))
-        assertEquals(12, ToolDefinition.CODING_TOOL_NAME_SET.size)
+        assertEquals(13, ToolDefinition.CODING_TOOL_NAME_SET.size)
         assertEquals(ToolDefinition.CODING_TOOL_NAME_SET, expanded.toSet())
         assertTrue(ToolDefinition.LIST_CODING_ENVIRONMENTS.name in expanded)
+        assertTrue(ToolDefinition.LIST_SESSION_CHECKPOINTS.name in expanded)
         assertTrue(ToolDefinition.RUN_COMMAND.name in expanded)
     }
 

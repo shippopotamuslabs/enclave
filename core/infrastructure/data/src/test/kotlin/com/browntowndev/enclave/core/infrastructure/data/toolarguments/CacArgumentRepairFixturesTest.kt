@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.toolarguments
 
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
@@ -38,8 +39,18 @@ class CacArgumentRepairFixturesTest {
         listOf(
             Fixture(
                 ToolDefinition.START_CODING_SESSION.name,
-                """{"env":"stratum","repo":"enclave"}""",
-                StartCodingSessionParams(environment = "stratum", project = "enclave"),
+                """{"env":"stratum","repo":"enclave","branch":"feat/a","checkpointId":"chk-1"}""",
+                StartCodingSessionParams(
+                    environment = "stratum",
+                    project = "enclave",
+                    branch = "feat/a",
+                    checkpoint_id = "chk-1",
+                ),
+            ),
+            Fixture(
+                ToolDefinition.LIST_SESSION_CHECKPOINTS.name,
+                """{"environment":"stratum","branch":"feat/a"}""",
+                ListSessionCheckpointsParams(environment = "stratum", branch = "feat/a"),
             ),
             Fixture(
                 ToolDefinition.RUN_COMMAND.name,

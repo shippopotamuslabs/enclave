@@ -185,6 +185,7 @@ data class ToolDefinition(
         val X_MENTION_SEARCH = XMediaToolDefinitions.X_MENTION_SEARCH
         val START_CODING_SESSION = CodingToolDefinitions.START_CODING_SESSION
         val LIST_CODING_ENVIRONMENTS = CodingToolDefinitions.LIST_CODING_ENVIRONMENTS
+        val LIST_SESSION_CHECKPOINTS = CodingToolDefinitions.LIST_SESSION_CHECKPOINTS
         val RUN_COMMAND = CodingToolDefinitions.RUN_COMMAND
         val READ_FILE = CodingToolDefinitions.READ_FILE
         val WRITE_FILE = CodingToolDefinitions.WRITE_FILE

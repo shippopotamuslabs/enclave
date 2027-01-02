@@ -12,6 +12,7 @@ import com.browntowndev.enclave.domain.model.cac.CacToolOutcome
 import com.browntowndev.enclave.domain.model.cac.CacToolSoftFailure
 import com.browntowndev.enclave.domain.model.cac.cacSoftFailureFor
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
+import com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
@@ -28,6 +29,19 @@ internal class CacCommandToolHandlers(
                 environments = cacSessionPort.listEnvironments(),
                 defaultEnvironment = defaults.defaultEnvironment,
                 defaultProject = defaults.defaultProject,
+            )
+        } catch (error: CacRemoteException) {
+            CacToolOutcome.SoftFailure(cacSoftFailureFor(error))
+        }
+
+    internal suspend fun listSessionCheckpointsOutcome(params: ListSessionCheckpointsParams): CacToolOutcome =
+        try {
+            CacToolOutcome.CheckpointList(
+                checkpoints =
+                    cacSessionPort.listSessionCheckpoints(
+                        environment = params.environment?.takeIf { it.isNotBlank() },
+                        branch = params.branch?.takeIf { it.isNotBlank() },
+                    ),
             )
         } catch (error: CacRemoteException) {
             CacToolOutcome.SoftFailure(cacSoftFailureFor(error))

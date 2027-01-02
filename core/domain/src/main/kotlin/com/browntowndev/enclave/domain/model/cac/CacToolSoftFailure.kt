@@ -51,6 +51,16 @@ enum class CacToolErrorCode(
         "cac_invalid_configuration",
         "Remote coding could not start. Tell the user to try again later.",
     ),
+    CHECKPOINT_EXPIRED(
+        "checkpoint_expired",
+        "The requested session checkpoint has expired. Do not silently start a fresh session; " +
+            "tell the user the expiry date and ask how to proceed.",
+    ),
+    CHECKPOINT_RESTORE_FAILED(
+        "checkpoint_restore_failed",
+        "The requested session checkpoint could not be restored. Do not silently start a fresh " +
+            "session; report the error to the user.",
+    ),
 }
 
 /** A model-facing soft failure for a coding tool call: [code] plus [message]. */
@@ -74,6 +84,13 @@ fun cacSoftFailureFor(error: CacRemoteException): CacToolSoftFailure =
             )
         is CacRemoteException.DaemonError ->
             CacToolSoftFailure(CacToolErrorCode.CODING_DAEMON_ERROR, error.errorMessage)
+        is CacRemoteException.CheckpointExpired -> checkpointExpiredSoftFailure(error)
+        is CacRemoteException.CheckpointRestoreFailed ->
+            CacToolSoftFailure(
+                CacToolErrorCode.CHECKPOINT_RESTORE_FAILED,
+                error.detail?.takeIf { it.isNotBlank() }
+                    ?: CacToolErrorCode.CHECKPOINT_RESTORE_FAILED.defaultMessage,
+            )
         CacRemoteException.Unauthorized -> CacToolSoftFailure(CacToolErrorCode.CAC_UNAUTHORIZED)
         is CacRemoteException.Unreachable -> CacToolSoftFailure(CacToolErrorCode.CAC_UNREACHABLE)
         is CacRemoteException.TransportIo ->
@@ -86,3 +103,16 @@ fun cacSoftFailureFor(error: CacRemoteException): CacToolSoftFailure =
         CacRemoteException.NotMcpEndpoint -> CacToolSoftFailure(CacToolErrorCode.CAC_INVALID_CONFIGURATION)
         CacRemoteException.NotConfigured -> CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED)
     }
+
+private fun checkpointExpiredSoftFailure(error: CacRemoteException.CheckpointExpired): CacToolSoftFailure {
+    val base =
+        error.detail?.takeIf { it.isNotBlank() }
+            ?: CacToolErrorCode.CHECKPOINT_EXPIRED.defaultMessage
+    val msg =
+        if (!error.expiresAt.isNullOrBlank() && !base.contains(error.expiresAt)) {
+            "$base (expired: ${error.expiresAt})"
+        } else {
+            base
+        }
+    return CacToolSoftFailure(CacToolErrorCode.CHECKPOINT_EXPIRED, msg)
+}

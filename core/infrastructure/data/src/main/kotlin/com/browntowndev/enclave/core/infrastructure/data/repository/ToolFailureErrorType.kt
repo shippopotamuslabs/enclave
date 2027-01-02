@@ -156,15 +156,19 @@ internal fun providedSearchProxyErrorType(code: String?): OperationErrorType =
 private fun cacSoftFailureErrorType(code: CacToolErrorCode): OperationErrorType =
     when (code) {
         CacToolErrorCode.CAC_UNAUTHORIZED -> OperationErrorType.AUTH_UNAUTHENTICATED
-        CacToolErrorCode.CAC_NOT_CONFIGURED, CacToolErrorCode.NO_ACTIVE_CODING_SESSION ->
-            OperationErrorType.RESOURCE_NOT_FOUND
+        CacToolErrorCode.CAC_NOT_CONFIGURED,
+        CacToolErrorCode.NO_ACTIVE_CODING_SESSION,
+        CacToolErrorCode.CHECKPOINT_EXPIRED,
+        -> OperationErrorType.RESOURCE_NOT_FOUND
         CacToolErrorCode.CAC_UNREACHABLE -> OperationErrorType.NETWORK_OFFLINE
         CacToolErrorCode.INVALID_PATH,
         CacToolErrorCode.INVALID_ARGUMENT,
         CacToolErrorCode.CAC_INVALID_CONFIGURATION,
         -> OperationErrorType.VALIDATION_FAILED
-        CacToolErrorCode.CODING_DAEMON_ERROR, CacToolErrorCode.CODING_SESSION_PROVISIONING ->
-            OperationErrorType.HTTP_5XX
+        CacToolErrorCode.CODING_DAEMON_ERROR,
+        CacToolErrorCode.CODING_SESSION_PROVISIONING,
+        CacToolErrorCode.CHECKPOINT_RESTORE_FAILED,
+        -> OperationErrorType.HTTP_5XX
     }
 
 private fun providedInferenceErrorType(cause: ProvidedInferenceException): OperationErrorType =

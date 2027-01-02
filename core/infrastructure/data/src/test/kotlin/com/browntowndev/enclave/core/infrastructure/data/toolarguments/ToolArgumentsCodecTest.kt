@@ -378,4 +378,29 @@ class ToolArgumentsCodecTest {
         assertTrue(ToolArgumentsCodec.decode(ToolDefinition.CODING_SESSION_STATUS.name, "{}") is CodingSessionStatusParams)
         assertTrue(ToolArgumentsCodec.decode(ToolDefinition.STOP_CODING_SESSION.name, "{}") is StopCodingSessionParams)
     }
+
+    @Test
+    fun `round-trip checkpoint list and start branch or checkpoint_id params`() {
+        val start =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.START_CODING_SESSION.name,
+                """{"environment":"stratum","project":"enclave","branch":"feat/a","checkpoint_id":"chk-9"}""",
+            ) as StartCodingSessionParams
+        assertEquals("feat/a", start.branch)
+        assertEquals("chk-9", start.checkpoint_id)
+        val encodedStart = ToolArgumentsCodec.encode(start)
+        assertTrue(encodedStart.contains("\"branch\":\"feat/a\""))
+        assertTrue(encodedStart.contains("\"checkpoint_id\":\"chk-9\""))
+
+        val list =
+            ToolArgumentsCodec.decode(
+                ToolDefinition.LIST_SESSION_CHECKPOINTS.name,
+                """{"environment":"stratum","branch":"feat/a"}""",
+            ) as com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams
+        assertEquals("stratum", list.environment)
+        assertEquals("feat/a", list.branch)
+        val encodedList = ToolArgumentsCodec.encode(list)
+        assertTrue(encodedList.contains("\"environment\":\"stratum\""))
+        assertTrue(encodedList.contains("\"branch\":\"feat/a\""))
+    }
 }

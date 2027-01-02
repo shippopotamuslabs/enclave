@@ -43,4 +43,22 @@ sealed class CacRemoteException(
     class DaemonError(
         val errorMessage: String,
     ) : CacRemoteException(errorMessage)
+
+    /** An explicit `checkpoint_id` passed to `session.create` has expired (CAC-120 / ENC-1493). */
+    class CheckpointExpired(
+        val checkpointId: String? = null,
+        val expiresAt: String? = null,
+        val detail: String? = null,
+    ) : CacRemoteException(
+            detail ?: buildString {
+                append("Session checkpoint expired")
+                if (!expiresAt.isNullOrBlank()) append(" on $expiresAt")
+            },
+        )
+
+    /** An explicit `checkpoint_id` passed to `session.create` failed to restore (CAC-120 / ENC-1493). */
+    class CheckpointRestoreFailed(
+        val checkpointId: String? = null,
+        val detail: String? = null,
+    ) : CacRemoteException(detail ?: "Session checkpoint restore failed")
 }

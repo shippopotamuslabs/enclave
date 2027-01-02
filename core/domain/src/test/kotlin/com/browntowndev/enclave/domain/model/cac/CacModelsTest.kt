@@ -36,8 +36,9 @@ class CacModelsTest {
     }
 
     @Test
-    fun `session-independent policy allows only list_coding_environments by canonical name`() {
+    fun `session-independent policy allows list_coding_environments and list_session_checkpoints by canonical name`() {
         assertTrue(CacSessionIndependentToolPolicy.isSessionIndependent(ToolDefinition.LIST_CODING_ENVIRONMENTS.name))
+        assertTrue(CacSessionIndependentToolPolicy.isSessionIndependent(ToolDefinition.LIST_SESSION_CHECKPOINTS.name))
         assertFalse(CacSessionIndependentToolPolicy.isSessionIndependent(ToolDefinition.RUN_COMMAND.name))
         assertFalse(CacSessionIndependentToolPolicy.isSessionIndependent(ToolDefinition.START_CODING_SESSION.name))
         assertFalse(CacSessionIndependentToolPolicy.isSessionIndependent("list_coding_environments "))

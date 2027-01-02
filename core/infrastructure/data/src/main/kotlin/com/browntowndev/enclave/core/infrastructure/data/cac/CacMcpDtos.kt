@@ -147,3 +147,29 @@ internal data class CacEnvironmentDto(
     @SerialName("checkpoint_ref") val checkpointRef: String? = null,
     @SerialName("published_checkpoint_ref") val publishedCheckpointRef: String? = null,
 )
+
+/** Wire shape of `checkpoint.list` entries (CAC-120 / ENC-1493). */
+@Serializable
+internal data class CacSessionCheckpointDto(
+    @SerialName("checkpoint_id") val checkpointId: String,
+    @SerialName("session_id") val sessionId: String = "",
+    val environment: String? = null,
+    val repo: String? = null,
+    val branch: String? = null,
+    @SerialName("head_commit") val headCommit: String? = null,
+    val title: String? = null,
+    @SerialName("taken_at") val takenAt: String,
+    @SerialName("last_activity_at") val lastActivityAt: String? = null,
+    @SerialName("expires_at") val expiresAt: String,
+    @SerialName("dirty_at_capture") val dirtyAtCapture: Boolean = false,
+)
+
+/** Structured error payload emitted by daemon `isError` tool results (CAC-120). */
+@Serializable
+internal data class CacStructuredErrorDto(
+    val ok: Boolean = false,
+    val code: String? = null,
+    val error: String? = null,
+    @SerialName("checkpoint_id") val checkpointId: String? = null,
+    @SerialName("expires_at") val expiresAt: String? = null,
+)

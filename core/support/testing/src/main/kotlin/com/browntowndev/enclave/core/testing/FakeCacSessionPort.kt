@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.domain.model.cac.CacCompletionInfo
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
@@ -9,6 +10,7 @@ import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacFailureInfo
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
@@ -18,8 +20,8 @@ import com.browntowndev.enclave.domain.model.cac.CacTodoItem
  * Sessions, files, and processes live in plain maps; unknown session ids
  * fail with [CacRemoteException.SessionGone] like the real daemon.
  */
-// ENC-1436 (TooManyFunctions): Test fake mirrors CacSessionPort method-for-method; splitting scatters the substituted surface.
-@Suppress("TooManyFunctions")
+// ENC-1436 (TooManyFunctions, LargeClass): Test fake mirrors CacSessionPort method-for-method; splitting scatters the substituted surface.
+@Suppress("TooManyFunctions", "LargeClass")
 class FakeCacSessionPort : CacSessionPort {
     private val sessions = linkedMapOf<String, CacSessionState>()
     private val files = linkedMapOf<String, String>()
@@ -71,6 +73,10 @@ class FakeCacSessionPort : CacSessionPort {
     var killProcessFailure: CacRemoteException? = null
     var setTodosFailure: CacRemoteException? = null
     var listEnvironmentsFailure: CacRemoteException? = null
+    var listSessionCheckpointsFailure: CacRemoteException? = null
+    var lastCreateBranch: String? = null
+    var lastCreateCheckpointId: String? = null
+    var checkpoints: List<CacSessionCheckpoint> = emptyList()
 
     private val processLogs = mutableMapOf<String, String>()
 
@@ -102,14 +108,13 @@ class FakeCacSessionPort : CacSessionPort {
     var environments: List<CacEnvironmentInfo> =
         listOf(CacEnvironmentInfo(name = "default", status = CacEnvironmentStatus.PUBLISHED, version = 1))
 
-    override suspend fun createSession(
-        environment: String?,
-        project: String?,
-    ): CacCreatedSession = synchronized(lock) {
+    override suspend fun createSession(request: CacCreateSessionRequest): CacCreatedSession = synchronized(lock) {
         calls += "createSession"
+        lastCreateBranch = request.branch
+        lastCreateCheckpointId = request.checkpointId
         createFailure?.let { throw it }
-        val resolvedEnvironment = environment?.takeIf { it.isNotBlank() } ?: "default"
-        val resolvedProject = project?.takeIf { it.isNotBlank() } ?: "default"
+        val resolvedEnvironment = request.environment?.takeIf { it.isNotBlank() } ?: "default"
+        val resolvedProject = request.project?.takeIf { it.isNotBlank() } ?: "default"
         val sessionId = "fake-session-${nextSessionNumber++}"
         sessions[sessionId] =
             CacSessionState(
@@ -327,6 +332,18 @@ class FakeCacSessionPort : CacSessionPort {
         toolCalls += "listEnvironments"
         listEnvironmentsFailure?.let { throw it }
         environments
+    }
+
+    override suspend fun listSessionCheckpoints(
+        environment: String?,
+        branch: String?,
+    ): List<CacSessionCheckpoint> = synchronized(lock) {
+        toolCalls += "listSessionCheckpoints"
+        listSessionCheckpointsFailure?.let { throw it }
+        checkpoints.filter { ckpt ->
+            (environment.isNullOrBlank() || ckpt.environment == environment) &&
+                (branch.isNullOrBlank() || ckpt.branch == branch)
+        }
     }
 
     // Terminal transitions exit every still-running process so

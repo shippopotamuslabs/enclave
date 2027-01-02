@@ -23,4 +23,15 @@ fun cacDiagnosticCopy(diagnostic: CacConnectionDiagnostic): String =
 
 /** Copy for a CAC transport/configuration failure, via its diagnostic. */
 fun cacRemoteExceptionCopy(error: CacRemoteException): String =
-    cacDiagnosticCopy(error.toConnectionDiagnostic())
+    when (error) {
+        is CacRemoteException.CheckpointExpired ->
+            if (!error.expiresAt.isNullOrBlank()) {
+                "That checkpoint expired on ${error.expiresAt}. Pick another checkpoint or start fresh."
+            } else {
+                "That checkpoint has expired. Pick another checkpoint or start fresh."
+            }
+        is CacRemoteException.CheckpointRestoreFailed ->
+            error.detail?.takeIf { it.isNotBlank() }
+                ?: "Couldn't restore that checkpoint. Try again or start a fresh session."
+        else -> cacDiagnosticCopy(error.toConnectionDiagnostic())
+    }

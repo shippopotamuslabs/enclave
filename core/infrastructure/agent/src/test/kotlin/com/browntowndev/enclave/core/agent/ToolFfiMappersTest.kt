@@ -196,7 +196,7 @@ class ToolFfiMappersTest {
         val specs = ToolCatalogFfiMapper.specsFor(emptyList()).associateBy { it.name }
         val codingNames =
             ToolDefinition.ALL_TOOLS.filter { it.name in CODING_NAMES }.map { it.name }
-        assertEquals(12, codingNames.size)
+        assertEquals(13, codingNames.size)
         codingNames.forEach { name ->
             val spec = specs.getValue(name)
             assertTrue(spec.schemaHint != null || ToolDefinition.fromName(name)!!.schema.required.isEmpty(), "$name hint")
