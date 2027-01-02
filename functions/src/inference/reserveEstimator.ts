@@ -37,8 +37,17 @@ function messageChars(messages: unknown): number {
     }
     let chars = 0;
     for (const message of messages) {
-        if (message && typeof message === 'object' && 'content' in message) {
-            chars += contentChars((message as { content: unknown }).content);
+        if (message && typeof message === 'object') {
+            const record = message as Record<string, unknown>;
+            if ('content' in record) {
+                chars += contentChars(record.content);
+            }
+            if ('tool_calls' in record) {
+                chars += jsonLength(record.tool_calls);
+            }
+            if (typeof record.reasoning_content === 'string') {
+                chars += record.reasoning_content.length;
+            }
         }
     }
     return chars;
