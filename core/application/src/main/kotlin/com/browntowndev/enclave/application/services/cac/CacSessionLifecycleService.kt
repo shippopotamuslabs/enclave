@@ -11,6 +11,7 @@ import com.browntowndev.enclave.application.usecase.cac.IngestCacSessionArtifact
 import com.browntowndev.enclave.domain.model.chat.MessageId
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -117,12 +118,11 @@ class CacSessionLifecycleService
 
         override suspend fun createAndBind(
             chatId: String,
-            environment: String?,
-            project: String?,
+            request: CacCreateSessionRequest,
             livingDocumentContext: LivingDocumentEditContext?,
         ): CacChatBinding {
             val daemonUrl = currentEndpointUrlOrThrow()
-            val created = cacSessionPort.createSession(environment, project)
+            val created = cacSessionPort.createSession(request)
             val now = nowMillis()
             val binding =
                 CacChatBinding(

@@ -14,12 +14,12 @@ class CacCodingToolDefinitionTest {
     private val codingTools = ToolDefinition.CODING_TOOLS
 
     @Test
-    fun `all twelve coding tools are registered in ALL_TOOLS`() {
+    fun `all thirteen coding tools are registered in ALL_TOOLS`() {
         codingTools.forEach { tool ->
             assertEquals(tool, ToolDefinition.ALL_TOOLS.find { it.name == tool.name }, "${tool.name} should be in ALL_TOOLS")
             assertEquals(tool, ToolDefinition.fromName(tool.name), "${tool.name} should resolve by name")
         }
-        assertEquals(12, codingTools.distinctBy { it.name }.size)
+        assertEquals(13, codingTools.distinctBy { it.name }.size)
     }
 
     @Test
@@ -80,6 +80,14 @@ class CacCodingToolDefinitionTest {
         val environmentsProperties =
             Json.parseToJsonElement(ToolDefinition.LIST_CODING_ENVIRONMENTS.parametersJson).jsonObject["properties"]!!.jsonObject
         assertTrue(environmentsProperties.isEmpty(), "list_coding_environments takes no arguments")
+
+        val startProperties =
+            Json.parseToJsonElement(ToolDefinition.START_CODING_SESSION.parametersJson).jsonObject["properties"]!!.jsonObject
+        assertEquals(setOf("environment", "project", "branch", "checkpoint_id"), startProperties.keys)
+
+        val checkpointProperties =
+            Json.parseToJsonElement(ToolDefinition.LIST_SESSION_CHECKPOINTS.parametersJson).jsonObject["properties"]!!.jsonObject
+        assertEquals(setOf("environment", "branch"), checkpointProperties.keys)
     }
 
     @Test
@@ -92,6 +100,7 @@ class CacCodingToolDefinitionTest {
 
         assertEquals("environment", aliasesOf("start_coding_session")["env"])
         assertEquals("project", aliasesOf("start_coding_session")["repo"])
+        assertEquals("checkpoint_id", aliasesOf("start_coding_session")["checkpointId"])
         assertEquals("timeout_ms", aliasesOf("run_command")["timeout"])
         assertEquals("path", aliasesOf("read_file")["file_path"])
         assertEquals("path", aliasesOf("write_file")["file_path"])
@@ -138,7 +147,7 @@ class CacCodingToolDefinitionTest {
     fun `coding tool name set mirrors the ordered family names`() {
         assertEquals(ToolDefinition.CODING_TOOL_NAMES.toSet(), ToolDefinition.CODING_TOOL_NAME_SET)
         assertEquals(ToolDefinition.CODING_TOOL_NAMES, ToolDefinition.CODING_TOOL_NAME_SET.toList())
-        assertEquals(12, ToolDefinition.CODING_TOOL_NAME_SET.size)
+        assertEquals(13, ToolDefinition.CODING_TOOL_NAME_SET.size)
     }
 
     @Test

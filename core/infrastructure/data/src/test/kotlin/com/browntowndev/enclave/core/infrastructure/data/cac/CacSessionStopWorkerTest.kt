@@ -40,57 +40,18 @@ class CacSessionStopWorkerTest {
     private lateinit var lifecycle: ScriptedLifecyclePort
     private val telemetry = FakeTelemetry()
 
-    private class ScriptedLifecyclePort : CacSessionLifecyclePort {
+    private class ScriptedLifecyclePort :
+        CacSessionLifecyclePort by com.browntowndev.enclave.application.port.cac.NoopCacSessionLifecyclePort {
         var nextOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
         var processFailure: Throwable? = null
         var processPendingStopCalls: Int = 0
             private set
-
-        override suspend fun createAndBind(
-            chatId: String,
-            environment: String?,
-            project: String?,
-            livingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext?,
-        ): CacChatBinding = throw CacRemoteException.NotConfigured
-
-        override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding
-
-        override suspend fun completeAndStop(
-            chatId: String,
-            summary: String?,
-        ): com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult =
-            com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult()
-
-        override suspend fun failAndStop(
-            chatId: String,
-            error: String?,
-        ): com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult =
-            com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult()
-
-        override suspend fun stop(chatId: String): com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult =
-            com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult()
-
-        override suspend fun onChatDeleted(chatId: String) = Unit
-
-        override suspend fun stopAllBoundSessions() = Unit
 
         override suspend fun processPendingStop(chatId: String): CacPendingStopOutcome {
             processPendingStopCalls++
             processFailure?.let { throw it }
             return nextOutcome
         }
-
-        override fun observeBinding(chatId: String): Flow<CacChatBinding?> = flowOf(null)
-
-        override suspend fun refreshBindingFromDaemonState(
-            chatId: String,
-            state: CacSessionState,
-        ): CacChatBinding? = null
-
-        override suspend fun recordBindingStatusIfWritable(
-            chatId: String,
-            status: CacSessionStatus,
-        ): CacChatBinding? = null
     }
 
     private inner class LifecycleWorkerFactory(

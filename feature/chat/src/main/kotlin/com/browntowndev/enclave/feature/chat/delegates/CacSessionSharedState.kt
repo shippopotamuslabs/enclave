@@ -26,6 +26,8 @@ internal class CacSessionChooserJobs {
     var envLoadJob: Job? = null
     var repoLoadJob: Job? = null
     var repoConnectJob: Job? = null
+    var branchesLoadJob: Job? = null
+    var checkpointsLoadJob: Job? = null
 
     fun cancelChooserJobs() {
         bindJob?.cancel()
@@ -36,6 +38,14 @@ internal class CacSessionChooserJobs {
         repoLoadJob = null
         repoConnectJob?.cancel()
         repoConnectJob = null
+        cancelDrillDownJobs()
+    }
+
+    fun cancelDrillDownJobs() {
+        branchesLoadJob?.cancel()
+        branchesLoadJob = null
+        checkpointsLoadJob?.cancel()
+        checkpointsLoadJob = null
     }
 
     fun cancelRepoPickerJobs() {

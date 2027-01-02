@@ -26,8 +26,10 @@ import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.feature.chat.CacChooserDrillDownActions
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
+import com.browntowndev.enclave.feature.chat.ChooserDrillDownStepArgs
 import com.browntowndev.enclave.feature.chat.R
 import com.browntowndev.enclave.feature.chat.WorkbenchEnvironmentRowUi
 import com.browntowndev.enclave.feature.chat.filteredByChooserQuery
@@ -46,6 +48,7 @@ internal fun CacSessionChooserContent(
     onRepoPickerContinueClick: () -> Unit = {},
     onManualEnvironmentClick: () -> Unit = {},
     onRetryEnvironmentsLoad: () -> Unit = {},
+    drillDownActions: CacChooserDrillDownActions = CacChooserDrillDownActions(),
 ) {
     val resources = androidx.compose.ui.platform.LocalResources.current
     val browseQuery = (chooser.step as? CacChooserStepUi.Browse)?.searchQuery.orEmpty()
@@ -72,6 +75,19 @@ internal fun CacSessionChooserContent(
             )
             return@Column
         }
+        val detailStep = chooser.step as? CacChooserStepUi.EnvironmentDetail
+        if (detailStep != null) {
+            ChooserEnvironmentDrillDownStep(
+                ChooserDrillDownStepArgs(
+                    chooser = chooser,
+                    detail = detailStep,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onStartClick = onStartClick,
+                    actions = drillDownActions,
+                ),
+            )
+            return@Column
+        }
 
         ChooserBrowseContent(
             chooser = chooser,
@@ -84,7 +100,10 @@ internal fun CacSessionChooserContent(
                     onFromGitHubClick = onFromGitHubClick,
                     onManualEnvironmentClick = onManualEnvironmentClick,
                     onRetryEnvironmentsLoad = onRetryEnvironmentsLoad,
-                    onEnvironmentSelected = onEnvironmentSelected,
+                    onEnvironmentSelected = { envName ->
+                        onEnvironmentSelected(envName)
+                        drillDownActions.onEnvironmentDrillDown(envName)
+                    },
                     onStartClick = onStartClick,
                 ),
         )

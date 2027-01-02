@@ -202,6 +202,15 @@ object ChatViewModelTestSupport {
                     com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase(
                         cacSessionPort,
                     ),
+                listCacEnvironmentBranchesUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentBranchesUseCase(
+                        com.browntowndev.enclave.core.testing
+                            .FakeCacEnvironmentManagementPort(),
+                    ),
+                listCacSessionCheckpointsUseCase =
+                    com.browntowndev.enclave.application.usecase.cac.ListCacSessionCheckpointsUseCase(
+                        cacSessionPort,
+                    ),
                 getGitHubConnectionUseCase = com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase(cacGitHubPort),
                 getCacEnvironmentForApprovalUseCase =
                     com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForApprovalUseCase(

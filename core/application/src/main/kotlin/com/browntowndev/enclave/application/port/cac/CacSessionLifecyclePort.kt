@@ -3,6 +3,7 @@ package com.browntowndev.enclave.application.port.cac
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -33,8 +34,7 @@ import kotlinx.coroutines.flow.flowOf
 interface CacSessionLifecyclePort {
     suspend fun createAndBind(
         chatId: String,
-        environment: String?,
-        project: String?,
+        request: CacCreateSessionRequest,
         livingDocumentContext: LivingDocumentEditContext? = null,
     ): CacChatBinding
 
@@ -100,8 +100,7 @@ interface CacSessionLifecyclePort {
 object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun createAndBind(
         chatId: String,
-        environment: String?,
-        project: String?,
+        request: CacCreateSessionRequest,
         livingDocumentContext: LivingDocumentEditContext?,
     ): CacChatBinding = throw CacRemoteException.NotConfigured
 

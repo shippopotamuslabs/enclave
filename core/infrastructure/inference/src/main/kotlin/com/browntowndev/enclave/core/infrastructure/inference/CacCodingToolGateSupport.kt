@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
@@ -29,16 +30,21 @@ internal fun interceptGatedTool(
 
 /**
  * Parses [argumentsJson] for `start_coding_session`, returning null when the
- * arguments are malformed (ENC-1471): not a JSON object, unparsable, or an
- * `environment`/`project` value that is present but not a non-blank string.
- * Malformed arguments must never fall back to the default environment/project
+ * arguments are malformed (ENC-1471 / ENC-1493): not a JSON object, unparsable,
+ * or an `environment`/`project`/`branch`/`checkpoint_id` value that is present
+ * but not a non-blank string. Malformed arguments must never fall back to defaults
  * silently; the caller soft-fails so the model can retry with valid arguments.
- * Absent or JSON-null fields parse to null (the configured defaults).
+ * Absent or JSON-null fields parse to null.
  */
-internal fun parseStartArgs(argumentsJson: String): Pair<String?, String?>? =
+internal fun parseStartArgs(argumentsJson: String): CacCreateSessionRequest? =
     runCatching {
         val obj = Json.parseToJsonElement(argumentsJson).jsonObject
-        obj.startArgField("environment") to obj.startArgField("project")
+        CacCreateSessionRequest(
+            environment = obj.startArgField("environment"),
+            project = obj.startArgField("project"),
+            branch = obj.startArgField("branch"),
+            checkpointId = obj.startArgField("checkpoint_id"),
+        )
     }.getOrNull()
 
 /** Model-facing failure for malformed start arguments, next to the field knowledge that defines them. */
@@ -46,8 +52,8 @@ internal fun malformedStartArgsFailure(): CacToolSoftFailure =
     CacToolSoftFailure(
         CacToolErrorCode.INVALID_ARGUMENT,
         "Invalid arguments for start_coding_session: expected a JSON object with " +
-            "optional string 'environment' and 'project'. Retry with valid arguments; " +
-            "no session was started.",
+            "optional string 'environment', 'project', 'branch', and 'checkpoint_id'. " +
+            "Retry with valid arguments; no session was started.",
     )
 
 private fun JsonObject.startArgField(name: String): String? {

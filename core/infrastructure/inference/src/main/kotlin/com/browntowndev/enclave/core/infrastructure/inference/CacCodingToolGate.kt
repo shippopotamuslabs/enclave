@@ -33,7 +33,8 @@ import kotlinx.serialization.json.put
  * which pass through so the model (and the executor's lifecycle write-back)
  * can observe and refresh the live session state (ENC-973).
  * Session-independent tools per [CacSessionIndependentToolPolicy]
- * (list_coding_environments, ENC-972) always pass through.
+ * (list_coding_environments, ENC-972, and list_session_checkpoints,
+ * ENC-1493) always pass through.
  * stop_coding_session is handled
  * here too (ENC-395): it requires an active binding but no confirmation --
  * teardown is not the spend-committing act -- records completion via the
@@ -122,13 +123,18 @@ internal class CacCodingToolGate(
             // ENC-1471: malformed arguments soft-fail before any session
             // creation; they must not silently start a session in the
             // default environment/project.
-            val (environment, project) =
+            val parsed =
                 parseStartArgs(call.argumentsJson) ?: return@withLock softFail(malformedStartArgsFailure())
             try {
                 // ENC-1093: a chat with an attached Library document starts its
                 // session as an edit session for that document; the lifecycle
                 // write injects the contract plus state/schema context.
-                val created = lifecycle.createAndBind(chatId.value, environment, project, resolveEditContext(chatId))
+                val created =
+                    lifecycle.createAndBind(
+                        chatId = chatId.value,
+                        request = parsed,
+                        livingDocumentContext = resolveEditContext(chatId),
+                    )
                 Decision.Handled(startResultJson(created))
             } catch (error: CacRemoteException) {
                 DebugLog.w(TAG, "Coding session start failed for chat ${chatId.value}", error)

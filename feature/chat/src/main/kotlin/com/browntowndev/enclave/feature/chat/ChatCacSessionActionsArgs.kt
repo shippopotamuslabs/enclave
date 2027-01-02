@@ -31,6 +31,18 @@ private fun prSheetRowClick(args: ChatCacSessionActionsArgs): (Int) -> Unit =
         )
     }
 
+private fun drillDownActions(args: ChatCacSessionActionsArgs): CacChooserDrillDownActions =
+    CacChooserDrillDownActions(
+        onEnvironmentDrillDown = args.viewModel.cacChooserActions::onCacChooserEnvironmentDrillDown,
+        onDrillDownBack = args.viewModel.cacChooserActions::onCacChooserDrillDownBack,
+        onModeSelected = args.viewModel.cacChooserActions::onCacChooserModeSelected,
+        onBranchSelected = args.viewModel.cacChooserActions::onCacChooserBranchSelected,
+        onCheckpointSelected = args.viewModel.cacChooserActions::onCacChooserCheckpointSelected,
+        onRetryBranchesLoad = args.viewModel.cacChooserActions::onCacChooserRetryBranchesLoad,
+        onRetryCheckpointsLoad = args.viewModel.cacChooserActions::onCacChooserRetryCheckpointsLoad,
+        onRetryRestore = args.viewModel.cacChooserActions::onCacChooserRetryRestore,
+    )
+
 internal fun chatCacSessionActions(
     chatCacSessionActionsArgs: ChatCacSessionActionsArgs,
 ): CacSessionActions {
@@ -80,5 +92,6 @@ internal fun chatCacSessionActions(
             chatCacSessionActionsArgs.viewModel.cacSessionActions.onCacEnvironmentApprovalHandled()
             chatCacSessionActionsArgs.onNavigateToWorkbenchReview(environmentName)
         },
+        drillDownActions = drillDownActions(chatCacSessionActionsArgs),
     )
 }

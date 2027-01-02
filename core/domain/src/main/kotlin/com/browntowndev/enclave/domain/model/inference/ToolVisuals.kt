@@ -158,6 +158,7 @@ object ToolVisuals {
             ToolDefinition.READ_CONTEXT_REFERENCE.name to "Context reference",
             ToolDefinition.START_CODING_SESSION.name to "Coding session",
             ToolDefinition.LIST_CODING_ENVIRONMENTS.name to "Coding environments",
+            ToolDefinition.LIST_SESSION_CHECKPOINTS.name to "Session checkpoints",
             ToolDefinition.RUN_COMMAND.name to "Command",
             ToolDefinition.READ_FILE.name to "File read",
             ToolDefinition.WRITE_FILE.name to "File write",

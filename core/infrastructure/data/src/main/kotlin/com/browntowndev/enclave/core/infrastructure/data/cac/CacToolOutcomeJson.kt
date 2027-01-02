@@ -24,6 +24,7 @@ internal fun CacToolOutcome.toResultJson(): String =
         is CacToolOutcome.FileRead -> fileReadJson()
         is CacToolOutcome.FileWritten -> fileWrittenJson()
         is CacToolOutcome.EnvironmentList -> environmentListJson()
+        is CacToolOutcome.CheckpointList -> checkpointListJson()
         is CacToolOutcome.ProcessList -> processListJson()
         is CacToolOutcome.ProcessLog -> processLogJson()
         is CacToolOutcome.ProcessKilled -> processKilledJson()
@@ -95,5 +96,29 @@ private fun CacToolOutcome.EnvironmentList.environmentListJson(): JsonObject =
                 "owner/repo slug passed directly to start_coding_session. For brand-new work with no repo " +
                 "and no published environment, omit environment and project to start in the default " +
                 "workspace; never invent an environment name.",
+        )
+    }
+
+private fun CacToolOutcome.CheckpointList.checkpointListJson(): JsonObject =
+    buildJsonObject {
+        put(
+            "checkpoints",
+            buildJsonArray {
+                checkpoints.forEach { ckpt ->
+                    add(
+                        buildJsonObject {
+                            put("checkpoint_id", ckpt.checkpointId)
+                            ckpt.environment?.let { put("environment", it) }
+                            ckpt.branch?.let { put("branch", it) }
+                            ckpt.headCommit?.let { put("head_commit", it) }
+                            ckpt.title?.let { put("title", it) }
+                            put("taken_at", ckpt.takenAt)
+                            ckpt.lastActivityAt?.let { put("last_activity_at", it) }
+                            put("expires_at", ckpt.expiresAt)
+                            put("dirty_at_capture", ckpt.dirtyAtCapture)
+                        },
+                    )
+                }
+            },
         )
     }

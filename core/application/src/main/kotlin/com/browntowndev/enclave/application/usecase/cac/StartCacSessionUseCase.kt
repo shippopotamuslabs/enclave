@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.telemetry.decisionTrace
 import com.browntowndev.enclave.application.telemetry.emitDecisionTraceSafely
 import com.browntowndev.enclave.domain.model.cac.CacAccess
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.cac.toCacAccess
@@ -36,8 +37,7 @@ class StartCacSessionUseCase
     ) {
         suspend operator fun invoke(
             chatId: String,
-            environment: String?,
-            project: String?,
+            request: CacCreateSessionRequest,
             livingDocumentContext: LivingDocumentEditContext? = null,
         ): CacChatBinding {
             val entitlementState = entitlementPort.entitlementState.value
@@ -54,6 +54,10 @@ class StartCacSessionUseCase
             if (cacAccess != CacAccess.Live) {
                 throw CacRemoteException.NotConfigured
             }
-            return lifecyclePort.createAndBind(chatId, environment, project, livingDocumentContext)
+            return lifecyclePort.createAndBind(
+                chatId = chatId,
+                request = request,
+                livingDocumentContext = livingDocumentContext,
+            )
         }
     }

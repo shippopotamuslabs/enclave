@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -135,5 +136,11 @@ internal class CacEnvironmentManagementPortImplDelegate(
         val call = dashboardHttp.get("/api/environments/$encodedName")
         if (call is CacDashboardCall.Http && call.code == HTTP_NOT_FOUND) return null
         return decodeCacPayload<DaemonEnvironmentDto>(call.unwrapOrThrow(name))
+    }
+
+    suspend fun fetchEnvironmentBranches(name: String): CacEnvironmentBranchList {
+        val encodedName = encodeDashboardPathSegment(name)
+        val call = dashboardHttp.get("/api/environments/$encodedName/branches")
+        return decodeCacPayload<DaemonEnvironmentBranchListDto>(call.unwrapOrThrow(name)).toDomain()
     }
 }

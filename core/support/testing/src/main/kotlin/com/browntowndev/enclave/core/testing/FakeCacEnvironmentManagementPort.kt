@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -12,6 +13,8 @@ import com.browntowndev.enclave.domain.util.sha256Hex
  * In-memory fake for [CacEnvironmentManagementPort] enforcing SHA-256 script hashing
  * and exact full-revision token verification on approval and publish (ENC-814, ENC-1132).
  */
+// ENC-1494: implements CacEnvironmentManagementPort plus test seeding/inspection helpers.
+@Suppress("TooManyFunctions")
 class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     private val store = FakeCacEnvironmentStore()
     var remoteError: CacRemoteException? = null
@@ -21,6 +24,15 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
 
     /** When positive, [createEnvironment] suspends for this long first (in-flight bind tests). */
     var createEnvironmentDelayMillis: Long = 0
+
+    /** Seeded live branches keyed by environment name (ENC-1494). */
+    val branchesByEnvironment = mutableMapOf<String, CacEnvironmentBranchList>()
+
+    /** When non-null, [listEnvironmentBranches] throws this instead of returning seeded branches. */
+    var listBranchesFailure: CacRemoteException? = null
+
+    /** When positive, [listEnvironmentBranches] suspends for this long first. */
+    var listBranchesDelayMillis: Long = 0
 
     fun computeSpecFor(name: String): CacComputeSpec? = store.computeSpecFor(name)
 
@@ -103,6 +115,18 @@ class FakeCacEnvironmentManagementPort : CacEnvironmentManagementPort {
     override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> {
         remoteError?.let { throw it }
         return store.all()
+    }
+
+    override suspend fun listEnvironmentBranches(name: String): CacEnvironmentBranchList {
+        if (listBranchesDelayMillis > 0) kotlinx.coroutines.delay(listBranchesDelayMillis)
+        listBranchesFailure?.let { throw it }
+        remoteError?.let { throw it }
+        val key = name.trim()
+        return branchesByEnvironment[key]
+            ?: CacEnvironmentBranchList(
+                environment = key,
+                repo = store.get(key)?.repoSlug.orEmpty(),
+            )
     }
 
     private fun revisionBoundTransition(

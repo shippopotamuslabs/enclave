@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -45,12 +46,27 @@ class FakeCacSessionLifecyclePort(
 
     var createAndBindFailure: CacRemoteException? = null
 
+    /** Generic failure thrown before any binding persists (ENC-1494 restore tests). */
+    var createAndBindGenericFailure: Throwable? = null
+
+    /** Failure thrown after the binding persists, mirroring a post-create poll failure (ENC-1494). */
+    var createAndBindLateFailure: Throwable? = null
+
+    var lastCreateRequest: CacCreateSessionRequest? = null
+        private set
+
     /** Outbox placement copied onto bindings from [createAndBind] (ENC-1466); empty by default. */
     var createOutboxDir: String = ""
 
     var createOutboxGuidance: String = ""
 
     var lastLivingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext? = null
+        private set
+
+    var lastBranch: String? = null
+        private set
+
+    var lastCheckpointId: String? = null
         private set
 
     var pendingStopOutcome: CacPendingStopOutcome = CacPendingStopOutcome.Cleared
@@ -65,20 +81,23 @@ class FakeCacSessionLifecyclePort(
 
     override suspend fun createAndBind(
         chatId: String,
-        environment: String?,
-        project: String?,
+        request: CacCreateSessionRequest,
         livingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext?,
     ): CacChatBinding {
         calls += "createAndBind:$chatId"
         lastLivingDocumentContext = livingDocumentContext
+        lastBranch = request.branch
+        lastCheckpointId = request.checkpointId
+        lastCreateRequest = request
         createAndBindFailure?.let { throw it }
+        createAndBindGenericFailure?.let { throw it }
         val binding =
             CacChatBinding(
                 chatId = chatId,
                 sessionId = "fake-session-" + nextSessionNumber++,
                 daemonUrl = "https://daemon.example.com/mcp",
-                environment = environment?.takeIf { it.isNotBlank() } ?: "default",
-                project = project?.takeIf { it.isNotBlank() } ?: "default",
+                environment = request.environment?.takeIf { it.isNotBlank() } ?: "default",
+                project = request.project?.takeIf { it.isNotBlank() } ?: "default",
                 status = CacSessionStatus.RUNNING,
                 createdAtEpochMs = nowEpochMs,
                 updatedAtEpochMs = nowEpochMs,
@@ -87,6 +106,7 @@ class FakeCacSessionLifecyclePort(
                 outboxGuidance = createOutboxGuidance,
             )
         seed(binding)
+        createAndBindLateFailure?.let { throw it }
         return binding
     }
 

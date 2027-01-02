@@ -25,11 +25,13 @@ import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
+import com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
 import com.browntowndev.enclave.domain.model.inference.SetCodingTodosParams
 import com.browntowndev.enclave.domain.model.inference.ToolCallRequest
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolParameters
 import com.browntowndev.enclave.domain.model.inference.WriteFileParams
 import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
@@ -95,10 +97,24 @@ class CacCodingToolExecutor
                 if (cacAccess != CacAccess.Live) {
                     CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_NOT_CONFIGURED))
                 } else if (CacSessionIndependentToolPolicy.isSessionIndependent(request.toolName)) {
-                    // Session-independent tools (ENC-972) bypass the binding
-                    // gate entirely: no binding, provisioning, terminal, or
-                    // pendingStop state can block the listing.
-                    commandHandlers.listEnvironmentsOutcome(settings)
+                    // Session-independent tools (ENC-972, ENC-1493) bypass the
+                    // binding gate entirely: no binding, provisioning,
+                    // terminal, or pendingStop state can block the listing.
+                    when (request.toolName) {
+                        ToolDefinition.LIST_SESSION_CHECKPOINTS.name -> {
+                            val checkpointParams =
+                                params as? ListSessionCheckpointsParams
+                                    ?: throw IllegalStateException(
+                                        "Unsupported session-independent tool parameters for " +
+                                            "${request.toolName}: ${params::class.simpleName}",
+                                    )
+                            commandHandlers.listSessionCheckpointsOutcome(checkpointParams)
+                        }
+                        ToolDefinition.LIST_CODING_ENVIRONMENTS.name ->
+                            commandHandlers.listEnvironmentsOutcome(settings)
+                        else ->
+                            throw IllegalStateException("Unsupported session-independent tool: ${request.toolName}")
+                    }
                 } else {
                     codingOutcome(params, chatId, request.toolName)
                 }

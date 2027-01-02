@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -154,4 +155,20 @@ class ListCacEnvironmentSummariesUseCase
             runEnvironmentCall {
                 CacEnvironmentResult.Success(port.listEnvironments())
             }
+    }
+
+class ListCacEnvironmentBranchesUseCase
+    @Inject
+    constructor(
+        private val port: CacEnvironmentManagementPort,
+    ) {
+        suspend operator fun invoke(name: String): CacEnvironmentResult<CacEnvironmentBranchList> {
+            val normalizedName = name.trim()
+            if (!isValidEnvironmentName(normalizedName)) {
+                return CacEnvironmentResult.InvalidInput
+            }
+            return runEnvironmentCall {
+                CacEnvironmentResult.Success(port.listEnvironmentBranches(normalizedName))
+            }
+        }
     }

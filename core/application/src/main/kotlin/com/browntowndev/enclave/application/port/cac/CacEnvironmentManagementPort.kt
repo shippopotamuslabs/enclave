@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.cac
 
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 
@@ -63,4 +64,10 @@ interface CacEnvironmentManagementPort {
      * drafts (daemon state wins when names match).
      */
     suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary>
+
+    /**
+     * Lists live Git branches for a repo-bound environment via
+     * `GET /api/environments/:name/branches` (CAC-120 / ENC-1494).
+     */
+    suspend fun listEnvironmentBranches(name: String): CacEnvironmentBranchList
 }

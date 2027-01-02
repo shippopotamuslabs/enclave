@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test
 /** Pins the ENC-1197 icon/title taxonomy for every category and the unknown fallback. */
 class ToolVisualsTest {
     @Test
-    fun `every real tool declares visuals and the universe is 32 tools`() {
-        assertEquals(32, ToolDefinition.ALL_TOOLS.size)
+    fun `every real tool declares visuals and the universe is 33 tools`() {
+        assertEquals(33, ToolDefinition.ALL_TOOLS.size)
         ToolDefinition.ALL_TOOLS.forEach { tool ->
             val visual = ToolVisuals.forDefinition(tool)
             assertTrue(visual.title.isNotBlank(), "blank title for ${tool.name}")
@@ -43,7 +43,8 @@ class ToolVisualsTest {
         ToolDefinition.CODING_TOOLS.forEach { tool ->
             assertEquals(ToolIconToken.TERMINAL, ToolVisuals.forToolName(tool.name).icon, tool.name)
         }
-        assertEquals(12, ToolDefinition.CODING_TOOLS.size)
+        assertEquals(13, ToolDefinition.CODING_TOOLS.size)
+        assertEquals("Session checkpoints", ToolVisuals.forToolName("list_session_checkpoints").title)
     }
 
     @Test

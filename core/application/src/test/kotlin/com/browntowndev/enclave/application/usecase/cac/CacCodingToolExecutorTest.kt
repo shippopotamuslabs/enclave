@@ -444,6 +444,58 @@ class CacCodingToolExecutorTest {
         }
 
     @Test
+    fun `list_session_checkpoints runs without a binding and filters results`() =
+        runTest {
+            configure()
+            sessionPort.checkpoints =
+                listOf(
+                    com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint(
+                        checkpointId = "chk-1",
+                        environment = "stratum",
+                        branch = "feat/a",
+                        headCommit = "deadbeef",
+                        title = "Work A",
+                        takenAt = "2027-01-01T10:00:00Z",
+                        lastActivityAt = "2027-01-01T10:05:00Z",
+                        expiresAt = "2027-01-31T10:00:00Z",
+                        dirtyAtCapture = true,
+                    ),
+                    com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint(
+                        checkpointId = "chk-2",
+                        environment = "other",
+                        branch = "main",
+                        takenAt = "2027-01-01T09:00:00Z",
+                        expiresAt = "2027-01-31T09:00:00Z",
+                    ),
+                )
+
+            val result =
+                executor.execute(
+                    request(
+                        ToolDefinition.LIST_SESSION_CHECKPOINTS.name,
+                        com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams(
+                            environment = "stratum",
+                            branch = "feat/a",
+                        ),
+                    ),
+                ) as CacToolOutcome.CheckpointList
+
+            assertEquals(1, result.checkpoints.size)
+            assertEquals("chk-1", result.checkpoints.single().checkpointId)
+            assertEquals(listOf("listSessionCheckpoints"), sessionPort.toolCalls)
+
+            sessionPort.listSessionCheckpointsFailure = CacRemoteException.Unreachable()
+            val failed =
+                executor.execute(
+                    request(
+                        ToolDefinition.LIST_SESSION_CHECKPOINTS.name,
+                        com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams(),
+                    ),
+                )
+            assertEquals("cac_unreachable", failed.failureCode())
+        }
+
+    @Test
     fun `invalid daemon url maps to cac invalid configuration`() =
         runTest {
             configure()

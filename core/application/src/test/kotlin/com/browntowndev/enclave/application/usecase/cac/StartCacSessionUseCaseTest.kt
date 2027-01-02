@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeEntitlementPort
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.entitlement.EntitlementState
 import kotlinx.coroutines.test.runTest
@@ -23,7 +24,11 @@ class StartCacSessionUseCaseTest {
 
             val context =
                 com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext("item-1", "{}", null)
-            useCase("chat-1", "stratum", "enclave", livingDocumentContext = context)
+            useCase(
+                "chat-1",
+                CacCreateSessionRequest(environment = "stratum", project = "enclave"),
+                livingDocumentContext = context,
+            )
 
             assertTrue(lifecycle.calls.contains("createAndBind:chat-1"))
             assertEquals(context, lifecycle.lastLivingDocumentContext)
@@ -53,7 +58,7 @@ class StartCacSessionUseCaseTest {
 
         val error =
             assertThrows<CacRemoteException.NotConfigured> {
-                useCase("chat-1", "stratum", "enclave")
+                useCase("chat-1", CacCreateSessionRequest(environment = "stratum", project = "enclave"))
             }
 
         assertEquals(CacRemoteException.NotConfigured, error)

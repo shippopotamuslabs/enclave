@@ -767,6 +767,10 @@ private class BlankTransitionPort(
             .copy(repoSlug = "", setupScript = "")
 
     override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> = delegate.listEnvironments()
+
+    override suspend fun listEnvironmentBranches(
+        name: String,
+    ): com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList = delegate.listEnvironmentBranches(name)
 }
 
 /** Delegating port whose environments disappear on demand, for poll NotFound (ENC-1132). */
@@ -797,4 +801,8 @@ private class DisappearingEnvironmentPort(
     ): CacEnvironmentApprovalSummary = delegate.publishEnvironment(name, expectedRevisionToken)
 
     override suspend fun listEnvironments(): List<CacEnvironmentApprovalSummary> = delegate.listEnvironments()
+
+    override suspend fun listEnvironmentBranches(
+        name: String,
+    ): com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList = delegate.listEnvironmentBranches(name)
 }

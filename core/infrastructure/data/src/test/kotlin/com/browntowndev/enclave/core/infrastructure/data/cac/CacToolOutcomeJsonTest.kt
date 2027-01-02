@@ -132,6 +132,35 @@ class CacToolOutcomeJsonTest {
     }
 
     @Test
+    fun `checkpoint list encodes expected fields and never emits session_id`() {
+        val json =
+            encoded(
+                CacToolOutcome.CheckpointList(
+                    listOf(
+                        com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint(
+                            checkpointId = "chk-1",
+                            environment = "stratum",
+                            branch = "feat/checkpoints",
+                            headCommit = "abc1234",
+                            title = "Saved work",
+                            takenAt = "2027-01-01T10:00:00Z",
+                            lastActivityAt = "2027-01-01T10:05:00Z",
+                            expiresAt = "2027-01-31T10:00:00Z",
+                            dirtyAtCapture = true,
+                        ),
+                    ),
+                ),
+            )
+        val raw = json.toString()
+        assertTrue(!raw.contains("secret-session-id") && !raw.contains("session_id"))
+        assertTrue(raw.contains("\"checkpoint_id\":\"chk-1\""))
+        assertTrue(raw.contains("\"branch\":\"feat/checkpoints\""))
+        assertTrue(raw.contains("\"head_commit\":\"abc1234\""))
+        assertTrue(raw.contains("\"dirty_at_capture\":true"))
+        assertTrue(raw.contains("\"expires_at\":\"2027-01-31T10:00:00Z\""))
+    }
+
+    @Test
     fun `configuration failures encode exact codes and sign-in guidance`() {
         val unauthorized =
             encoded(CacToolOutcome.SoftFailure(CacToolSoftFailure(CacToolErrorCode.CAC_UNAUTHORIZED)))

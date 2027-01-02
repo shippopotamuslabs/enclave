@@ -13,7 +13,9 @@ import com.browntowndev.enclave.application.usecase.cac.GetCacSessionDockUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetCacSessionStateUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentBranchesUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
+import com.browntowndev.enclave.application.usecase.cac.ListCacSessionCheckpointsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
@@ -80,6 +82,8 @@ class CacSessionCoordinatorFixture {
             startCacSessionUseCase = StartCacSessionUseCase(lifecyclePort, entitlementPort),
             stopCacSessionUseCase = StopCacSessionUseCase(lifecyclePort),
             listCacEnvironmentsUseCase = ListCacEnvironmentsUseCase(sessionPort),
+            listCacEnvironmentBranchesUseCase = ListCacEnvironmentBranchesUseCase(environmentPort),
+            listCacSessionCheckpointsUseCase = ListCacSessionCheckpointsUseCase(sessionPort),
             getGitHubConnectionUseCase = GetGitHubConnectionUseCase(port),
             getCacEnvironmentForApprovalUseCase = GetCacEnvironmentForApprovalUseCase(environmentPort),
             getGitHubConnectUrlUseCase = GetGitHubConnectUrlUseCase(port),
