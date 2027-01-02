@@ -37,6 +37,8 @@ import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -1129,102 +1131,77 @@ class TurnSessionTest {
     @Test
     fun `deferred text snapshot flushes on trailing edge after stream pauses`() =
         runTest {
-            val clock = TestClock()
-            val snapshotPort = FakeActiveChatTurnSnapshotPort()
-            val pauseGate = CompletableDeferred<Unit>()
-            val session =
-                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
-            session.start()
-            // Start snapshot published at t=0.
-            assertEquals(1, snapshotPort.publishes.size)
-
-            val job =
-                async {
-                    session.execute {
-                        applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
-                        // Stage advance LOADING -> GENERATING is structural, publishes immediately.
-                        assertEquals(2, snapshotPort.publishes.size)
-                        applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
-                        applyGenerationState(
-                            MessageGenerationState.GeneratingText(" the file now.", ModelType.DEFAULT),
-                        )
-                        pauseGate.await()
-                        applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
-                    }
+            val harness =
+                startPausedTurn {
+                    applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
+                    // Stage advance LOADING -> GENERATING is structural, publishes immediately.
+                    applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
+                    applyGenerationState(
+                        MessageGenerationState.GeneratingText(" the file now.", ModelType.DEFAULT),
+                    )
                 }
             runCurrent()
 
-            // Before window expires, only the leading-edge snapshot has published.
-            assertEquals(2, snapshotPort.publishes.size)
+            // Before window expires, only the start snapshot and leading-edge snapshot have published.
+            assertEquals(2, harness.snapshotPort.publishes.size)
             assertEquals(
                 "Setting",
-                snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
+                harness.snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
             )
 
             // Advancing virtual time past the coalesce window flushes the deferred tail.
             advanceTimeBy(SNAPSHOT_COALESCE_WINDOW_MS)
             runCurrent()
 
-            assertEquals(3, snapshotPort.publishes.size)
+            assertEquals(3, harness.snapshotPort.publishes.size)
             assertEquals(
                 "Setting up the file now.",
-                snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
+                harness.snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
             )
 
-            pauseGate.complete(Unit)
-            job.await()
+            harness.pauseGate.complete(Unit)
+            harness.job.await()
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `structural bypass cancels pending trailing flush`() =
         runTest {
-            val clock = TestClock()
-            val snapshotPort = FakeActiveChatTurnSnapshotPort()
-            val pauseGate = CompletableDeferred<Unit>()
-            val session =
-                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
-            session.start()
-
-            val job =
-                async {
-                    session.execute {
-                        applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
-                        applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
-                        // Tool call is structural: publishes immediately and cancels the trailing flush.
-                        applyGenerationState(
-                            MessageGenerationState.ToolCallsStarted(
-                                calls =
-                                    listOf(
-                                        AgentToolCall(
-                                            callId = "c1",
-                                            name = "web_search",
-                                            argumentsJson = """{"query":"witcher"}""",
-                                        ),
+            val harness =
+                startPausedTurn {
+                    applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
+                    applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
+                    // Tool call is structural: publishes immediately and cancels the trailing flush.
+                    applyGenerationState(
+                        MessageGenerationState.ToolCallsStarted(
+                            calls =
+                                listOf(
+                                    AgentToolCall(
+                                        callId = "c1",
+                                        name = "web_search",
+                                        argumentsJson = """{"query":"witcher"}""",
                                     ),
-                                modelType = ModelType.DEFAULT,
-                            ),
-                        )
-                        pauseGate.await()
-                        applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
-                    }
+                                ),
+                            modelType = ModelType.DEFAULT,
+                        ),
+                    )
                 }
             runCurrent()
 
-            assertEquals(3, snapshotPort.publishes.size)
+            assertEquals(3, harness.snapshotPort.publishes.size)
             assertEquals(
                 "Setting up",
-                snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
+                harness.snapshotPort.publishes.last().second.messages.getValue(assistantMessageId).content,
             )
 
             advanceTimeBy(SNAPSHOT_COALESCE_WINDOW_MS)
             runCurrent()
 
             // No duplicate trailing publish after the structural publish already carried the text.
-            assertEquals(3, snapshotPort.publishes.size)
+            assertEquals(3, harness.snapshotPort.publishes.size)
 
-            pauseGate.complete(Unit)
-            job.await()
+            harness.pauseGate.complete(Unit)
+            harness.job.await()
         }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -1258,33 +1235,51 @@ class TurnSessionTest {
     @Test
     fun `fence cancels pending trailing flush`() =
         runTest {
-            val clock = TestClock()
-            val snapshotPort = FakeActiveChatTurnSnapshotPort()
-            val pauseGate = CompletableDeferred<Unit>()
-            val session =
-                session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = clock)
-            session.start()
-
-            val job =
-                async {
-                    session.execute {
-                        applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
-                        applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
-                        pauseGate.await()
-                    }
+            val harness =
+                startPausedTurn(finishOnResume = false) {
+                    applyGenerationState(MessageGenerationState.GeneratingText("Setting", ModelType.DEFAULT))
+                    applyGenerationState(MessageGenerationState.GeneratingText(" up", ModelType.DEFAULT))
                 }
             runCurrent()
-            assertEquals(2, snapshotPort.publishes.size)
+            assertEquals(2, harness.snapshotPort.publishes.size)
 
-            session.fence()
+            harness.session.fence()
             advanceTimeBy(SNAPSHOT_COALESCE_WINDOW_MS)
             runCurrent()
 
-            assertEquals(2, snapshotPort.publishes.size)
+            assertEquals(2, harness.snapshotPort.publishes.size)
 
-            pauseGate.complete(Unit)
-            job.await()
+            harness.pauseGate.complete(Unit)
+            harness.job.await()
         }
+
+    private data class PausedTurnHarness(
+        val session: TurnSession,
+        val snapshotPort: FakeActiveChatTurnSnapshotPort,
+        val pauseGate: CompletableDeferred<Unit>,
+        val job: Deferred<Unit>,
+    )
+
+    private suspend fun CoroutineScope.startPausedTurn(
+        finishOnResume: Boolean = true,
+        emitBeforePause: suspend TurnSession.() -> Unit,
+    ): PausedTurnHarness {
+        val snapshotPort = FakeActiveChatTurnSnapshotPort()
+        val pauseGate = CompletableDeferred<Unit>()
+        val session = session(chatPort = FakeChatPort(), snapshotPort = snapshotPort, clock = TestClock())
+        session.start()
+        val job =
+            async {
+                session.execute {
+                    emitBeforePause()
+                    pauseGate.await()
+                    if (finishOnResume) {
+                        applyGenerationState(MessageGenerationState.Finished(ModelType.DEFAULT))
+                    }
+                }
+            }
+        return PausedTurnHarness(session, snapshotPort, pauseGate, job)
+    }
 
     private fun session(
         chatPort: FakeChatPort,
