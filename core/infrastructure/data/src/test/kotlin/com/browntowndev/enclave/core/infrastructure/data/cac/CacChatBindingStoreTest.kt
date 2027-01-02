@@ -83,6 +83,22 @@ class CacChatBindingStoreTest {
         }
 
     @Test
+    fun `upsert then get round-trips the living document edit context`() =
+        runTest {
+            val expected =
+                binding().copy(
+                    replacesItemId = "item-9",
+                    currentStateJson = """{"done":true}""",
+                    schemaJson = """{"version":1,"keys":{}}""",
+                    livingDocumentTitle = "Living Budget",
+                )
+            store.upsert(expected)
+
+            assertEquals(expected, store.get("chat-1"))
+            assertEquals("Living Budget", store.get("chat-1")!!.livingDocumentEditContext()!!.title)
+        }
+
+    @Test
     fun `observe emits null then the binding`() =
         runTest {
             assertNull(store.observe("chat-1").first())

@@ -302,6 +302,10 @@ class EnclaveDatabaseMigrationTest {
                     "workdir",
                     "outbox_dir",
                     "outbox_guidance",
+                    "replaces_item_id",
+                    "current_state_json",
+                    "schema_json",
+                    "living_document_title",
                 ),
                 columnNames,
             )
@@ -407,7 +411,7 @@ class EnclaveDatabaseMigrationTest {
 
     @Test
     @org.junit.jupiter.api.DisplayName("LV-DB-VERSION-001")
-    fun lvDbVersion001_databaseVersionIsTwenty() {
+    fun lvDbVersion001_databaseVersionIsTwentyOne() {
         val db =
             Room
                 .inMemoryDatabaseBuilder(
@@ -417,7 +421,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(20, db.openHelper.writableDatabase.version)
+            assertEquals(21, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1623,6 +1627,51 @@ class EnclaveDatabaseMigrationTest {
             assertEquals("FAILED", it.getString(1))
             assertEquals("UNKNOWN", it.getString(2))
             assertNull(it.getString(3))
+            assertFalse(it.moveToNext())
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-20-21-001")
+    fun migration20To21_addsLivingDocumentEditContextColumnsAndKeepsBindingRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-20-21",
+                20,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_20_21),
+                targetVersion = 21,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO cac_chat_bindings (chat_id, session_id, daemon_url, environment, " +
+                            "project, status, created_at, updated_at, pending_stop, workdir, " +
+                            "outbox_dir, outbox_guidance) VALUES " +
+                            "('chat-1', 'session-1', 'https://daemon.example.com/mcp', 'stratum', " +
+                            "'enclave', 'RUNNING', 100, 100, 0, '/workspace', 'outbox', 'guidance')",
+                    )
+                },
+            )
+
+        assertEquals(21, migratedDb.version)
+
+        val columns = columnNames(migratedDb, "cac_chat_bindings")
+        assertTrue("replaces_item_id" in columns)
+        assertTrue("current_state_json" in columns)
+        assertTrue("schema_json" in columns)
+        assertTrue("living_document_title" in columns)
+
+        val cursor =
+            migratedDb.query(
+                "SELECT chat_id, workdir, replaces_item_id, current_state_json, schema_json, " +
+                    "living_document_title FROM cac_chat_bindings",
+            )
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            assertEquals("chat-1", it.getString(0))
+            assertEquals("/workspace", it.getString(1))
+            assertNull(it.getString(2))
+            assertNull(it.getString(3))
+            assertNull(it.getString(4))
+            assertNull(it.getString(5))
             assertFalse(it.moveToNext())
         }
     }

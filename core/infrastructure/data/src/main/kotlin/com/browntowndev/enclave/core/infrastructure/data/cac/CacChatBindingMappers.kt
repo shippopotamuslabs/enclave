@@ -19,6 +19,10 @@ internal fun CacChatBindingEntity.toDomain(): CacChatBinding =
         workdir = workdir,
         outboxDir = outboxDir,
         outboxGuidance = outboxGuidance,
+        replacesItemId = replacesItemId,
+        currentStateJson = currentStateJson,
+        schemaJson = schemaJson,
+        livingDocumentTitle = livingDocumentTitle,
     )
 
 /** Domain -> entity mapping; [stopRequestedAt] is persistence-side bookkeeping preserved by the store. */
@@ -40,6 +44,10 @@ internal fun CacChatBinding.toEntity(
         workdir = workdir,
         outboxDir = outboxDir,
         outboxGuidance = outboxGuidance,
+        replacesItemId = replacesItemId,
+        currentStateJson = currentStateJson,
+        schemaJson = schemaJson,
+        livingDocumentTitle = livingDocumentTitle,
     )
 
 private fun CacChatBindingEntity.storedStatus(): CacSessionStatus =

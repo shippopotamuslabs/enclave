@@ -341,6 +341,20 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    // ENC-1480 (schema v21): persist the living-document edit context on
+    // CAC chat bindings (one stored home per binding, read by every
+    // contract write); existing rows read the new columns as NULL, which
+    // is the non-edit (brand-new document) shape.
+    val MIGRATION_20_21 =
+        object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cac_chat_bindings ADD COLUMN replaces_item_id TEXT")
+                db.execSQL("ALTER TABLE cac_chat_bindings ADD COLUMN current_state_json TEXT")
+                db.execSQL("ALTER TABLE cac_chat_bindings ADD COLUMN schema_json TEXT")
+                db.execSQL("ALTER TABLE cac_chat_bindings ADD COLUMN living_document_title TEXT")
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -363,6 +377,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_17_18,
             MIGRATION_18_19,
             MIGRATION_19_20,
+            MIGRATION_20_21,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */
