@@ -5,8 +5,106 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
-use crate::engine::{GatewayRoutingPreferences, InferenceRequest, InferenceToolDefinition};
-use crate::InferenceError;
+use crate::engine::{
+    GatewayRoutingPreferences, InferenceRequest, InferenceToolDefinition, InferenceUsage,
+};
+use crate::{non_blank, InferenceError};
+
+/// Reasoning effort on the gateway wire (`none`/`low`/`medium`/`high`/`xhigh`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    None,
+    Low,
+    Medium,
+    High,
+    XHigh,
+}
+
+impl ReasoningEffort {
+    pub fn wire_value(&self) -> &'static str {
+        match self {
+            ReasoningEffort::None => "none",
+            ReasoningEffort::Low => "low",
+            ReasoningEffort::Medium => "medium",
+            ReasoningEffort::High => "high",
+            ReasoningEffort::XHigh => "xhigh",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DataCollectionPolicy {
+    Allow,
+    Deny,
+}
+
+impl DataCollectionPolicy {
+    pub fn wire_value(&self) -> &'static str {
+        match self {
+            DataCollectionPolicy::Allow => "allow",
+            DataCollectionPolicy::Deny => "deny",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RoutingSort {
+    Price,
+    Latency,
+    Throughput,
+}
+
+impl RoutingSort {
+    pub fn wire_value(&self) -> &'static str {
+        match self {
+            RoutingSort::Price => "price",
+            RoutingSort::Latency => "latency",
+            RoutingSort::Throughput => "throughput",
+        }
+    }
+}
+
+/// Gateway-only options for one turn; local engines ignore these.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct GatewayTurnOptions {
+    /// Per-turn volatile context (gateway `volatileContext`).
+    pub volatile_context: Option<String>,
+    /// Image URIs attached to the last user message.
+    pub image_uris: Vec<String>,
+    /// Gateway reasoning effort; `None` omits the field.
+    pub reasoning_effort: Option<ReasoningEffort>,
+    /// Whether provider reasoning is replayed on assistant messages.
+    pub include_reasoning_content: bool,
+    /// OpenRouter routing preferences for gateway turns.
+    pub open_router_routing: Option<GatewayRoutingPreferences>,
+    /// Conversation id sent as gateway `threadId`.
+    pub thread_id: Option<String>,
+}
+
+/// Which gateway branch serves a turn, derived once from credential
+/// presence: no credential id selects Provided (server-side key); a
+/// credential id selects BYOK (vault key).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GatewayBranch {
+    Provided,
+    Byok,
+}
+
+impl GatewayBranch {
+    pub fn include_provided_only_codes(&self) -> bool {
+        matches!(self, GatewayBranch::Provided)
+    }
+
+    pub fn fallback_code(&self) -> &'static str {
+        match self {
+            GatewayBranch::Provided => "provided_upstream_error",
+            GatewayBranch::Byok => "byok_upstream_error",
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,7 +136,7 @@ pub struct EnclaveTurnRequestWire {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub include_reasoning_content: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub open_router_routing: Option<EnclaveRoutingPreferencesWire>,
+    pub open_router_routing: Option<GatewayRoutingPreferences>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thread_id: Option<String>,
     pub stream: bool,
@@ -70,7 +168,7 @@ pub struct EnclaveToolCallWire {
     pub thought_signature: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EnclaveMessageWire {
     pub role: String,
@@ -122,38 +220,6 @@ pub enum FunctionChoiceMarker {
     Function,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnclaveRoutingPreferencesWire {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub order: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub only: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub allow_fallbacks: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub require_parameters: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub zdr: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data_collection: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sort: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct EnclaveTurnUsageWire {
-    pub input_tokens: u32,
-    pub output_tokens: u32,
-    #[serde(default)]
-    pub cached_tokens: Option<u32>,
-    #[serde(default)]
-    pub reasoning_tokens: Option<u32>,
-    #[serde(default)]
-    pub cost_usd: Option<f64>,
-}
-
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum EnclaveTurnStreamEventWire {
@@ -183,7 +249,7 @@ pub enum EnclaveTurnStreamEventWire {
         thought_signature: Option<String>,
     },
     Usage {
-        usage: EnclaveTurnUsageWire,
+        usage: InferenceUsage,
     },
     Done {
         #[serde(rename = "finishReason")]
@@ -197,14 +263,6 @@ pub enum EnclaveTurnStreamEventWire {
     },
 }
 
-fn non_blank(value: &str) -> Option<String> {
-    if value.trim().is_empty() {
-        None
-    } else {
-        Some(value.to_string())
-    }
-}
-
 pub fn build_gateway_request(
     model_id: &str,
     credential_id: Option<&str>,
@@ -213,13 +271,15 @@ pub fn build_gateway_request(
     let send_tools = request.allow_tool_call && !request.tools.is_empty();
     let mut sorted_tools = request.tools.clone();
     sorted_tools.sort_by(|a, b| a.name.cmp(&b.name));
+    let empty_options = GatewayTurnOptions::default();
+    let gw = request.gateway.as_ref().unwrap_or(&empty_options);
 
     Ok(EnclaveTurnRequestWire {
         model: model_id.to_string(),
         credential_id: credential_id.and_then(non_blank),
         system_prompt: non_blank(&request.system_prompt),
-        volatile_context: request.volatile_context.as_deref().and_then(non_blank),
-        messages: mapped_messages(request)?,
+        volatile_context: gw.volatile_context.as_deref().and_then(non_blank),
+        messages: mapped_messages(request, gw)?,
         tools: if send_tools {
             Some(sorted_tools.iter().map(tool_definition_wire).collect())
         } else {
@@ -234,21 +294,21 @@ pub fn build_gateway_request(
         top_p: Some(f64::from(request.top_p)),
         top_k: (request.top_k > 0).then_some(request.top_k),
         max_tokens: (request.max_tokens > 0).then_some(request.max_tokens),
-        reasoning_effort: request
+        reasoning_effort: gw
             .reasoning_effort
             .map(|effort| effort.wire_value().to_string()),
         reasoning_budget: (request.reasoning_budget > 0).then_some(request.reasoning_budget),
-        include_reasoning_content: request.include_reasoning_content.then_some(true),
-        open_router_routing: request
-            .open_router_routing
-            .as_ref()
-            .map(routing_preferences_wire),
-        thread_id: request.thread_id.as_deref().and_then(non_blank),
+        include_reasoning_content: gw.include_reasoning_content.then_some(true),
+        open_router_routing: gw.open_router_routing.clone(),
+        thread_id: gw.thread_id.as_deref().and_then(non_blank),
         stream: true,
     })
 }
 
-fn mapped_messages(request: &InferenceRequest) -> Result<Vec<EnclaveMessageWire>, InferenceError> {
+fn mapped_messages(
+    request: &InferenceRequest,
+    gw: &GatewayTurnOptions,
+) -> Result<Vec<EnclaveMessageWire>, InferenceError> {
     let last_user_index = request
         .messages
         .iter()
@@ -268,10 +328,8 @@ fn mapped_messages(request: &InferenceRequest) -> Result<Vec<EnclaveMessageWire>
                 } else {
                     message.content.clone()
                 }),
-                parts: None,
-                tool_calls: None,
                 tool_call_id: Some(tool_call_id.clone()),
-                reasoning_content: None,
+                ..Default::default()
             });
             continue;
         }
@@ -298,18 +356,17 @@ fn mapped_messages(request: &InferenceRequest) -> Result<Vec<EnclaveMessageWire>
                 out.push(EnclaveMessageWire {
                     role: "assistant".to_string(),
                     content: non_blank(&message.content),
-                    parts: None,
                     tool_calls: if kept_calls.is_empty() {
                         None
                     } else {
                         Some(kept_calls)
                     },
-                    tool_call_id: None,
-                    reasoning_content: if request.include_reasoning_content {
+                    reasoning_content: if gw.include_reasoning_content {
                         message.provider_reasoning_content.clone()
                     } else {
                         None
                     },
+                    ..Default::default()
                 });
             }
             "system" => {
@@ -317,16 +374,13 @@ fn mapped_messages(request: &InferenceRequest) -> Result<Vec<EnclaveMessageWire>
                     out.push(EnclaveMessageWire {
                         role: "system".to_string(),
                         content: Some(content),
-                        parts: None,
-                        tool_calls: None,
-                        tool_call_id: None,
-                        reasoning_content: None,
+                        ..Default::default()
                     });
                 }
             }
-            _ => {
+            "user" => {
                 let parts = if Some(index) == last_user_index {
-                    resolve_image_parts(&request.image_uris)?
+                    resolve_image_parts(&gw.image_uris)?
                 } else {
                     Vec::new()
                 };
@@ -338,11 +392,10 @@ fn mapped_messages(request: &InferenceRequest) -> Result<Vec<EnclaveMessageWire>
                     role: "user".to_string(),
                     content,
                     parts: if parts.is_empty() { None } else { Some(parts) },
-                    tool_calls: None,
-                    tool_call_id: None,
-                    reasoning_content: None,
+                    ..Default::default()
                 });
             }
+            _ => continue,
         }
     }
     Ok(out)
@@ -387,10 +440,11 @@ pub fn image_part_for_uri(uri: &str) -> Option<EnclaveContentPartWire> {
 }
 
 fn tool_definition_wire(tool: &InferenceToolDefinition) -> EnclaveToolDefinitionWire {
-    let parameters = serde_json::from_str::<Value>(&tool.parameters_json)
-        .ok()
-        .filter(|value| value.is_object())
-        .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+    let parameters = if tool.parameters.is_object() {
+        tool.parameters.clone()
+    } else {
+        Value::Object(serde_json::Map::new())
+    };
     EnclaveToolDefinitionWire {
         name: tool.name.clone(),
         description: tool.description.as_deref().and_then(non_blank),
@@ -398,48 +452,44 @@ fn tool_definition_wire(tool: &InferenceToolDefinition) -> EnclaveToolDefinition
     }
 }
 
-fn routing_preferences_wire(routing: &GatewayRoutingPreferences) -> EnclaveRoutingPreferencesWire {
-    EnclaveRoutingPreferencesWire {
-        order: routing.order.clone(),
-        only: routing.only.clone(),
-        allow_fallbacks: routing.allow_fallbacks,
-        require_parameters: routing.require_parameters,
-        zdr: routing.zdr,
-        data_collection: routing
-            .data_collection
-            .map(|policy| policy.wire_value().to_string()),
-        sort: routing.sort.map(|sort| sort.wire_value().to_string()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{
-        DataCollectionPolicy, GatewayRoutingPreferences, InferenceMessageInput, InferenceToolCall,
-        ReasoningEffort, RoutingSort,
-    };
+    use crate::engine::{GatewayRoutingPreferences, InferenceMessageInput, InferenceToolCall};
     use serde_json::json;
 
     fn full_request() -> InferenceRequest {
         InferenceRequest {
             system_prompt: "You are Enclave.".to_string(),
-            volatile_context: Some("today is Tuesday".to_string()),
-            image_uris: vec![
-                "https://example.com/cat.png".to_string(),
-                "data:image/png;base64,iVBORw0KGgo=".to_string(),
-            ],
+            gateway: Some(GatewayTurnOptions {
+                volatile_context: Some("today is Tuesday".to_string()),
+                image_uris: vec![
+                    "https://example.com/cat.png".to_string(),
+                    "data:image/png;base64,iVBORw0KGgo=".to_string(),
+                ],
+                reasoning_effort: Some(ReasoningEffort::High),
+                include_reasoning_content: true,
+                open_router_routing: Some(GatewayRoutingPreferences {
+                    order: Some(vec!["openai".to_string()]),
+                    only: Some(vec!["openai".to_string()]),
+                    allow_fallbacks: Some(false),
+                    require_parameters: Some(true),
+                    zdr: Some(true),
+                    data_collection: Some(DataCollectionPolicy::Deny),
+                    sort: Some(RoutingSort::Price),
+                }),
+                thread_id: Some("chat-1".to_string()),
+            }),
             tools: vec![
                 InferenceToolDefinition {
                     name: "web_search".to_string(),
                     description: Some("Search the web".to_string()),
-                    parameters_json: r#"{"type":"object","properties":{"q":{"type":"string"}}}"#
-                        .to_string(),
+                    parameters: json!({"type": "object", "properties": {"q": {"type": "string"}}}),
                 },
                 InferenceToolDefinition {
                     name: "calculator".to_string(),
                     description: None,
-                    parameters_json: r#"{"type":"object"}"#.to_string(),
+                    parameters: json!({"type": "object"}),
                 },
             ],
             allow_tool_call: true,
@@ -447,19 +497,7 @@ mod tests {
             top_p: 0.75,
             top_k: 40,
             max_tokens: 2048,
-            reasoning_effort: Some(ReasoningEffort::High),
             reasoning_budget: 1024,
-            include_reasoning_content: true,
-            open_router_routing: Some(GatewayRoutingPreferences {
-                order: Some(vec!["openai".to_string()]),
-                only: Some(vec!["openai".to_string()]),
-                allow_fallbacks: Some(false),
-                require_parameters: Some(true),
-                zdr: Some(true),
-                data_collection: Some(DataCollectionPolicy::Deny),
-                sort: Some(RoutingSort::Price),
-            }),
-            thread_id: Some("chat-1".to_string()),
             messages: vec![
                 InferenceMessageInput::new("user", "first question"),
                 InferenceMessageInput {
@@ -559,9 +597,10 @@ mod tests {
     #[test]
     fn provided_turn_omits_credential_and_optionals() {
         let mut request = full_request();
-        request.volatile_context = None;
-        request.thread_id = None;
-        request.open_router_routing = None;
+        let gw = request.gateway.as_mut().expect("gateway options");
+        gw.volatile_context = None;
+        gw.thread_id = None;
+        gw.open_router_routing = None;
         request.tools.clear();
         let wire = build_gateway_request("provider/model", None, &request).expect("build");
         let value = serde_json::to_value(&wire).expect("json");
@@ -588,12 +627,28 @@ mod tests {
     #[test]
     fn unresolved_image_uri_errors() {
         let mut request = full_request();
-        request.image_uris = vec!["content://media/1".to_string()];
+        request
+            .gateway
+            .as_mut()
+            .expect("gateway options")
+            .image_uris = vec!["content://media/1".to_string()];
         let err = build_gateway_request("m", None, &request).expect_err("build");
         assert!(matches!(
             err,
             InferenceError::Upstream { status: 0, code, .. } if code == "gateway_image_unresolved"
         ));
+    }
+
+    #[test]
+    fn unknown_role_messages_are_skipped() {
+        let mut request = full_request();
+        request.messages = vec![
+            InferenceMessageInput::new("weird", "nonsense"),
+            InferenceMessageInput::new("user", "kept"),
+        ];
+        let wire = build_gateway_request("m", None, &request).expect("build");
+        assert_eq!(wire.messages.len(), 1);
+        assert_eq!(wire.messages[0].role, "user");
     }
 
     #[test]

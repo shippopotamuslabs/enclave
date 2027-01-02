@@ -6,8 +6,8 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::engine::{FinishReason, InferenceResponse, InferenceToolCall, InferenceUsage};
-use crate::gateway_boundary::{EnclaveTurnStreamEventWire, EnclaveTurnUsageWire};
-use crate::{map_gateway_error_code, InferenceError};
+use crate::gateway_boundary::{EnclaveTurnStreamEventWire, GatewayBranch};
+use crate::{map_gateway_error_code, non_blank, InferenceError};
 
 #[derive(Default)]
 struct TrackedToolCall {
@@ -34,12 +34,7 @@ pub struct GatewaySseState {
 impl GatewaySseState {
     /// Process one raw SSE line. Returns true on a terminal event
     /// (`done` or `error`).
-    pub fn process_line(
-        &mut self,
-        line: &str,
-        on_text: &(dyn Fn(&str) + Send + Sync),
-        on_thinking: &(dyn Fn(&str) + Send + Sync),
-    ) -> bool {
+    pub fn process_line(&mut self, line: &str, on_text: &(dyn Fn(&str) + Send + Sync)) -> bool {
         let Some(payload) = data_payload(line) else {
             return false;
         };
@@ -64,7 +59,6 @@ impl GatewaySseState {
             EnclaveTurnStreamEventWire::ThinkingDelta { text } => {
                 if !text.is_empty() {
                     self.reasoning.push_str(&text);
-                    on_thinking(&text);
                 }
                 false
             }
@@ -88,7 +82,7 @@ impl GatewaySseState {
                 false
             }
             EnclaveTurnStreamEventWire::Usage { usage } => {
-                self.usage = Some(usage_from_wire(&usage));
+                self.usage = Some(usage);
                 false
             }
             EnclaveTurnStreamEventWire::Done {
@@ -109,21 +103,13 @@ impl GatewaySseState {
         }
     }
 
-    pub fn finish(
-        self,
-        include_provided_only_codes: bool,
-    ) -> Result<InferenceResponse, InferenceError> {
+    pub fn finish(self, branch: GatewayBranch) -> Result<InferenceResponse, InferenceError> {
         if let Some(code) = &self.error_code {
-            let fallback = if include_provided_only_codes {
-                "provided_upstream_error"
-            } else {
-                "byok_upstream_error"
-            };
             return Err(map_gateway_error_code(
                 0,
                 code,
-                fallback,
-                include_provided_only_codes,
+                branch.fallback_code(),
+                branch.include_provided_only_codes(),
                 None,
             ));
         }
@@ -133,7 +119,7 @@ impl GatewaySseState {
         let tool_calls = self.merged_tool_calls();
         Ok(InferenceResponse {
             text: self.text,
-            reasoning: non_blank_string(self.reasoning),
+            reasoning: non_blank(&self.reasoning),
             finish_reason: finish_reason_from_gateway(
                 self.finish_reason.as_deref(),
                 !tool_calls.is_empty(),
@@ -218,8 +204,6 @@ impl GatewaySseState {
                 (0..merged.len())
                     .find(|i| !consumed.contains(i) && merged[*i].name == final_call.name)
             });
-            let match_index =
-                match_index.or_else(|| (0..merged.len()).find(|i| !consumed.contains(i)));
             match match_index {
                 None => merged.push(final_call.clone()),
                 Some(i) => {
@@ -249,24 +233,6 @@ fn data_payload(line: &str) -> Option<&str> {
     }
 }
 
-fn non_blank_string(value: String) -> Option<String> {
-    if value.trim().is_empty() {
-        None
-    } else {
-        Some(value)
-    }
-}
-
-fn usage_from_wire(usage: &EnclaveTurnUsageWire) -> InferenceUsage {
-    InferenceUsage {
-        input_tokens: usage.input_tokens,
-        output_tokens: usage.output_tokens,
-        cached_tokens: usage.cached_tokens,
-        reasoning_tokens: usage.reasoning_tokens,
-        cost_usd: usage.cost_usd,
-    }
-}
-
 fn finish_reason_from_gateway(reason: Option<&str>, has_tool_calls: bool) -> FinishReason {
     match reason {
         _ if has_tool_calls => FinishReason::ToolUse,
@@ -285,34 +251,30 @@ mod tests {
     fn run(
         lines: &[&str],
         provided: bool,
-    ) -> (
-        Result<InferenceResponse, InferenceError>,
-        Vec<String>,
-        Vec<String>,
-    ) {
+    ) -> (Result<InferenceResponse, InferenceError>, Vec<String>) {
         let texts: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let thinks: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let mut state = GatewaySseState::default();
         for line in lines {
             let texts_cb = texts.clone();
-            let thinks_cb = thinks.clone();
-            if state.process_line(
-                line,
-                &move |t: &str| texts_cb.lock().expect("lock").push(t.to_string()),
-                &move |t: &str| thinks_cb.lock().expect("lock").push(t.to_string()),
-            ) {
+            if state.process_line(line, &move |t: &str| {
+                texts_cb.lock().expect("lock").push(t.to_string())
+            }) {
                 break;
             }
         }
-        let result = state.finish(provided);
+        let branch = if provided {
+            GatewayBranch::Provided
+        } else {
+            GatewayBranch::Byok
+        };
+        let result = state.finish(branch);
         let text_snap = texts.lock().expect("lock").clone();
-        let think_snap = thinks.lock().expect("lock").clone();
-        (result, text_snap, think_snap)
+        (result, text_snap)
     }
 
     #[test]
     fn merges_delta_and_final_tool_calls_retaining_delta_only() {
-        let (result, texts, thinks) = run(
+        let (result, texts) = run(
             &[
                 r#"event: text_delta"#,
                 r#"data: {"type":"text_delta","text":"Hello "}"#,
@@ -329,7 +291,6 @@ mod tests {
         );
         let response = result.expect("turn");
         assert_eq!(texts, vec!["Hello ".to_string(), "world".to_string()]);
-        assert_eq!(thinks, vec!["pondering".to_string()]);
         assert_eq!(response.text, "Hello world");
         assert_eq!(response.reasoning.as_deref(), Some("pondering"));
         assert_eq!(response.tool_calls.len(), 2);
@@ -355,7 +316,7 @@ mod tests {
 
     #[test]
     fn done_stop_maps_finish_reason_and_text_only() {
-        let (result, _, _) = run(
+        let (result, _) = run(
             &[
                 r#"data: {"type":"text_delta","text":"answer"}"#,
                 r#"data: {"type":"done","finishReason":"stop"}"#,
@@ -371,7 +332,7 @@ mod tests {
 
     #[test]
     fn error_event_is_terminal_typed_error() {
-        let (result, _, _) = run(
+        let (result, _) = run(
             &[
                 r#"data: {"type":"text_delta","text":"partial"}"#,
                 r#"data: {"type":"error","code":"byok_upstream_error","message":"boom"}"#,
@@ -384,7 +345,7 @@ mod tests {
             Err(InferenceError::Upstream { status: 0, code, .. }) if code == "byok_upstream_error"
         ));
 
-        let (provided_result, _, _) = run(
+        let (provided_result, _) = run(
             &[r#"data: {"type":"error","code":"allowance_exceeded","message":"spent"}"#],
             true,
         );
@@ -396,7 +357,7 @@ mod tests {
 
     #[test]
     fn truncated_stream_without_done_errors() {
-        let (result, _, _) = run(&[r#"data: {"type":"text_delta","text":"partial"}"#], true);
+        let (result, _) = run(&[r#"data: {"type":"text_delta","text":"partial"}"#], true);
         assert!(matches!(
             result,
             Err(InferenceError::StreamEndedUnexpectedly)
@@ -405,7 +366,7 @@ mod tests {
 
     #[test]
     fn malformed_and_unknown_lines_are_ignored() {
-        let (result, _, _) = run(
+        let (result, _) = run(
             &[
                 "not an sse line",
                 ": ping",
@@ -425,7 +386,7 @@ mod tests {
 
     #[test]
     fn delta_without_index_reuses_last_index() {
-        let (result, _, _) = run(
+        let (result, _) = run(
             &[
                 r#"data: {"type":"tool_call_delta","index":3,"name":"lookup","argumentsDelta":"{"}"#,
                 r#"data: {"type":"tool_call_delta","argumentsDelta":"}"}"#,

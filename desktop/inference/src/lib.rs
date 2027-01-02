@@ -1,11 +1,11 @@
-//! Desktop inference layer — wires `agent_core` to local and cloud model
-//! engines. The presentation layer talks to `InferenceService` (domain port);
-//! this crate implements that port via `AgentEngine` + pluggable transports.
+//! Desktop inference layer — wires `agent_core` turn I/O to local and cloud
+//! model engines. The presentation layer talks to `InferenceService`
+//! (domain port); this crate implements that port by calling the selected
+//! [`InferenceEngine`] directly.
 //!
 //! Engine selection mirrors the Android `InferenceFactoryImpl`: file format
-//! determines the engine (`.gguf` → llama.cpp, `api://` → HTTP). `agent_core`
-//! manages the agent loop, tool-calling, and compaction — we supply
-//! `AgentTransport` impls that call the chosen engine.
+//! determines the engine (`.gguf` → llama.cpp, `api://` → gateway transport
+//! for cloud endpoints, direct transport for local/self-hosted ones).
 
 use async_trait::async_trait;
 use enclave_desktop_domain::inference::{InferenceEvent, InferenceService};
@@ -33,6 +33,7 @@ pub use engine::{
     FinishReason, InferenceEngine, InferenceFactory, InferenceMessageInput, InferenceRequest,
     InferenceResponse, InferenceToolCall, InferenceToolDefinition, InferenceUsage,
 };
+pub use gateway_boundary::GatewayTurnOptions;
 pub use gateway_transport::{GatewayInferenceEngine, GatewayTokenProvider};
 #[cfg(feature = "llama")]
 pub use llama_engine::LlamaEngine;
@@ -68,6 +69,19 @@ pub enum InferenceError {
     },
     #[error("Model stream ended unexpectedly without finish signal")]
     StreamEndedUnexpectedly,
+    #[error("Gateway request failed: {0}")]
+    RequestFailed(String),
+    #[error("Gateway stream read failed: {0}")]
+    StreamReadFailed(String),
+}
+
+pub(crate) fn non_blank(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
+    }
 }
 
 /// Map a gateway error `code` to a typed error. Provided-only billing/key
@@ -102,10 +116,92 @@ pub(crate) fn map_gateway_error_code(
     }
 }
 
-/// Parse a `Retry-After` delay-seconds header into milliseconds.
+/// Parse a `Retry-After` header into milliseconds: delay-seconds or an
+/// HTTP-date in any RFC 9110 form (IMF-fixdate, RFC 850, asctime). Dates in
+/// the past clamp to zero. Mirrors Android `parseHttpDateMs`.
 pub(crate) fn parse_retry_after_ms(value: Option<&str>) -> Option<u64> {
-    let seconds: u64 = value?.trim().parse().ok()?;
-    Some(seconds.saturating_mul(1000))
+    let trimmed = value?.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(seconds) = trimmed.parse::<i64>() {
+        return (seconds >= 0).then(|| (seconds as u64).saturating_mul(1000));
+    }
+    let epoch_ms = parse_http_date_ms(trimmed)?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    Some((epoch_ms - now_ms).max(0) as u64)
+}
+
+fn parse_http_date_ms(value: &str) -> Option<i64> {
+    let rest = value
+        .split_once(", ")
+        .map(|(_, rest)| rest)
+        .unwrap_or(value);
+    let tokens: Vec<&str> = rest.split_whitespace().collect();
+    let (day_s, month_s, year_s, time_s) = if tokens.len() == 5 && tokens[4] == "GMT" {
+        (tokens[0], tokens[1], tokens[2], tokens[3])
+    } else if tokens.len() == 3 && tokens[2] == "GMT" && tokens[0].contains('-') {
+        let parts: Vec<&str> = tokens[0].split('-').collect();
+        if parts.len() != 3 {
+            return None;
+        }
+        (parts[0], parts[1], parts[2], tokens[1])
+    } else if tokens.len() == 5 {
+        (tokens[2], tokens[1], tokens[4], tokens[3])
+    } else {
+        return None;
+    };
+    let day: i64 = day_s.parse().ok()?;
+    let month = month_number(month_s)?;
+    let year_raw: i64 = year_s.parse().ok()?;
+    let year = if year_s.len() == 2 {
+        if year_raw < 70 {
+            year_raw + 2000
+        } else {
+            year_raw + 1900
+        }
+    } else {
+        year_raw
+    };
+    let time_parts: Vec<&str> = time_s.split(':').collect();
+    if time_parts.len() != 3 {
+        return None;
+    }
+    let hour: i64 = time_parts[0].parse().ok()?;
+    let minute: i64 = time_parts[1].parse().ok()?;
+    let second: i64 = time_parts[2].parse().ok()?;
+    if !(1..=31).contains(&day) || hour >= 24 || minute >= 60 || second >= 60 {
+        return None;
+    }
+    let days = days_from_civil(year, month, day);
+    Some(((days * 24 + hour) * 60 + minute) * 60_000 + second * 1000)
+}
+
+fn month_number(name: &str) -> Option<i64> {
+    let key: String = name
+        .chars()
+        .take(3)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ]
+    .iter()
+    .position(|m| *m == key)
+    .map(|i| i as i64 + 1)
+}
+
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let y = if month <= 2 { year - 1 } else { year };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }
 
 impl From<String> for InferenceError {
@@ -193,11 +289,8 @@ impl InferenceService for LocalAndCloudInferenceService {
 /// forwarded to the caller as a [`InferenceEvent::TokenChunk`], mirroring the
 /// Android `NativeTokenCallback.onToken` bridge.
 ///
-/// The `EngineTransport` / `agent_core` `AgentTransport` path stays available
-/// for the future agent-loop integration (tool-calling, compaction, thinking
-/// budget). It is bypassed for the streaming MVP because the agent loop
-/// requires concrete (non-`dyn`) transport types, complicating dynamic engine
-/// swapping — see the design note in the original implementation.
+/// [`EngineTransport`] adapts the engine to `agent_core` turn I/O for
+/// non-streaming callers; this service calls the engine directly.
 pub struct AgentEngineInferenceService {
     engine: Arc<dyn InferenceEngine>,
     model_repo: Arc<dyn LocalModelRepository<Error = InferenceError>>,
@@ -721,6 +814,29 @@ mod tests {
         assert_eq!(parse_retry_after_ms(Some(" 0 ")), Some(0));
         assert_eq!(parse_retry_after_ms(Some("soon")), None);
         assert_eq!(parse_retry_after_ms(None), None);
+    }
+
+    #[test]
+    fn retry_after_parses_all_http_date_forms() {
+        let expected = Some(784_111_777_000);
+        assert_eq!(
+            parse_http_date_ms("Sun, 06 Nov 1994 08:49:37 GMT"),
+            expected
+        );
+        assert_eq!(
+            parse_http_date_ms("Sunday, 06-Nov-94 08:49:37 GMT"),
+            expected
+        );
+        assert_eq!(parse_http_date_ms("Sun Nov  6 08:49:37 1994"), expected);
+        assert_eq!(
+            parse_http_date_ms("Wed, 01 Jan 2031 00:00:00 GMT"),
+            Some(1_924_992_000_000)
+        );
+        assert_eq!(
+            parse_retry_after_ms(Some("Sun, 06 Nov 1994 08:49:37 GMT")),
+            Some(0)
+        );
+        assert_eq!(parse_http_date_ms("not a date"), None);
     }
 
     /// Wait for a stream to drain without asserting on its contents — used to

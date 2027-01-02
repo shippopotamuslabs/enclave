@@ -4,8 +4,11 @@
 //! [`transport`] module adapts these to `agent_core`'s `AgentTransport` trait.
 
 use enclave_desktop_domain::download::ModelFormat;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::sync::Arc;
 
+use crate::gateway_boundary::{DataCollectionPolicy, GatewayTurnOptions, RoutingSort};
 use crate::InferenceError;
 
 /// A tool call as replayed into a later request or returned by a turn.
@@ -42,72 +45,28 @@ impl InferenceMessageInput {
 pub struct InferenceToolDefinition {
     pub name: String,
     pub description: Option<String>,
-    pub parameters_json: String,
+    /// JSON Schema object for the tool parameters.
+    pub parameters: Value,
 }
 
-/// Reasoning effort on the gateway wire (`none`/`low`/`medium`/`high`/`xhigh`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReasoningEffort {
-    None,
-    Low,
-    Medium,
-    High,
-    XHigh,
-}
-
-impl ReasoningEffort {
-    pub fn wire_value(&self) -> &'static str {
-        match self {
-            ReasoningEffort::None => "none",
-            ReasoningEffort::Low => "low",
-            ReasoningEffort::Medium => "medium",
-            ReasoningEffort::High => "high",
-            ReasoningEffort::XHigh => "xhigh",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DataCollectionPolicy {
-    Allow,
-    Deny,
-}
-
-impl DataCollectionPolicy {
-    pub fn wire_value(&self) -> &'static str {
-        match self {
-            DataCollectionPolicy::Allow => "allow",
-            DataCollectionPolicy::Deny => "deny",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RoutingSort {
-    Price,
-    Latency,
-    Throughput,
-}
-
-impl RoutingSort {
-    pub fn wire_value(&self) -> &'static str {
-        match self {
-            RoutingSort::Price => "price",
-            RoutingSort::Latency => "latency",
-            RoutingSort::Throughput => "throughput",
-        }
-    }
-}
-
-/// OpenRouter routing preferences carried on gateway turns.
-#[derive(Debug, Clone, Default, PartialEq)]
+/// OpenRouter routing preferences carried on gateway turns. Serializes
+/// directly as the gateway `openRouterRouting` wire object.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GatewayRoutingPreferences {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub only: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_fallbacks: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub require_parameters: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub zdr: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub data_collection: Option<DataCollectionPolicy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sort: Option<RoutingSort>,
 }
 
@@ -119,22 +78,12 @@ pub struct InferenceRequest {
     pub system_prompt: String,
     /// Conversation history, oldest first.
     pub messages: Vec<InferenceMessageInput>,
-    /// Per-turn volatile context (gateway `volatileContext`).
-    pub volatile_context: Option<String>,
-    /// Image URIs attached to the last user message on gateway turns.
-    pub image_uris: Vec<String>,
     /// Tool declarations for this turn.
     pub tools: Vec<InferenceToolDefinition>,
     /// Whether the model may call tools this turn.
     pub allow_tool_call: bool,
-    /// Gateway reasoning effort; `None` omits the field.
-    pub reasoning_effort: Option<ReasoningEffort>,
-    /// Whether provider reasoning is replayed on assistant messages.
-    pub include_reasoning_content: bool,
-    /// OpenRouter routing preferences for gateway turns.
-    pub open_router_routing: Option<GatewayRoutingPreferences>,
-    /// Conversation id sent as gateway `threadId`.
-    pub thread_id: Option<String>,
+    /// Gateway-only turn options; `None` on local-engine turns.
+    pub gateway: Option<GatewayTurnOptions>,
     /// Sampling temperature (0.0 = greedy, 1.0 = creative).
     pub temperature: f32,
     /// Top-k sampling (0 = disabled).
@@ -166,14 +115,9 @@ impl Default for InferenceRequest {
         Self {
             system_prompt: String::new(),
             messages: Vec::new(),
-            volatile_context: None,
-            image_uris: Vec::new(),
             tools: Vec::new(),
             allow_tool_call: true,
-            reasoning_effort: None,
-            include_reasoning_content: false,
-            open_router_routing: None,
-            thread_id: None,
+            gateway: None,
             temperature: 0.7,
             top_k: 40,
             top_p: 0.95,
@@ -190,8 +134,10 @@ impl Default for InferenceRequest {
     }
 }
 
-/// Normalized token usage for one gateway turn.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+/// Normalized token usage for one gateway turn. Serializes directly as
+/// the gateway `usage` wire object.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InferenceUsage {
     pub input_tokens: u32,
     pub output_tokens: u32,
@@ -301,21 +247,13 @@ pub fn is_local_self_hosted_endpoint(endpoint: &str) -> bool {
 }
 
 fn endpoint_host(endpoint: &str) -> Option<String> {
-    let trimmed = endpoint.trim();
-    let after_scheme = trimmed.split("://").nth(1).unwrap_or(trimmed);
-    let authority = after_scheme.split(['/', '?', '#']).next()?;
-    let hostport = authority.rsplit('@').next()?;
-    if let Some(rest) = hostport.strip_prefix('[') {
-        rest.split(']').next().map(|h| h.to_lowercase())
-    } else {
-        Some(
-            hostport
-                .split(':')
-                .next()
-                .unwrap_or(hostport)
-                .to_lowercase(),
-        )
-    }
+    url::Url::parse(endpoint.trim()).ok().and_then(|url| {
+        url.host_str().map(|h| {
+            h.trim_start_matches('[')
+                .trim_end_matches(']')
+                .to_lowercase()
+        })
+    })
 }
 
 /// Factory that selects the right engine for a model format. Mirrors the
@@ -462,7 +400,6 @@ mod tests {
             "http://127.0.0.1:11434/v1",
             "http://[::1]:11434/v1",
             "https://myhost.local:8080/v1",
-            "localhost:11434",
         ] {
             assert!(is_local_self_hosted_endpoint(endpoint), "{endpoint}");
         }
@@ -470,6 +407,7 @@ mod tests {
             "https://api.openai.com/v1",
             "https://generativelanguage.googleapis.com/v1beta",
             "https://us-central1-enclave-497101.cloudfunctions.net",
+            "localhost:11434",
             "",
         ] {
             assert!(!is_local_self_hosted_endpoint(endpoint), "{endpoint}");

@@ -1,7 +1,6 @@
 //! Transport adapter — translates `agent_core`'s `ModelRequest` into an
 //! [`InferenceRequest`] and the engine's [`InferenceResponse`] back into a
-//! `ModelResponse`. Inherent method: `agent_core` removed its host port
-//! traits (ENC-285), so no trait impl remains to target.
+//! `ModelResponse` via [`EngineTransport::complete_model_turn`].
 
 use agent_core::events::AgentError;
 use agent_core::message::AgentRole;
@@ -12,6 +11,7 @@ use crate::engine::{
     FinishReason, InferenceEngine, InferenceMessageInput, InferenceRequest, InferenceToolCall,
     InferenceToolDefinition,
 };
+use crate::gateway_boundary::GatewayTurnOptions;
 
 /// Sampling configuration for an [`EngineTransport`]. Grouped into a struct so
 /// the builder API stays below clippy's `too_many_arguments` threshold and so
@@ -45,10 +45,8 @@ impl Default for SamplingParams {
     }
 }
 
-/// Transport that wraps an [`InferenceEngine`] for use with `agent_core`'s
-/// `AgentEngine`. This is the Rust equivalent of the Android
-/// `RustLoopInferenceService` + `LlamaInferenceServiceImpl::completeSingleTurn`
-/// — it adapts the local engine to the agent-loop's model I/O contract.
+/// Adapts an [`InferenceEngine`] to `agent_core` turn I/O
+/// (`ModelRequest` in, `ModelResponse` out).
 pub struct EngineTransport {
     engine: Arc<dyn InferenceEngine>,
     /// System prompt to inject (from the model configuration).
@@ -140,7 +138,7 @@ impl EngineTransport {
                     .and_then(serde_json::Value::as_str)
                     .filter(|s| !s.trim().is_empty())
                     .map(str::to_string),
-                parameters_json: parameters_json_of(&entry.value),
+                parameters: parameters_value_of(&entry.value),
             })
             .collect();
 
@@ -153,7 +151,10 @@ impl EngineTransport {
             messages,
             tools,
             allow_tool_call: model_request.allow_tool_call,
-            include_reasoning_content: self.include_reasoning_content,
+            gateway: Some(GatewayTurnOptions {
+                include_reasoning_content: self.include_reasoning_content,
+                ..Default::default()
+            }),
             temperature: self.sampling.temperature,
             top_k: self.sampling.top_k,
             top_p: self.sampling.top_p,
@@ -165,7 +166,6 @@ impl EngineTransport {
             reasoning_budget: self.reasoning_budget,
             continuation: false,
             prev_message_count: 0,
-            ..Default::default()
         }
     }
 }
@@ -203,20 +203,20 @@ impl EngineTransport {
     }
 }
 
-fn parameters_json_of(value: &serde_json::Value) -> String {
+fn parameters_value_of(value: &serde_json::Value) -> serde_json::Value {
     for key in ["parameters", "inputSchema", "input_schema"] {
         if let Some(params) = value.get(key).filter(|v| v.is_object()) {
-            return params.to_string();
+            return params.clone();
         }
     }
     if let Some(function) = value.get("function") {
         for key in ["parameters", "inputSchema", "input_schema"] {
             if let Some(params) = function.get(key).filter(|v| v.is_object()) {
-                return params.to_string();
+                return params.clone();
             }
         }
     }
-    "{}".to_string()
+    serde_json::Value::Object(serde_json::Map::new())
 }
 
 #[cfg(test)]
@@ -399,7 +399,12 @@ mod tests {
 
         let captured = captured.lock().expect("lock");
         let sent = captured.first().expect("one turn");
-        assert!(sent.include_reasoning_content);
+        assert!(
+            sent.gateway
+                .as_ref()
+                .expect("gateway options")
+                .include_reasoning_content
+        );
         assert!(!sent.allow_tool_call);
         let assistant = &sent.messages[0];
         assert_eq!(
@@ -415,8 +420,7 @@ mod tests {
         assert_eq!(sent.tools.len(), 1);
         assert_eq!(sent.tools[0].description.as_deref(), Some("Search the web"));
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&sent.tools[0].parameters_json)
-                .expect("params json"),
+            sent.tools[0].parameters,
             serde_json::json!({"type": "object", "properties": {"q": {"type": "string"}}})
         );
     }

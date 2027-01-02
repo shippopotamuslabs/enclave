@@ -1,16 +1,15 @@
 //! Gateway inference engine — posts normalized turns to the deployed
 //! `inferenceGateway` function and consumes its SSE stream. The Firebase ID
-//! token comes from an injected [`GatewayTokenProvider`]; desktop has no
-//! Firebase Auth session source yet, so production wiring supplies one when
-//! auth lands.
+//! token comes from an injected [`GatewayTokenProvider`].
 
 use enclave_desktop_domain::download::ModelFormat;
 use std::sync::Arc;
 
 use crate::engine::{InferenceEngine, InferenceRequest, InferenceResponse};
-use crate::gateway_boundary::build_gateway_request;
+use crate::gateway_boundary::{build_gateway_request, GatewayBranch};
 use crate::gateway_sse::GatewaySseState;
-use crate::{map_gateway_error_code, parse_retry_after_ms, InferenceError};
+use crate::{map_gateway_error_code, non_blank, parse_retry_after_ms, InferenceError};
+use std::time::Duration;
 
 pub const INFERENCE_GATEWAY_FUNCTION: &str = "inferenceGateway";
 
@@ -29,18 +28,26 @@ pub struct GatewayInferenceEngine {
 }
 
 impl GatewayInferenceEngine {
+    /// `functions_base_url` is the base URL without the function name, e.g.
+    /// `https://us-central1-<project>.cloudfunctions.net`. A trailing
+    /// `/inferenceGateway` is stripped defensively.
     pub fn new(
         functions_base_url: impl Into<String>,
         token_provider: Arc<dyn GatewayTokenProvider>,
         model_id: impl Into<String>,
         credential_id: Option<String>,
     ) -> Self {
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(30))
+            .read_timeout(Duration::from_secs(300))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
         Self {
-            client: reqwest::Client::new(),
+            client,
             functions_base_url: functions_base_url.into(),
             token_provider,
             model_id: model_id.into(),
-            credential_id,
+            credential_id: credential_id.as_deref().and_then(non_blank),
             context_window: 32768,
         }
     }
@@ -51,21 +58,18 @@ impl GatewayInferenceEngine {
     }
 
     fn endpoint(&self) -> String {
-        format!(
-            "{}/{INFERENCE_GATEWAY_FUNCTION}",
-            self.functions_base_url.trim_end_matches('/')
-        )
+        let base = self.functions_base_url.trim_end_matches('/');
+        let base = base
+            .strip_suffix(&format!("/{INFERENCE_GATEWAY_FUNCTION}"))
+            .unwrap_or(base);
+        format!("{base}/{INFERENCE_GATEWAY_FUNCTION}")
     }
 
-    fn include_provided_only_codes(&self) -> bool {
-        self.credential_id.is_none()
-    }
-
-    fn fallback_code(&self) -> &'static str {
-        if self.include_provided_only_codes() {
-            "provided_upstream_error"
+    fn branch(&self) -> GatewayBranch {
+        if self.credential_id.is_none() {
+            GatewayBranch::Provided
         } else {
-            "byok_upstream_error"
+            GatewayBranch::Byok
         }
     }
 
@@ -80,6 +84,7 @@ impl GatewayInferenceEngine {
         }
         let wire = build_gateway_request(&self.model_id, self.credential_id.as_deref(), request)?;
 
+        let branch = self.branch();
         let mut response = self
             .client
             .post(self.endpoint())
@@ -88,7 +93,7 @@ impl GatewayInferenceEngine {
             .json(&wire)
             .send()
             .await
-            .map_err(|_| InferenceError::StreamEndedUnexpectedly)?;
+            .map_err(|e| InferenceError::RequestFailed(e.to_string()))?;
 
         if !response.status().is_success() {
             let status = response.status().as_u16();
@@ -103,36 +108,36 @@ impl GatewayInferenceEngine {
             return Err(map_gateway_error_code(
                 status,
                 &code,
-                self.fallback_code(),
-                self.include_provided_only_codes(),
+                branch.fallback_code(),
+                branch.include_provided_only_codes(),
                 retry_after_ms,
             ));
         }
 
         let mut state = GatewaySseState::default();
-        let mut buffer = String::new();
+        let mut buffer: Vec<u8> = Vec::new();
         let mut terminal = false;
         while !terminal {
             let Some(chunk) = response
                 .chunk()
                 .await
-                .map_err(|_| InferenceError::StreamEndedUnexpectedly)?
+                .map_err(|e| InferenceError::StreamReadFailed(e.to_string()))?
             else {
                 break;
             };
-            buffer.push_str(&String::from_utf8_lossy(&chunk));
-            while let Some(newline) = buffer.find('\n') {
-                let line: String = buffer.drain(..=newline).collect();
-                terminal = state.process_line(&line, on_token, &|_| {});
+            buffer.extend_from_slice(&chunk);
+            for line in drain_sse_lines(&mut buffer) {
+                terminal = state.process_line(&line, on_token);
                 if terminal {
                     break;
                 }
             }
         }
-        if !terminal && !buffer.trim().is_empty() {
-            let _ = state.process_line(&buffer, on_token, &|_| {});
+        if !terminal && !buffer.is_empty() {
+            let leftover = String::from_utf8_lossy(&buffer).into_owned();
+            let _ = state.process_line(&leftover, on_token);
         }
-        state.finish(self.include_provided_only_codes())
+        state.finish(branch)
     }
 
     fn run_streaming(
@@ -143,6 +148,15 @@ impl GatewayInferenceEngine {
         let handle = tokio::runtime::Handle::current();
         handle.block_on(self.execute_streaming(request, on_token))
     }
+}
+
+fn drain_sse_lines(buffer: &mut Vec<u8>) -> Vec<String> {
+    let mut lines = Vec::new();
+    while let Some(pos) = buffer.iter().position(|&b| b == b'\n') {
+        let drained: Vec<u8> = buffer.drain(..=pos).collect();
+        lines.push(String::from_utf8_lossy(&drained).into_owned());
+    }
+    lines
 }
 
 fn parse_gateway_error_body(body: &str) -> (String, String) {
@@ -518,9 +532,69 @@ mod tests {
     }
 
     #[test]
+    fn drain_sse_lines_handles_multibyte_characters_split_across_chunks() {
+        let mut buffer: Vec<u8> = Vec::new();
+        let full = "data: caf\u{00e9} \u{20ac}\n".as_bytes().to_vec();
+        let split = full.len() - 2;
+        buffer.extend_from_slice(&full[..split]);
+        assert!(drain_sse_lines(&mut buffer).is_empty());
+        buffer.extend_from_slice(&full[split..]);
+        let lines = drain_sse_lines(&mut buffer);
+        assert_eq!(lines, vec!["data: caf\u{00e9} \u{20ac}\n".to_string()]);
+        assert!(!lines[0].contains('\u{fffd}'));
+        assert!(buffer.is_empty());
+    }
+
+    #[tokio::test]
+    async fn closed_port_preserves_request_failure_with_source_text() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        drop(listener);
+        let engine = GatewayInferenceEngine::new(
+            format!("http://{addr}"),
+            Arc::new(StaticToken("test-id-token".to_string())),
+            "provider/model",
+            None,
+        );
+        let err = tokio::task::spawn_blocking(move || engine.complete_turn(&hello_request()))
+            .await
+            .expect("join")
+            .expect_err("turn");
+        match &err {
+            InferenceError::RequestFailed(text) => {
+                assert!(!text.is_empty(), "source text preserved: {err}");
+            }
+            other => panic!("expected RequestFailed, got: {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn credential_id_is_trimmed_and_blank_selects_provided() {
+        let server = FakeGatewayServer::spawn("200 OK", SSE_OK, "");
+        let engine = make_engine(&server.base_url, Some("  cred_123  "));
+        let _ = tokio::task::spawn_blocking(move || engine.complete_turn(&hello_request()))
+            .await
+            .expect("join")
+            .expect("turn");
+        let raw = &server.captured()[0];
+        let body_start = raw.find("\r\n\r\n").expect("body separator") + 4;
+        let body: serde_json::Value =
+            serde_json::from_str(&raw[body_start..]).expect("request json");
+        assert_eq!(body["credentialId"], "cred_123");
+
+        let blank = make_engine(&server.base_url, Some("   "));
+        assert_eq!(blank.branch(), GatewayBranch::Provided);
+    }
+
+    #[test]
     fn endpoint_appends_gateway_function_name() {
         let engine = make_engine("http://127.0.0.1:5001/", None);
         assert_eq!(engine.endpoint(), "http://127.0.0.1:5001/inferenceGateway");
         assert_eq!(INFERENCE_GATEWAY_FUNCTION, "inferenceGateway");
+        let suffixed = make_engine("http://127.0.0.1:5001/inferenceGateway/", None);
+        assert_eq!(
+            suffixed.endpoint(),
+            "http://127.0.0.1:5001/inferenceGateway"
+        );
     }
 }
