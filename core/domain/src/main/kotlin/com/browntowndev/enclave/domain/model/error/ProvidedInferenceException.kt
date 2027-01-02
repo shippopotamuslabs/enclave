@@ -56,9 +56,15 @@ sealed class ProvidedInferenceException(
         )
 
     /** Any other non-2xx proxy/upstream error, kept distinct by status+code. */
-    class Upstream(val status: Int, val code: String, retryAfterMs: Long? = null) :
+    class Upstream(
+        val status: Int,
+        val code: String,
+        retryAfterMs: Long? = null,
+        val detail: String? = null,
+    ) :
         ProvidedInferenceException(
-            "Provided inference upstream error (status=$status, code=$code).",
+            "Provided inference upstream error (status=$status, code=$code)." +
+                (detail?.takeIf { it.isNotBlank() }?.let { " $it" } ?: ""),
             httpStatus = status,
             retryAfterMs = retryAfterMs,
         )

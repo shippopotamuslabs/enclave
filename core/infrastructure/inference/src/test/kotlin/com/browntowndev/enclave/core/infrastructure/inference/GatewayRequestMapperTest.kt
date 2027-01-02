@@ -366,6 +366,46 @@ class GatewayRequestMapperTest {
     }
 
     @Test
+    fun `zero topK and maxTokens are omitted like a zero reasoning budget`() {
+        val body =
+            build(
+                options =
+                    GenerationOptions(
+                        reasoningBudget = 0,
+                        topK = 0,
+                        maxTokens = 0,
+                    ),
+            )
+
+        assertNull(body["topK"])
+        assertNull(body["maxTokens"])
+    }
+
+    @Test
+    fun `images without a live user message fail instead of dropping silently`() {
+        val thrown =
+            runCatching {
+                build(
+                    sessionMessages =
+                        listOf(AgentLoopMessage(id = "m1", role = Role.ASSISTANT, content = "hi")),
+                    options =
+                        GenerationOptions(
+                            reasoningBudget = 0,
+                            imageUris = listOf("https://example.com/cat.png"),
+                        ),
+                )
+            }.exceptionOrNull()
+        assertTrue(
+            thrown is com.browntowndev.enclave.domain.model.error.ProvidedInferenceException.Upstream,
+            "$thrown",
+        )
+        assertEquals(
+            "gateway_image_unresolved",
+            (thrown as com.browntowndev.enclave.domain.model.error.ProvidedInferenceException.Upstream).code,
+        )
+    }
+
+    @Test
     fun `default routing configuration maps to boundary preferences`() {
         val body = build(openRouterRouting = OpenRouterRoutingConfiguration())
         val routing = body["openRouterRouting"] as JsonObject

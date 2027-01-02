@@ -36,6 +36,7 @@ internal class GatewaySseParser {
         var resolvedModelId: String? = null
         var usage: AgentModelTurnUsage? = null
         var sawDone = false
+        var sawError = false
         var errorCode: String? = null
         var errorMessage: String? = null
     }
@@ -74,8 +75,13 @@ internal class GatewaySseParser {
                 true
             }
             "error" -> {
+                state.sawError = true
                 state.errorCode = event.gatewayString("code")
                 state.errorMessage = event.gatewayString("message")
+                DebugLog.d(
+                    TAG,
+                    "Gateway stream error code=${state.errorCode} message=${state.errorMessage}",
+                )
                 true
             }
             else -> {
@@ -126,15 +132,29 @@ internal class GatewaySseParser {
         return state.toResult(includeProvidedOnlyCodes)
     }
 
-    private fun SseState.gatewayErrorException(includeProvidedOnlyCodes: Boolean): ProvidedInferenceException? =
-        errorCode?.let { code ->
+    private fun SseState.gatewayErrorException(includeProvidedOnlyCodes: Boolean): ProvidedInferenceException? {
+        if (!sawError && errorCode == null && errorMessage == null) return null
+        val fallbackCode =
+            if (includeProvidedOnlyCodes) "provided_upstream_error" else "byok_upstream_error"
+        val mapped =
             mapProxyErrorByCode(
                 status = 0,
-                code = code,
-                fallbackCode = if (includeProvidedOnlyCodes) "provided_upstream_error" else "byok_upstream_error",
+                code = errorCode?.takeIf { it.isNotBlank() } ?: fallbackCode,
+                fallbackCode = fallbackCode,
                 includeProvidedOnlyCodes = includeProvidedOnlyCodes,
             )
+        val detail = errorMessage?.takeIf { it.isNotBlank() }
+        return if (detail != null && mapped is ProvidedInferenceException.Upstream) {
+            ProvidedInferenceException.Upstream(
+                status = mapped.status,
+                code = mapped.code,
+                retryAfterMs = mapped.retryAfterMs,
+                detail = detail,
+            )
+        } else {
+            mapped
         }
+    }
 
     private suspend fun readSseLine(
         response: Response,
@@ -259,7 +279,6 @@ private fun GatewaySseParser.SseState.mergedGatewayToolCalls(): List<AgentRawToo
         val matchIndex =
             firstUnconsumed { call -> finalCall.id != null && call.id == finalCall.id }
                 ?: firstUnconsumed { call -> call.name == finalCall.name }
-                ?: firstUnconsumed { true }
         if (matchIndex == null) {
             merged += finalCall
         } else {

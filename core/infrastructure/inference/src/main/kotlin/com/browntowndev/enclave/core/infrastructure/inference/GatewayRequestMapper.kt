@@ -44,8 +44,8 @@ internal object GatewayRequestMapper {
             toolChoice = if (sendTools) EnclaveToolChoiceDto.Auto else null,
             temperature = if (options.temperatureDisabled) null else options.temperature?.toDouble(),
             topP = if (options.topPDisabled) null else options.topP?.toDouble(),
-            topK = if (options.topKDisabled) null else options.topK,
-            maxTokens = if (options.maxTokensDisabled) null else options.maxTokens,
+            topK = if (options.topKDisabled) null else options.topK?.takeIf { it >= 1 },
+            maxTokens = if (options.maxTokensDisabled) null else options.maxTokens?.takeIf { it >= 1 },
             reasoningEffort = options.reasoningEffort?.wireValue,
             reasoningBudget = options.reasoningBudget.takeIf { it > 0 },
             includeReasoningContent = true.takeIf { options.includeReasoningContentOnRequest },
@@ -69,6 +69,9 @@ internal object GatewayRequestMapper {
             sessionMessages.indexOfLast { message ->
                 message.role == Role.USER && message.metadata().toolCallId == null
             }
+        if (lastUserIndex == -1 && options.imageUris.isNotEmpty()) {
+            throw ProvidedInferenceException.Upstream(0, "gateway_image_unresolved")
+        }
         val emittedToolCallIds = mutableSetOf<String>()
         val result = mutableListOf<EnclaveMessageDto>()
         sessionMessages.forEachIndexed { index, message ->

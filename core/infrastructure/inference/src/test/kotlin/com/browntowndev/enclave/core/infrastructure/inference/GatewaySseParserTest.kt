@@ -261,6 +261,77 @@ class GatewaySseParserTest {
         }
 
     @Test
+    fun `error event message surfaces on the thrown Upstream error`() =
+        runTest {
+            val state = GatewaySseParser.SseState()
+            state.feed(
+                data(
+                    """{"type":"error","code":"byok_upstream_error","message":"model exploded upstream"}""",
+                ),
+            )
+
+            val thrown =
+                runCatching {
+                    with(parser) { state.toResult(includeProvidedOnlyCodes = false) }
+                }.exceptionOrNull()
+
+            assertTrue(thrown is ProvidedInferenceException.Upstream, "$thrown")
+            val upstream = thrown as ProvidedInferenceException.Upstream
+            assertEquals("byok_upstream_error", upstream.code)
+            assertEquals("model exploded upstream", upstream.detail)
+            assertTrue(upstream.message?.contains("model exploded upstream") == true, "${upstream.message}")
+        }
+
+    @Test
+    fun `blank or missing error code falls back to the branch fallback code`() =
+        runTest {
+            suspend fun errorOf(
+                includeProvidedOnlyCodes: Boolean,
+                line: String,
+            ): Throwable {
+                val state = GatewaySseParser.SseState()
+                state.feed(data(line))
+                return runCatching {
+                    with(parser) { state.toResult(includeProvidedOnlyCodes = includeProvidedOnlyCodes) }
+                }.exceptionOrNull() ?: error("expected failure")
+            }
+
+            val blankProvided =
+                errorOf(true, """{"type":"error","code":"  ","message":"boom"}""")
+            assertTrue(blankProvided is ProvidedInferenceException.Upstream, "$blankProvided")
+            assertEquals(
+                "provided_upstream_error",
+                (blankProvided as ProvidedInferenceException.Upstream).code,
+            )
+
+            val missingByok =
+                errorOf(false, """{"type":"error","message":"boom"}""")
+            assertTrue(missingByok is ProvidedInferenceException.Upstream, "$missingByok")
+            assertEquals(
+                "byok_upstream_error",
+                (missingByok as ProvidedInferenceException.Upstream).code,
+            )
+        }
+
+    @Test
+    fun `unmatched final tool call appends instead of overwriting an unrelated delta`() =
+        runTest {
+            val state = GatewaySseParser.SseState()
+            state.feed(
+                data("{\"type\":\"tool_call_delta\",\"index\":0,\"id\":\"c1\",\"name\":\"web_search\",\"argumentsDelta\":\"AAA\"}"),
+                data("{\"type\":\"tool_call\",\"id\":\"c9\",\"name\":\"calc\",\"arguments\":\"{}\"}"),
+                data("{\"type\":\"done\",\"finishReason\":\"tool_use\"}"),
+            )
+
+            val result = with(parser) { state.toResult(includeProvidedOnlyCodes = true) }
+
+            assertEquals(listOf("web_search", "calc"), result.toolCalls.map { it.name })
+            assertEquals("c1", result.toolCalls[0].id)
+            assertEquals("AAA", result.toolCalls[0].argumentsJson)
+            assertEquals("c9", result.toolCalls[1].id)
+        }
+
+    @Test
     fun `EOF before the done event throws StreamEndedUnexpectedly`() =
         runTest {
             val state = GatewaySseParser.SseState()
