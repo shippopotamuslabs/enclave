@@ -1,5 +1,6 @@
 package com.browntowndev.enclave.core.testing
 
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -14,7 +15,7 @@ class FakeCacSessionPortTest {
     fun complete_recordsCompletionAndExitsRunningProcesses() =
         runTest {
             val fake = FakeCacSessionPort()
-            val session = fake.createSession(null, null)
+            val session = fake.createSession(CacCreateSessionRequest())
             fake.execute(session.sessionId, "sleep 60", null, background = true)
             assertTrue(fake.getState(session.sessionId).hasRunningProcess)
 
@@ -31,7 +32,7 @@ class FakeCacSessionPortTest {
     fun fail_recordsFailureAndExitsRunningProcesses() =
         runTest {
             val fake = FakeCacSessionPort()
-            val session = fake.createSession(null, null)
+            val session = fake.createSession(CacCreateSessionRequest())
             fake.execute(session.sessionId, "sleep 60", null, background = true)
 
             fake.fail(session.sessionId, "boom")
@@ -46,7 +47,7 @@ class FakeCacSessionPortTest {
     fun stop_exitsProcessesAndPreservesCompletion() =
         runTest {
             val fake = FakeCacSessionPort()
-            val session = fake.createSession(null, null)
+            val session = fake.createSession(CacCreateSessionRequest())
             fake.complete(session.sessionId, "done first")
             fake.execute(session.sessionId, "sleep 60", null, background = true)
 
@@ -63,7 +64,7 @@ class FakeCacSessionPortTest {
         runTest {
             val fake = FakeCacSessionPort()
             val created =
-                (1..32).map { async { fake.createSession(null, null) } }.awaitAll()
+                (1..32).map { async { fake.createSession(CacCreateSessionRequest()) } }.awaitAll()
             assertEquals(32, created.map { it.sessionId }.toSet().size)
             assertEquals(32, fake.listSessions().size)
         }

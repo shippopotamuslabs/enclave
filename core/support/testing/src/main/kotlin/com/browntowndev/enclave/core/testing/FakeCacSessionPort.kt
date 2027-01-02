@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
 import com.browntowndev.enclave.domain.model.cac.CacCompletionInfo
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
@@ -107,18 +108,13 @@ class FakeCacSessionPort : CacSessionPort {
     var environments: List<CacEnvironmentInfo> =
         listOf(CacEnvironmentInfo(name = "default", status = CacEnvironmentStatus.PUBLISHED, version = 1))
 
-    override suspend fun createSession(
-        environment: String?,
-        project: String?,
-        branch: String?,
-        checkpointId: String?,
-    ): CacCreatedSession = synchronized(lock) {
+    override suspend fun createSession(request: CacCreateSessionRequest): CacCreatedSession = synchronized(lock) {
         calls += "createSession"
-        lastCreateBranch = branch
-        lastCreateCheckpointId = checkpointId
+        lastCreateBranch = request.branch
+        lastCreateCheckpointId = request.checkpointId
         createFailure?.let { throw it }
-        val resolvedEnvironment = environment?.takeIf { it.isNotBlank() } ?: "default"
-        val resolvedProject = project?.takeIf { it.isNotBlank() } ?: "default"
+        val resolvedEnvironment = request.environment?.takeIf { it.isNotBlank() } ?: "default"
+        val resolvedProject = request.project?.takeIf { it.isNotBlank() } ?: "default"
         val sessionId = "fake-session-${nextSessionNumber++}"
         sessions[sessionId] =
             CacSessionState(
@@ -341,7 +337,6 @@ class FakeCacSessionPort : CacSessionPort {
     override suspend fun listSessionCheckpoints(
         environment: String?,
         branch: String?,
-        includeExpired: Boolean,
     ): List<CacSessionCheckpoint> = synchronized(lock) {
         toolCalls += "listSessionCheckpoints"
         listSessionCheckpointsFailure?.let { throw it }

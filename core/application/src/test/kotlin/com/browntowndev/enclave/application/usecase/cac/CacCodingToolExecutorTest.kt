@@ -451,7 +451,6 @@ class CacCodingToolExecutorTest {
                 listOf(
                     com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint(
                         checkpointId = "chk-1",
-                        sessionId = "session-secret",
                         environment = "stratum",
                         branch = "feat/a",
                         headCommit = "deadbeef",
@@ -463,7 +462,6 @@ class CacCodingToolExecutorTest {
                     ),
                     com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint(
                         checkpointId = "chk-2",
-                        sessionId = "session-other",
                         environment = "other",
                         branch = "main",
                         takenAt = "2027-01-01T09:00:00Z",

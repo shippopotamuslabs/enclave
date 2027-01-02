@@ -2,11 +2,11 @@ package com.browntowndev.enclave.domain.model.cac
 
 /**
  * Session checkpoint summary returned by daemon `checkpoint.list` (CAC-120 / ENC-1493).
- * Note: [sessionId] is retained for UI/host use only and never emitted in agent tool JSON.
+ * The daemon session id is deliberately not modeled here: it stays on the
+ * wire DTO only and never appears in agent tool JSON.
  */
 data class CacSessionCheckpoint(
     val checkpointId: String,
-    val sessionId: String = "",
     val environment: String? = null,
     val repo: String? = null,
     val branch: String? = null,

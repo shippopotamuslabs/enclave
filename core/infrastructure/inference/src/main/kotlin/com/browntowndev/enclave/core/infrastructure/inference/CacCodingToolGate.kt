@@ -33,7 +33,8 @@ import kotlinx.serialization.json.put
  * which pass through so the model (and the executor's lifecycle write-back)
  * can observe and refresh the live session state (ENC-973).
  * Session-independent tools per [CacSessionIndependentToolPolicy]
- * (list_coding_environments, ENC-972) always pass through.
+ * (list_coding_environments, ENC-972, and list_session_checkpoints,
+ * ENC-1493) always pass through.
  * stop_coding_session is handled
  * here too (ENC-395): it requires an active binding but no confirmation --
  * teardown is not the spend-committing act -- records completion via the
@@ -131,11 +132,8 @@ internal class CacCodingToolGate(
                 val created =
                     lifecycle.createAndBind(
                         chatId = chatId.value,
-                        environment = parsed.environment,
-                        project = parsed.project,
+                        request = parsed,
                         livingDocumentContext = resolveEditContext(chatId),
-                        branch = parsed.branch,
-                        checkpointId = parsed.checkpointId,
                     )
                 Decision.Handled(startResultJson(created))
             } catch (error: CacRemoteException) {

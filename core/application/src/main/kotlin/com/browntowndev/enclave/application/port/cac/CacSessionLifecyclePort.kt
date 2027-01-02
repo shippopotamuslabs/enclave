@@ -2,6 +2,7 @@ package com.browntowndev.enclave.application.port.cac
 
 import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -30,15 +31,10 @@ import kotlinx.coroutines.flow.flowOf
 // ENC-1432 (TooManyFunctions): port contract: the method set is the interface surface external implementers mirror
 @Suppress("TooManyFunctions")
 interface CacSessionLifecyclePort {
-    // ENC-1493: mirrors session.create optional branch/checkpoint_id wire parameters alongside livingDocumentContext.
-    @Suppress("LongParameterList")
     suspend fun createAndBind(
         chatId: String,
-        environment: String?,
-        project: String?,
+        request: CacCreateSessionRequest,
         livingDocumentContext: LivingDocumentEditContext? = null,
-        branch: String? = null,
-        checkpointId: String? = null,
     ): CacChatBinding
 
     suspend fun reattach(chatId: String): CacReattachOutcome
@@ -103,11 +99,8 @@ interface CacSessionLifecyclePort {
 object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun createAndBind(
         chatId: String,
-        environment: String?,
-        project: String?,
+        request: CacCreateSessionRequest,
         livingDocumentContext: LivingDocumentEditContext?,
-        branch: String?,
-        checkpointId: String?,
     ): CacChatBinding = throw CacRemoteException.NotConfigured
 
     override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding

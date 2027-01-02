@@ -5,6 +5,14 @@ import com.browntowndev.enclave.domain.model.cac.LivingDocumentContract
 // ENC-1493: cohesive catalog table for the 13 coding tool definitions; splitting would scatter one tool family.
 @Suppress("LargeClass")
 internal object CodingToolDefinitions {
+    // ENC-1493: shared checkpoint selection rules for start_coding_session and
+    // list_session_checkpoints; one wording so both tool descriptions agree.
+    private const val CHECKPOINT_SELECTION_RULES =
+        "Selection rules: 'resume branch X' picks the newest non-expired checkpoint for that " +
+            "environment and branch; a date reference (e.g. 'from Tuesday') picks the newest " +
+            "non-expired checkpoint at or before that date; on ties or ambiguity, ask the user " +
+            "instead of guessing. "
+
     val START_CODING_SESSION =
         ToolDefinition(
             name = "start_coding_session",
@@ -28,10 +36,8 @@ internal object CodingToolDefinitions {
                     "Optional branch checks out that branch on a repo-bound environment. " +
                     "Optional checkpoint_id restores a saved session checkpoint directly (discover via " +
                     "list_session_checkpoints; there is no separate resume tool). " +
-                    "Selection rules: 'resume branch X' picks the newest non-expired checkpoint for that " +
-                    "environment and branch; a date reference (e.g. 'from Tuesday') picks the newest " +
-                    "non-expired checkpoint at or before that date; on ties or ambiguity, ask the user " +
-                    "instead of guessing. If an explicit checkpoint_id returns checkpoint_expired (with " +
+                    CHECKPOINT_SELECTION_RULES +
+                    "If an explicit checkpoint_id returns checkpoint_expired (with " +
                     "expiry date) or checkpoint_restore_failed, report the named error to the user and " +
                     "never silently start a fresh session.",
             parametersClass = StartCodingSessionParams::class,
@@ -86,10 +92,8 @@ internal object CodingToolDefinitions {
                     "newest first, optionally " +
                     "filtered by environment and branch. Returns checkpoint_id, environment, branch, " +
                     "head_commit, title, taken_at, last_activity_at, expires_at, and dirty_at_capture. " +
-                    "Selection rules: 'resume branch X' picks the newest non-expired checkpoint for that " +
-                    "environment and branch; a date reference (e.g. 'from Tuesday') picks the newest " +
-                    "non-expired checkpoint at or before that date; on ties or ambiguity, ask the user " +
-                    "instead of guessing. Pass the chosen checkpoint_id to start_coding_session; never " +
+                    CHECKPOINT_SELECTION_RULES +
+                    "Pass the chosen checkpoint_id to start_coding_session; never " +
                     "silently start a fresh session when checkpoint_expired or checkpoint_restore_failed " +
                     "is returned. Read-only: works before any coding session exists; no session is " +
                     "required or created.",

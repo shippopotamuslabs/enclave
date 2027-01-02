@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacCreatedSession
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
@@ -34,18 +35,13 @@ class CacSessionPortImpl
         private val client: CacMcpClient,
         private val endpointResolver: CacEndpointResolver,
     ) : CacSessionPort {
-        override suspend fun createSession(
-            environment: String?,
-            project: String?,
-            branch: String?,
-            checkpointId: String?,
-        ): CacCreatedSession {
+        override suspend fun createSession(request: CacCreateSessionRequest): CacCreatedSession {
             val arguments =
                 buildJsonObject {
-                    environment?.takeIf { it.isNotBlank() }?.let { put("environment", it) }
-                    project?.takeIf { it.isNotBlank() }?.let { put("project", it) }
-                    branch?.takeIf { it.isNotBlank() }?.let { put("branch", it) }
-                    checkpointId?.takeIf { it.isNotBlank() }?.let { put("checkpoint_id", it) }
+                    request.environment?.takeIf { it.isNotBlank() }?.let { put("environment", it) }
+                    request.project?.takeIf { it.isNotBlank() }?.let { put("project", it) }
+                    request.branch?.takeIf { it.isNotBlank() }?.let { put("branch", it) }
+                    request.checkpointId?.takeIf { it.isNotBlank() }?.let { put("checkpoint_id", it) }
                 }
             val text =
                 try {
@@ -254,13 +250,11 @@ class CacSessionPortImpl
         override suspend fun listSessionCheckpoints(
             environment: String?,
             branch: String?,
-            includeExpired: Boolean,
         ): List<CacSessionCheckpoint> {
             val arguments =
                 buildJsonObject {
                     environment?.takeIf { it.isNotBlank() }?.let { put("environment", it) }
                     branch?.takeIf { it.isNotBlank() }?.let { put("branch", it) }
-                    if (includeExpired) put("include_expired", true)
                 }
             return decodePayload<List<CacSessionCheckpointDto>>(
                 client.callTool(endpoint(), "checkpoint.list", arguments),

@@ -7,6 +7,7 @@ import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -150,7 +151,11 @@ class CacSessionLifecycleServiceTest {
             sessionPort.createStatus = CacSessionStatus.PROVISIONING
             sessionPort.provisioningGetStateResponses = 2
 
-            val binding = newService().createAndBind("chat-1", environment = "stratum", project = "enclave")
+            val binding =
+                newService().createAndBind(
+                    "chat-1",
+                    CacCreateSessionRequest(environment = "stratum", project = "enclave"),
+                )
 
             assertEquals(CacSessionStatus.RUNNING, binding.status)
             assertEquals(NORMALIZED_DAEMON_URL, binding.daemonUrl)
@@ -170,7 +175,7 @@ class CacSessionLifecycleServiceTest {
             sessionPort.createStatus = CacSessionStatus.PROVISIONING
             sessionPort.provisioningGetStateResponses = 100
 
-            val binding = newService().createAndBind("chat-1", environment = null, project = null)
+            val binding = newService().createAndBind("chat-1", CacCreateSessionRequest())
 
             assertEquals(CacSessionStatus.PROVISIONING, binding.status)
             assertEquals(CacSessionStatus.PROVISIONING, store.stored("chat-1")!!.status)
@@ -183,7 +188,7 @@ class CacSessionLifecycleServiceTest {
 
             var thrown: CacRemoteException? = null
             try {
-                newService().createAndBind("chat-1", environment = null, project = null)
+                newService().createAndBind("chat-1", CacCreateSessionRequest())
             } catch (error: CacRemoteException) {
                 thrown = error
             }
@@ -200,7 +205,7 @@ class CacSessionLifecycleServiceTest {
 
             var thrown: CacRemoteException? = null
             try {
-                newService().createAndBind("chat-1", environment = null, project = null)
+                newService().createAndBind("chat-1", CacCreateSessionRequest())
             } catch (error: CacRemoteException) {
                 thrown = error
             }
@@ -451,7 +456,11 @@ class CacSessionLifecycleServiceTest {
             sessionPort.createStatus = CacSessionStatus.PROVISIONING
             sessionPort.provisioningGetStateResponses = 1
 
-            val binding = newService().createAndBind("chat-1", environment = "stratum", project = "enclave")
+            val binding =
+                newService().createAndBind(
+                    "chat-1",
+                    CacCreateSessionRequest(environment = "stratum", project = "enclave"),
+                )
 
             assertEquals(CacSessionStatus.RUNNING, binding.status)
             assertEquals(GATEWAY_URL, binding.daemonUrl)
@@ -517,7 +526,7 @@ class CacSessionLifecycleServiceTest {
             sessionPort.createStatus = CacSessionStatus.PROVISIONING
             sessionPort.provisioningGetStateResponses = 100
 
-            val deferred = async { newService().createAndBind("chat-1", environment = null, project = null) }
+            val deferred = async { newService().createAndBind("chat-1", CacCreateSessionRequest()) }
             runCurrent()
             val provisioning = store.stored("chat-1")!!
             assertEquals(CacSessionStatus.PROVISIONING, provisioning.status)
@@ -614,7 +623,7 @@ class CacSessionLifecycleServiceTest {
     @Test
     fun `createAndBind writes the living document contract into the session`() =
         runTest {
-            val binding = newService().createAndBind("chat-1", environment = null, project = null)
+            val binding = newService().createAndBind("chat-1", CacCreateSessionRequest())
 
             val written =
                 sessionPort.readFile(
@@ -644,8 +653,7 @@ class CacSessionLifecycleServiceTest {
             val binding =
                 newService().createAndBind(
                     "chat-1",
-                    environment = null,
-                    project = null,
+                    CacCreateSessionRequest(),
                     livingDocumentContext = context,
                 )
 
@@ -688,7 +696,7 @@ class CacSessionLifecycleServiceTest {
                 val telemetry = com.browntowndev.enclave.core.testing.FakeTelemetry()
 
                 val binding =
-                    newService(telemetry = telemetry).createAndBind("chat-1", environment = null, project = null)
+                    newService(telemetry = telemetry).createAndBind("chat-1", CacCreateSessionRequest())
 
                 assertEquals(binding.sessionId, store.stored("chat-1")!!.sessionId)
                 val outcomes = telemetry.emittedOperationOutcomes
@@ -704,7 +712,7 @@ class CacSessionLifecycleServiceTest {
             sessionPort.createOutboxDir = "outbox"
             sessionPort.createOutboxGuidance = "Leave finished deliverables in outbox/."
 
-            val running = newService().createAndBind("chat-1", environment = null, project = null)
+            val running = newService().createAndBind("chat-1", CacCreateSessionRequest())
             assertEquals("outbox", running.outboxDir)
             assertEquals("Leave finished deliverables in outbox/.", running.outboxGuidance)
             assertEquals("outbox", store.stored("chat-1")!!.outboxDir)
@@ -713,7 +721,7 @@ class CacSessionLifecycleServiceTest {
             sessionPort.provisioningGetStateResponses = 1
             sessionPort.settledStatus = CacSessionStatus.RUNNING
 
-            val provisioned = newService().createAndBind("chat-2", environment = null, project = null)
+            val provisioned = newService().createAndBind("chat-2", CacCreateSessionRequest())
 
             assertEquals(CacSessionStatus.RUNNING, provisioned.status)
             assertEquals("outbox", provisioned.outboxDir)
@@ -728,7 +736,7 @@ class CacSessionLifecycleServiceTest {
 
             assertThrows(kotlinx.coroutines.CancellationException::class.java) {
                 kotlinx.coroutines.runBlocking {
-                    newService().createAndBind("chat-1", environment = null, project = null)
+                    newService().createAndBind("chat-1", CacCreateSessionRequest())
                 }
             }
         }
@@ -740,7 +748,7 @@ class CacSessionLifecycleServiceTest {
             sessionPort.provisioningGetStateResponses = 100
 
             val binding =
-                newService(pollTimeoutMs = 1L).createAndBind("chat-1", environment = null, project = null)
+                newService(pollTimeoutMs = 1L).createAndBind("chat-1", CacCreateSessionRequest())
 
             assertEquals(CacSessionStatus.PROVISIONING, binding.status)
             assertTrue(sessionPort.toolCalls.none { it.startsWith("writeFile:") })
@@ -763,8 +771,7 @@ class CacSessionLifecycleServiceTest {
             val binding =
                 service.createAndBind(
                     "chat-1",
-                    environment = null,
-                    project = null,
+                    CacCreateSessionRequest(),
                     livingDocumentContext = context,
                 )
             assertEquals(CacSessionStatus.PROVISIONING, binding.status)

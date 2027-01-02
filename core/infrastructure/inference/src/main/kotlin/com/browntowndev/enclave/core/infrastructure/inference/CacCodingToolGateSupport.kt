@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacProvisioningToolPolicy
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
@@ -27,13 +28,6 @@ internal fun interceptGatedTool(
         else -> CacCodingToolGate.Decision.PassThrough
     }
 
-internal data class ParsedStartArgs(
-    val environment: String?,
-    val project: String?,
-    val branch: String?,
-    val checkpointId: String?,
-)
-
 /**
  * Parses [argumentsJson] for `start_coding_session`, returning null when the
  * arguments are malformed (ENC-1471 / ENC-1493): not a JSON object, unparsable,
@@ -42,10 +36,10 @@ internal data class ParsedStartArgs(
  * silently; the caller soft-fails so the model can retry with valid arguments.
  * Absent or JSON-null fields parse to null.
  */
-internal fun parseStartArgs(argumentsJson: String): ParsedStartArgs? =
+internal fun parseStartArgs(argumentsJson: String): CacCreateSessionRequest? =
     runCatching {
         val obj = Json.parseToJsonElement(argumentsJson).jsonObject
-        ParsedStartArgs(
+        CacCreateSessionRequest(
             environment = obj.startArgField("environment"),
             project = obj.startArgField("project"),
             branch = obj.startArgField("branch"),

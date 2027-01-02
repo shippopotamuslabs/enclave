@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
 import com.browntowndev.enclave.core.infrastructure.data.remote.telemetry.FirebaseIdTokenProvider
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
@@ -231,7 +232,14 @@ class CacSessionPortImplTest {
 
             var expired: CacRemoteException.CheckpointExpired? = null
             try {
-                port.createSession(environment = "stratum", project = "enclave", branch = "main", checkpointId = "chk-old")
+                port.createSession(
+                    CacCreateSessionRequest(
+                        environment = "stratum",
+                        project = "enclave",
+                        branch = "main",
+                        checkpointId = "chk-old",
+                    ),
+                )
             } catch (error: CacRemoteException.CheckpointExpired) {
                 expired = error
             }
@@ -247,7 +255,7 @@ class CacSessionPortImplTest {
             )
             var restoreFailed: CacRemoteException.CheckpointRestoreFailed? = null
             try {
-                port.createSession(environment = "stratum", checkpointId = "chk-bad")
+                port.createSession(CacCreateSessionRequest(environment = "stratum", checkpointId = "chk-bad"))
             } catch (error: CacRemoteException.CheckpointRestoreFailed) {
                 restoreFailed = error
             }

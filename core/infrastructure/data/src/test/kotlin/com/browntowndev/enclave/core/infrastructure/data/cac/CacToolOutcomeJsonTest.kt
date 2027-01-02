@@ -139,7 +139,6 @@ class CacToolOutcomeJsonTest {
                     listOf(
                         com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint(
                             checkpointId = "chk-1",
-                            sessionId = "secret-session-id",
                             environment = "stratum",
                             branch = "feat/checkpoints",
                             headCommit = "abc1234",

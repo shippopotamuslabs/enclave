@@ -78,7 +78,6 @@ internal fun CacEnvironmentDto.toDomain(): CacEnvironmentInfo =
 internal fun CacSessionCheckpointDto.toDomain(): CacSessionCheckpoint =
     CacSessionCheckpoint(
         checkpointId = checkpointId,
-        sessionId = sessionId,
         environment = environment,
         repo = repo,
         branch = branch,

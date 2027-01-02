@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.testing
 
 import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
 import com.browntowndev.enclave.domain.model.cac.CacPendingStopOutcome
 import com.browntowndev.enclave.domain.model.cac.CacReattachOutcome
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -59,24 +60,21 @@ class FakeCacSessionLifecyclePort(
 
     override suspend fun createAndBind(
         chatId: String,
-        environment: String?,
-        project: String?,
+        request: CacCreateSessionRequest,
         livingDocumentContext: com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext?,
-        branch: String?,
-        checkpointId: String?,
     ): CacChatBinding {
         calls += "createAndBind:$chatId"
         lastLivingDocumentContext = livingDocumentContext
-        lastBranch = branch
-        lastCheckpointId = checkpointId
+        lastBranch = request.branch
+        lastCheckpointId = request.checkpointId
         createAndBindFailure?.let { throw it }
         val binding =
             CacChatBinding(
                 chatId = chatId,
                 sessionId = "fake-session-" + nextSessionNumber++,
                 daemonUrl = "https://daemon.example.com/mcp",
-                environment = environment?.takeIf { it.isNotBlank() } ?: "default",
-                project = project?.takeIf { it.isNotBlank() } ?: "default",
+                environment = request.environment?.takeIf { it.isNotBlank() } ?: "default",
+                project = request.project?.takeIf { it.isNotBlank() } ?: "default",
                 status = CacSessionStatus.RUNNING,
                 createdAtEpochMs = nowEpochMs,
                 updatedAtEpochMs = nowEpochMs,
