@@ -539,7 +539,7 @@ describe('inferenceGateway BYOK branch', () => {
 
     it('rejects an unsupported BYOK provider before unwrapping', async () => {
         const harness = makeDeps();
-        await seedByok(harness.store, harness.kms, 'google');
+        await seedByok(harness.store, harness.kms, 'meta');
         const res = await run(gatewayRequest(byokBody()), harness.deps);
         expect(res.statusCode).to.equal(400);
         expect(res.errorBody().error.code).to.equal('invalid_request');
@@ -1185,6 +1185,144 @@ describe('inferenceGateway Anthropic routing (ENC-1502)', () => {
         const res = await run(gatewayRequest(anthropicBody()), harness.deps);
         expect(harness.fetch.calls).to.have.lengthOf(1);
         expect(harness.fetch.calls[0].url).to.equal('https://api.anthropic.com/v1/messages');
+        expect(res.statusCode).to.equal(401);
+        expect(res.errorBody().error.code).to.equal('byok_key_rejected');
+        expectNoSecrets(res);
+        expect(harness.meterCalls).to.deep.equal({ reserve: 0, settle: 0, release: 0 });
+    });
+});
+
+describe('inferenceGateway Gemini routing (ENC-1503)', () => {
+    const GEMINI_MODEL = 'gemini-2.5-flash';
+    const GEMINI_URL =
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash' +
+        ':streamGenerateContent?alt=sse';
+
+    function geminiSse(): Response {
+        return sseResponse([
+            {
+                candidates: [{ content: { role: 'model', parts: [{ text: 'Hello' }] } }],
+                modelVersion: GEMINI_MODEL,
+            },
+            {
+                candidates: [
+                    {
+                        content: { role: 'model', parts: [{ text: ' world' }] },
+                        finishReason: 'STOP',
+                    },
+                ],
+                usageMetadata: {
+                    promptTokenCount: 9,
+                    candidatesTokenCount: 2,
+                    cachedContentTokenCount: 4,
+                    thoughtsTokenCount: 1,
+                    totalTokenCount: 12,
+                },
+            },
+        ]);
+    }
+
+    function geminiBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
+        return byokBody({ model: GEMINI_MODEL, ...extra });
+    }
+
+    it('routes google BYOK to streamGenerateContent with matrix headers and zero metering', async () => {
+        const harness = makeDeps({}, [geminiSse()]);
+        await seedByok(harness.store, harness.kms, 'google');
+        const res = await run(
+            gatewayRequest(
+                geminiBody({ systemPrompt: 'Be helpful.', temperature: 0.7, maxTokens: 512 }),
+            ),
+            harness.deps,
+        );
+        expect(res.writeHeadStatus).to.equal(200);
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].url).to.equal(GEMINI_URL);
+        expect(harness.fetch.calls[0].init.headers?.['x-goog-api-key']).to.equal(API_KEY);
+        expect(harness.fetch.calls[0].init.headers).to.not.have.property('Authorization');
+        expect(harness.fetch.calls[0].init.headers?.['Content-Type']).to.equal('application/json');
+        const sentBody = JSON.parse(harness.fetch.calls[0].init.body as string) as Record<
+            string,
+            unknown
+        >;
+        expect(sentBody).to.not.have.property('model');
+        expect(sentBody).to.not.have.property('stream');
+        expect(sentBody.contents).to.deep.equal([
+            { role: 'user', parts: [{ text: 'hi' }] },
+        ]);
+        expect(sentBody.systemInstruction).to.deep.equal({
+            parts: [{ text: 'Be helpful.' }],
+        });
+        expect(sentBody.generationConfig).to.deep.equal({
+            temperature: 0.7,
+            maxOutputTokens: 512,
+        });
+        const events = res.parseEvents();
+        expect(events.map((event) => event.type)).to.deep.equal([
+            'text_delta',
+            'text_delta',
+            'usage',
+            'done',
+        ]);
+        expect(events[2].usage).to.deep.equal({
+            inputTokens: 9,
+            outputTokens: 2,
+            cachedTokens: 4,
+            reasoningTokens: 1,
+        });
+        expect(events[3]).to.deep.include({
+            finishReason: 'stop',
+            resolvedModelId: GEMINI_MODEL,
+        });
+        expect(harness.meterCalls).to.deep.equal({ reserve: 0, settle: 0, release: 0 });
+        expect(harness.usageEvents).to.have.lengthOf(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+        expect(harness.catalogCalls()).to.equal(0);
+    });
+
+    it('strips a models/ prefix from the requested model exactly once', async () => {
+        const harness = makeDeps({}, [geminiSse()]);
+        await seedByok(harness.store, harness.kms, 'google');
+        const res = await run(
+            gatewayRequest(geminiBody({ model: 'models/gemini-2.5-flash' })),
+            harness.deps,
+        );
+        expect(harness.fetch.calls[0].url).to.equal(GEMINI_URL);
+        expect(res.parseEvents().at(-1)).to.deep.include({ type: 'done', finishReason: 'stop' });
+    });
+
+    it('rejects a traversal model id before unwrapping or fetching', async () => {
+        const harness = makeDeps();
+        await seedByok(harness.store, harness.kms, 'google');
+        const res = await run(gatewayRequest(geminiBody({ model: '../x' })), harness.deps);
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(harness.kmsUnwraps()).to.equal(0);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('rejects a custom base URL on a google credential (canonical only)', async () => {
+        const harness = makeDeps({
+            pinnedFetch: async () => { throw new Error('pinned fetch must not run'); },
+        });
+        await seedByok(harness.store, harness.kms, 'google', {
+            baseUrl: 'https://proxy.example.com/v1beta',
+        });
+        const res = await run(gatewayRequest(geminiBody()), harness.deps);
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(harness.kmsUnwraps()).to.equal(0);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+    });
+
+    it('makes exactly one attempt for a google upstream error (no fallback)', async () => {
+        const harness = makeDeps({}, [
+            jsonResponse(401, { error: { message: `bad ${API_KEY}` } }),
+        ]);
+        await seedByok(harness.store, harness.kms, 'google');
+        const res = await run(gatewayRequest(geminiBody()), harness.deps);
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].url).to.equal(GEMINI_URL);
         expect(res.statusCode).to.equal(401);
         expect(res.errorBody().error.code).to.equal('byok_key_rejected');
         expectNoSecrets(res);
