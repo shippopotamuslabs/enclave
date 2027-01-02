@@ -48,7 +48,7 @@ interface CacSessionLifecyclePort {
     suspend fun failAndStop(
         chatId: String,
         error: String? = null,
-    )
+    ): CacCheckpointStopResult
 
     suspend fun stop(chatId: String): CacCheckpointStopResult
 
@@ -115,7 +115,7 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
     override suspend fun failAndStop(
         chatId: String,
         error: String?,
-    ) = Unit
+    ): CacCheckpointStopResult = CacCheckpointStopResult()
 
     override suspend fun stop(chatId: String): CacCheckpointStopResult = CacCheckpointStopResult()
 

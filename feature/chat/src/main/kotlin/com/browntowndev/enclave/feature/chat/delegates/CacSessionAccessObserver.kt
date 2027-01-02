@@ -11,7 +11,6 @@ import com.browntowndev.enclave.domain.model.telemetry.DecisionSurface
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.domain.model.telemetry.toTraceKind
 import com.browntowndev.enclave.feature.chat.CacAccessUi
-import com.browntowndev.enclave.feature.chat.CacDockStopStateUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
@@ -123,8 +122,6 @@ internal class CacSessionAccessObserver(
         shared.startJob = null
         shared.stopJob?.cancel()
         shared.stopJob = null
-        shared.stopState = CacDockStopStateUi.Idle
-        shared.stopStateSessionId = null
         hooks.cancelChooserJobs()
         shared.lastBannerPhase = null
         uiState.update {

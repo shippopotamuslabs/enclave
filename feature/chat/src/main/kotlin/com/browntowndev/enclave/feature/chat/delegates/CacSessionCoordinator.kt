@@ -23,6 +23,7 @@ import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerUiState
 import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
 import com.browntowndev.enclave.core.ui.cac.toRepoPickerUiState
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -48,6 +49,7 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -138,7 +140,10 @@ class CacSessionCoordinator
                     CacSessionObserverHooks(
                         telemetry = telemetry,
                         publishBinding = { publishBanner(it) },
-                        onChatSwitchReset = { stopPollingExcept(it) },
+                        onChatSwitchReset = { chatId ->
+                            stopPollingExcept(chatId)
+                            dockController.setStopState(null, CacDockStopStateUi.Idle)
+                        },
                         checkPendingEnvironmentApproval = { checkPendingEnvironmentApproval() },
                         cancelChooserJobs = { chooserJobs.cancelChooserJobs() },
                     ),
@@ -390,49 +395,76 @@ class CacSessionCoordinator
             val sessionId = shared.lastBinding?.sessionId
             val capturedBranch = shared.lastDerivedBanner?.branch ?: _uiState.value.banner?.branch
             updateStopState(sessionId, CacDockStopStateUi.Saving)
-            shared.stopJob =
-                scope.launch {
-                    try {
-                        val result = stopCacSessionUseCase(chatId)
-                        val nextState =
-                            if (result.checkpointId != null) {
-                                CacDockStopStateUi.Saved(
-                                    branch = capturedBranch,
-                                    dateLabel = formatCheckpointDate(clock.currentTimeMillis()),
-                                )
-                            } else {
-                                CacDockStopStateUi.Idle
-                            }
-                        updateStopState(sessionId, nextState)
-                    } catch (error: CancellationException) {
-                        updateStopState(sessionId, CacDockStopStateUi.Idle)
-                        throw error
-                    } catch (error: CacRemoteException) {
-                        DebugLog.w(TAG, "Failed to checkpoint-stop CAC session", error)
-                        updateStopState(sessionId, CacDockStopStateUi.Failed)
-                    } catch (error: Exception) {
-                        errorHandler.handleChatExceptionalFailure(
-                            operationName = "chat.cac.session.stop",
-                            cause = error,
-                            devMessage = "Failed to stop CAC session",
-                        )
-                        updateStopState(sessionId, CacDockStopStateUi.Failed)
-                    } finally {
+            var stopResult: CacCheckpointStopResult? = null
+            val ownJob = mutableListOf<Job>()
+            val args =
+                LaunchCacActionArgs(
+                    scope = scope,
+                    operationName = "chat.cac.session.stop",
+                    message = "Failed to checkpoint-stop CAC session",
+                    userMessage = { throwable -> cacRemoteExceptionCopy(throwable as CacRemoteException) },
+                    hooks = stopOutcomeHooks(sessionId, capturedBranch, ownJob) { stopResult },
+                )
+            val job = actionRunner.launch(args) { stopResult = stopCacSessionUseCase(chatId) }
+            ownJob += job
+            shared.stopJob = job
+        }
+
+        /** Per-type checkpoint-stop outcomes (ENC-1492): Saved/Idle, Failed (recorded), Idle on cancel. */
+        private fun stopOutcomeHooks(
+            sessionId: String?,
+            capturedBranch: String?,
+            ownJob: List<Job>,
+            stopResult: () -> CacCheckpointStopResult?,
+        ): CacActionOutcomeHooks =
+            CacActionOutcomeHooks(
+                onSuccess = {
+                    val nextState =
+                        if (stopResult()?.checkpointId != null) {
+                            CacDockStopStateUi.Saved(
+                                branch = capturedBranch,
+                                dateLabel = formatCheckpointDate(clock.currentTimeMillis()),
+                            )
+                        } else {
+                            CacDockStopStateUi.Idle
+                        }
+                    updateStopState(sessionId, nextState)
+                },
+                onRemoteFailure = { error ->
+                    errorHandler.handleChatFailure(
+                        operationName = "chat.cac.session.stop",
+                        userMessage = cacRemoteExceptionCopy(error),
+                        cause = error,
+                        devMessage = "Failed to checkpoint-stop CAC session",
+                    )
+                    updateStopState(sessionId, CacDockStopStateUi.Failed)
+                },
+                onGenericFailure = { error ->
+                    actionRunner.reportExceptionalFailure(
+                        operationName = "chat.cac.session.stop",
+                        cause = error,
+                        devMessage = "Failed to stop CAC session",
+                    )
+                    updateStopState(sessionId, CacDockStopStateUi.Failed)
+                },
+                onCancelled = { updateStopState(sessionId, CacDockStopStateUi.Idle) },
+                onFinally = {
+                    // ENC-1492: a cancelled stop unwinding after a
+                    // replacement stop started must not drop the live job.
+                    if (shared.stopJob === ownJob.firstOrNull()) {
                         shared.stopJob = null
                     }
-                }
-        }
+                },
+            )
 
         private fun updateStopState(
             sessionId: String?,
             next: CacDockStopStateUi,
         ) {
-            shared.stopState = next
-            shared.stopStateSessionId = if (next == CacDockStopStateUi.Idle) null else sessionId
-            if (shared.lastDerivedBanner != null && (sessionId == null || shared.lastBinding?.sessionId == sessionId)) {
-                shared.lastDerivedBanner = shared.lastDerivedBanner?.copy(stopState = next)
-                applyVisibleBanner(shared.lastBinding)
-            }
+            if (!dockController.setStopState(sessionId, next)) return
+            shared.lastDerivedBanner =
+                shared.lastDerivedBanner?.let { dockController.withDockCounts(it, shared.lastBinding) }
+            applyVisibleBanner(shared.lastBinding)
         }
 
         fun dismissBanner() {
@@ -440,8 +472,6 @@ class CacSessionCoordinator
             if (!banner.phase.isTerminalPhase()) return
             val sessionId = shared.lastBinding?.sessionId ?: return
             shared.derivation = shared.derivation.copy(dismissedKey = cacBannerKey(sessionId, banner.phase))
-            shared.stopState = CacDockStopStateUi.Idle
-            shared.stopStateSessionId = null
             dockController.resetDock()
             _uiState.update { it.copy(banner = null).resetCacSheets() }
         }
@@ -572,22 +602,11 @@ class CacSessionCoordinator
 
         internal fun publishBanner(binding: CacChatBinding?) {
             syncPolling(binding)
-            if (binding == null || binding.sessionId != shared.stopStateSessionId) {
-                shared.stopState = CacDockStopStateUi.Idle
-                shared.stopStateSessionId = null
-            }
             shared.lastBinding = binding
             dockController.onBinding(binding)
             val (banner, nextDerivation) = deriveCacBanner(binding, shared.derivation)
             shared.derivation = nextDerivation
-            val stopState =
-                if (binding != null && shared.stopStateSessionId == binding.sessionId) {
-                    shared.stopState
-                } else {
-                    CacDockStopStateUi.Idle
-                }
-            shared.lastDerivedBanner =
-                banner?.let { dockController.withDockCounts(it, binding).copy(stopState = stopState) }
+            shared.lastDerivedBanner = banner?.let { dockController.withDockCounts(it, binding) }
             applyVisibleBanner(binding)
             if (binding != null) dockController.triggerRefresh(binding, shared.lastDerivedBanner?.phase)
             // ENC-814: a session that just completed may have been the agent

@@ -223,6 +223,21 @@ class CacSessionPortImplTest {
             assertTrue(thrown is CacRemoteException.DaemonError)
         }
 
+    @Test
+    fun `stop throws DaemonError for ok false payload without isError`() =
+        runTest {
+            configureValidEndpoint()
+            server.enqueueHandshake(nextRequestId = 1)
+            server.enqueueToolText(
+                requestId = 2,
+                text = """{"ok":false,"status":"checkpoint_capture_failed"}""",
+            )
+
+            val error = assertThrows<CacRemoteException.DaemonError> { port.stop("session-1") }
+
+            assertTrue(error.errorMessage.contains("checkpoint_capture_failed"), error.errorMessage)
+        }
+
     private fun configureValidEndpoint() {
         idToken = TEST_ID_TOKEN
         gatewayUrl = TEST_GATEWAY_URL

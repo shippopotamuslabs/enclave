@@ -74,7 +74,8 @@ class CacSessionCoordinatorTest {
     private fun binding(
         chatId: String = "chat-1",
         status: CacSessionStatus = CacSessionStatus.RUNNING,
-    ) = fixture.binding(chatId = chatId, status = status)
+        sessionId: String = "session-1",
+    ) = fixture.binding(chatId = chatId, status = status, sessionId = sessionId)
 
     private fun env(
         name: String,
@@ -258,10 +259,6 @@ class CacSessionCoordinatorTest {
 
             coordinator.dismissBanner()
             assertEquals(null, coordinator.uiState.value.banner)
-            assertEquals(
-                com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Idle,
-                coordinator.shared.stopState,
-            )
         }
 
     @Test
@@ -284,6 +281,13 @@ class CacSessionCoordinatorTest {
                 com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Failed,
                 coordinator.uiState.value.banner?.stopState,
             )
+            // ENC-1492: the typed failure is recorded once through the
+            // error handler (handleChatFailure), not only logged.
+            val stopFailures =
+                errorHandler.handledRequests.filter { it.operationName == "chat.cac.session.stop" }
+            assertEquals(1, stopFailures.size)
+            assertTrue(stopFailures.single().cause is CacRemoteException.DaemonError)
+            assertEquals(FailureClassification.EXPECTED, stopFailures.single().classification)
 
             lifecyclePort.stopFailure = null
             lifecyclePort.stopResult =
@@ -302,6 +306,60 @@ class CacSessionCoordinatorTest {
                 coordinator.uiState.value.banner?.stopState
                     is com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Saved,
             )
+        }
+
+    @Test
+    fun `cancelled stop unwinding after replacement stop keeps Saving and live job`() =
+        runTest {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            lifecyclePort.stopGate = firstGate
+            lifecyclePort.stopResult =
+                com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult(
+                    checkpointId = "chk-2",
+                    expiresAt = "2027-02-01T00:00:00Z",
+                )
+            coordinator.start(backgroundScope, chatIdFlow, settingsFlow)
+            runCurrent()
+            lifecyclePort.seed(binding())
+            runCurrent()
+
+            coordinator.stopSession(backgroundScope)
+            runCurrent()
+            assertEquals(
+                com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Saving,
+                coordinator.uiState.value.banner?.stopState,
+            )
+
+            // ENC-1492 chat-switch race, interleaved manually because the
+            // virtual scheduler delivers cancellation immediately while a
+            // real daemon call blocks on IO: cancel the in-flight stop,
+            // publish the replacement session, and start its stop before
+            // the cancelled job gets to unwind.
+            coordinator.shared.stopJob?.cancel()
+            lifecyclePort.stopGate = secondGate
+            val replacement = binding(sessionId = "session-2")
+            lifecyclePort.seed(replacement)
+            coordinator.publishBanner(replacement)
+            coordinator.stopSession(backgroundScope)
+            val replacementJob = coordinator.shared.stopJob
+            runCurrent()
+
+            assertEquals(
+                com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Saving,
+                coordinator.uiState.value.banner?.stopState,
+            )
+            assertTrue(coordinator.shared.stopJob === replacementJob)
+            assertTrue(replacementJob?.isActive == true)
+
+            secondGate.complete(Unit)
+            runCurrent()
+
+            assertTrue(
+                coordinator.uiState.value.banner?.stopState
+                    is com.browntowndev.enclave.feature.chat.CacDockStopStateUi.Saved,
+            )
+            assertEquals(null, coordinator.shared.stopJob)
         }
 
     @Test

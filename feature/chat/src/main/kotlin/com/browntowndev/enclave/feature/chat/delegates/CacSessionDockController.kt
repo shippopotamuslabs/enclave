@@ -14,6 +14,7 @@ import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacChangeRowUi
 import com.browntowndev.enclave.feature.chat.CacChangesSheetUiState
 import com.browntowndev.enclave.feature.chat.CacDockChangesUi
+import com.browntowndev.enclave.feature.chat.CacDockStopStateUi
 import com.browntowndev.enclave.feature.chat.CacDockPullRequestsUi
 import com.browntowndev.enclave.feature.chat.CacDockStepsUi
 import com.browntowndev.enclave.feature.chat.CacPrRowUi
@@ -49,7 +50,8 @@ private data class CacDockKey(
 /**
  * Retained session-dock state (ENC-1425), keyed by [key]. One holder replaces
  * the parallel mutable fields the coordinator carried before ENC-1445, so the
- * key, branch, counts, rows, signature, and generation cannot drift apart.
+ * key, branch, counts, rows, signature, generation, and the ENC-1492
+ * checkpoint-stop overlay cannot drift apart.
  * Presentation-only: the pure banner derivation stays the phase source and
  * these counts merge into the published banner copy. The daemon folded state
  * carries no branch, so the branch is the preferred PR head branch once the
@@ -81,6 +83,10 @@ private data class CacSessionDockState(
     val prRows: List<CacPrRowUi>? = null,
     val signature: CacDockSignature? = null,
     val generation: Int = 0,
+    // Checkpoint-stop overlay (ENC-1492): owned here with counts so the
+    // session key and stop state cannot drift; merged in withDockCounts.
+    val stopState: CacDockStopStateUi = CacDockStopStateUi.Idle,
+    val stopStateSessionId: String? = null,
 ) {
     val changes: CacDockChangesUi?
         get() =
@@ -107,6 +113,8 @@ private data class CacSessionDockState(
             stepRows = emptyList(),
             pullRequests = null,
             prRows = null,
+            stopState = CacDockStopStateUi.Idle,
+            stopStateSessionId = null,
         )
 }
 
@@ -184,10 +192,40 @@ internal class CacSessionDockController(
                 changes = dockState.changes,
                 steps = dockState.steps,
                 pullRequests = dockState.pullRequests,
+                stopState =
+                    if (dockState.stopStateSessionId == binding.sessionId ||
+                        dockState.stopState == CacDockStopStateUi.Idle
+                    ) {
+                        dockState.stopState
+                    } else {
+                        banner.stopState
+                    },
             )
         } else {
             banner
         }
+
+    /**
+     * Records the checkpoint-stop overlay for [sessionId] (ENC-1492).
+     * A stale stop finishing after a newer session owns the overlay is
+     * ignored (returns false) so its Idle/Failed write cannot clear the
+     * live session's state. Idle clears the owning session; an Idle write
+     * with a null [sessionId] is the authoritative chat-switch clear.
+     */
+    fun setStopState(
+        sessionId: String?,
+        next: CacDockStopStateUi,
+    ): Boolean {
+        val owner = dockState.stopStateSessionId
+        val authoritativeClear = next == CacDockStopStateUi.Idle && sessionId == null
+        if (!authoritativeClear && owner != null && owner != sessionId) return false
+        dockState =
+            dockState.copy(
+                stopState = next,
+                stopStateSessionId = if (next == CacDockStopStateUi.Idle) null else sessionId,
+            )
+        return true
+    }
 
     /** Dock-sheet open (ENC-1426/1427/1428): clears the dedupe signature, then refreshes. */
     fun forceRefresh(
@@ -249,7 +287,9 @@ internal class CacSessionDockController(
                     cause = error,
                     devMessage = "Failed to refresh CAC session dock",
                 )
-                clearDockSignatureIfCurrent(signature, generation)
+                if (generation == dockState.generation && dockState.signature == signature) {
+                    dockState = dockState.copy(signature = null)
+                }
                 return
             }
         if (generation != dockState.generation) return
@@ -259,14 +299,7 @@ internal class CacSessionDockController(
             outcomes.state is CacSessionStateResult.Success ||
                 outcomes.pullRequests is GitHubPrResult.Success ||
                 outcomes.diff is CacWorkingDiffResult.Success
-        if (!anySuccess) clearDockSignatureIfCurrent(signature, generation)
-    }
-
-    private fun clearDockSignatureIfCurrent(
-        signature: CacDockSignature,
-        generation: Int,
-    ) {
-        if (generation == dockState.generation && dockState.signature == signature) {
+        if (!anySuccess && generation == dockState.generation && dockState.signature == signature) {
             dockState = dockState.copy(signature = null)
         }
     }

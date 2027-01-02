@@ -64,7 +64,8 @@ class CacSessionStopWorkerTest {
         override suspend fun failAndStop(
             chatId: String,
             error: String?,
-        ) = Unit
+        ): com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult =
+            com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult()
 
         override suspend fun stop(chatId: String): com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult =
             com.browntowndev.enclave.domain.model.cac.CacCheckpointStopResult()

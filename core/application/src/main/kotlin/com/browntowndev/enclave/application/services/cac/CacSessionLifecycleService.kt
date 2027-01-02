@@ -185,9 +185,8 @@ class CacSessionLifecycleService
         override suspend fun failAndStop(
             chatId: String,
             error: String?,
-        ) {
+        ): CacCheckpointStopResult =
             terminate(chatId, CacSessionStatus.FAILED) { sessionId -> cacSessionPort.fail(sessionId, error) }
-        }
 
         override suspend fun stop(chatId: String): CacCheckpointStopResult {
             val binding = bindingStore.get(chatId) ?: return CacCheckpointStopResult()
@@ -195,14 +194,7 @@ class CacSessionLifecycleService
                 bindingStore.delete(chatId)
                 return CacCheckpointStopResult()
             }
-            return try {
-                val result = cacSessionPort.stop(binding.sessionId)
-                bindingStore.upsert(binding.stopped(nowMillis()))
-                result
-            } catch (_: CacRemoteException.SessionGone) {
-                bindingStore.upsert(binding.stopped(nowMillis()))
-                CacCheckpointStopResult()
-            }
+            return stopAndRecordStopped(binding)
         }
 
         override suspend fun onChatDeleted(chatId: String) {
@@ -356,30 +348,39 @@ class CacSessionLifecycleService
             }
 
         /**
-         * Stops the daemon session and records STOPPED. Unreachable-family
-         * failures tombstone the binding instead of throwing: the terminal
-         * outcome (if any) is already recorded, and the deferred stop
-         * finishes the job later. Daemon errors (e.g. checkpoint capture or
-         * verify failure, session_busy) propagate without tombstoning so the
-         * live sprite stays surfaced as running (ENC-1492).
+         * Shared stop-and-record core: stops the daemon session and records
+         * STOPPED on success and on SessionGone (empty result). Every other
+         * failure propagates to the caller's own error policy.
          */
-        private suspend fun stopAndRecord(binding: CacChatBinding): CacCheckpointStopResult =
+        private suspend fun stopAndRecordStopped(binding: CacChatBinding): CacCheckpointStopResult =
             try {
                 val result = cacSessionPort.stop(binding.sessionId)
                 bindingStore.upsert(binding.stopped(nowMillis()))
                 result
-            } catch (error: CacRemoteException) {
-                when (error) {
-                    is CacRemoteException.SessionGone -> {
-                        bindingStore.upsert(binding.stopped(nowMillis()))
-                        CacCheckpointStopResult()
-                    }
-                    is CacRemoteException.DaemonError -> throw error
-                    else -> {
-                        tombstone(binding)
-                        CacCheckpointStopResult()
-                    }
-                }
+            } catch (_: CacRemoteException.SessionGone) {
+                bindingStore.upsert(binding.stopped(nowMillis()))
+                CacCheckpointStopResult()
+            }
+
+        /**
+         * Terminal stop with retry policy: every stop failure tombstones
+         * the binding so CacSessionStopWorker retries the daemon stop; the
+         * worker's processPendingStop then pulls artifacts and deletes the
+         * binding. Daemon errors (e.g. checkpoint capture or verify
+         * failure, session_busy) additionally propagate after tombstoning
+         * so gate callers still soft-fail (ENC-1492); other failures return
+         * the empty result because the terminal outcome is already
+         * recorded and the deferred stop finishes the job later.
+         */
+        private suspend fun stopAndRecord(binding: CacChatBinding): CacCheckpointStopResult =
+            try {
+                stopAndRecordStopped(binding)
+            } catch (error: CacRemoteException.DaemonError) {
+                tombstone(binding)
+                throw error
+            } catch (_: CacRemoteException) {
+                tombstone(binding)
+                CacCheckpointStopResult()
             }
 
         private suspend fun tombstone(binding: CacChatBinding) {

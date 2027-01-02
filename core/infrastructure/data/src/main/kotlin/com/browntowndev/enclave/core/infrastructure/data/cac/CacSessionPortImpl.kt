@@ -216,11 +216,18 @@ class CacSessionPortImpl
          */
         override suspend fun stop(sessionId: String): CacCheckpointStopResult {
             val text = sessionToolText(sessionId, "session.stop", sessionArguments(sessionId))
-            return if (text.isBlank()) {
-                CacCheckpointStopResult()
-            } else {
-                decodePayload<CacStopSessionDto>(text).toDomain()
+            if (text.isBlank()) return CacCheckpointStopResult()
+            val dto = decodePayload<CacStopSessionDto>(text)
+            // ENC-1492: an explicit ok=false payload is a failed checkpoint
+            // stop even without the MCP isError flag; never report it as a
+            // clean stop (the binding would record STOPPED with no checkpoint).
+            if (!dto.ok) {
+                val status = dto.status?.takeIf { it.isNotBlank() }
+                throw CacRemoteException.DaemonError(
+                    if (status != null) "session stop failed: $status" else "session stop failed",
+                )
             }
+            return dto.toDomain()
         }
 
         override suspend fun listEnvironments(): List<CacEnvironmentInfo> =

@@ -31,7 +31,11 @@ class FakeCacSessionLifecyclePort(
 
     var onChatDeletedFailure: CacRemoteException? = null
 
+    /** Complete-stage failure (ENC-1492): thrown before any terminal status is recorded. */
     var completeAndStopFailure: CacRemoteException? = null
+
+    /** Stop-stage failure (ENC-1492): thrown after the terminal status is recorded, mirroring the real service. */
+    var completeAndStopStopFailure: CacRemoteException? = null
 
     var stopFailure: CacRemoteException? = null
 
@@ -109,15 +113,17 @@ class FakeCacSessionLifecyclePort(
         calls += "completeAndStop:$chatId"
         completeAndStopFailure?.let { throw it }
         updateStatus(chatId, CacSessionStatus.DONE)
+        completeAndStopStopFailure?.let { throw it }
         return stopResult
     }
 
     override suspend fun failAndStop(
         chatId: String,
         error: String?,
-    ) {
+    ): CacCheckpointStopResult {
         calls += "failAndStop:$chatId"
         updateStatus(chatId, CacSessionStatus.FAILED)
+        return stopResult
     }
 
     override suspend fun stop(chatId: String): CacCheckpointStopResult {

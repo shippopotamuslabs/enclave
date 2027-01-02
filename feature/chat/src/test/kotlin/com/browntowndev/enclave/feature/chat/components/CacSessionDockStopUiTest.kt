@@ -1,23 +1,27 @@
 package com.browntowndev.enclave.feature.chat.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
+import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.CacDockStopStateUi
 import com.browntowndev.enclave.feature.chat.CacSessionBannerUi
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
-import java.io.File
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.junit.jupiter.RobolectricExtension
 
 /** Dock checkpoint-stop states and non-destructive styling (ENC-1492). */
@@ -120,21 +124,44 @@ class CacSessionDockStopUiTest {
         assertTrue(dismissed)
     }
 
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Test
     fun `live dock stop button never uses colors error`() {
-        val source =
-            generateSequence(File(System.getProperty("user.dir") ?: ".")) { it.parentFile }
-                .map {
-                    File(
-                        it,
-                        "feature/chat/src/main/kotlin/com/browntowndev/enclave/feature/chat/components/CacSessionDock.kt",
-                    )
-                }.first { it.isFile }
-                .readText()
-        val actionButtonBody = source.substringAfter("private fun CacDockActionButton(").substringBefore("\n@Composable")
-        assertFalse(
-            actionButtonBody.contains("colors.error"),
+        var errorColor = Color.Unspecified
+        var accentColor = Color.Unspecified
+        composeExtension.setContent {
+            EnclaveTheme {
+                errorColor = EnclaveThemeAccessor.colors.error
+                accentColor = EnclaveThemeAccessor.colors.accent
+                CacSessionBanner(
+                    banner =
+                        CacSessionBannerUi(
+                            phase = CacSessionPhaseUi.RUNNING,
+                            environment = "stratum",
+                            project = "enclave",
+                        ),
+                    callbacks = CacSessionBannerCallbacks(onStopClick = {}, onDismiss = {}),
+                )
+            }
+        }
+
+        val bitmap =
+            composeExtension.onNodeWithContentDescription("Save & stop").captureToImage().asAndroidBitmap()
+        var errorPixels = 0
+        var accentPixels = 0
+        for (x in 0 until bitmap.width) {
+            for (y in 0 until bitmap.height) {
+                val pixel = bitmap.getPixel(x, y)
+                if (pixel == errorColor.toArgb()) errorPixels++
+                if (pixel == accentColor.toArgb()) accentPixels++
+            }
+        }
+
+        assertEquals(
+            0,
+            errorPixels,
             "CacDockActionButton must not tint the live Save & stop button with colors.error",
         )
+        assertTrue(accentPixels > 0, "Save & stop button should render with the accent tint")
     }
 }

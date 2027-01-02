@@ -375,7 +375,8 @@ class CacCodingToolGateTest {
     fun `stop checkpoint DaemonError surfaces coding_daemon_error`() =
         runTest {
             seedBinding()
-            lifecycle.completeAndStopFailure = CacRemoteException.DaemonError("checkpoint_capture_failed")
+            // Stop-stage knob (ENC-1492): the real DaemonError leaves DONE recorded.
+            lifecycle.completeAndStopStopFailure = CacRemoteException.DaemonError("checkpoint_capture_failed")
 
             val decision = gate.intercept(call("stop_coding_session"), ChatId("chat-1"))
 

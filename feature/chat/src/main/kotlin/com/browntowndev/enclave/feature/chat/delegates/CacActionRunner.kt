@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat.delegates
 
 import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
 import com.browntowndev.enclave.feature.chat.handleChatFailure
 import kotlinx.coroutines.CancellationException
@@ -14,6 +15,20 @@ internal data class LaunchCacActionArgs(
     val message: String,
     val userMessage: (Throwable) -> String,
     val onError: suspend () -> Unit = {},
+    val hooks: CacActionOutcomeHooks = CacActionOutcomeHooks(),
+)
+
+/**
+ * Per-type outcome hooks for actions that settle UI differently per
+ * failure kind (ENC-1492 checkpoint-stop). A null remote/generic hook
+ * keeps the default [CacActionRunner.launch] reporting for that kind.
+ */
+internal class CacActionOutcomeHooks(
+    val onSuccess: suspend () -> Unit = {},
+    val onRemoteFailure: ((CacRemoteException) -> Unit)? = null,
+    val onGenericFailure: ((Exception) -> Unit)? = null,
+    val onCancelled: suspend () -> Unit = {},
+    val onFinally: suspend () -> Unit = {},
 )
 
 /**
@@ -38,18 +53,42 @@ internal class CacActionRunner(
         block: suspend () -> Unit,
     ): Job =
         launchCacActionArgs.scope.launch {
+            val hooks = launchCacActionArgs.hooks
             try {
                 block()
+                hooks.onSuccess()
             } catch (error: CancellationException) {
+                hooks.onCancelled()
                 throw error
+            } catch (error: CacRemoteException) {
+                val hook = hooks.onRemoteFailure
+                if (hook != null) {
+                    hook(error)
+                } else {
+                    reportDefaultFailure(launchCacActionArgs, error)
+                }
             } catch (error: Exception) {
-                errorHandler.handleChatFailure(
-                    operationName = launchCacActionArgs.operationName,
-                    userMessage = launchCacActionArgs.userMessage(error),
-                    cause = error,
-                    devMessage = launchCacActionArgs.message,
-                )
-                launchCacActionArgs.onError()
+                val hook = hooks.onGenericFailure
+                if (hook != null) {
+                    hook(error)
+                } else {
+                    reportDefaultFailure(launchCacActionArgs, error)
+                }
+            } finally {
+                hooks.onFinally()
             }
         }
+
+    private suspend fun reportDefaultFailure(
+        launchCacActionArgs: LaunchCacActionArgs,
+        error: Exception,
+    ) {
+        errorHandler.handleChatFailure(
+            operationName = launchCacActionArgs.operationName,
+            userMessage = launchCacActionArgs.userMessage(error),
+            cause = error,
+            devMessage = launchCacActionArgs.message,
+        )
+        launchCacActionArgs.onError()
+    }
 }

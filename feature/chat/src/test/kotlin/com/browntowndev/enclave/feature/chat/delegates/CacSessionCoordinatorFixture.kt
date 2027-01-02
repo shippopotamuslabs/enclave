@@ -128,9 +128,10 @@ class CacSessionCoordinatorFixture {
     fun binding(
         chatId: String = "chat-1",
         status: CacSessionStatus = CacSessionStatus.RUNNING,
+        sessionId: String = "session-1",
     ) = CacChatBinding(
         chatId = chatId,
-        sessionId = "session-1",
+        sessionId = sessionId,
         daemonUrl = "https://daemon.example.com/mcp",
         environment = "stratum",
         project = "cac-live-test",
