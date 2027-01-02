@@ -42,6 +42,9 @@ fun CacRemoteException.toConnectionDiagnostic(): CacConnectionDiagnostic =
         is CacRemoteException.Unreachable -> CacConnectionDiagnostic.UNREACHABLE
         CacRemoteException.NotMcpEndpoint -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
         is CacRemoteException.TransportIo -> CacConnectionDiagnostic.TRANSPORT_IO
-        is CacRemoteException.DaemonError -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
+        is CacRemoteException.DaemonError,
+        is CacRemoteException.CheckpointExpired,
+        is CacRemoteException.CheckpointRestoreFailed,
+        -> CacConnectionDiagnostic.NOT_MCP_ENDPOINT
         is CacRemoteException.SessionGone -> CacConnectionDiagnostic.ENV_LIST_FAILED
     }

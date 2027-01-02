@@ -119,9 +119,17 @@ class CacSessionLifecycleService
             environment: String?,
             project: String?,
             livingDocumentContext: LivingDocumentEditContext?,
+            branch: String?,
+            checkpointId: String?,
         ): CacChatBinding {
             val daemonUrl = currentEndpointUrlOrThrow()
-            val created = cacSessionPort.createSession(environment, project)
+            val created =
+                cacSessionPort.createSession(
+                    environment = environment,
+                    project = project,
+                    branch = branch,
+                    checkpointId = checkpointId,
+                )
             val now = nowMillis()
             val binding =
                 CacChatBinding(

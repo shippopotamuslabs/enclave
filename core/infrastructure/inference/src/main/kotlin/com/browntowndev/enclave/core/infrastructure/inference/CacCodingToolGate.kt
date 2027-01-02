@@ -122,13 +122,21 @@ internal class CacCodingToolGate(
             // ENC-1471: malformed arguments soft-fail before any session
             // creation; they must not silently start a session in the
             // default environment/project.
-            val (environment, project) =
+            val parsed =
                 parseStartArgs(call.argumentsJson) ?: return@withLock softFail(malformedStartArgsFailure())
             try {
                 // ENC-1093: a chat with an attached Library document starts its
                 // session as an edit session for that document; the lifecycle
                 // write injects the contract plus state/schema context.
-                val created = lifecycle.createAndBind(chatId.value, environment, project, resolveEditContext(chatId))
+                val created =
+                    lifecycle.createAndBind(
+                        chatId = chatId.value,
+                        environment = parsed.environment,
+                        project = parsed.project,
+                        livingDocumentContext = resolveEditContext(chatId),
+                        branch = parsed.branch,
+                        checkpointId = parsed.checkpointId,
+                    )
                 Decision.Handled(startResultJson(created))
             } catch (error: CacRemoteException) {
                 DebugLog.w(TAG, "Coding session start failed for chat ${chatId.value}", error)

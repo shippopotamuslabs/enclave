@@ -34,11 +34,15 @@ class StartCacSessionUseCase
         private val clock: Clock = SystemClock(),
         private val telemetry: Telemetry = NoopTelemetry,
     ) {
+        // ENC-1493: mirrors session.create optional branch/checkpoint_id wire parameters alongside livingDocumentContext.
+        @Suppress("LongParameterList")
         suspend operator fun invoke(
             chatId: String,
             environment: String?,
             project: String?,
             livingDocumentContext: LivingDocumentEditContext? = null,
+            branch: String? = null,
+            checkpointId: String? = null,
         ): CacChatBinding {
             val entitlementState = entitlementPort.entitlementState.value
             val cacAccess = entitlementState.toCacAccess()
@@ -54,6 +58,13 @@ class StartCacSessionUseCase
             if (cacAccess != CacAccess.Live) {
                 throw CacRemoteException.NotConfigured
             }
-            return lifecyclePort.createAndBind(chatId, environment, project, livingDocumentContext)
+            return lifecyclePort.createAndBind(
+                chatId = chatId,
+                environment = environment,
+                project = project,
+                livingDocumentContext = livingDocumentContext,
+                branch = branch,
+                checkpointId = checkpointId,
+            )
         }
     }

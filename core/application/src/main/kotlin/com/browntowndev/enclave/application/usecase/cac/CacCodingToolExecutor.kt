@@ -25,6 +25,7 @@ import com.browntowndev.enclave.domain.model.inference.CodingSessionStatusParams
 import com.browntowndev.enclave.domain.model.inference.EditFileParams
 import com.browntowndev.enclave.domain.model.inference.KillProcessParams
 import com.browntowndev.enclave.domain.model.inference.ListProcessesParams
+import com.browntowndev.enclave.domain.model.inference.ListSessionCheckpointsParams
 import com.browntowndev.enclave.domain.model.inference.ReadFileParams
 import com.browntowndev.enclave.domain.model.inference.ReadProcessLogParams
 import com.browntowndev.enclave.domain.model.inference.RunCommandParams
@@ -98,7 +99,10 @@ class CacCodingToolExecutor
                     // Session-independent tools (ENC-972) bypass the binding
                     // gate entirely: no binding, provisioning, terminal, or
                     // pendingStop state can block the listing.
-                    commandHandlers.listEnvironmentsOutcome(settings)
+                    when (params) {
+                        is ListSessionCheckpointsParams -> commandHandlers.listSessionCheckpointsOutcome(params)
+                        else -> commandHandlers.listEnvironmentsOutcome(settings)
+                    }
                 } else {
                     codingOutcome(params, chatId, request.toolName)
                 }

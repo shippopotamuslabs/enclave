@@ -489,6 +489,7 @@ class CompositeToolExecutorTest {
                     ToolDefinition.CODING_SESSION_STATUS.name to "{}",
                     ToolDefinition.SET_CODING_TODOS.name to "{\"todos\":[\"a\"]}",
                     ToolDefinition.LIST_CODING_ENVIRONMENTS.name to "{}",
+                    ToolDefinition.LIST_SESSION_CHECKPOINTS.name to "{}",
                 )
 
             val libraryToolArgs =

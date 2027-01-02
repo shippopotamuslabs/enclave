@@ -234,6 +234,7 @@ class CacMcpClient
                     "session.get_state",
                     "session.list",
                     "session.stop",
+                    "checkpoint.list",
                     "env.list",
                     "env.get",
                 )

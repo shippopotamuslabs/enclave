@@ -58,6 +58,11 @@ sealed interface CacToolOutcome {
             get() = if (defaultProject.isNotBlank()) listOf(defaultProject) else emptyList()
     }
 
+    /** Saved session checkpoints for `list_session_checkpoints` (CAC-120 / ENC-1493). */
+    data class CheckpointList(
+        val checkpoints: List<CacSessionCheckpoint>,
+    ) : CacToolOutcome
+
     data class ProcessList(
         val processes: List<CacProcessInfo>,
     ) : CacToolOutcome

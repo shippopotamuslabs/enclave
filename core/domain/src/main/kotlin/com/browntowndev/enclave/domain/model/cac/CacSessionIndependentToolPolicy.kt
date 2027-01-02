@@ -11,7 +11,11 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
  * the exemption.
  */
 object CacSessionIndependentToolPolicy {
-    private val sessionIndependent = setOf(ToolDefinition.LIST_CODING_ENVIRONMENTS.name)
+    private val sessionIndependent =
+        setOf(
+            ToolDefinition.LIST_CODING_ENVIRONMENTS.name,
+            ToolDefinition.LIST_SESSION_CHECKPOINTS.name,
+        )
 
     fun isSessionIndependent(toolName: String): Boolean = toolName in sessionIndependent
 }

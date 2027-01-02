@@ -30,11 +30,15 @@ import kotlinx.coroutines.flow.flowOf
 // ENC-1432 (TooManyFunctions): port contract: the method set is the interface surface external implementers mirror
 @Suppress("TooManyFunctions")
 interface CacSessionLifecyclePort {
+    // ENC-1493: mirrors session.create optional branch/checkpoint_id wire parameters alongside livingDocumentContext.
+    @Suppress("LongParameterList")
     suspend fun createAndBind(
         chatId: String,
         environment: String?,
         project: String?,
         livingDocumentContext: LivingDocumentEditContext? = null,
+        branch: String? = null,
+        checkpointId: String? = null,
     ): CacChatBinding
 
     suspend fun reattach(chatId: String): CacReattachOutcome
@@ -102,6 +106,8 @@ object NoopCacSessionLifecyclePort : CacSessionLifecyclePort {
         environment: String?,
         project: String?,
         livingDocumentContext: LivingDocumentEditContext?,
+        branch: String?,
+        checkpointId: String?,
     ): CacChatBinding = throw CacRemoteException.NotConfigured
 
     override suspend fun reattach(chatId: String): CacReattachOutcome = CacReattachOutcome.NoBinding

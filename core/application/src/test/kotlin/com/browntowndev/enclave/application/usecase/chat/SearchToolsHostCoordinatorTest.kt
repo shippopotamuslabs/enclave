@@ -184,14 +184,14 @@ class SearchToolsHostCoordinatorTest {
             assertEquals(
                 listOf(ToolDefinition.SEARCH_TOOLS.name) + ToolDefinition.CODING_TOOL_NAMES,
                 registry.orderedActiveNames(),
-                "discovering start_coding_session must activate all 12 coding tools",
+                "discovering start_coding_session must activate all 13 coding tools",
             )
             assertEquals(
                 ToolDefinition.CODING_TOOL_NAME_SET,
                 monotonic.activatedNames(ChatId("chat-coding")),
                 "expanded family must persist through the monotonic port",
             )
-            assertEquals(12, ToolDefinition.CODING_TOOL_NAME_SET.size)
+            assertEquals(13, ToolDefinition.CODING_TOOL_NAME_SET.size)
         }
 
     @Test

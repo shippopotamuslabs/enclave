@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentInfo
 import com.browntowndev.enclave.domain.model.cac.CacExecOutcome
 import com.browntowndev.enclave.domain.model.cac.CacProcessInfo
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint
 import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacTodoItem
 
@@ -29,6 +30,8 @@ interface CacSessionPort {
     suspend fun createSession(
         environment: String? = null,
         project: String? = null,
+        branch: String? = null,
+        checkpointId: String? = null,
     ): CacCreatedSession
 
     suspend fun execute(
@@ -91,4 +94,10 @@ interface CacSessionPort {
     suspend fun stop(sessionId: String)
 
     suspend fun listEnvironments(): List<CacEnvironmentInfo>
+
+    suspend fun listSessionCheckpoints(
+        environment: String? = null,
+        branch: String? = null,
+        includeExpired: Boolean = false,
+    ): List<CacSessionCheckpoint>
 }

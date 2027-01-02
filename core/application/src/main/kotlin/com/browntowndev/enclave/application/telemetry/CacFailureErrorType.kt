@@ -19,8 +19,11 @@ fun cacFailureErrorType(error: CacRemoteException): OperationErrorType =
         is CacRemoteException.Unreachable -> OperationErrorType.NETWORK_OFFLINE
         is CacRemoteException.TransportIo ->
             typedSignalOperationErrorType(error.cause) ?: OperationErrorType.NETWORK_OFFLINE
-        is CacRemoteException.DaemonError -> OperationErrorType.HTTP_5XX
+        is CacRemoteException.DaemonError,
+        is CacRemoteException.CheckpointRestoreFailed,
+        -> OperationErrorType.HTTP_5XX
         is CacRemoteException.SessionGone,
+        is CacRemoteException.CheckpointExpired,
         CacRemoteException.NotConfigured,
         -> OperationErrorType.RESOURCE_NOT_FOUND
         CacRemoteException.InvalidUrl,

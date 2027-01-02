@@ -177,6 +177,8 @@ class ToolOutcomeTelemetryTest {
                 CacToolErrorCode.CAC_UNAUTHORIZED to OperationErrorType.AUTH_UNAUTHENTICATED,
                 CacToolErrorCode.CAC_UNREACHABLE to OperationErrorType.NETWORK_OFFLINE,
                 CacToolErrorCode.CAC_INVALID_CONFIGURATION to OperationErrorType.VALIDATION_FAILED,
+                CacToolErrorCode.CHECKPOINT_EXPIRED to OperationErrorType.RESOURCE_NOT_FOUND,
+                CacToolErrorCode.CHECKPOINT_RESTORE_FAILED to OperationErrorType.HTTP_5XX,
             )
 
         assertEquals(CacToolErrorCode.entries.toSet(), expected.keys)

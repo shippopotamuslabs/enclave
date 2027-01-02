@@ -310,6 +310,79 @@ class CacCodingToolGateTest {
         }
 
     @Test
+    fun `list_session_checkpoints passes through without binding, while provisioning, or terminal`() =
+        runTest {
+            assertEquals(
+                CacCodingToolGate.Decision.PassThrough,
+                gate.intercept(call("list_session_checkpoints"), ChatId("chat-1")),
+            )
+            seedBinding(status = CacSessionStatus.PROVISIONING)
+            assertEquals(
+                CacCodingToolGate.Decision.PassThrough,
+                gate.intercept(call("list_session_checkpoints"), ChatId("chat-1")),
+            )
+            seedBinding(status = CacSessionStatus.STOPPED)
+            assertEquals(
+                CacCodingToolGate.Decision.PassThrough,
+                gate.intercept(call("list_session_checkpoints"), ChatId("chat-1")),
+            )
+        }
+
+    @Test
+    fun `start forwards branch and checkpoint_id and rejects malformed values`() =
+        runTest {
+            val bad =
+                gate.intercept(
+                    call("start_coding_session", """{"checkpoint_id":123}"""),
+                    ChatId("chat-1"),
+                )
+            assertEquals("invalid_argument", errorCodeOf(bad))
+            assertFalse(lifecycle.calls.any { it.startsWith("createAndBind") })
+
+            val ok =
+                gate.intercept(
+                    call(
+                        "start_coding_session",
+                        """{"environment":"stratum","project":"enclave","branch":"feat/a","checkpoint_id":"chk-7"}""",
+                    ),
+                    ChatId("chat-1"),
+                )
+            assertTrue(ok is CacCodingToolGate.Decision.Handled)
+            assertEquals("feat/a", lifecycle.lastBranch)
+            assertEquals("chk-7", lifecycle.lastCheckpointId)
+        }
+
+    @Test
+    fun `start surfaces checkpoint_expired with expiry date and checkpoint_restore_failed without fallback`() =
+        runTest {
+            lifecycle.createAndBindFailure =
+                CacRemoteException.CheckpointExpired(
+                    checkpointId = "chk-exp",
+                    expiresAt = "2027-01-01T00:00:00Z",
+                )
+            val expiredDecision =
+                gate.intercept(
+                    call("start_coding_session", """{"checkpoint_id":"chk-exp"}"""),
+                    ChatId("chat-1"),
+                )
+            assertEquals("checkpoint_expired", errorCodeOf(expiredDecision))
+            assertTrue((expiredDecision as CacCodingToolGate.Decision.SoftFail).resultJson.contains("2027-01-01T00:00:00Z"))
+
+            lifecycle.createAndBindFailure =
+                CacRemoteException.CheckpointRestoreFailed(
+                    checkpointId = "chk-fail",
+                    detail = "fork unavailable",
+                )
+            val failedDecision =
+                gate.intercept(
+                    call("start_coding_session", """{"checkpoint_id":"chk-fail"}"""),
+                    ChatId("chat-1"),
+                )
+            assertEquals("checkpoint_restore_failed", errorCodeOf(failedDecision))
+            assertTrue((failedDecision as CacCodingToolGate.Decision.SoftFail).resultJson.contains("fork unavailable"))
+        }
+
+    @Test
     fun `stop during provisioning is handled and records completeAndStop`() =
         runTest {
             seedBinding(status = CacSessionStatus.PROVISIONING)

@@ -42,6 +42,7 @@ class ToolUniverseTest {
                 "x_mention_search",
                 "start_coding_session",
                 "list_coding_environments",
+                "list_session_checkpoints",
                 "run_command",
                 "read_file",
                 "write_file",
@@ -66,6 +67,7 @@ class ToolUniverseTest {
             listOf(
                 "start_coding_session",
                 "list_coding_environments",
+                "list_session_checkpoints",
                 "run_command",
                 "read_file",
                 "write_file",
