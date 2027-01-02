@@ -69,7 +69,7 @@ async function seedByok(
     store: InMemoryByokVaultStore,
     kms: KmsEnvelopeClient,
     provider: string,
-    extra: { baseUrl?: string; ciphertextB64?: string } = {},
+    extra: { baseUrl?: string; ciphertextB64?: string; openaiApiMode?: 'responses' | 'chat_completions' } = {},
 ): Promise<void> {
     const sealed = await sealByokApiKey(kms, API_KEY);
     await store.put('alice', {
@@ -77,6 +77,7 @@ async function seedByok(
         provider: provider as never,
         label: 'Main',
         ...(extra.baseUrl !== undefined ? { baseUrl: extra.baseUrl } : {}),
+        ...(extra.openaiApiMode !== undefined ? { openaiApiMode: extra.openaiApiMode } : {}),
         wrappedDekB64: sealed.wrappedDekB64,
         nonceB64: sealed.nonceB64,
         ciphertextB64: extra.ciphertextB64 ?? sealed.ciphertextB64,
@@ -178,6 +179,16 @@ function gatewayRequest(body: unknown): FakeRequest {
     const req = new FakeRequest();
     req.body = body;
     return req;
+}
+
+function byokBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+        model: 'gpt-5',
+        credentialId: CREDENTIAL_ID,
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+        ...extra,
+    };
 }
 
 async function waitFor(condition: () => boolean): Promise<void> {
@@ -455,15 +466,6 @@ describe('inferenceGateway disconnect', () => {
 });
 
 describe('inferenceGateway BYOK branch', () => {
-    function byokBody(extra: Record<string, unknown> = {}): Record<string, unknown> {
-        return {
-            model: 'gpt-5',
-            credentialId: CREDENTIAL_ID,
-            messages: [{ role: 'user', content: 'hi' }],
-            stream: true,
-            ...extra,
-        };
-    }
 
     it('streams text, reasoning, and indexed/index-less tool calls with zero metering', async () => {
         const harness = makeDeps({}, [
@@ -505,7 +507,7 @@ describe('inferenceGateway BYOK branch', () => {
                 '[DONE]',
             ]),
         ]);
-        await seedByok(harness.store, harness.kms, 'openai');
+        await seedByok(harness.store, harness.kms, 'openai', { openaiApiMode: 'chat_completions' });
         const res = await run(gatewayRequest(byokBody()), harness.deps);
         expect(res.writeHeadStatus).to.equal(200);
         expect(harness.fetch.calls[0].url).to.equal('https://api.openai.com/v1/chat/completions');
@@ -588,6 +590,7 @@ describe('inferenceGateway BYOK branch', () => {
         });
         await seedByok(harness.store, harness.kms, 'openai', {
             baseUrl: 'https://api.custom-proxy.com/v1',
+            openaiApiMode: 'chat_completions',
         });
         const res = await run(gatewayRequest(byokBody()), harness.deps);
         expect(pinnedCalls).to.deep.equal([
@@ -637,7 +640,7 @@ describe('inferenceGateway chomp fixes (ENC-1500)', () => {
                 '[DONE]',
             ]),
         ]);
-        await seedByok(harness.store, harness.kms, 'openai');
+        await seedByok(harness.store, harness.kms, 'openai', { openaiApiMode: 'chat_completions' });
         const req = gatewayRequest({
             model: 'gpt-5',
             credentialId: CREDENTIAL_ID,
@@ -675,7 +678,7 @@ describe('inferenceGateway chomp fixes (ENC-1500)', () => {
     it('strips OpenRouter routing for BYOK openai but keeps it for BYOK openrouter', async () => {
         const routing = { order: ['openai'], sort: 'price' };
         const openaiHarness = makeDeps({}, [sseResponse(['[DONE]'])]);
-        await seedByok(openaiHarness.store, openaiHarness.kms, 'openai');
+        await seedByok(openaiHarness.store, openaiHarness.kms, 'openai', { openaiApiMode: 'chat_completions' });
         await run(
             gatewayRequest({
                 model: 'gpt-5',
@@ -839,5 +842,226 @@ describe('inferenceGateway chomp fixes (ENC-1500)', () => {
         });
         expect(estimates).to.deep.equal([expected]);
         expect(expected).to.be.greaterThan(minimal);
+    });
+});
+
+describe('inferenceGateway OpenAI Responses routing (ENC-1501)', () => {
+
+    function responsesSse(): Response {
+        return sseResponse([
+            { type: 'response.created', response: { id: 'resp-1', model: 'gpt-5', status: 'in_progress' } },
+            { type: 'response.output_text.delta', delta: 'Hel' },
+            { type: 'response.output_text.delta', delta: 'lo' },
+            {
+                type: 'response.completed',
+                response: {
+                    id: 'resp-1',
+                    model: 'gpt-5',
+                    status: 'completed',
+                    output: [],
+                    usage: {
+                        input_tokens: 12,
+                        output_tokens: 7,
+                        input_tokens_details: { cached_tokens: 3 },
+                        output_tokens_details: { reasoning_tokens: 2 },
+                    },
+                },
+            },
+        ]);
+    }
+
+    it('routes a missing OpenAI mode to /responses with zero metering', async () => {
+        const harness = makeDeps({}, [responsesSse()]);
+        await seedByok(harness.store, harness.kms, 'openai');
+        const res = await run(gatewayRequest(byokBody()), harness.deps);
+        expect(res.writeHeadStatus).to.equal(200);
+        expect(harness.fetch.calls).to.have.lengthOf(1);
+        expect(harness.fetch.calls[0].url).to.equal('https://api.openai.com/v1/responses');
+        expect(harness.fetch.calls[0].init.headers?.Authorization).to.equal(`Bearer ${API_KEY}`);
+        const sentBody = JSON.parse(harness.fetch.calls[0].init.body as string) as Record<string, unknown>;
+        expect(sentBody.input).to.deep.equal([
+            { role: 'user', content: [{ type: 'input_text', text: 'hi' }] },
+        ]);
+        expect(sentBody).to.not.have.property('messages');
+        const events = res.parseEvents();
+        expect(events.map((event) => event.type)).to.deep.equal([
+            'text_delta',
+            'text_delta',
+            'usage',
+            'done',
+        ]);
+        expect(events[2].usage).to.deep.equal({
+            inputTokens: 12,
+            outputTokens: 7,
+            cachedTokens: 3,
+            reasoningTokens: 2,
+        });
+        expect(events[3]).to.deep.include({ finishReason: 'stop', resolvedModelId: 'gpt-5' });
+        expect(harness.meterCalls).to.deep.equal({ reserve: 0, settle: 0, release: 0 });
+        expect(harness.usageEvents).to.have.lengthOf(0);
+        expect(harness.upstreamKeyCalls()).to.equal(0);
+    });
+
+    it('routes an explicit responses mode to /responses', async () => {
+        const harness = makeDeps({}, [responsesSse()]);
+        await seedByok(harness.store, harness.kms, 'openai', { openaiApiMode: 'responses' });
+        const res = await run(gatewayRequest(byokBody()), harness.deps);
+        expect(harness.fetch.calls[0].url).to.equal('https://api.openai.com/v1/responses');
+        expect(res.parseEvents().at(-1)).to.deep.include({ type: 'done', finishReason: 'stop' });
+    });
+
+    it('routes an explicit chat_completions mode to /chat/completions', async () => {
+        const harness = makeDeps({}, [
+            sseResponse([
+                { model: 'gpt-5', choices: [{ delta: { content: 'cc text' }, finish_reason: 'stop' }] },
+                '[DONE]',
+            ]),
+        ]);
+        await seedByok(harness.store, harness.kms, 'openai', { openaiApiMode: 'chat_completions' });
+        const res = await run(gatewayRequest(byokBody()), harness.deps);
+        expect(harness.fetch.calls[0].url).to.equal('https://api.openai.com/v1/chat/completions');
+        const sentBody = JSON.parse(harness.fetch.calls[0].init.body as string) as Record<string, unknown>;
+        expect(sentBody.messages).to.deep.equal([{ role: 'user', content: 'hi' }]);
+        expect(res.parseEvents()[0]).to.deep.equal({ type: 'text_delta', text: 'cc text' });
+    });
+
+    it('joins a custom base URL to /v1/responses in responses mode', async () => {
+        const pinnedCalls: { url: string; addresses: readonly string[] | undefined }[] = [];
+        const harness = makeDeps({
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix, _init) => {
+                pinnedCalls.push({ url: `${base.url}${pathSuffix}`, addresses: base.addresses });
+                return responsesSse();
+            },
+        });
+        await seedByok(harness.store, harness.kms, 'openai', {
+            baseUrl: 'https://api.custom-proxy.com/v1',
+        });
+        const res = await run(gatewayRequest(byokBody()), harness.deps);
+        expect(pinnedCalls).to.deep.equal([
+            { url: 'https://api.custom-proxy.com/v1/responses', addresses: ['93.184.216.34'] },
+        ]);
+        expect(harness.fetch.calls).to.have.lengthOf(0);
+        expect(res.parseEvents().at(-1)).to.deep.include({ type: 'done', finishReason: 'stop' });
+    });
+
+    it('joins a custom base URL to /v1/chat/completions in chat_completions mode', async () => {
+        const pinnedUrls: string[] = [];
+        const harness = makeDeps({
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix) => {
+                pinnedUrls.push(`${base.url}${pathSuffix}`);
+                return sseResponse([
+                    { choices: [{ delta: { content: 'via custom cc' }, finish_reason: 'stop' }] },
+                    '[DONE]',
+                ]);
+            },
+        });
+        await seedByok(harness.store, harness.kms, 'openai', {
+            baseUrl: 'https://api.custom-proxy.com/v1',
+            openaiApiMode: 'chat_completions',
+        });
+        const res = await run(gatewayRequest(byokBody()), harness.deps);
+        expect(pinnedUrls).to.deep.equal(['https://api.custom-proxy.com/v1/chat/completions']);
+        expect(res.parseEvents()[0]).to.deep.equal({ type: 'text_delta', text: 'via custom cc' });
+    });
+
+    it('makes exactly one attempt in responses mode for every upstream status (no fallback)', async () => {
+        const cases: [number, string][] = [
+            [400, 'byok_upstream_error'],
+            [401, 'byok_key_rejected'],
+            [403, 'byok_key_rejected'],
+            [404, 'byok_model_not_found'],
+            [405, 'byok_upstream_error'],
+            [429, 'byok_upstream_error'],
+        ];
+        for (const [status, code] of cases) {
+            const harness = makeDeps({}, [
+                jsonResponse(status, { error: { message: `nope ${API_KEY}` } }),
+            ]);
+            await seedByok(harness.store, harness.kms, 'openai', { openaiApiMode: 'responses' });
+            const res = await run(gatewayRequest(byokBody()), harness.deps);
+            expect(harness.fetch.calls, `status ${status}`).to.have.lengthOf(1);
+            expect(harness.fetch.calls[0].url).to.equal('https://api.openai.com/v1/responses');
+            expect(res.statusCode).to.equal(status);
+            expect(res.errorBody().error.code).to.equal(code);
+            expectNoSecrets(res);
+            expect(harness.meterCalls).to.deep.equal({ reserve: 0, settle: 0, release: 0 });
+            expect(harness.usageEvents).to.have.lengthOf(0);
+        }
+    });
+
+    it('leaves other BYOK providers on Chat Completions', async () => {
+        const harness = makeDeps({}, [
+            sseResponse([
+                { choices: [{ delta: { content: 'router text' }, finish_reason: 'stop' }] },
+                '[DONE]',
+            ]),
+        ]);
+        await seedByok(harness.store, harness.kms, 'openrouter');
+        const res = await run(gatewayRequest(byokBody({ model: 'openai/gpt-5' })), harness.deps);
+        expect(harness.fetch.calls[0].url).to.equal('https://openrouter.ai/api/v1/chat/completions');
+        expect(res.parseEvents()[0]).to.deep.equal({ type: 'text_delta', text: 'router text' });
+        expect(harness.fetch.calls[0].init.headers).to.not.have.property('x-opencode-session');
+    });
+
+    it('sends the session header only for custom base URLs in responses mode with a valid threadId', async () => {
+        const canonicalHarness = makeDeps({}, [responsesSse()]);
+        await seedByok(canonicalHarness.store, canonicalHarness.kms, 'openai', {
+            openaiApiMode: 'responses',
+        });
+        await run(
+            gatewayRequest(byokBody({ threadId: 'ses_abc-123' })),
+            canonicalHarness.deps,
+        );
+        expect(canonicalHarness.fetch.calls[0].init.headers).to.not.have.property(
+            'x-opencode-session',
+        );
+        const canonicalBody = JSON.parse(
+            canonicalHarness.fetch.calls[0].init.body as string,
+        ) as Record<string, unknown>;
+        expect(canonicalBody.store).to.equal(false);
+        expect(canonicalBody.prompt_cache_key).to.equal('ses_abc-123');
+
+        const pinnedInits: RequestInit[] = [];
+        const okHarness = makeDeps({
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (_base, _pathSuffix, init) => {
+                pinnedInits.push(init);
+                return responsesSse();
+            },
+        });
+        await seedByok(okHarness.store, okHarness.kms, 'openai', {
+            openaiApiMode: 'responses',
+            baseUrl: 'https://api.custom-proxy.com/v1',
+        });
+        await run(gatewayRequest(byokBody({ threadId: 'ses_abc-123' })), okHarness.deps);
+        expect(pinnedInits[0].headers).to.deep.include({
+            'x-opencode-session': 'ses_abc-123',
+        });
+        const customBody = JSON.parse(pinnedInits[0].body as string) as Record<string, unknown>;
+        expect(customBody.store).to.equal(false);
+        expect(customBody.prompt_cache_key).to.equal('ses_abc-123');
+
+        const ccHarness = makeDeps({}, [sseResponse(['[DONE]'])]);
+        await seedByok(ccHarness.store, ccHarness.kms, 'openai', { openaiApiMode: 'chat_completions' });
+        await run(gatewayRequest(byokBody({ threadId: 'ses_abc-123' })), ccHarness.deps);
+        expect(ccHarness.fetch.calls[0].init.headers).to.not.have.property('x-opencode-session');
+
+        const badHarness = makeDeps({}, [responsesSse()]);
+        await seedByok(badHarness.store, badHarness.kms, 'openai', { openaiApiMode: 'responses' });
+        await run(
+            gatewayRequest(byokBody({ threadId: 'bad\r\nx-injected: 1' })),
+            badHarness.deps,
+        );
+        expect(badHarness.fetch.calls[0].init.headers).to.not.have.property('x-opencode-session');
+
+        const absentHarness = makeDeps({}, [responsesSse()]);
+        await seedByok(absentHarness.store, absentHarness.kms, 'openai', { openaiApiMode: 'responses' });
+        await run(gatewayRequest(byokBody()), absentHarness.deps);
+        expect(absentHarness.fetch.calls[0].init.headers).to.not.have.property('x-opencode-session');
     });
 });
