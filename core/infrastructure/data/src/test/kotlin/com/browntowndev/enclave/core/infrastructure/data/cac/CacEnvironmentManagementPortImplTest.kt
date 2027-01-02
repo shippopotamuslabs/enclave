@@ -360,4 +360,28 @@ class CacEnvironmentManagementPortImplTest {
             assertEquals("", summary.scriptHash)
             assertEquals("", summary.revisionToken)
         }
+
+    @Test
+    fun `listEnvironmentBranches decodes response and encodes environment name segment`() =
+        runTest {
+            server.enqueue(
+                StubResponse(
+                    200,
+                    """{"environment":"enclave-dev","repo":"shippopotamuslabs/enclave","default_branch":"main","branches":[{"name":"main","sha":"abc1234567","protected":true},{"name":"feat/checkpoint","sha":"def8901234","protected":false}]}""",
+                ),
+            )
+
+            val result = port.listEnvironmentBranches("enclave-dev")
+
+            assertTrue(server.requests[0].url.endsWith("/api/environments/enclave-dev/branches"))
+            assertEquals("enclave-dev", result.environment)
+            assertEquals("shippopotamuslabs/enclave", result.repo)
+            assertEquals("main", result.defaultBranch)
+            assertEquals(2, result.branches.size)
+            assertEquals("main", result.branches[0].name)
+            assertEquals("abc1234567", result.branches[0].sha)
+            assertEquals(true, result.branches[0].isProtected)
+            assertEquals("feat/checkpoint", result.branches[1].name)
+            assertEquals(false, result.branches[1].isProtected)
+        }
 }

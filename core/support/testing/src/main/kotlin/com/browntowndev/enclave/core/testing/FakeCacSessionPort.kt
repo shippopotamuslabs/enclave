@@ -74,6 +74,8 @@ class FakeCacSessionPort : CacSessionPort {
     var setTodosFailure: CacRemoteException? = null
     var listEnvironmentsFailure: CacRemoteException? = null
     var listSessionCheckpointsFailure: CacRemoteException? = null
+    var lastListCheckpointsEnvironment: String? = null
+    var lastListCheckpointsBranch: String? = null
     var lastCreateBranch: String? = null
     var lastCreateCheckpointId: String? = null
     var checkpoints: List<CacSessionCheckpoint> = emptyList()
@@ -339,6 +341,8 @@ class FakeCacSessionPort : CacSessionPort {
         branch: String?,
     ): List<CacSessionCheckpoint> = synchronized(lock) {
         toolCalls += "listSessionCheckpoints"
+        lastListCheckpointsEnvironment = environment
+        lastListCheckpointsBranch = branch
         listSessionCheckpointsFailure?.let { throw it }
         checkpoints.filter { ckpt ->
             (environment.isNullOrBlank() || ckpt.environment == environment) &&

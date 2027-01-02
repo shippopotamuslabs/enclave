@@ -23,6 +23,7 @@ function expectAssertion(headers: Record<string, string> | undefined): void {
 
 const ROUTES: ReadonlyArray<readonly [string, string]> = [
     ['GET', '/api/environments'], ['POST', '/api/environments'], ['GET', '/api/environments/env-1'],
+    ['GET', '/api/environments/env-1/branches'], ['GET', '/api/checkpoints'],
     ['POST', '/api/environments/env-1/start'], ['GET', '/api/account/github-installation'],
     ['POST', '/api/account/github/connect'], ['POST', '/api/account/github-installation/unregister'],
     ['GET', '/api/sessions/sess-1/pull-requests'], ['GET', '/api/sessions/sess-1/pull-requests/pr-9'],

@@ -29,20 +29,7 @@ internal fun ChatOverlays(
     )
 
     uiState.cacSession.chooser?.let { chooser ->
-        CacSessionChooserBottomSheet(
-            chooser = chooser,
-            onEnvironmentSelected = cacSessionActions.onChooserEnvironmentSelected,
-            onStartClick = cacSessionActions.onChooserStartClick,
-            onDismiss = cacSessionActions.onChooserDismiss,
-            repoPickerActions = cacSessionActions.repoPickerActions,
-            onSearchQueryChange = cacSessionActions.onChooserSearchQueryChange,
-            onFromGitHubClick = cacSessionActions.onFromGitHubClick,
-            onRepoPickerBack = cacSessionActions.onRepoPickerBack,
-            onRepoPickerContinueClick = cacSessionActions.onRepoPickerContinueClick,
-            onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
-            onChooserResume = cacSessionActions.onChooserResume,
-            onRetryEnvironmentsLoad = cacSessionActions.onChooserRetryEnvironmentsLoad,
-        )
+        CacChooserOverlay(chooser = chooser, cacSessionActions = cacSessionActions)
     }
 
     CacSheetsIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
@@ -94,6 +81,28 @@ private fun com.browntowndev.enclave.core.ui.component.assignment.AssignmentSele
             AssignmentSelectionTab.Api
         else -> AssignmentSelectionTab.Provided
     }
+
+@Composable
+private fun CacChooserOverlay(
+    chooser: CacSessionChooserUiState,
+    cacSessionActions: CacSessionActions,
+) {
+    CacSessionChooserBottomSheet(
+        chooser = chooser,
+        onEnvironmentSelected = cacSessionActions.onChooserEnvironmentSelected,
+        onStartClick = cacSessionActions.onChooserStartClick,
+        onDismiss = cacSessionActions.onChooserDismiss,
+        repoPickerActions = cacSessionActions.repoPickerActions,
+        onSearchQueryChange = cacSessionActions.onChooserSearchQueryChange,
+        onFromGitHubClick = cacSessionActions.onFromGitHubClick,
+        onRepoPickerBack = cacSessionActions.onRepoPickerBack,
+        onRepoPickerContinueClick = cacSessionActions.onRepoPickerContinueClick,
+        onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
+        onChooserResume = cacSessionActions.onChooserResume,
+        onRetryEnvironmentsLoad = cacSessionActions.onChooserRetryEnvironmentsLoad,
+        drillDownActions = cacSessionActions.drillDownActions,
+    )
+}
 
 @Composable
 internal fun CouncilSeatOverlays(

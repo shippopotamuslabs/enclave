@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.components
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserCheck
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserChevron
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserDividedItems
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserGroup
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveChooserIconSlot
@@ -147,6 +149,7 @@ internal fun ChooserEnvironmentRow(
     EnclaveChooserRow(
         title = environment.name,
         subtitle = details.joinToString(" · ").ifBlank { null },
+        modifier = Modifier.heightIn(min = 56.dp),
         leading = {
             EnclaveChooserIconSlot {
                 Icon(
@@ -167,7 +170,7 @@ internal fun ChooserEnvironmentRow(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                 }
-                if (selected) EnclaveChooserCheck()
+                if (selected) EnclaveChooserCheck() else EnclaveChooserChevron()
             }
         },
         titleTrailing = {

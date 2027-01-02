@@ -848,6 +848,18 @@ sealed interface CacChooserStepUi {
             data object Failed : BindState
         }
     }
+
+    @Immutable
+    data class EnvironmentDetail(
+        val environmentName: String,
+        val mode: CacChooserModeUi = CacChooserModeUi.FRESH,
+        val branchSearchQuery: String = "",
+        val selectedBranch: String? = null,
+        val selectedCheckpointId: String? = null,
+        val branchesState: CacBranchesLoadStateUi = CacBranchesLoadStateUi.Idle,
+        val checkpointsState: CacCheckpointsLoadStateUi = CacCheckpointsLoadStateUi.Idle,
+        val restoreState: CacRestoreStateUi = CacRestoreStateUi.Idle,
+    ) : CacChooserStepUi
 }
 
 @Immutable
@@ -877,18 +889,35 @@ data class CacSessionChooserUiState(
                     CacEnvironmentReviewStatusUi.Publishing,
                 )
 
+    val selectedEnvironmentRow: WorkbenchEnvironmentRowUi?
+        get() = environments.firstOrNull { it.name == selectedEnvironment }
+
     /**
-     * Browse-step start gate (ENC-1360): starting uses an existing listed
-     * environment, so the GitHub repo picker — which serves only the
-     * new-environment step — never gates it. The repo picker step keeps
-     * requiring a chosen repository through the coordinator.
+     * Start gate across Browse and EnvironmentDetail (ENC-1360 / ENC-1494).
+     * Explicit Resume requires an active (non-expired) selected checkpoint and
+     * never starts when a restore is in flight or failed.
      */
     val canStart: Boolean
-        get() =
-            !isLoadingEnvironments &&
-                step is CacChooserStepUi.Browse &&
-                !isStartBlocked &&
-                selectedEnvironment.isNotBlank()
+        get() {
+            if (isLoadingEnvironments || isStartBlocked || selectedEnvironment.isBlank()) return false
+            return when (val currentStep = step) {
+                is CacChooserStepUi.Browse -> true
+                is CacChooserStepUi.RepoPicker -> false
+                is CacChooserStepUi.EnvironmentDetail -> currentStep.canStartDetail()
+            }
+        }
+}
+
+private fun CacChooserStepUi.EnvironmentDetail.canStartDetail(): Boolean {
+    if (restoreState !is CacRestoreStateUi.Idle) return false
+    return when (mode) {
+        CacChooserModeUi.FRESH -> true
+        CacChooserModeUi.BRANCH ->
+            branchesState is CacBranchesLoadStateUi.Loaded && !selectedBranch.isNullOrBlank()
+        CacChooserModeUi.RESUME ->
+            checkpointsState is CacCheckpointsLoadStateUi.Loaded &&
+                checkpointsState.hasActiveCheckpoint(selectedCheckpointId)
+    }
 }
 
 /**
@@ -922,4 +951,5 @@ data class CacSessionActions(
     val onChooserResume: () -> Unit = {},
     val onChooserRetryEnvironmentsLoad: () -> Unit = {},
     val onEnvironmentApprovalClick: (String) -> Unit = {},
+    val drillDownActions: CacChooserDrillDownActions = CacChooserDrillDownActions(),
 )
