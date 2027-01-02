@@ -1,4 +1,6 @@
+import type { LookupAddress, LookupOptions } from 'node:dns';
 import { lookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 
 /**
@@ -13,7 +15,12 @@ import { isIP } from 'node:net';
  * resolution where every resolved address must be a public IP (any
  * private/reserved/multicast answer rejects the whole URL). Resolution
  * is re-checked at fetch time because DNS answers change; a resolution
- * failure is a rejection, never a pass-through.
+ * failure is a rejection, never a pass-through. The fetch itself is
+ * pinned: it connects only to the validated addresses (custom DNS
+ * `lookup`, round-robin) with TLS SNI and certificate verification
+ * still bound to the original hostname, and redirects are never
+ * followed. Provider capability policy (which providers may set a
+ * custom URL or an API mode) lives in byokProviderMatrix.ts.
  *
  * Decisions: explicit ports are allowed (1-65535; port 0 rejected, the
  * default 443 is elided by normalization). Trailing slashes and one
@@ -24,41 +31,6 @@ import { isIP } from 'node:net';
  * well-known, 6to4) are judged by the embedded IPv4 address; Teredo and
  * the local-use NAT64 prefix are rejected outright.
  */
-
-/** Providers a custom base URL may be set on (ENC-1499). */
-export const CUSTOM_BASE_URL_PROVIDER_IDS = ['openai', 'anthropic'] as const;
-export type CustomBaseUrlProviderId = (typeof CUSTOM_BASE_URL_PROVIDER_IDS)[number];
-
-export function supportsCustomBaseUrl(provider: unknown): provider is CustomBaseUrlProviderId {
-    return (
-        typeof provider === 'string' &&
-        (CUSTOM_BASE_URL_PROVIDER_IDS as readonly string[]).includes(provider)
-    );
-}
-
-/** OpenAI wire modes; stored only when the caller sets one explicitly. */
-export const OPENAI_API_MODES = ['responses', 'chat_completions'] as const;
-export type OpenAiApiMode = (typeof OPENAI_API_MODES)[number];
-
-/** Unset mode means this default everywhere (ENC-1501 routing). */
-export const DEFAULT_OPENAI_API_MODE: OpenAiApiMode = 'responses';
-
-export function isOpenAiApiMode(value: unknown): value is OpenAiApiMode {
-    return (
-        typeof value === 'string' &&
-        (OPENAI_API_MODES as readonly string[]).includes(value)
-    );
-}
-
-/** True only for `openai`, the sole provider an API mode may be set on. */
-export function supportsOpenAiApiMode(provider: unknown): boolean {
-    return provider === 'openai';
-}
-
-/** The mode routing must use: the stored value, else the default. */
-export function effectiveOpenAiApiMode(mode: OpenAiApiMode | undefined): OpenAiApiMode {
-    return mode ?? DEFAULT_OPENAI_API_MODE;
-}
 
 export type CustomBaseUrlRejectionReason =
     | 'not_a_string'
@@ -80,9 +52,23 @@ export type CustomBaseUrlValidation =
     | { ok: true; normalized: string }
     | { ok: false; reason: CustomBaseUrlRejectionReason };
 
+/** A resolved custom base URL plus the validated addresses to pin to. */
+export interface ResolvedCustomBaseUrl {
+    normalized: string;
+    addresses: readonly string[];
+}
+
+export type ResolvedCustomBaseUrlValidation =
+    | { ok: true; normalized: string; addresses: readonly string[] }
+    | { ok: false; reason: CustomBaseUrlRejectionReason };
+
 const MAX_CUSTOM_BASE_URL_CHARS = 2048;
 
 function reject(reason: CustomBaseUrlRejectionReason): CustomBaseUrlValidation {
+    return { ok: false, reason };
+}
+
+function rejectResolved(reason: CustomBaseUrlRejectionReason): ResolvedCustomBaseUrlValidation {
     return { ok: false, reason };
 }
 
@@ -120,7 +106,7 @@ function ipv4Octets(value: number): [number, number, number, number] {
  * carrier-grade NAT, link-local (incl. cloud metadata 169.254.169.254),
  * documentation/benchmarking ranges, multicast, or reserved space.
  */
-export function isBlockedIpv4Address(address: string): boolean {
+function isBlockedIpv4Address(address: string): boolean {
     const value = ipv4Value(address);
     if (value === undefined) {
         return true;
@@ -200,7 +186,7 @@ function embeddedIpv4Blocked(groups: readonly number[], hiIndex: number): boolea
  * IPv4 address is blocked. Teredo (`2001::/32`) and local-use NAT64
  * (`64:ff9b:1::/48`) are blocked outright as tunneling mechanisms.
  */
-export function isBlockedIpv6Address(address: string): boolean {
+function isBlockedIpv6Address(address: string): boolean {
     const groups = ipv6Groups(address);
     if (!groups) {
         return true;
@@ -384,22 +370,50 @@ export function normalizeCustomBaseUrl(value: unknown): string | undefined {
 export type CustomBaseUrlHostnameResolver = (hostname: string) => Promise<readonly string[]>;
 
 /** Default resolver: every A/AAAA answer for the hostname, unfiltered. */
-export async function lookupHostnameAddresses(
+async function lookupHostnameAddresses(
     hostname: string,
 ): Promise<readonly string[]> {
     const entries = await lookup(hostname, { all: true, verbatim: true });
     return entries.map((entry) => entry.address);
 }
 
+export const DEFAULT_CUSTOM_BASE_URL_DNS_TIMEOUT_MS = 5_000;
+
+async function resolveWithTimeout(
+    resolver: CustomBaseUrlHostnameResolver,
+    hostname: string,
+    timeoutMs: number,
+): Promise<readonly string[]> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+        return await Promise.race([
+            resolver(hostname),
+            new Promise<never>((_resolve, rejectPromise) => {
+                timer = setTimeout(
+                    () => rejectPromise(new Error('custom base URL DNS lookup timed out')),
+                    timeoutMs,
+                );
+            }),
+        ]);
+    } finally {
+        if (timer) {
+            clearTimeout(timer);
+        }
+    }
+}
+
 /**
  * Full egress check for a custom base URL: structural validation, then
- * DNS resolution where every resolved address must be public. Any
- * resolution failure (throw, or no addresses) rejects: fail closed.
+ * DNS resolution (bounded by `timeoutMs`) where every resolved address
+ * must be public. Any resolution failure (throw, timeout, or no
+ * addresses) rejects: fail closed. On success the validated addresses
+ * ride along so the fetch can pin to exactly this answer set.
  */
 export async function resolveAndValidateCustomBaseUrl(
     value: unknown,
     resolver: CustomBaseUrlHostnameResolver = lookupHostnameAddresses,
-): Promise<CustomBaseUrlValidation> {
+    timeoutMs: number = DEFAULT_CUSTOM_BASE_URL_DNS_TIMEOUT_MS,
+): Promise<ResolvedCustomBaseUrlValidation> {
     const structural = validateCustomBaseUrl(value);
     if (!structural.ok) {
         return structural;
@@ -407,25 +421,36 @@ export async function resolveAndValidateCustomBaseUrl(
     const hostname = new URL(structural.normalized).hostname;
     let addresses: readonly string[];
     try {
-        addresses = await resolver(hostname);
+        addresses = await resolveWithTimeout(resolver, hostname, timeoutMs);
     } catch {
-        return reject('dns_resolution_failed');
+        return rejectResolved('dns_resolution_failed');
     }
     if (addresses.length === 0) {
-        return reject('dns_resolution_failed');
+        return rejectResolved('dns_resolution_failed');
     }
     if (addresses.some((address) => isBlockedIpAddress(address))) {
-        return reject('dns_resolved_blocked_ip');
+        return rejectResolved('dns_resolved_blocked_ip');
     }
-    return structural;
+    return { ok: true, normalized: structural.normalized, addresses };
 }
 
-/** Fetch options every custom-base-URL egress call must carry. */
-export const CUSTOM_BASE_URL_FETCH_OPTIONS = { redirect: 'manual' } as const;
+/**
+ * The one resolve-or-nothing helper for enroll, update, and discovery:
+ * the normalized URL plus its validated addresses, or undefined when
+ * any check rejects. Fetch callers pin to `addresses`; store-only
+ * callers use `normalized` alone.
+ */
+export async function resolveCustomBaseUrl(
+    value: unknown,
+    resolver?: CustomBaseUrlHostnameResolver,
+    timeoutMs?: number,
+): Promise<ResolvedCustomBaseUrl | undefined> {
+    const result = await resolveAndValidateCustomBaseUrl(value, resolver, timeoutMs);
+    return result.ok ? { normalized: result.normalized, addresses: result.addresses } : undefined;
+}
 
-/** Forces manual redirect handling on a fetch init, whatever the caller set. */
-export function withManualRedirect(init: RequestInit): RequestInit {
-    return { ...init, redirect: CUSTOM_BASE_URL_FETCH_OPTIONS.redirect };
+function withManualRedirect(init: RequestInit): RequestInit {
+    return { ...init, redirect: 'manual' };
 }
 
 /**
@@ -443,39 +468,150 @@ export async function fetchWithManualRedirect(
 }
 
 /**
- * A request field that can be absent, explicitly cleared (`null` or a
- * blank string), set to a raw value, or invalid. Shared by enroll,
- * metadata update, and discovery so the clearing semantics stay one
- * rule: clearing a custom base URL means "use the canonical upstream",
- * clearing an API mode means "unset, i.e. the routing default".
+ * A DNS `lookup` that answers only from the validated address set, so
+ * the connection cannot be rebound to an unvalidated answer between
+ * the egress check and the connect (DNS-rebinding TOCTOU). Single
+ * answers rotate round-robin across the set; `all` returns the set.
+ * An empty or unparseable set errors instead of falling back to DNS.
  */
-export type ClearableFieldParse<T> =
-    | { kind: 'absent' }
-    | { kind: 'cleared' }
-    | { kind: 'set'; value: T }
-    | { kind: 'invalid' };
+export type PinnedLookup = (
+    hostname: string,
+    options: LookupOptions,
+    callback: (
+        err: NodeJS.ErrnoException | null,
+        address: string | LookupAddress[],
+        family?: number,
+    ) => void,
+) => void;
 
-export function parseClearableStringField(value: unknown): ClearableFieldParse<string> {
-    if (value === undefined) {
-        return { kind: 'absent' };
-    }
-    if (value === null) {
-        return { kind: 'cleared' };
-    }
-    if (typeof value !== 'string') {
-        return { kind: 'invalid' };
-    }
-    return value.trim() === '' ? { kind: 'cleared' } : { kind: 'set', value };
+export function createPinnedLookup(addresses: readonly string[]): PinnedLookup {
+    const entries: LookupAddress[] = addresses.map((address) => ({
+        address,
+        family: isIP(address),
+    }));
+    let next = 0;
+    const pinned = ((
+        _hostname: string,
+        options: LookupOptions,
+        callback: (
+            err: NodeJS.ErrnoException | null,
+            address: string | LookupAddress[],
+            family?: number,
+        ) => void,
+    ) => {
+        if (entries.length === 0 || entries.some((entry) => entry.family === 0)) {
+            callback(new Error('pinned lookup: no validated addresses'), '');
+            return;
+        }
+        if (options?.all) {
+            callback(null, entries);
+            return;
+        }
+        const entry = entries[next % entries.length];
+        next += 1;
+        callback(null, entry.address, entry.family);
+    }) as PinnedLookup;
+    return pinned;
 }
 
-export function parseOpenAiApiModeField(value: unknown): ClearableFieldParse<OpenAiApiMode> {
-    const parsed = parseClearableStringField(value);
-    if (parsed.kind !== 'set') {
-        return parsed;
+/**
+ * HTTPS fetch pinned to previously validated addresses: connects only
+ * to `addresses` (via `createPinnedLookup`) while TLS SNI, certificate
+ * verification, and the `Host` header stay bound to the URL's original
+ * hostname. Redirects are never followed (manual semantics): a 3xx
+ * response is returned as-is for the caller to treat as an error.
+ * Bodies must be a string or Uint8Array; anything else rejects.
+ */
+export async function fetchPinnedHttps(
+    url: string,
+    init: RequestInit,
+    addresses: readonly string[],
+): Promise<Response> {
+    const target = new URL(url);
+    if (target.protocol !== 'https:') {
+        throw new TypeError('fetchPinnedHttps: only https URLs are pinned');
     }
-    const trimmed = parsed.value.trim();
-    return isOpenAiApiMode(trimmed) ? { kind: 'set', value: trimmed } : { kind: 'invalid' };
+    if (addresses.length === 0) {
+        throw new TypeError('fetchPinnedHttps: at least one validated address is required');
+    }
+    const body = init.body;
+    if (
+        body !== undefined &&
+        body !== null &&
+        typeof body !== 'string' &&
+        !(body instanceof Uint8Array)
+    ) {
+        throw new TypeError('fetchPinnedHttps: unsupported body type');
+    }
+    const headers = new Headers(init.headers);
+    headers.set('host', target.host);
+    return new Promise<Response>((resolvePromise, rejectPromise) => {
+        const request = httpsRequest(
+            {
+                hostname: target.hostname,
+                port: target.port === '' ? 443 : Number(target.port),
+                path: `${target.pathname}${target.search}`,
+                method: init.method ?? 'GET',
+                headers: Object.fromEntries(headers.entries()),
+                servername: target.hostname,
+                lookup: createPinnedLookup(addresses),
+            },
+            (response) => {
+                const chunks: Buffer[] = [];
+                response.on('data', (chunk: Buffer | string) => {
+                    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+                });
+                response.on('end', () => {
+                    const status = response.statusCode ?? 502;
+                    const responseHeaders = new Headers();
+                    for (const [name, value] of Object.entries(response.headers)) {
+                        if (value === undefined) {
+                            continue;
+                        }
+                        if (Array.isArray(value)) {
+                            for (const entry of value) {
+                                responseHeaders.append(name, entry);
+                            }
+                        } else {
+                            responseHeaders.set(name, value);
+                        }
+                    }
+                    const nullBody =
+                        status === 204 ||
+                        status === 205 ||
+                        status === 304 ||
+                        init.method?.toUpperCase() === 'HEAD';
+                    try {
+                        resolvePromise(
+                            new Response(nullBody ? null : Buffer.concat(chunks), {
+                                status,
+                                statusText: response.statusMessage ?? '',
+                                headers: responseHeaders,
+                            }),
+                        );
+                    } catch (error) {
+                        rejectPromise(error instanceof Error ? error : new Error(String(error)));
+                    }
+                });
+                response.on('error', rejectPromise);
+            },
+        );
+        request.on('error', rejectPromise);
+        if (init.signal) {
+            if (init.signal.aborted) {
+                request.destroy(new Error('fetchPinnedHttps: aborted'));
+            } else {
+                init.signal.addEventListener(
+                    'abort',
+                    () => request.destroy(new Error('fetchPinnedHttps: aborted')),
+                    { once: true },
+                );
+            }
+        }
+        if (typeof body === 'string' || body instanceof Uint8Array) {
+            request.write(body);
+        }
+        request.end();
+    });
 }
-
-
 

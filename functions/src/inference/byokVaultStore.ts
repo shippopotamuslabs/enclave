@@ -1,6 +1,11 @@
 import * as admin from 'firebase-admin';
-import { isOpenAiApiMode, OpenAiApiMode } from './customBaseUrl';
-import { BYOK_CAC_BACKUP_PROVIDER_ID, ByokVaultProviderId } from './byokProviderMatrix';
+import { validateCustomBaseUrl } from './customBaseUrl';
+import {
+    BYOK_CAC_BACKUP_PROVIDER_ID,
+    ByokVaultProviderId,
+    isOpenAiApiMode,
+    OpenAiApiMode,
+} from './byokProviderMatrix';
 import { isValidCredentialId } from './credentialId';
 
 /** BYOK vault credential store (ENC-1159): record types + Firestore impl. */
@@ -106,8 +111,9 @@ export function createFirestoreByokVaultStore(
         provider: data.provider as ByokVaultProviderId,
         label: typeof data.label === 'string' ? data.label : '',
         // Legacy documents predate ENC-1499, and a malformed stored value
-        // must read as unset (canonical upstream), never flow downstream.
-        ...(typeof data.baseUrl === 'string' && data.baseUrl !== ''
+        // must read as unset (canonical upstream), never flow downstream:
+        // only a structurally valid custom base URL survives the read.
+        ...(typeof data.baseUrl === 'string' && validateCustomBaseUrl(data.baseUrl).ok
             ? { baseUrl: data.baseUrl }
             : {}),
         ...(isOpenAiApiMode(data.openaiApiMode)

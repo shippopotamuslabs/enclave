@@ -1,13 +1,15 @@
 import { expect } from 'chai';
 import 'mocha';
 import {
+    createPinnedLookup,
     CustomBaseUrlHostnameResolver,
+    fetchPinnedHttps,
     fetchWithManualRedirect,
     isBlockedIpAddress,
     normalizeCustomBaseUrl,
     resolveAndValidateCustomBaseUrl,
+    resolveCustomBaseUrl,
     validateCustomBaseUrl,
-    withManualRedirect,
 } from './customBaseUrl';
 
 /**
@@ -257,7 +259,11 @@ describe('resolveAndValidateCustomBaseUrl', () => {
             'https://proxy.example.com/v1/',
             PUBLIC_RESOLVER,
         );
-        expect(result).to.deep.equal({ ok: true, normalized: 'https://proxy.example.com/v1' });
+        expect(result).to.deep.equal({
+            ok: true,
+            normalized: 'https://proxy.example.com/v1',
+            addresses: ['93.184.216.34'],
+        });
     });
 
     it('passes the DNS hostname to the resolver', async () => {
@@ -317,14 +323,32 @@ describe('resolveAndValidateCustomBaseUrl', () => {
         expect(result.ok).to.equal(false);
         expect(calls).to.equal(0);
     });
+
+    it('fails closed when resolution exceeds the timeout', async () => {
+        const neverResolves: CustomBaseUrlHostnameResolver = () =>
+            new Promise<readonly string[]>(() => undefined);
+        const result = await resolveAndValidateCustomBaseUrl(
+            'https://proxy.example.com/v1',
+            neverResolves,
+            20,
+        );
+        expect(result).to.deep.equal({ ok: false, reason: 'dns_resolution_failed' });
+    });
+
+    it('resolveCustomBaseUrl returns normalized plus addresses, or undefined', async () => {
+        expect(
+            await resolveCustomBaseUrl('https://proxy.example.com/v1/', PUBLIC_RESOLVER),
+        ).to.deep.equal({
+            normalized: 'https://proxy.example.com/v1',
+            addresses: ['93.184.216.34'],
+        });
+        expect(
+            await resolveCustomBaseUrl('https://proxy.example.com/v1', async () => ['10.0.0.1']),
+        ).to.equal(undefined);
+    });
 });
 
 describe('manual-redirect fetch helper', () => {
-    it('withManualRedirect overrides any caller redirect mode', () => {
-        expect(withManualRedirect({ redirect: 'follow' }).redirect).to.equal('manual');
-        expect(withManualRedirect({}).redirect).to.equal('manual');
-    });
-
     it('fetchWithManualRedirect passes manual redirect to the fetch fn', async () => {
         let seenRedirect: string | undefined;
         const fakeFetch = (async (_url: unknown, init?: RequestInit) => {
@@ -335,6 +359,77 @@ describe('manual-redirect fetch helper', () => {
             redirect: 'follow',
         });
         expect(seenRedirect).to.equal('manual');
+    });
+});
+
+describe('createPinnedLookup', () => {
+    type LookupOutcome =
+        | { err: Error | null; address: unknown; family?: number };
+
+    function callLookup(
+        lookup: ReturnType<typeof createPinnedLookup>,
+        options: { all?: boolean },
+    ): Promise<LookupOutcome> {
+        return new Promise((resolvePromise) => {
+            lookup('proxy.example.com', options, (err, address, family) => {
+                resolvePromise({ err: err ?? null, address, family });
+            });
+        });
+    }
+
+    it('returns only the validated addresses for an all lookup', async () => {
+        const lookup = createPinnedLookup(['93.184.216.34', '2606:4700:4700::1111']);
+        const outcome = await callLookup(lookup, { all: true });
+        expect(outcome.err).to.equal(null);
+        expect(outcome.address).to.deep.equal([
+            { address: '93.184.216.34', family: 4 },
+            { address: '2606:4700:4700::1111', family: 6 },
+        ]);
+    });
+
+    it('rotates single answers round-robin across the validated set', async () => {
+        const lookup = createPinnedLookup(['93.184.216.34', '8.8.8.8']);
+        const first = await callLookup(lookup, {});
+        const second = await callLookup(lookup, {});
+        const third = await callLookup(lookup, {});
+        expect(first.address).to.equal('93.184.216.34');
+        expect(first.family).to.equal(4);
+        expect(second.address).to.equal('8.8.8.8');
+        expect(third.address).to.equal('93.184.216.34');
+    });
+
+    it('errors instead of falling back to DNS for an empty set', async () => {
+        const lookup = createPinnedLookup([]);
+        const outcome = await callLookup(lookup, { all: true });
+        expect(outcome.err).to.not.equal(null);
+    });
+
+    it('errors for an unparseable address in the set', async () => {
+        const lookup = createPinnedLookup(['not-an-ip']);
+        const outcome = await callLookup(lookup, {});
+        expect(outcome.err).to.not.equal(null);
+    });
+});
+
+describe('fetchPinnedHttps guards', () => {
+    it('rejects a non-https URL without connecting', async () => {
+        let thrown: unknown;
+        try {
+            await fetchPinnedHttps('http://proxy.example.com/v1', {}, ['93.184.216.34']);
+        } catch (error) {
+            thrown = error;
+        }
+        expect(thrown).to.be.instanceOf(TypeError);
+    });
+
+    it('rejects an empty validated address set without connecting', async () => {
+        let thrown: unknown;
+        try {
+            await fetchPinnedHttps('https://proxy.example.com/v1', {}, []);
+        } catch (error) {
+            thrown = error;
+        }
+        expect(thrown).to.be.instanceOf(TypeError);
     });
 });
 

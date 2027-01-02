@@ -19,6 +19,7 @@ import {
     createGcpKmsEnvelopeClient,
     KmsEnvelopeClient,
 } from './byokKms';
+import { isOpenAiApiMode, OpenAiApiMode } from './byokProviderMatrix';
 import { ByokVaultStore, createFirestoreByokVaultStore } from './byokVaultStore';
 
 /** Shared BYOK plumbing for the vault handlers and the proxy (ENC-1159). */
@@ -68,6 +69,73 @@ export function trimmedValidByokApiKey(value: unknown): string | undefined {
         return undefined;
     }
     return trimmed;
+}
+
+/**
+ * A request field that can be absent, explicitly cleared (`null` or a
+ * blank string), set to a raw value, or invalid. Shared by enroll,
+ * metadata update, and discovery so the clearing semantics stay one
+ * rule: clearing a custom base URL means "use the canonical upstream",
+ * clearing an API mode means "unset, i.e. the routing default" (ENC-1499).
+ */
+export type ClearableFieldParse<T> =
+    | { kind: 'absent' }
+    | { kind: 'cleared' }
+    | { kind: 'set'; value: T }
+    | { kind: 'invalid' };
+
+export function parseClearableStringField(value: unknown): ClearableFieldParse<string> {
+    if (value === undefined) {
+        return { kind: 'absent' };
+    }
+    if (value === null) {
+        return { kind: 'cleared' };
+    }
+    if (typeof value !== 'string') {
+        return { kind: 'invalid' };
+    }
+    return value.trim() === '' ? { kind: 'cleared' } : { kind: 'set', value };
+}
+
+export function parseOpenAiApiModeField(value: unknown): ClearableFieldParse<OpenAiApiMode> {
+    const parsed = parseClearableStringField(value);
+    if (parsed.kind !== 'set') {
+        return parsed;
+    }
+    const trimmed = parsed.value.trim();
+    return isOpenAiApiMode(trimmed) ? { kind: 'set', value: trimmed } : { kind: 'invalid' };
+}
+
+export const MAX_BYOK_LABEL_CHARS = 80;
+
+export type ByokLabelFieldParse =
+    | { kind: 'absent' }
+    | { kind: 'value'; label: string }
+    | { kind: 'invalid' };
+
+/**
+ * The one label rule for enroll and metadata update (ENC-1499): absent
+ * stays absent, `null` clears to empty, a string over the cap is
+ * invalid. Non-string non-null values are invalid on update
+ * (`invalidNonString: true`) and coerce to empty on enroll, preserving
+ * each handler's prior contract.
+ */
+export function parseByokLabelField(
+    value: unknown,
+    invalidNonString: boolean,
+): ByokLabelFieldParse {
+    if (value === undefined) {
+        return { kind: 'absent' };
+    }
+    if (value === null) {
+        return { kind: 'value', label: '' };
+    }
+    if (typeof value !== 'string') {
+        return invalidNonString ? { kind: 'invalid' } : { kind: 'value', label: '' };
+    }
+    return value.length > MAX_BYOK_LABEL_CHARS
+        ? { kind: 'invalid' }
+        : { kind: 'value', label: value };
 }
 
 export function parseRequestJson(
