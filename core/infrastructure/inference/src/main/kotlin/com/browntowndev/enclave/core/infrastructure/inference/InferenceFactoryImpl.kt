@@ -24,6 +24,7 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.inference.ToolSearchEmbeddingCachePort
 import com.browntowndev.enclave.application.port.inference.ToolSearchResolverPort
 import com.browntowndev.enclave.application.port.inference.ToolStreamGatePort
+import com.browntowndev.enclave.application.port.security.CryptoManagerPort
 import com.browntowndev.enclave.application.port.repository.ActiveModelProviderPort
 import com.browntowndev.enclave.application.port.repository.ApiModelPort
 import com.browntowndev.enclave.application.port.repository.DefaultModelPort
@@ -41,7 +42,9 @@ import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentE
 import com.browntowndev.enclave.application.usecase.inference.InferenceLockManager
 import com.browntowndev.enclave.core.infrastructure.inference.llama.LlamaChatSessionManager
 import com.browntowndev.enclave.core.infrastructure.inference.telemetry.InferenceTelemetrySupport
+import com.browntowndev.enclave.application.media.EncryptedMediaFileCipher
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
+import com.browntowndev.enclave.domain.model.media.MediaFileReadResult
 import com.browntowndev.enclave.domain.model.error.InferenceIOException
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ModelType
@@ -95,6 +98,7 @@ class InferenceFactoryImpl
         private val providedEndpointPort: ProvidedEndpointsPort,
         private val providedHttpClient: okhttp3.OkHttpClient,
         private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
+        private val cryptoManager: CryptoManagerPort? = null,
         private val observeAccountPresenceUseCase: ObserveAccountPresenceUseCase,
         private val turnSessionRegistry: TurnSessionRegistry = TurnSessionRegistry(),
         private val buildLivingDocumentEditContextUseCase: BuildLivingDocumentEditContextUseCase,
@@ -102,6 +106,15 @@ class InferenceFactoryImpl
         // The cache creates and owns its maps and the mutex guarding them;
         // the factory holds only the cache instance.
         private val activeCache = ActiveServiceCache()
+
+        private val gatewayImageDecryptor: ((ByteArray) -> ByteArray?)? =
+            cryptoManager?.let { manager ->
+                val cipher = EncryptedMediaFileCipher(manager)
+                val decrypt: (ByteArray) -> ByteArray? = { stored ->
+                    (cipher.decryptStored(stored) as? MediaFileReadResult.Ok)?.bytes
+                }
+                decrypt
+            }
 
         private val apiAssignmentResolver =
             ApiAssignmentResolver(
@@ -161,6 +174,7 @@ class InferenceFactoryImpl
                 httpClient = providedHttpClient,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
                 providedModelRoutingPort = providedModelRoutingPort,
+                decryptImageBytes = gatewayImageDecryptor,
             )
 
         private val apiResolver =
@@ -172,6 +186,7 @@ class InferenceFactoryImpl
                 providedHttpClient = providedHttpClient,
                 rustLoopWrapperFactory = rustLoopWrapperFactory,
                 activeCache = activeCache,
+                decryptImageBytes = gatewayImageDecryptor,
             )
 
         private val localServiceResolver =

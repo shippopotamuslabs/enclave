@@ -29,6 +29,7 @@ internal class ProvidedInferenceServiceResolver(
     private val httpClient: OkHttpClient,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,
     private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
+    private val decryptImageBytes: ((ByteArray) -> ByteArray?)? = null,
 ) {
     /**
      * Builds/caches the proxy client for the assignment's catalog model id.
@@ -64,14 +65,16 @@ internal class ProvidedInferenceServiceResolver(
         modelType: ModelType,
     ): LlmInferencePort {
         val raw =
-            ProvidedInferenceServiceImpl(
-                catalogModelId = catalogModelId,
+            GatewayInferenceServiceImpl(
+                identity = GatewayIdentity.Provided,
+                modelId = catalogModelId,
                 modelType = modelType,
+                decryptImageBytes = decryptImageBytes,
+                providedModelRoutingPort = providedModelRoutingPort,
                 tokenPort = tokenPort,
                 endpointPort = endpointPort,
                 telemetry = telemetry,
                 okHttpClient = httpClient,
-                providedModelRoutingPort = providedModelRoutingPort,
             )
         return rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
     }

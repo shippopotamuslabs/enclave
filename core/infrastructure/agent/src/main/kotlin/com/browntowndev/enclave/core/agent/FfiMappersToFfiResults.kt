@@ -20,6 +20,7 @@ internal fun AgentRawToolCall.toFfi(): FfiRawToolCall =
         id = id,
         name = name,
         argumentsJson = FfiPayloadGuard.capToolArgs(argumentsJson, name),
+        thoughtSignature = thoughtSignature,
     )
 
 internal fun AgentFinishReason.toFfi(): FfiFinishReason =

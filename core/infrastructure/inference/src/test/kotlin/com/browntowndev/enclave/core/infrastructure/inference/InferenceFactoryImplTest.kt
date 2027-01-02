@@ -45,7 +45,6 @@ import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
-import javax.inject.Provider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -55,6 +54,7 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.Test
+import javax.inject.Provider
 
 class InferenceFactoryImplTest {
     private val defaultModelRepository = FakeFailingDefaultModelRepository()
@@ -112,9 +112,11 @@ class InferenceFactoryImplTest {
                 buildLivingDocumentEditContextUseCase =
                     com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase(
                         com.browntowndev.enclave.application.usecase.library.GetAttachedLibraryDocumentUseCase(
-                            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
+                            com.browntowndev.enclave.core.testing
+                                .FakeLibraryItemPort(),
                         ),
-                        com.browntowndev.enclave.core.testing.FakeLibraryItemStatePort(),
+                        com.browntowndev.enclave.core.testing
+                            .FakeLibraryItemStatePort(),
                     ),
             )
     }
@@ -172,7 +174,8 @@ class InferenceFactoryImplTest {
     @Test
     fun `withInferenceService unloads previous local engine when different local model requested`() =
         runTest {
-            val assignmentFast = DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-1"))
+            val assignmentFast =
+                DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-1"))
             val assignmentThinking =
                 DefaultModelAssignment(modelType = ModelType.MAIN, localConfigId = LocalModelConfigurationId("config-2"))
 
@@ -251,7 +254,8 @@ class InferenceFactoryImplTest {
     @Test
     fun `withInferenceService unloads local engine when switching to API model if no other role uses it`() =
         runTest {
-            val localAssignment = DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-1"))
+            val localAssignment =
+                DefaultModelAssignment(modelType = ModelType.DEFAULT, localConfigId = LocalModelConfigurationId("config-1"))
             val apiAssignment = DefaultModelAssignment(modelType = ModelType.DEFAULT, apiConfigId = ApiModelConfigurationId("7"))
 
             val asset =
@@ -547,12 +551,12 @@ class InferenceFactoryImplTest {
 
             val service = factory.withRawApiServiceForConfig(configId) { it }
 
-            assertTrue(service is ByokProxyInferenceServiceImpl, "$service")
+            assertTrue(service is GatewayInferenceServiceImpl, "$service")
             assertEquals("cred-9", vaultCredentialIdOf(service))
         }
 
     @Test
-    fun `withRawApiServiceForConfig rejects a vaulted Anthropic credential with the dedicated mismatch`() =
+    fun `withRawApiServiceForConfig builds the gateway service for a vaulted Anthropic credential`() =
         runTest {
             val configId = ApiModelConfigurationId("vault-raw-anthropic-config")
             val credsId = ApiCredentialsId("vault-raw-anthropic-creds")
@@ -577,17 +581,10 @@ class InferenceFactoryImplTest {
                 ),
             )
 
-            val thrown =
-                runCatching {
-                    factory.withRawApiServiceForConfig(configId) { it }
-                }.exceptionOrNull()
+            val service = factory.withRawApiServiceForConfig(configId) { it }
 
-            assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
-            assertTrue(
-                thrown?.message.orEmpty().contains("cannot be used for chat yet"),
-                thrown?.message,
-            )
-            assertFalse(thrown?.message.orEmpty().contains("No API key for alias"), thrown?.message)
+            assertTrue(service is GatewayInferenceServiceImpl, "$service")
+            assertEquals("cred-7", vaultCredentialIdOf(service))
         }
 
     private fun vaultCredentialIdOf(service: com.browntowndev.enclave.application.port.inference.LlmInferencePort): String {
@@ -599,8 +596,8 @@ class InferenceFactoryImplTest {
             } else {
                 service
             }
-        assertTrue(raw is ByokProxyInferenceServiceImpl, "$raw")
-        val idField = ByokProxyInferenceServiceImpl::class.java.getDeclaredField("vaultCredentialId")
+        assertTrue(raw is GatewayInferenceServiceImpl, "$raw")
+        val idField = GatewayInferenceServiceImpl::class.java.getDeclaredField("vaultCredentialId")
         idField.isAccessible = true
         return idField.get(raw) as String
     }
@@ -1159,6 +1156,7 @@ class InferenceFactoryImplTest {
 
         assertTrue(thrown is IllegalArgumentException, "expected IllegalArgumentException but was $thrown")
     }
+
     @Test
     fun `withProvidedServiceForModel builds a fresh service and acquires and releases the BYOK lock on each call`() =
         runTest {
@@ -1300,7 +1298,8 @@ class InferenceFactoryImplTest {
         runTest {
             authManager.setAuthState(AuthState.Unauthenticated)
             val configId =
-                com.browntowndev.enclave.domain.model.config.ProvidedModelConfigurationId("openai/gpt-5")
+                com.browntowndev.enclave.domain.model.config
+                    .ProvidedModelConfigurationId("openai/gpt-5")
 
             val thrown =
                 runCatching { factory.withProvidedServiceForModel(configId) { it } }

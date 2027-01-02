@@ -1,6 +1,5 @@
 package com.browntowndev.enclave.core.infrastructure.inference
 
-import com.browntowndev.enclave.application.port.cac.CacSessionLifecyclePort
 import com.browntowndev.enclave.application.port.device.DeviceMemoryProbePort
 import com.browntowndev.enclave.application.port.inference.AgentLoopEvent
 import com.browntowndev.enclave.application.port.inference.AgentLoopPort
@@ -19,7 +18,6 @@ import com.browntowndev.enclave.application.usecase.chat.TurnContextDependencies
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.application.usecase.media.GetProviderCapabilitiesUseCase
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
-import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
 import com.browntowndev.enclave.core.testing.FakeCacSessionLifecyclePort
 import com.browntowndev.enclave.core.testing.FakeDefaultModelPort
 import com.browntowndev.enclave.core.testing.FakeEmbeddingEngine
@@ -35,9 +33,6 @@ import com.browntowndev.enclave.core.testing.FakeSettingsPort
 import com.browntowndev.enclave.core.testing.FakeTelemetry
 import com.browntowndev.enclave.core.testing.FakeToolArgumentsCodecPort
 import com.browntowndev.enclave.core.testing.FakeToolSearchResolverPort
-import com.browntowndev.enclave.domain.model.cac.CacChatBinding
-import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
-import com.browntowndev.enclave.domain.model.cac.LivingDocumentEditContext
 import com.browntowndev.enclave.domain.model.chat.ChatId
 import com.browntowndev.enclave.domain.model.chat.ChatMessage
 import com.browntowndev.enclave.domain.model.chat.Content
@@ -62,8 +57,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
 import com.browntowndev.enclave.domain.util.SystemClock
-import java.util.concurrent.atomic.AtomicInteger
-import javax.inject.Provider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOf
@@ -77,6 +70,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import javax.inject.Provider
 
 /**
  * End-to-end scripted Dec 29, 2026 Word-document repro (ENC-1318):
@@ -178,8 +172,10 @@ class Dec29WordDocumentReproTest {
 
             val inner =
                 object : RustCompatibleInferenceService {
-                    override fun sendPrompt(prompt: String, closeConversation: Boolean): Flow<InferenceEvent> =
-                        flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
+                    override fun sendPrompt(
+                        prompt: String,
+                        closeConversation: Boolean,
+                    ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
                     override fun sendPrompt(
                         prompt: String,
@@ -203,13 +199,19 @@ class Dec29WordDocumentReproTest {
                         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
                     ): AgentModelTurnResult {
                         val body =
-                            ProvidedRequestMapper.buildRequestBody(
-                                catalogModelId = "nvidia/nemotron-test",
-                                promptInputs = ProvidedPromptInputs(sessionMessages, systemPrompt, contextSidecars),
-                                availableTools = availableTools,
-                                allowToolCall = allowToolCall,
-                                options = options,
-                            )
+                            GatewayRequestMapper
+                                .buildRequest(
+                                    modelId = "nvidia/nemotron-test",
+                                    credentialId = null,
+                                    provider = null,
+                                    sessionMessages = sessionMessages,
+                                    systemPrompt = systemPrompt,
+                                    contextSidecars = contextSidecars,
+                                    availableTools = availableTools,
+                                    allowToolCall = allowToolCall,
+                                    options = options,
+                                    openRouterRouting = null,
+                                ).toJson()
                         capturedToolsJson.add(body["tools"].toString())
                         return AgentModelTurnResult(
                             assistantText = "done",
@@ -320,7 +322,7 @@ class Dec29WordDocumentReproTest {
                 Json
                     .parseToJsonElement(capturedToolsJson[0])
                     .jsonArray
-                    .map { it.jsonObject["function"]!!.jsonObject["name"]!!.jsonPrimitive.content }
+                    .map { it.jsonObject["name"]!!.jsonPrimitive.content }
             assertTrue(firstTurnToolNames.containsAll(ToolDefinition.CODING_TOOL_NAME_SET))
             assertFalse(ToolDefinition.SEARCH_TOOLS.name in firstTurnToolNames)
         }

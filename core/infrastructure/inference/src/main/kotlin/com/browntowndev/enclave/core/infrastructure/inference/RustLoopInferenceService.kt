@@ -647,12 +647,6 @@ class RustLoopInferenceService(
         )
 
     private fun deliverPreRetrievalAsOpenAiSidecar(): Boolean =
-        when (provider.uppercase()) {
-            ApiProvider.OPENAI.name,
-            ApiProvider.XAI.name,
-            "OPENROUTER",
-            -> true
-            else -> false
-        }
+        ApiProvider.entries.firstOrNull { it.name == provider.uppercase() }?.deliversPreRetrievalAsOpenAiSidecar ?: false
 
 }

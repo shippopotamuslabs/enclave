@@ -24,6 +24,7 @@ internal class InferenceFactoryApiResolver(
     private val providedHttpClient: okhttp3.OkHttpClient,
     private val rustLoopWrapperFactory: RustLoopWrapperFactory,
     private val activeCache: ActiveServiceCache,
+    private val decryptImageBytes: ((ByteArray) -> ByteArray?)? = null,
 ) {
     /**
      * By-config resolution result (ENC-1165): only vaulted rows
@@ -36,21 +37,27 @@ internal class InferenceFactoryApiResolver(
         val vaultCredentialId: String,
     )
 
-    internal fun buildVaultedProxyService(inputs: ResolvedApiInputs): ByokProxyInferenceServiceImpl =
-        ByokProxyInferenceServiceImpl(
+    internal fun buildVaultedProxyService(
+        inputs: ResolvedApiInputs,
+        modelType: ModelType = ModelType.MAIN,
+    ): GatewayInferenceServiceImpl =
+        GatewayInferenceServiceImpl(
             identity =
-                ByokProxyIdentity(
-                    vaultCredentialId = inputs.vaultCredentialId,
+                GatewayIdentity.Vaulted(
+                    credentialId = inputs.vaultCredentialId,
                     provider = inputs.apiCreds.provider,
-                    modelId = inputs.apiConfig.modelId,
-                    modelType = ModelType.MAIN,
+                    providerBaseUrl =
+                        inputs.apiCreds.baseUrl?.takeIf { it.isNotBlank() }
+                            ?: inputs.apiCreds.provider.defaultBaseUrl(),
+                    openRouterRouting = inputs.apiConfig.openRouterRouting,
                 ),
+            modelId = inputs.apiConfig.modelId,
+            modelType = modelType,
+            decryptImageBytes = decryptImageBytes,
             tokenPort = providedTokenPort,
             endpointPort = providedEndpointPort,
             telemetry = telemetry,
             okHttpClient = providedHttpClient,
-            providerBaseUrl =
-                inputs.apiCreds.baseUrl?.takeIf { it.isNotBlank() } ?: inputs.apiCreds.provider.defaultBaseUrl(),
         )
 
     internal suspend fun resolveRawServiceForApiConfig(configId: ApiModelConfigurationId): RustCompatibleInferenceService {
@@ -71,8 +78,7 @@ internal class InferenceFactoryApiResolver(
         )
     }
 
-    private fun notConfigured(message: String): Nothing =
-        throw InferenceModelNotConfiguredException(message)
+    private fun notConfigured(message: String): Nothing = throw InferenceModelNotConfiguredException(message)
 
     /**
      * Shared resolution for both by-config entry points: looks up the
@@ -165,19 +171,14 @@ internal class InferenceFactoryApiResolver(
             activeCache.removeServiceFor(modelType)
 
             val newService =
-                ByokProxyInferenceServiceImpl(
-                    identity =
-                        ByokProxyIdentity(
+                buildVaultedProxyService(
+                    inputs =
+                        ResolvedApiInputs(
+                            apiConfig = apiConfig,
+                            apiCreds = apiCreds,
                             vaultCredentialId = resolved.vaultCredentialId,
-                            provider = apiCreds.provider,
-                            modelId = apiConfig.modelId,
-                            modelType = modelType,
                         ),
-                    tokenPort = providedTokenPort,
-                    endpointPort = providedEndpointPort,
-                    telemetry = telemetry,
-                    okHttpClient = providedHttpClient,
-                    providerBaseUrl = resolvedBaseUrl,
+                    modelType = modelType,
                 )
 
             val finalService = rustLoopWrapperFactory.wrapWithRustLoop(newService, apiCreds.provider.name, modelType)

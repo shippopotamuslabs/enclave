@@ -162,6 +162,8 @@ object ChatInferenceErrorClassifier {
                 Failure(ChatInferenceErrorCategory.INVALID_REQUEST, ChatInferenceFailureKind.INVALID_REQUEST),
             "internal" to
                 Failure(ChatInferenceErrorCategory.AGENT_INTERNAL, ChatInferenceFailureKind.AGENT_INTERNAL),
+            "gateway_image_unresolved" to
+                Failure(ChatInferenceErrorCategory.INVALID_REQUEST, ChatInferenceFailureKind.INVALID_REQUEST),
         )
 
     private fun failureForAgentKind(

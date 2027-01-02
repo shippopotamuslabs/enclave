@@ -3605,7 +3605,8 @@ public object FfiConverterTypeFfiProviderContextSnapshot: FfiConverterRustBuffer
 data class FfiRawToolCall (
     var `id`: kotlin.String?, 
     var `name`: kotlin.String, 
-    var `argumentsJson`: kotlin.String
+    var `argumentsJson`: kotlin.String, 
+    var `thoughtSignature`: kotlin.String?
 ) {
     
     companion object
@@ -3620,19 +3621,22 @@ public object FfiConverterTypeFfiRawToolCall: FfiConverterRustBuffer<FfiRawToolC
             FfiConverterOptionalString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
         )
     }
 
     override fun allocationSize(value: FfiRawToolCall) = (
             FfiConverterOptionalString.allocationSize(value.`id`) +
             FfiConverterString.allocationSize(value.`name`) +
-            FfiConverterString.allocationSize(value.`argumentsJson`)
+            FfiConverterString.allocationSize(value.`argumentsJson`) +
+            FfiConverterOptionalString.allocationSize(value.`thoughtSignature`)
     )
 
     override fun write(value: FfiRawToolCall, buf: ByteBuffer) {
             FfiConverterOptionalString.write(value.`id`, buf)
             FfiConverterString.write(value.`name`, buf)
             FfiConverterString.write(value.`argumentsJson`, buf)
+            FfiConverterOptionalString.write(value.`thoughtSignature`, buf)
     }
 }
 

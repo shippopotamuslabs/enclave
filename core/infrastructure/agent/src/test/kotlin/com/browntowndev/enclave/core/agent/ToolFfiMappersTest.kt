@@ -321,6 +321,32 @@ class ToolFfiMappersTest {
         }
     }
 
+    @Test
+    fun rawToolCallToFfi_carriesThoughtSignatureBothWays() {
+        val domain =
+            com.browntowndev.enclave.domain.model.inference.AgentRawToolCall(
+                id = "call_1",
+                name = "run_command",
+                argumentsJson = """{"command":"ls"}""",
+                thoughtSignature = "sig-xyz",
+            )
+
+        val ffi = domain.toFfi()
+
+        assertEquals("call_1", ffi.id)
+        assertEquals("run_command", ffi.name)
+        assertEquals("""{"command":"ls"}""", ffi.argumentsJson)
+        assertEquals("sig-xyz", ffi.thoughtSignature)
+
+        val unsigned =
+            com.browntowndev.enclave.domain.model.inference.AgentRawToolCall(
+                id = null,
+                name = "web_search",
+                argumentsJson = "{}",
+            )
+        assertNull(unsigned.toFfi().thoughtSignature)
+    }
+
     private companion object {
         val CODING_NAMES: Set<String> = ToolDefinition.CODING_TOOL_NAME_SET
     }

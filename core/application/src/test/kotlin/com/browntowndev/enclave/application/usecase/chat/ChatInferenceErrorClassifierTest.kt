@@ -98,6 +98,7 @@ class ChatInferenceErrorClassifierTest {
                 Triple(500, "rate_limited", ChatInferenceFailureKind.RATE_LIMITED),
                 Triple(405, "method_not_allowed", ChatInferenceFailureKind.INVALID_REQUEST),
                 Triple(500, "internal", ChatInferenceFailureKind.AGENT_INTERNAL),
+                Triple(0, "gateway_image_unresolved", ChatInferenceFailureKind.INVALID_REQUEST),
             )
         codeCases.forEach { (status, code, expectedKind) ->
             val failure = ChatInferenceErrorClassifier.classify(ProvidedInferenceException.Upstream(status, code))

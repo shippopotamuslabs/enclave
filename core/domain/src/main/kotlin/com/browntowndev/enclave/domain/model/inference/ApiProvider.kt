@@ -71,6 +71,9 @@ enum class ApiProvider(
     val supportsRealtimeVoice: Boolean
         get() = false
 
+    val deliversPreRetrievalAsOpenAiSidecar: Boolean
+        get() = this == OPENAI || this == XAI || this == OPENROUTER
+
     /** Default sampling temperature for a newly created BYOK preset. */
     fun defaultPresetTemperature(): Double =
         when (this) {

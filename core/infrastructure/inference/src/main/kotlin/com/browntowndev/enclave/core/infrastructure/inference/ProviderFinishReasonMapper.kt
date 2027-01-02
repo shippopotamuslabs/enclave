@@ -32,21 +32,18 @@ internal object ProviderFinishReasonMapper {
     ): AgentModelTurnResult = fromOpenAiChat(finishReason = finishReason, text = text)
 
     /**
-     * Provided proxy (OpenAI-chat-shaped SSE) finish mapping (ENC-1148):
-     * any collected tool calls win as [AgentFinishReason.ToolUse]; otherwise
-     * null/blank/`stop` is [AgentFinishReason.Stop] and the remaining wire
-     * reasons (`length`, `content_filter`, unknown) reuse the OpenAI-chat
-     * mapping so the two OpenAI-shaped mappings cannot drift.
+     * Normalized gateway finish mapping (ENC-1504): collected tool calls
+     * win as [AgentFinishReason.ToolUse]; otherwise the boundary reasons
+     * map directly (`stop`/`max_tokens`/`other`, null treated as stop).
      */
-    fun fromProvided(
+    fun fromGateway(
         finishReason: String?,
         hasToolCalls: Boolean,
     ): AgentFinishReason =
         when {
-            hasToolCalls -> AgentFinishReason.ToolUse
-            finishReason.isNullOrBlank() || finishReason.equals("stop", ignoreCase = true) ->
-                AgentFinishReason.Stop
-            else -> finishReason.toOpenAiChatReason()
+            hasToolCalls || finishReason == "tool_use" -> AgentFinishReason.ToolUse
+            finishReason.isNullOrBlank() || finishReason == "stop" -> AgentFinishReason.Stop
+            finishReason == "max_tokens" -> AgentFinishReason.MaxTokens
+            else -> AgentFinishReason.Other(finishReason)
         }
-
 }

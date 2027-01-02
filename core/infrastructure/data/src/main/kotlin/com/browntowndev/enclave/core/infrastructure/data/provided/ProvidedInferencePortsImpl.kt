@@ -26,7 +26,7 @@ class FirebaseProvidedInferenceTokenPort
 
 /**
  * Production [ProvidedEndpointsPort] (ENC-1148, ENC-1155): derives any
- * Provided Gen 2 function URL (`inferenceProxy`, `providedUsage`) from
+ * Provided Gen 2 function URL (`inferenceGateway`, `providedUsage`) from
  * the default Firebase app's project id via
  * [FirebaseAvailability.configBackedProjectId]. The project id ships in
  * the APK config and is not a credential. Returns null on dark builds;

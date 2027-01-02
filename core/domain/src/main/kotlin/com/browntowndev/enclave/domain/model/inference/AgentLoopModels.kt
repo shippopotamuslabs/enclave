@@ -233,6 +233,7 @@ data class AgentModelTurnUsage(
     val outputTokens: Int? = null,
     val cacheReadInputTokens: Int? = null,
     val reportedCostUsd: java.math.BigDecimal? = null,
+    val reasoningTokens: Int? = null,
 )
 
 data class AgentModelTurnResult(
@@ -273,6 +274,7 @@ data class AgentRawToolCall(
     val id: String?,
     val name: String,
     val argumentsJson: String,
+    val thoughtSignature: String? = null,
 )
 
 sealed class AgentFinishReason {

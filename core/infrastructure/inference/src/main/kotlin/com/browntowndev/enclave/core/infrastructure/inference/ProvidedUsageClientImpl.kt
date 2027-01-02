@@ -20,7 +20,7 @@ import javax.inject.Singleton
 
 /**
  * HTTP client for the user-authed `providedUsage` function (ENC-1155).
- * Mirrors [ProvidedInferenceServiceImpl]'s token/endpoint/error
+ * Mirrors [GatewayInferenceServiceImpl]'s token/endpoint/error
  * discipline, but this is a read: failures return typed
  * [ProvidedMonthlyUsageResult] variants instead of throwing, and a
  * missing token maps to `SignedOut` (never an invented request).

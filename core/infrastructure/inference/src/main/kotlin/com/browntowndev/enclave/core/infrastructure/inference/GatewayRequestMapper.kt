@@ -1,0 +1,227 @@
+package com.browntowndev.enclave.core.infrastructure.inference
+
+import com.browntowndev.enclave.core.infrastructure.inference.wire.metadata
+import com.browntowndev.enclave.domain.model.chat.Role
+import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
+import com.browntowndev.enclave.domain.model.config.enforcePinningInvariant
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+
+// ENC-1434 (LongParameterList): mirrors the RustCompatibleInferenceService turn inputs plus gateway identity.
+@Suppress("LongParameterList")
+internal object GatewayRequestMapper {
+    fun buildRequest(
+        modelId: String,
+        credentialId: String?,
+        provider: ApiProvider?,
+        sessionMessages: List<AgentLoopMessage>,
+        systemPrompt: String,
+        contextSidecars: String?,
+        availableTools: List<ToolDefinition>,
+        allowToolCall: Boolean,
+        options: GenerationOptions,
+        openRouterRouting: OpenRouterRoutingConfiguration?,
+        resolvedImageParts: Map<String, EnclaveImagePartDto> = emptyMap(),
+    ): EnclaveTurnRequestDto {
+        val sendTools = allowToolCall && availableTools.isNotEmpty()
+        return EnclaveTurnRequestDto(
+            model = modelId,
+            credentialId = credentialId?.takeIf { it.isNotBlank() },
+            systemPrompt = systemPrompt.takeIf { it.isNotBlank() },
+            volatileContext = volatileContext(provider = provider, contextSidecars = contextSidecars, options = options),
+            messages = mappedMessages(sessionMessages, options, resolvedImageParts),
+            tools =
+                if (sendTools) {
+                    availableTools.sortedBy { it.name }.map { it.toGatewayTool() }
+                } else {
+                    null
+                },
+            toolChoice = if (sendTools) EnclaveToolChoiceDto.Auto else null,
+            temperature = if (options.temperatureDisabled) null else options.temperature?.toDouble(),
+            topP = if (options.topPDisabled) null else options.topP?.toDouble(),
+            topK = if (options.topKDisabled) null else options.topK?.takeIf { it >= 1 },
+            maxTokens = if (options.maxTokensDisabled) null else options.maxTokens?.takeIf { it >= 1 },
+            reasoningEffort = options.reasoningEffort?.wireValue,
+            reasoningBudget = options.reasoningBudget.takeIf { it > 0 },
+            includeReasoningContent = true.takeIf { options.includeReasoningContentOnRequest },
+            openRouterRouting = openRouterRouting?.let { routingPreferences(it) },
+            threadId = options.chatId?.value?.takeIf { it.isNotBlank() },
+            stream = true,
+        )
+    }
+
+    private fun mappedMessages(
+        sessionMessages: List<AgentLoopMessage>,
+        options: GenerationOptions,
+        resolvedImageParts: Map<String, EnclaveImagePartDto>,
+    ): List<EnclaveMessageDto> {
+        fun resolvedParts(): List<EnclaveImagePartDto> =
+            options.imageUris.map { uri ->
+                imagePartForUri(uri) ?: resolvedImageParts[uri]
+                    ?: throw ProvidedInferenceException.Upstream(0, "gateway_image_unresolved")
+            }
+        val lastUserIndex =
+            sessionMessages.indexOfLast { message ->
+                message.role == Role.USER && message.metadata().toolCallId == null
+            }
+        if (lastUserIndex == -1 && options.imageUris.isNotEmpty()) {
+            throw ProvidedInferenceException.Upstream(0, "gateway_image_unresolved")
+        }
+        val emittedToolCallIds = mutableSetOf<String>()
+        val result = mutableListOf<EnclaveMessageDto>()
+        sessionMessages.forEachIndexed { index, message ->
+            val parts = if (index == lastUserIndex) resolvedParts() else emptyList()
+            message.toGatewayMessage(
+                options = options,
+                imageParts = parts,
+                emittedToolCallIds = emittedToolCallIds,
+            )?.let { result += it }
+        }
+        return result
+    }
+
+    private fun volatileContext(
+        provider: ApiProvider?,
+        contextSidecars: String?,
+        options: GenerationOptions,
+    ): String? {
+        val sidecarDelivered = provider?.deliversPreRetrievalAsOpenAiSidecar == true
+        val volatile = if (sidecarDelivered) options.volatileTurnContext else null
+        return VolatileTurnContextWireSupport.combinedLatestUserPrepends(
+            volatileTurnContext = volatile,
+            contextSidecars = contextSidecars,
+        )
+    }
+
+    private fun AgentLoopMessage.toGatewayMessage(
+        options: GenerationOptions,
+        imageParts: List<EnclaveImagePartDto>,
+        emittedToolCallIds: MutableSet<String>,
+    ): EnclaveMessageDto? {
+        val meta = metadata()
+        val toolCallId = meta.toolCallId
+        if (toolCallId != null) {
+            if (toolCallId !in emittedToolCallIds) return null
+            return EnclaveMessageDto(
+                role = "tool",
+                content = content.ifBlank { "{}" },
+                toolCallId = toolCallId,
+            )
+        }
+        if (meta.isEngineInternal) {
+            val formatted = EngineInternalMessageMapper.formatForProviderWire(content)
+            return EnclaveMessageDto(role = "system", content = formatted).takeIf { formatted.isNotBlank() }
+        }
+        return when (role) {
+            Role.ASSISTANT -> assistantMessage(options, emittedToolCallIds)
+            Role.SYSTEM -> EnclaveMessageDto(role = "system", content = content).takeIf { content.isNotBlank() }
+            else ->
+                EnclaveMessageDto(
+                    role = "user",
+                    content = content.takeIf { it.isNotBlank() },
+                    parts = imageParts.takeIf { it.isNotEmpty() },
+                ).takeIf { dto -> !dto.content.isNullOrBlank() || !dto.parts.isNullOrEmpty() }
+        }
+    }
+
+    private fun AgentLoopMessage.assistantMessage(
+        options: GenerationOptions,
+        emittedToolCallIds: MutableSet<String>,
+    ): EnclaveMessageDto? {
+        val meta = metadata()
+        val keptCalls =
+            meta.rawToolCalls
+                .filter { !it.id.isNullOrBlank() }
+                .map { call ->
+                    EnclaveToolCallDto(
+                        id = call.id.orEmpty(),
+                        name = call.name,
+                        arguments = call.argumentsJson,
+                        thoughtSignature = call.thoughtSignature,
+                    )
+                }
+        if (content.isBlank() && keptCalls.isEmpty()) return null
+        keptCalls.forEach { emittedToolCallIds += it.id }
+        return EnclaveMessageDto(
+            role = "assistant",
+            content = content.takeIf { it.isNotBlank() },
+            toolCalls = keptCalls.takeIf { it.isNotEmpty() },
+            reasoningContent =
+                if (options.includeReasoningContentOnRequest) {
+                    meta.providerReasoningContent
+                } else {
+                    null
+                },
+        )
+    }
+
+    private fun ToolDefinition.toGatewayTool(): EnclaveToolDefinitionDto {
+        val parameters =
+            runCatching { Json.parseToJsonElement(parametersJson) as? JsonObject }.getOrNull()
+                ?: JsonObject(emptyMap())
+        return EnclaveToolDefinitionDto(
+            name = name,
+            description = description.takeIf { it.isNotBlank() },
+            parameters = parameters,
+        )
+    }
+
+    internal fun imagePartForUri(uri: String): EnclaveImagePartDto? {
+        val trimmed = uri.trim()
+        if (trimmed.startsWith("data:image/")) {
+            val headerEnd = trimmed.indexOf(";base64,")
+            if (headerEnd > "data:".length) {
+                val mimeType = trimmed.substring("data:".length, headerEnd).takeIf { it.isNotBlank() }
+                val data = trimmed.substring(headerEnd + ";base64,".length).takeIf { it.isNotBlank() }
+                if (mimeType != null && data != null) {
+                    return EnclaveImagePartDto(data = data, mimeType = mimeType)
+                }
+            }
+            return null
+        }
+        if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+            return EnclaveImagePartDto(url = trimmed)
+        }
+        return null
+    }
+
+    internal fun routingPreferences(configuration: OpenRouterRoutingConfiguration): EnclaveRoutingPreferencesDto {
+        val slug = sanitizedSlug(configuration.preferredProvider)
+        val effective = configuration.copy(preferredProvider = slug).enforcePinningInvariant()
+        return if (slug != null) {
+            EnclaveRoutingPreferencesDto(
+                order = listOf(slug),
+                only = listOf(slug),
+                allowFallbacks = false,
+                requireParameters = effective.requireParameters,
+                dataCollection = effective.dataCollectionPolicy.wireValue,
+                zdr = effective.zeroDataRetention,
+            )
+        } else {
+            EnclaveRoutingPreferencesDto(
+                allowFallbacks = effective.allowFallbacks,
+                requireParameters = effective.requireParameters,
+                dataCollection = effective.dataCollectionPolicy.wireValue,
+                zdr = effective.zeroDataRetention,
+                sort = effective.providerSort.wireValue,
+            )
+        }
+    }
+
+    // Client mirror of the server providerRouting.ts slug allowlist.
+    private val slugSegmentPattern = Regex("[A-Za-z0-9]+([._-][A-Za-z0-9]+)*")
+    private const val MAX_SLUG_LENGTH = 64
+
+    internal fun sanitizedSlug(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed.length > MAX_SLUG_LENGTH) return null
+        val segments = trimmed.split('/')
+        if (segments.any { !slugSegmentPattern.matches(it) }) return null
+        return trimmed
+    }
+}

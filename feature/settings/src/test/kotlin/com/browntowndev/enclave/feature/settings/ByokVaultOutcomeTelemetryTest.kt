@@ -79,12 +79,12 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             val coordinator =
                 coordinator(FakeSettingsApiProviderUseCases(), FakeByokVaultPort(), FakeApiModelPort(), telemetry = telemetry)
             val apiState =
-                MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(provider = ApiProvider.ANTHROPIC)))
+                MutableStateFlow(ApiProvidersTransientState(assetDraft = draftUi(provider = ApiProvider.FAL)))
             val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
             advanceUntilIdle()
 
             assertEquals(
-                "Anthropic cloud chat is not available through Enclave functions yet.",
+                "fal.ai cloud chat is not available through Enclave functions yet.",
                 save.snackbar,
             )
             assertVaultFailureOutcome(
@@ -778,7 +778,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
         }
 
     @Test
-    fun `blocked save on a mapper-shaped vaulted Anthropic draft emits the vaulted row shape`() =
+    fun `blocked save on a mapper-shaped vaulted fal draft emits the vaulted row shape`() =
         runTest {
             val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
@@ -789,7 +789,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             // cleared (AssignmentSelectionUiMappers proxy-eligible gate).
             val mapperDraft =
                 ApiModelAssetUiMapper().map(
-                    domainAsset("local-7", ByokVaultCredentialMarker.aliasFor("cred-7"), ApiProvider.ANTHROPIC),
+                    domainAsset("local-7", ByokVaultCredentialMarker.aliasFor("cred-7"), ApiProvider.FAL),
                 )
             assertEquals(ByokVaultCredentialMarker.aliasFor("cred-7"), mapperDraft.credentialAlias)
             assertNull(mapperDraft.byokVaultCredentialId)
@@ -798,7 +798,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             val save = saveApiCredentials(coordinator, this, apiState, isSignedIn = true)
             advanceUntilIdle()
 
-            assertEquals("Anthropic cloud chat is not available through Enclave functions yet.", save.snackbar)
+            assertEquals("fal.ai cloud chat is not available through Enclave functions yet.", save.snackbar)
             assertTrue(vaultPort.enrollCalls.isEmpty())
             assertVaultFailureOutcome(
                 telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single(),
@@ -808,7 +808,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
         }
 
     @Test
-    fun `alias-only vaulted Anthropic delete reaches the server delete and emits the anthropic segment`() =
+    fun `alias-only vaulted fal delete reaches the server delete and emits the failure outcome`() =
         runTest {
             val telemetry = FakeTelemetry()
             val vaultPort = FakeByokVaultPort()
@@ -829,7 +829,7 @@ class ByokVaultOutcomeTelemetryTest : ByokVaultTestSupport {
             // alias-first derivation must supply the server delete id.
             val mapperAsset =
                 ApiModelAssetUiMapper().map(
-                    domainAsset("local-7", ByokVaultCredentialMarker.aliasFor("cred-7"), ApiProvider.ANTHROPIC),
+                    domainAsset("local-7", ByokVaultCredentialMarker.aliasFor("cred-7"), ApiProvider.FAL),
                 )
             assertNull(mapperAsset.byokVaultCredentialId)
             assertEquals("cred-7", mapperAsset.draftVaultValues().existingVaultCredentialId)

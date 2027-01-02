@@ -17,10 +17,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /**
- * ENC-1159/ENC-1165 routing decisions at the assignment seam: vaulted →
- * Vaulted (proxy), device-key → Mismatch (direct chat is gone),
- * no-key → Mismatch, vaulted native-format provider → Mismatch until a
- * native proxy client lands.
+ * ENC-1159/ENC-1165/ENC-1504 routing decisions at the assignment seam:
+ * vaulted → Vaulted (gateway proxy, every chat provider including the
+ * native-format Anthropic/Google), device-key → Mismatch (direct chat
+ * is gone), no-key → Mismatch, vaulted media-only provider → Mismatch.
  */
 class ApiAssignmentResolverVaultRoutingTest {
     private suspend fun resolverWith(
@@ -99,9 +99,9 @@ class ApiAssignmentResolverVaultRoutingTest {
         }
 
     @Test
-    fun `vaulted Anthropic credential is a mismatch until native proxy chat lands`() =
+    fun `vaulted Anthropic and Google credentials resolve Vaulted through the gateway`() =
         runTest {
-            val (resolver, configId) =
+            val (anthropicResolver, anthropicConfigId) =
                 resolverWith(
                     creds(
                         alias = ByokVaultCredentialMarker.aliasFor("cred-7"),
@@ -109,18 +109,33 @@ class ApiAssignmentResolverVaultRoutingTest {
                     ),
                     deviceKey = null,
                 )
-            val resolution = resolver.resolve(ModelType.MAIN, configId)
-            assertTrue(resolution is ApiAssignmentResolution.Mismatch, "$resolution")
+            val anthropicResolution = anthropicResolver.resolve(ModelType.MAIN, anthropicConfigId)
+            assertTrue(anthropicResolution is ApiAssignmentResolution.Vaulted, "$anthropicResolution")
+            assertEquals(
+                "cred-7",
+                (anthropicResolution as ApiAssignmentResolution.Vaulted).vaultCredentialId,
+            )
+
+            val (googleResolver, googleConfigId) =
+                resolverWith(
+                    creds(
+                        alias = ByokVaultCredentialMarker.aliasFor("cred-8"),
+                        provider = ApiProvider.GOOGLE,
+                    ),
+                    deviceKey = null,
+                )
+            val googleResolution = googleResolver.resolve(ModelType.MAIN, googleConfigId)
+            assertTrue(googleResolution is ApiAssignmentResolution.Vaulted, "$googleResolution")
         }
 
     @Test
-    fun `vaulted Anthropic mismatch carries the dedicated unsupported reason and copy`() =
+    fun `vaulted fal credential mismatch carries the dedicated unsupported reason and copy`() =
         runTest {
             val (resolver, configId) =
                 resolverWith(
                     creds(
                         alias = ByokVaultCredentialMarker.aliasFor("cred-7"),
-                        provider = ApiProvider.ANTHROPIC,
+                        provider = ApiProvider.FAL,
                     ),
                     deviceKey = null,
                 )
