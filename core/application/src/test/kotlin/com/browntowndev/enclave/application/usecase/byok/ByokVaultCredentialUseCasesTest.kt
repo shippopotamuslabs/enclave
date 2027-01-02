@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -38,6 +39,71 @@ class ByokVaultCredentialUseCasesTest {
                 saved.credentials.credentialAlias,
             )
             assertNull(saved.credentials.encryptedApiKey)
+        }
+
+    @Test
+    fun `enroll forwards baseUrl and mode for openai and stores them locally`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            useCase(
+                provider = ApiProvider.OPENAI,
+                label = "Main",
+                apiKey = "sk-test",
+                baseUrl = "https://proxy.example.test/v1",
+                openaiApiMode = OpenAiApiMode.CHAT_COMPLETIONS,
+            )
+
+            assertEquals(listOf("https://proxy.example.test/v1"), vaultPort.enrollBaseUrlCalls)
+            assertEquals(listOf(OpenAiApiMode.CHAT_COMPLETIONS), vaultPort.enrollModeCalls)
+            val saved = repository.saveCredentialsCalls.single()
+            assertEquals("https://proxy.example.test/v1", saved.credentials.baseUrl)
+            assertEquals(OpenAiApiMode.CHAT_COMPLETIONS, saved.credentials.openaiApiMode)
+        }
+
+    @Test
+    fun `enroll drops baseUrl for google before the server call`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            useCase(
+                provider = ApiProvider.GOOGLE,
+                label = "Main",
+                apiKey = "sk-test",
+                baseUrl = "https://proxy.example.test/v1",
+                openaiApiMode = OpenAiApiMode.RESPONSES,
+            )
+
+            assertEquals(listOf<String?>(null), vaultPort.enrollBaseUrlCalls)
+            assertEquals(listOf<OpenAiApiMode?>(null), vaultPort.enrollModeCalls)
+            val saved = repository.saveCredentialsCalls.single()
+            assertEquals(ApiProvider.GOOGLE.defaultBaseUrl(), saved.credentials.baseUrl)
+        }
+
+    @Test
+    fun `enroll drops mode for anthropic but keeps baseUrl`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            useCase(
+                provider = ApiProvider.ANTHROPIC,
+                label = "Main",
+                apiKey = "sk-test",
+                baseUrl = "https://proxy.example.test/v1",
+                openaiApiMode = OpenAiApiMode.CHAT_COMPLETIONS,
+            )
+
+            assertEquals(listOf("https://proxy.example.test/v1"), vaultPort.enrollBaseUrlCalls)
+            assertEquals(listOf<OpenAiApiMode?>(null), vaultPort.enrollModeCalls)
+            val saved = repository.saveCredentialsCalls.single()
+            assertEquals("https://proxy.example.test/v1", saved.credentials.baseUrl)
+            assertNull(saved.credentials.openaiApiMode)
         }
 
     @Test

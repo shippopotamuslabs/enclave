@@ -51,6 +51,7 @@ internal class ApiCredentialsSyncHandler(
             // only decrypt on the device that sealed them.
             "encrypted_api_key" to
                 local.encryptedApiKey?.let { Base64.getUrlEncoder().withoutPadding().encodeToString(it) },
+            "openai_api_mode" to local.openaiApiMode?.name,
             // ENC-557/Chomp: merge-set pushes carry a delete sentinel so
             // legacy remote docs shed the retired signature field on the
             // next sync (encryptOutbound leaves non-catalog fields untouched).
@@ -70,6 +71,8 @@ internal class ApiCredentialsSyncHandler(
             baseUrl = doc.getEncryptedField(ctx, "base_url"),
             credentialAlias = doc.getString("credential_alias") ?: "",
             encryptedApiKey = decodeApiKeyBytes(doc),
+            openaiApiMode =
+                doc.getString("openai_api_mode")?.let { runCatching { OpenAiApiMode.valueOf(it) }.getOrNull() },
             createdAt = doc.getLong("created_at") ?: 0L,
             updatedAt = doc.getLong("updated_at") ?: 0L,
             deleted = doc.getBoolean("deleted") ?: false,

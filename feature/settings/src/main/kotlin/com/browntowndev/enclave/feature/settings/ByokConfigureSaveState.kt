@@ -54,5 +54,7 @@ internal fun isCredentialsSaveEnabled(
         apiKey.isNotBlank() ||
             editor.selectedReusableCredential != null ||
             draftAsset.credentialsId.isNotEmpty()
-    return draftAsset.displayName.isNotBlank() && hasCredential
+    val baseUrlValid =
+        draftAsset.baseUrl.isNullOrBlank() || draftAsset.baseUrl?.trim()?.startsWith("https://") == true
+    return draftAsset.displayName.isNotBlank() && hasCredential && baseUrlValid
 }

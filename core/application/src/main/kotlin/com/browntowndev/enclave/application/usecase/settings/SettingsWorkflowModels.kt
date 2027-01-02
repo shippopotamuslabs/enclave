@@ -101,6 +101,7 @@ data class ApiProviderDraft(
     val apiKey: String,
     val sourceCredentialAlias: String? = null,
     val defaultReasoningEffort: ApiReasoningEffort? = null,
+    val openaiApiMode: com.browntowndev.enclave.domain.model.config.OpenAiApiMode? = null,
 )
 
 data class ApiProviderDraftSaveResult(

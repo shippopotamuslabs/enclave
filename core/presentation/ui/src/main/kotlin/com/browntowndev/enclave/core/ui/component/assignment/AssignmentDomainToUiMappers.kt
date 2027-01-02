@@ -14,6 +14,12 @@ fun com.browntowndev.enclave.domain.model.inference.ApiProvider.toAssignmentUi()
         com.browntowndev.enclave.domain.model.inference.ApiProvider.PROVIDED -> ApiProviderUi.PROVIDED
     }
 
+fun com.browntowndev.enclave.domain.model.config.OpenAiApiMode.toAssignmentUi(): OpenAiApiModeUi =
+    when (this) {
+        com.browntowndev.enclave.domain.model.config.OpenAiApiMode.RESPONSES -> OpenAiApiModeUi.RESPONSES
+        com.browntowndev.enclave.domain.model.config.OpenAiApiMode.CHAT_COMPLETIONS -> OpenAiApiModeUi.CHAT_COMPLETIONS
+    }
+
 fun com.browntowndev.enclave.domain.model.config.MediaCapability.toAssignmentUi(): MediaCapabilityUi =
     when (this) {
         com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE -> MediaCapabilityUi.IMAGE

@@ -2,6 +2,7 @@ package com.browntowndev.enclave.core.infrastructure.data.byok
 
 import com.browntowndev.enclave.core.testing.FakeProvidedEndpointsPort
 import com.browntowndev.enclave.core.testing.FakeProvidedInferenceTokenPort
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
@@ -9,8 +10,10 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
+import okhttp3.Request
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -24,28 +27,39 @@ import org.junit.jupiter.api.Test
  * `credential_not_found` as success.
  */
 class ByokVaultPortImplTest {
+    private var capturedRequest: Request? = null
+    private var capturedBody: String? = null
+
+    private inner class CapturingInterceptor(
+        private val code: Int,
+        private val body: String,
+    ) : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            capturedRequest = request
+            val sink = Buffer()
+            request.body?.writeTo(sink)
+            capturedBody = sink.readUtf8()
+            return Response
+                .Builder()
+                .request(request)
+                .protocol(Protocol.HTTP_1_1)
+                .code(code)
+                .message(if (code in 200..299) "OK" else "Error")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }
+    }
+
     private fun portWith(
         code: Int,
         body: String,
-    ): ByokVaultPortImpl {
-        val interceptor =
-            Interceptor { chain ->
-                val request = chain.request()
-                Response
-                    .Builder()
-                    .request(request)
-                    .protocol(Protocol.HTTP_1_1)
-                    .code(code)
-                    .message(if (code in 200..299) "OK" else "Error")
-                    .body(body.toResponseBody("application/json".toMediaType()))
-                    .build()
-            }
-        return ByokVaultPortImpl(
+    ): ByokVaultPortImpl =
+        ByokVaultPortImpl(
             tokenPort = FakeProvidedInferenceTokenPort(),
             endpointPort = FakeProvidedEndpointsPort(),
-            okHttpClient = OkHttpClient.Builder().addInterceptor(interceptor).build(),
+            okHttpClient = OkHttpClient.Builder().addInterceptor(CapturingInterceptor(code, body)).build(),
         )
-    }
 
     private fun errorBody(code: String) = """{"error":{"code":"$code","message":"m"}}"""
 
@@ -170,6 +184,57 @@ class ByokVaultPortImplTest {
             }
         assertEquals(500, error.status)
     }
+
+    @Test
+    fun `enroll sends baseUrl and openaiApiMode wire values only when set`() =
+        runTest {
+            val body =
+                """{"id":"cred-9","provider":"openai","label":"Main","createdAtMs":7,""" +
+                    """"baseUrl":"https://proxy.example.test/v1","openaiApiMode":"chat_completions"}"""
+            val credential =
+                portWith(200, body).enroll(
+                    ApiProvider.OPENAI,
+                    "Main",
+                    "sk-x",
+                    baseUrl = "https://proxy.example.test/v1",
+                    openaiApiMode = OpenAiApiMode.CHAT_COMPLETIONS,
+                )
+            assertEquals("https://proxy.example.test/v1", credential.baseUrl)
+            assertEquals(OpenAiApiMode.CHAT_COMPLETIONS, credential.openaiApiMode)
+            val sent = capturedBody.orEmpty()
+            assertTrue(sent.contains(""""baseUrl":"https://proxy.example.test/v1""""), sent)
+            assertTrue(sent.contains(""""openaiApiMode":"chat_completions""""), sent)
+            assertTrue(capturedRequest?.url.toString().endsWith("byokCredentialEnroll"))
+
+            val unsetBody = """{"id":"cred-9","provider":"openai","label":"Main","createdAtMs":7}"""
+            portWith(200, unsetBody).enroll(ApiProvider.OPENAI, "Main", "sk-x")
+            val sentUnset = capturedBody.orEmpty()
+            assertTrue(!sentUnset.contains("baseUrl"), sentUnset)
+            assertTrue(!sentUnset.contains("openaiApiMode"), sentUnset)
+        }
+
+    @Test
+    fun `updateMetadata sends credentialId label and null clears for url and mode`() =
+        runTest {
+            val body =
+                """{"id":"cred-9","provider":"openai","label":"Renamed","createdAtMs":7}"""
+            val credential =
+                portWith(200, body).updateMetadata(
+                    vaultCredentialId = "cred-9",
+                    label = "Renamed",
+                    baseUrl = null,
+                    openaiApiMode = null,
+                )
+            assertEquals("Renamed", credential.label)
+            assertEquals(null, credential.baseUrl)
+            assertEquals(null, credential.openaiApiMode)
+            assertTrue(capturedRequest?.url.toString().endsWith("byokCredentialUpdate"))
+            val sent = capturedBody.orEmpty()
+            assertTrue(sent.contains(""""credentialId":"cred-9""""), sent)
+            assertTrue(sent.contains(""""label":"Renamed""""), sent)
+            assertTrue(sent.contains(""""baseUrl":null"""), sent)
+            assertTrue(sent.contains(""""openaiApiMode":null"""), sent)
+        }
 
     @Test
     fun `enroll drops metadata with an unknown server provider as malformed`() {

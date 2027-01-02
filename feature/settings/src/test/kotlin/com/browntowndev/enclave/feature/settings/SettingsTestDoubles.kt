@@ -675,6 +675,7 @@ class FakeEnrollByokVaultCredentialUseCase(
         val existingCredentialsId: ApiCredentialsId?,
         val baseUrl: String?,
         val previousCredentialAlias: String? = null,
+        val openaiApiMode: com.browntowndev.enclave.domain.model.config.OpenAiApiMode? = null,
     )
 
     val calls = mutableListOf<Args>()
@@ -687,8 +688,9 @@ class FakeEnrollByokVaultCredentialUseCase(
         existingCredentialsId: ApiCredentialsId?,
         baseUrl: String?,
         previousCredentialAlias: String?,
+        openaiApiMode: com.browntowndev.enclave.domain.model.config.OpenAiApiMode?,
     ): ByokVaultCredential {
-        calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl, previousCredentialAlias)
+        calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl, previousCredentialAlias, openaiApiMode)
         failure?.let { throw it }
         return result
     }

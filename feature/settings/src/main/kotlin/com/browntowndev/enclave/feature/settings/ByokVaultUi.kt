@@ -12,9 +12,6 @@ import kotlinx.coroutines.CancellationException
 
 internal const val BYOK_VAULT_STORED_NOTE = "Stored in your vault. The key is not on this device."
 internal const val BYOK_VAULT_DELETE_LABEL = "Delete from vault"
-internal const val BYOK_VAULT_TEST_CONNECTION_NOTE =
-    "Vault credentials are used through your vault and can't be tested here."
-
 /**
  * ENC-1165: vault enrollment is the only credential save path for
  * proxy-chat providers (no toggle, no device-key save). Derived
@@ -22,8 +19,7 @@ internal const val BYOK_VAULT_TEST_CONNECTION_NOTE =
  * when no blocked branch applies (signed in and a
  * proxy-chat-capable provider; new, vaulted, and legacy rows all
  * enroll, ENC-1172), without building a
- * [BlockedSaveReason]. The screen uses it only to disable the
- * custom base-URL field (the proxy drives canonical endpoints).
+ * [BlockedSaveReason].
  */
 internal fun byokVaultEnrollmentApplies(
     isSignedIn: Boolean,

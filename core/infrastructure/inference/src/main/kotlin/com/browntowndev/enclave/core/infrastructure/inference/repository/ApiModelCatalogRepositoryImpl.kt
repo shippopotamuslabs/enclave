@@ -31,6 +31,7 @@ import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpErrorK
 import com.browntowndev.enclave.core.infrastructure.inference.ProvidedHttpSupport
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
+import com.browntowndev.enclave.domain.model.config.supportsByokCustomBaseUrl
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ApiProviderModelPolicy
 import com.browntowndev.enclave.domain.model.inference.DiscoveredApiModel
@@ -68,7 +69,7 @@ class ApiModelCatalogRepositoryImpl
                 if (provider == ApiProvider.FAL) {
                     discoverFal(credential = credential, modelId = null)
                 } else {
-                    discover(provider, credential)
+                    discover(provider, credential, baseUrl)
                 }
             return ApiModelCatalogResult(
                 models
@@ -178,6 +179,7 @@ class ApiModelCatalogRepositoryImpl
         private suspend fun discover(
             provider: ApiProvider,
             credential: String,
+            baseUrl: String?,
         ): List<DiscoveredApiModel> {
             val token = requiredToken()
             val endpoint =
@@ -194,6 +196,12 @@ class ApiModelCatalogRepositoryImpl
                         put("credentialId", vaultCredentialId)
                     } else {
                         put("apiKey", credential)
+                        if (provider.supportsByokCustomBaseUrl) {
+                            baseUrl
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                                ?.let { put("baseUrl", it) }
+                        }
                     }
                 }
             val rows =

@@ -7,7 +7,10 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
+import com.browntowndev.enclave.domain.model.config.supportsByokCustomBaseUrl
 import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
+import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -49,6 +52,7 @@ interface EnrollByokVaultCredentialUseCase {
         existingCredentialsId: ApiCredentialsId? = null,
         baseUrl: String? = null,
         previousCredentialAlias: String? = null,
+        openaiApiMode: OpenAiApiMode? = null,
     ): ByokVaultCredential
 }
 
@@ -66,6 +70,7 @@ class EnrollByokVaultCredentialUseCaseImpl
             existingCredentialsId: ApiCredentialsId?,
             baseUrl: String?,
             previousCredentialAlias: String?,
+            openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
             // Vaulted chat runs through the BYOK proxy, which can only
             // drive OpenAI-compatible providers today. Reject before any
@@ -88,12 +93,19 @@ class EnrollByokVaultCredentialUseCaseImpl
                 existingRowContext(existingCredentialsId, apiKey, previousCredentialAlias)
             val legacyAlias = existingRowContext.legacyAlias
             val supersedesCredentialId = existingRowContext.supersedesCredentialId
+            val effectiveBaseUrl =
+                baseUrl
+                    ?.trim()
+                    ?.takeIf { provider.supportsByokCustomBaseUrl && it.isNotBlank() }
+            val effectiveMode = openaiApiMode?.takeIf { provider.supportsOpenAiApiMode }
             val metadata =
                 byokVaultPort.enroll(
                     provider = provider,
                     label = label,
                     apiKey = apiKey,
                     supersedesCredentialId = supersedesCredentialId,
+                    baseUrl = effectiveBaseUrl,
+                    openaiApiMode = effectiveMode,
                 )
             // Blank-key save: only the enroll call above ever sees the key.
             // With an existing id this updates that row in place (presets
@@ -108,9 +120,20 @@ class EnrollByokVaultCredentialUseCaseImpl
                             id = existingCredentialsId ?: ApiCredentialsId(""),
                             displayName = metadata.label.ifBlank { provider.displayName },
                             provider = provider,
-                            baseUrl = baseUrl?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl(),
+                            baseUrl =
+                                if (provider.supportsByokCustomBaseUrl) {
+                                    metadata.baseUrl ?: effectiveBaseUrl
+                                } else {
+                                    provider.defaultBaseUrl()
+                                },
                             credentialAlias = vaultedAlias,
                             encryptedApiKey = null,
+                            openaiApiMode =
+                                if (provider.supportsOpenAiApiMode) {
+                                    metadata.openaiApiMode ?: effectiveMode
+                                } else {
+                                    null
+                                },
                         ),
                     apiKey = "",
                 )

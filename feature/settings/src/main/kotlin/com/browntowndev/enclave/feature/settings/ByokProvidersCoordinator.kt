@@ -429,6 +429,14 @@ internal class ByokProvidersCoordinator
                                     .credentialAlias,
                             apiKey = "",
                             sourceCredentialAlias = null,
+                            openaiApiMode =
+                                if (launchSaveApiCredentialsArgs.assetDraft.provider ==
+                                    com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI
+                                ) {
+                                    launchSaveApiCredentialsArgs.assetDraft.openaiApiMode.toDomain()
+                                } else {
+                                    null
+                                },
                         ),
                     ).getOrElse { throw it }
 
@@ -574,15 +582,6 @@ internal class ByokProvidersCoordinator
             onShowSnackbar: (String) -> Unit,
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
-            // A saved vault credential has no device key to test with; the
-            // vault proxy path is exercised by real chat calls, not here.
-            if (
-                assetDraft.byokVaultCredentialId != null &&
-                currentApiKey.value.isBlank() &&
-                apiState.value.selectedReusableApiCredentialAlias == null
-            ) {
-                return
-            }
             val credentialAlias = resolveApiCredentialAlias(apiState.value, assetDraft)
             val canTest =
                 currentApiKey.value.isNotBlank() ||

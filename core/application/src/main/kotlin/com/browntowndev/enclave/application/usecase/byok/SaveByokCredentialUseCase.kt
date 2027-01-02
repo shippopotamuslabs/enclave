@@ -20,6 +20,11 @@ sealed interface SaveByokCredentialOutcome {
         val localCredentialsId: ApiCredentialsId,
     ) : SaveByokCredentialOutcome
 
+    data class Updated(
+        val metadata: ByokVaultCredential,
+        val localCredentialsId: ApiCredentialsId,
+    ) : SaveByokCredentialOutcome
+
     /** Typed key that cannot enroll; nothing was saved. */
     data class Blocked(
         val reason: BlockedSaveReason,
@@ -50,6 +55,7 @@ class SaveByokCredentialUseCaseImpl
         private val enrollByokVaultCredentialUseCase: EnrollByokVaultCredentialUseCase,
         private val saveApiCredentialsUseCase: SaveApiCredentialsUseCase,
         private val apiModelRepository: ApiModelPort,
+        private val updateByokVaultCredentialUseCase: UpdateByokVaultCredentialUseCase,
     ) : SaveByokCredentialUseCase {
         override suspend fun invoke(
             credentials: ApiCredentials,
@@ -57,6 +63,18 @@ class SaveByokCredentialUseCaseImpl
             isSignedIn: Boolean,
         ): SaveByokCredentialOutcome {
             if (apiKey.isBlank()) {
+                val vaultCredentialId =
+                    ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentials.credentialAlias)
+                if (isSignedIn && vaultCredentialId != null && credentials.id.value.isNotEmpty()) {
+                    val metadata =
+                        updateByokVaultCredentialUseCase(
+                            credentialsId = credentials.id,
+                            label = credentials.displayName,
+                            baseUrl = credentials.baseUrl,
+                            openaiApiMode = credentials.openaiApiMode,
+                        )
+                    return SaveByokCredentialOutcome.Updated(metadata, credentials.id)
+                }
                 return SaveByokCredentialOutcome.SavedLocally(
                     saveApiCredentialsUseCase(credentials, apiKey),
                 )
@@ -78,17 +96,15 @@ class SaveByokCredentialUseCaseImpl
                 )
             }
             val existingCredentialsId = credentials.id.takeIf { it.value.isNotEmpty() }
-            // baseUrl null is deliberate: the vault proxy drives the
-            // provider's canonical endpoints only (the enroll impl
-            // falls back to the provider default base URL).
             val metadata =
                 enrollByokVaultCredentialUseCase(
                     provider = credentials.provider,
                     label = credentials.displayName,
                     apiKey = apiKey,
                     existingCredentialsId = existingCredentialsId,
-                    baseUrl = null,
+                    baseUrl = credentials.baseUrl,
                     previousCredentialAlias = credentials.credentialAlias.takeIf { it.isNotBlank() },
+                    openaiApiMode = credentials.openaiApiMode,
                 )
             val localCredentialsId =
                 existingCredentialsId

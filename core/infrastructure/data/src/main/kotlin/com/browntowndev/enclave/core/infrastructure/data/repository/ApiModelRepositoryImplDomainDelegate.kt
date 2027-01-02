@@ -30,6 +30,7 @@ internal class ApiModelRepositoryImplDomainDelegate(
             baseUrl = e.baseUrl,
             credentialAlias = e.credentialAlias,
             encryptedApiKey = e.encryptedApiKey,
+            openaiApiMode = e.openaiApiMode,
         )
     }
 

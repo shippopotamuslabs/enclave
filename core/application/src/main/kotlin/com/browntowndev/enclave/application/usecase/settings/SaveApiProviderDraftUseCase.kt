@@ -121,6 +121,7 @@ open class SaveApiProviderDraftUseCase
                         provider = draft.provider,
                         baseUrl = draft.baseUrl.takeIf { !it.isNullOrBlank() } ?: draft.provider.defaultBaseUrl(),
                         credentialAlias = finalAlias,
+                        openaiApiMode = draft.openaiApiMode,
                     ),
                 apiKey = draft.apiKey,
                 sourceCredentialAlias = draft.sourceCredentialAlias,

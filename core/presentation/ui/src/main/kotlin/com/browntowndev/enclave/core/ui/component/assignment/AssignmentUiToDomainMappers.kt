@@ -14,6 +14,12 @@ fun ApiProviderUi.toDomain(): com.browntowndev.enclave.domain.model.inference.Ap
         ApiProviderUi.PROVIDED -> com.browntowndev.enclave.domain.model.inference.ApiProvider.PROVIDED
     }
 
+fun OpenAiApiModeUi.toDomain(): com.browntowndev.enclave.domain.model.config.OpenAiApiMode =
+    when (this) {
+        OpenAiApiModeUi.RESPONSES -> com.browntowndev.enclave.domain.model.config.OpenAiApiMode.RESPONSES
+        OpenAiApiModeUi.CHAT_COMPLETIONS -> com.browntowndev.enclave.domain.model.config.OpenAiApiMode.CHAT_COMPLETIONS
+    }
+
 fun MediaCapabilityUi.toDomain(): com.browntowndev.enclave.domain.model.config.MediaCapability =
     when (this) {
         MediaCapabilityUi.IMAGE -> com.browntowndev.enclave.domain.model.config.MediaCapability.IMAGE

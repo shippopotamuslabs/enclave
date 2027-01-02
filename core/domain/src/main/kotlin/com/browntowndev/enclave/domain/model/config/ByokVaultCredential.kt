@@ -14,6 +14,8 @@ data class ByokVaultCredential(
     val provider: ApiProvider,
     val label: String,
     val createdAtMs: Long,
+    val baseUrl: String? = null,
+    val openaiApiMode: OpenAiApiMode? = null,
 )
 
 /**
@@ -90,6 +92,12 @@ val ApiProvider.byokVaultProviderId: String?
 /** True when this provider's chat can be driven through the BYOK proxy today. */
 val ApiProvider.supportsByokVaultProxyChat: Boolean
     get() = BYOK_VAULT_PROVIDER_INFO[this]?.supportsProxyChat ?: false
+
+val ApiProvider.supportsByokCustomBaseUrl: Boolean
+    get() = this == ApiProvider.OPENAI || this == ApiProvider.ANTHROPIC
+
+val ApiProvider.supportsOpenAiApiMode: Boolean
+    get() = this == ApiProvider.OPENAI
 
 /** The provider for a server vault id, or null when the id is not a vault provider. */
 fun apiProviderForByokVaultServerId(serverId: String?): ApiProvider? =

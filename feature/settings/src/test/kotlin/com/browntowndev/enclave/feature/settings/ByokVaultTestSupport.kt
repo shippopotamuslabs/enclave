@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.usecase.byok.DeleteByokVaultCredenti
 import com.browntowndev.enclave.application.usecase.byok.EnrollByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.UpdateByokVaultCredentialUseCaseImpl
 import com.browntowndev.enclave.core.testing.FakeApiKeyProvider
 import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
@@ -82,6 +83,7 @@ internal interface ByokVaultTestSupport {
                     enrollByokVaultCredentialUseCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, keyProvider),
                     saveApiCredentialsUseCase = SaveApiCredentialsUseCaseImpl(repository),
                     apiModelRepository = repository,
+                    updateByokVaultCredentialUseCase = UpdateByokVaultCredentialUseCaseImpl(vaultPort, repository),
                 ),
             deleteByokVaultCredentialUseCase = DeleteByokVaultCredentialUseCaseImpl(vaultPort),
         )

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -49,13 +50,35 @@ class ByokVaultPortImpl
             label: String,
             apiKey: String,
             supersedesCredentialId: String?,
+            baseUrl: String?,
+            openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
             val providerId =
                 provider.byokVaultProviderId
                     ?: throw InferenceModelNotConfiguredException(
                         "${provider.displayName} credentials cannot be stored in the BYOK vault.",
                     )
-            val text = delegate.executeEnroll(providerId, label, apiKey, supersedesCredentialId)
+            val text =
+                delegate.executeEnroll(
+                    providerId,
+                    label,
+                    apiKey,
+                    supersedesCredentialId,
+                    baseUrl,
+                    openaiApiMode,
+                )
+            val root = delegate.parseObject(text)
+            return delegate.parseMetadata(root)
+                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+        }
+
+        override suspend fun updateMetadata(
+            vaultCredentialId: String,
+            label: String?,
+            baseUrl: String?,
+            openaiApiMode: OpenAiApiMode?,
+        ): ByokVaultCredential {
+            val text = delegate.executeUpdate(vaultCredentialId, label, baseUrl, openaiApiMode)
             val root = delegate.parseObject(text)
             return delegate.parseMetadata(root)
                 ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
