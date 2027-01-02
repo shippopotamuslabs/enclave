@@ -139,7 +139,7 @@ const PROVIDER_KEY_PATTERN = /\bsk-[A-Za-z0-9_*-]{8,}/g;
 const KEY_VALUE_TOKEN_PATTERN = /\b(api[_-]?key|key)\s*[:=]\s*["']?[A-Za-z0-9_*-]{8,}["']?/gi;
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
-function redactUpstreamText(text: string, secrets: readonly string[]): string {
+export function redactUpstreamText(text: string, secrets: readonly string[]): string {
     let sanitized = text;
     for (const secret of secrets) {
         if (secret.length >= MIN_EXACT_SECRET_REDACT_LEN) {

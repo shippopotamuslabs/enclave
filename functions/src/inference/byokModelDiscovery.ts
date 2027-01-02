@@ -32,7 +32,9 @@ import {
     CustomBaseUrlHostnameResolver,
     fetchPinnedHttps,
     fetchWithManualRedirect,
+    ResolvedCustomBaseUrl,
 } from './customBaseUrl';
+import { redactUpstreamText } from './inferenceProxy';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
 
 /**
@@ -58,7 +60,7 @@ export interface ByokModelDiscoveryDeps {
     nowMs: () => number;
     customBaseUrlResolver?: CustomBaseUrlHostnameResolver;
     pinnedFetch?: (
-        base: CustomBaseUrl,
+        base: ResolvedCustomBaseUrl,
         pathSuffix: string,
         init: RequestInit,
     ) => Promise<Response>;
@@ -99,6 +101,18 @@ const DISCOVERY_MODELS_PATH: Partial<Record<ByokProviderId, string>> = {
     zai: '/models',
     deepseek: '/models',
 };
+
+function discoveryModelsPath(
+    providerId: ByokProviderId,
+    resolvedCustomBaseUrl: ResolvedCustomBaseUrl | undefined,
+): string {
+    if (providerId === 'anthropic' && resolvedCustomBaseUrl !== undefined) {
+        return resolvedCustomBaseUrl.url.toLowerCase().endsWith('/v1')
+            ? '/models?limit=1000'
+            : '/v1/models?limit=1000';
+    }
+    return DISCOVERY_MODELS_PATH[providerId] as string;
+}
 
 // Bounds one discovery fetch; mirrors the `AbortSignal.timeout`
 // mechanism sibling non-streaming upstream callers use
@@ -242,6 +256,7 @@ export async function handleByokModelDiscoveryRequest(
         !body ||
         !modelsPath ||
         (credentialId !== undefined && hasTypedApiKey) ||
+        (credentialId !== undefined && baseUrlField.kind !== 'absent') ||
         (credentialId === undefined && typedApiKey === undefined) ||
         baseUrlField.kind === 'invalid'
     ) {
@@ -251,33 +266,36 @@ export async function handleByokModelDiscoveryRequest(
     const providerId = provider as ByokProviderId;
     try {
         let apiKey = typedApiKey;
-        let customBaseUrl: string | undefined;
+        let resolvedCustomBaseUrl: ResolvedCustomBaseUrl | undefined;
         if (credentialId !== undefined) {
             const record = await deps.byokStore.get(uid, credentialId);
             if (!record || record.provider !== providerId) {
                 sendError(res, 404, 'credential_not_found', 'BYOK credential not found.');
                 return;
             }
-            apiKey = await openByokApiKey(deps.byokKms, record);
             if (record.baseUrl !== undefined) {
                 if (!supportsCustomBaseUrl(providerId)) {
                     sendError(res, 400, 'invalid_request', 'Invalid model discovery request.');
                     return;
                 }
-                customBaseUrl = record.baseUrl;
+                const resolved = await CustomBaseUrl.resolve(
+                    record.baseUrl,
+                    deps.customBaseUrlResolver,
+                );
+                if (!resolved) {
+                    sendError(res, 400, 'invalid_request', 'Invalid model discovery request.');
+                    return;
+                }
+                resolvedCustomBaseUrl = resolved;
             }
+            apiKey = await openByokApiKey(deps.byokKms, record);
         } else if (baseUrlField.kind === 'set') {
             if (!supportsCustomBaseUrl(providerId)) {
                 sendError(res, 400, 'invalid_request', 'Invalid model discovery request.');
                 return;
             }
-            customBaseUrl = baseUrlField.value;
-        }
-        const spec = BYOK_PROVIDER_MATRIX[providerId];
-        let resolvedCustomBaseUrl: CustomBaseUrl | undefined;
-        if (customBaseUrl !== undefined) {
             const resolved = await CustomBaseUrl.resolve(
-                customBaseUrl,
+                baseUrlField.value,
                 deps.customBaseUrlResolver,
             );
             if (!resolved) {
@@ -286,6 +304,8 @@ export async function handleByokModelDiscoveryRequest(
             }
             resolvedCustomBaseUrl = resolved;
         }
+        const spec = BYOK_PROVIDER_MATRIX[providerId];
+        const effectiveModelsPath = discoveryModelsPath(providerId, resolvedCustomBaseUrl);
         const fetchInit: RequestInit = {
             method: 'GET',
             headers: { ...spec.fixedHeaders, ...byokAuthHeader(providerId, apiKey as string) },
@@ -295,18 +315,23 @@ export async function handleByokModelDiscoveryRequest(
             resolvedCustomBaseUrl !== undefined
                 ? await (deps.pinnedFetch ?? fetchPinnedHttps)(
                       resolvedCustomBaseUrl,
-                      modelsPath,
+                      effectiveModelsPath,
                       fetchInit,
                   )
                 : await fetchWithManualRedirect(
                       deps.upstreamFetch,
-                      `${spec.baseUrl}${modelsPath}`,
+                      `${spec.baseUrl}${effectiveModelsPath}`,
                       fetchInit,
                   );
         if (upstream.status < 200 || upstream.status >= 300) {
             const bodyText = await upstream.text();
             logger.warn('byok model discovery: upstream error', { uid, provider: providerId, status: upstream.status });
-            sendError(res, upstream.status, 'upstream_error', upstreamErrorMessage(bodyText));
+            sendError(
+                res,
+                upstream.status,
+                'upstream_error',
+                upstreamErrorMessage(redactUpstreamText(bodyText, [apiKey as string])),
+            );
             return;
         }
         const payload: unknown = await upstream.json();

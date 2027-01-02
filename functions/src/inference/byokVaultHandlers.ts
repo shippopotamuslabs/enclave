@@ -16,6 +16,7 @@ import { KmsEnvelopeClient, openByokApiKey, sealByokApiKey } from './byokKms';
 import {
     BYOK_CAC_BACKUP_PROVIDER_ID,
     ByokVaultProviderId,
+    effectiveOpenAiApiMode,
     isByokVaultProviderId,
     OpenAiApiMode,
     supportsCustomBaseUrl,
@@ -160,10 +161,15 @@ export async function handleByokCredentialEnroll(
                 : undefined;
             const existingRecords = await deps.store.listByProvider(uid, providerId);
             for (const candidate of existingRecords) {
-                if (
-                    candidate.baseUrl !== normalizedBaseUrl ||
-                    candidate.openaiApiMode !== openaiApiMode
-                ) {
+                const candidateMode =
+                    providerId === 'openai'
+                        ? effectiveOpenAiApiMode(candidate.openaiApiMode)
+                        : candidate.openaiApiMode;
+                const incomingMode =
+                    providerId === 'openai'
+                        ? effectiveOpenAiApiMode(openaiApiMode)
+                        : openaiApiMode;
+                if (candidate.baseUrl !== normalizedBaseUrl || candidateMode !== incomingMode) {
                     continue;
                 }
                 let opened: string;

@@ -1,12 +1,14 @@
 import { expect } from 'chai';
 import 'mocha';
 import {
+    buildPinnedHttpsRequestOptions,
     createPinnedLookup,
     CustomBaseUrl,
     CustomBaseUrlHostnameResolver,
     fetchPinnedHttps,
     fetchWithManualRedirect,
     isBlockedIpAddress,
+    ResolvedCustomBaseUrl,
 } from './customBaseUrl';
 
 const PUBLIC_RESOLVER: CustomBaseUrlHostnameResolver = async () => ['93.184.216.34'];
@@ -370,15 +372,36 @@ describe('createPinnedLookup', () => {
 });
 
 describe('fetchPinnedHttps guards', () => {
+    it('resolve returns a ResolvedCustomBaseUrl and pinned options disable the agent pool', async () => {
+        const resolved = await CustomBaseUrl.resolve(
+            'https://proxy.example.com/v1',
+            PUBLIC_RESOLVER,
+        );
+        expect(resolved).to.be.instanceOf(ResolvedCustomBaseUrl);
+        expect(resolved?.addresses).to.deep.equal(['93.184.216.34']);
+        if (resolved === undefined) {
+            throw new Error('expected a resolved custom base URL');
+        }
+        const options = buildPinnedHttpsRequestOptions(resolved, '/models', { method: 'GET' });
+        expect(options.agent).to.equal(false);
+        expect(options.hostname).to.equal('proxy.example.com');
+        expect(options.path).to.equal('/v1/models');
+    });
+
     it('rejects an unresolved-addresses instance without connecting', async () => {
         const parsed = CustomBaseUrl.parse('https://proxy.example.com/v1');
         if (parsed === undefined) {
             throw new Error('expected a parsed custom base URL');
         }
+        expect(parsed).to.not.be.instanceOf(ResolvedCustomBaseUrl);
         expect(parsed.addresses).to.equal(undefined);
         let thrown: unknown;
         try {
-            await fetchPinnedHttps(parsed, '/models', {});
+            await fetchPinnedHttps(
+                parsed as unknown as ResolvedCustomBaseUrl,
+                '/models',
+                {},
+            );
         } catch (error) {
             thrown = error;
         }

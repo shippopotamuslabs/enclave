@@ -12,7 +12,7 @@ import {
     ByokModelDiscoveryDeps,
     handleByokModelDiscoveryRequest,
 } from './byokModelDiscovery';
-import { CustomBaseUrl } from './customBaseUrl';
+import { ResolvedCustomBaseUrl } from './customBaseUrl';
 import { handleByokCredentialEnroll, sealByokApiKey } from './byokVault';
 
 /**
@@ -400,7 +400,7 @@ describe('byokModelDiscovery custom base URL (ENC-1499)', () => {
 
     interface PinnedCall {
         url: string;
-        base: CustomBaseUrl;
+        base: ResolvedCustomBaseUrl;
         pathSuffix: string;
         init: RequestInit;
         addresses: readonly string[] | undefined;
@@ -412,7 +412,7 @@ describe('byokModelDiscovery custom base URL (ENC-1499)', () => {
             new Response(JSON.stringify({ data: [] }), { status: 200 });
 
         fetch = async (
-            base: CustomBaseUrl,
+            base: ResolvedCustomBaseUrl,
             pathSuffix: string,
             init: RequestInit,
         ): Promise<Response> => {
@@ -690,6 +690,153 @@ describe('byokModelDiscovery custom base URL (ENC-1499)', () => {
         expect(res.errorBody().error.code).to.equal('invalid_request');
         expect(fetch.calls).to.have.lengthOf(0);
         expect(pinned.calls).to.have.lengthOf(0);
+    });
+
+    it('typed anthropic baseUrl without /v1 gets the /v1 models path', async () => {
+        const { deps, pinned } = await makeCustomHarness();
+        pinned.responseFactory = () =>
+            new Response(JSON.stringify({ data: [{ id: 'claude-x' }] }), { status: 200 });
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'anthropic',
+                    apiKey: 'sk-ant-typed',
+                    baseUrl: 'https://proxy.example.com',
+                },
+            }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(200);
+        expect(pinned.calls[0].url).to.equal('https://proxy.example.com/v1/models?limit=1000');
+
+        pinned.calls.length = 0;
+        const upper = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'anthropic',
+                    apiKey: 'sk-ant-typed',
+                    baseUrl: 'https://proxy.example.com/V1',
+                },
+            }),
+            upper,
+            deps,
+        );
+        expect(upper.statusCode).to.equal(200);
+        expect(pinned.calls[0].url).to.equal('https://proxy.example.com/V1/models?limit=1000');
+    });
+
+    it('vaulted anthropic baseUrl without /v1 gets the /v1 models path', async () => {
+        const { deps, pinned, store, kms } = await makeCustomHarness();
+        const sealed = await sealByokApiKey(kms, API_KEY);
+        await store.put('alice', {
+            id: 'cred-ant-custom',
+            provider: 'anthropic',
+            label: '',
+            baseUrl: 'https://proxy.example.com',
+            ...sealed,
+            createdAtMs: 1,
+        });
+        pinned.responseFactory = () =>
+            new Response(JSON.stringify({ data: [{ id: 'claude-y' }] }), { status: 200 });
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'anthropic', credentialId: 'cred-ant-custom' } }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(200);
+        expect(pinned.calls[0].url).to.equal('https://proxy.example.com/v1/models?limit=1000');
+    });
+
+    it('valid body baseUrl alongside credentialId is a 400 with no fetch', async () => {
+        const { deps, fetch, pinned } = await makeCustomHarness();
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({
+                body: {
+                    provider: 'openai',
+                    credentialId: 'cred-custom',
+                    baseUrl: 'https://proxy.example.com/v1',
+                },
+            }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(400);
+        expect(res.errorBody().error.code).to.equal('invalid_request');
+        expect(fetch.calls).to.have.lengthOf(0);
+        expect(pinned.calls).to.have.lengthOf(0);
+    });
+
+    it('does not unwrap the vault key when a stored custom URL is invalid or unsupported', async () => {
+        const { deps, fetch, pinned, store, kms } = await makeCustomHarness();
+        const sealed = await sealByokApiKey(kms, API_KEY);
+        await store.put('alice', {
+            id: 'cred-bad-kms',
+            provider: 'openai',
+            label: '',
+            baseUrl: 'http://proxy.example.com/v1',
+            ...sealed,
+            createdAtMs: 1,
+        });
+        await store.put('alice', {
+            id: 'cred-google-kms',
+            provider: 'google',
+            label: '',
+            baseUrl: 'https://proxy.example.com/v1',
+            ...sealed,
+            createdAtMs: 1,
+        });
+        let unwrapCalls = 0;
+        const countingDeps: ByokModelDiscoveryDeps = {
+            ...deps,
+            byokKms: {
+                wrapDek: (dek) => kms.wrapDek(dek),
+                unwrapDek: async (wrapped) => {
+                    unwrapCalls += 1;
+                    return kms.unwrapDek(wrapped);
+                },
+            },
+        };
+        for (const [provider, credentialId] of [
+            ['openai', 'cred-bad-kms'],
+            ['google', 'cred-google-kms'],
+        ] as const) {
+            const res = new FakeResponse();
+            await handleByokModelDiscoveryRequest(
+                new FakeRequest({ body: { provider, credentialId } }),
+                res,
+                countingDeps,
+            );
+            expect(res.statusCode, provider).to.equal(400);
+        }
+        expect(unwrapCalls).to.equal(0);
+        expect(fetch.calls).to.have.lengthOf(0);
+        expect(pinned.calls).to.have.lengthOf(0);
+    });
+
+    it('redacts the api key from upstream error messages', async () => {
+        const { deps, fetch } = await makeCustomHarness();
+        const typedKey = 'sk-typed-secret-12345';
+        fetch.responseFactory = () =>
+            new Response(
+                JSON.stringify({
+                    error: { message: `bad key ${typedKey} Bearer ${typedKey}` },
+                }),
+                { status: 401 },
+            );
+        const res = new FakeResponse();
+        await handleByokModelDiscoveryRequest(
+            new FakeRequest({ body: { provider: 'openai', apiKey: typedKey } }),
+            res,
+            deps,
+        );
+        expect(res.statusCode).to.equal(401);
+        expect(res.errorBody().error.message).to.not.include(typedKey);
+        expect(res.errorBody().error.message).to.include('[redacted]');
     });
 
     it('malformed body baseUrl with a credentialId is a 400 with no fetch', async () => {

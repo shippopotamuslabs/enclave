@@ -318,10 +318,10 @@ async function resolveWithTimeout(
 }
 
 export class CustomBaseUrl {
-    private readonly normalizedUrl: string;
-    private readonly resolvedAddresses: readonly string[] | undefined;
+    protected readonly normalizedUrl: string;
+    protected readonly resolvedAddresses: readonly string[] | undefined;
 
-    private constructor(
+    protected constructor(
         normalizedUrl: string,
         resolvedAddresses: readonly string[] | undefined,
     ) {
@@ -346,7 +346,7 @@ export class CustomBaseUrl {
         value: unknown,
         resolver: CustomBaseUrlHostnameResolver = lookupHostnameAddresses,
         timeoutMs: number = DEFAULT_CUSTOM_BASE_URL_DNS_TIMEOUT_MS,
-    ): Promise<CustomBaseUrl | undefined> {
+    ): Promise<ResolvedCustomBaseUrl | undefined> {
         const parsed = CustomBaseUrl.parse(value);
         if (parsed === undefined) {
             return undefined;
@@ -364,7 +364,17 @@ export class CustomBaseUrl {
         ) {
             return undefined;
         }
-        return new CustomBaseUrl(parsed.url, addresses);
+        return new ResolvedCustomBaseUrl(parsed.url, addresses);
+    }
+}
+
+export class ResolvedCustomBaseUrl extends CustomBaseUrl {
+    constructor(normalizedUrl: string, addresses: readonly string[]) {
+        super(normalizedUrl, addresses);
+    }
+
+    override get addresses(): readonly string[] {
+        return this.resolvedAddresses ?? [];
     }
 }
 
@@ -420,16 +430,43 @@ export function createPinnedLookup(addresses: readonly string[]): PinnedLookup {
     return pinned;
 }
 
+export function buildPinnedHttpsRequestOptions(
+    base: ResolvedCustomBaseUrl,
+    pathSuffix: string,
+    init: RequestInit,
+): {
+    hostname: string;
+    port: number;
+    path: string;
+    method: string;
+    headers: Record<string, string>;
+    servername: string;
+    lookup: PinnedLookup;
+    agent: false;
+} {
+    const target = new URL(`${base.url}${pathSuffix}`);
+    const headers = new Headers(init.headers);
+    headers.set('host', target.host);
+    return {
+        hostname: target.hostname,
+        port: target.port === '' ? 443 : Number(target.port),
+        path: `${target.pathname}${target.search}`,
+        method: init.method ?? 'GET',
+        headers: Object.fromEntries(headers.entries()),
+        servername: target.hostname,
+        lookup: createPinnedLookup(base.addresses),
+        agent: false,
+    };
+}
+
 export async function fetchPinnedHttps(
-    base: CustomBaseUrl,
+    base: ResolvedCustomBaseUrl,
     pathSuffix: string,
     init: RequestInit,
 ): Promise<Response> {
     if (base.addresses === undefined || base.addresses.length === 0) {
         throw new TypeError('fetchPinnedHttps: custom base URL has no resolved addresses');
     }
-    const addresses = base.addresses;
-    const target = new URL(`${base.url}${pathSuffix}`);
     const body = init.body;
     if (
         body !== undefined &&
@@ -439,19 +476,9 @@ export async function fetchPinnedHttps(
     ) {
         throw new TypeError('fetchPinnedHttps: unsupported body type');
     }
-    const headers = new Headers(init.headers);
-    headers.set('host', target.host);
     return new Promise<Response>((resolvePromise, rejectPromise) => {
         const request = httpsRequest(
-            {
-                hostname: target.hostname,
-                port: target.port === '' ? 443 : Number(target.port),
-                path: `${target.pathname}${target.search}`,
-                method: init.method ?? 'GET',
-                headers: Object.fromEntries(headers.entries()),
-                servername: target.hostname,
-                lookup: createPinnedLookup(addresses),
-            },
+            buildPinnedHttpsRequestOptions(base, pathSuffix, init),
             (response) => {
                 const chunks: Buffer[] = [];
                 response.on('data', (chunk: Buffer | string) => {

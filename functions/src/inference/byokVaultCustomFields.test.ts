@@ -43,7 +43,7 @@ describe('Firestore vault store custom fields (ENC-1499)', () => {
         expect(touched.setData).to.not.have.property('openaiApiMode');
     });
 
-    it('get maps stored custom fields and drops malformed ones', async () => {
+    it('get maps stored custom fields and drops non-string or invalid mode fields', async () => {
         const { firestore, touched } = makeFakeVaultFirestore();
         const store = createFirestoreByokVaultStore(firestore);
         touched.snapData = {
@@ -70,7 +70,7 @@ describe('Firestore vault store custom fields (ENC-1499)', () => {
         expect(malformed?.openaiApiMode).to.equal(undefined);
     });
 
-    it('get drops structurally invalid stored baseUrl values (ENC-1499)', async () => {
+    it('get preserves raw stored baseUrl strings verbatim (ENC-1499)', async () => {
         const { firestore, touched } = makeFakeVaultFirestore();
         const store = createFirestoreByokVaultStore(firestore);
         const base = {
@@ -89,15 +89,14 @@ describe('Firestore vault store custom fields (ENC-1499)', () => {
             'https://[::1]/v1',
             'https://proxy.example.com/v1?x=1',
             'https://localhost/v1',
+            'https://proxy.example.com/v1/',
         ]) {
             touched.snapData = { ...base, baseUrl };
             const record = await store.get('user-a', 'cred-1');
-            expect(record?.baseUrl, baseUrl).to.equal(undefined);
+            expect(record?.baseUrl, baseUrl).to.equal(baseUrl);
         }
-        touched.snapData = { ...base, baseUrl: 'https://proxy.example.com/v1' };
-        expect((await store.get('user-a', 'cred-1'))?.baseUrl).to.equal(
-            'https://proxy.example.com/v1',
-        );
+        touched.snapData = { ...base, baseUrl: '' };
+        expect((await store.get('user-a', 'cred-1'))?.baseUrl).to.equal(undefined);
     });
 });
 
@@ -260,6 +259,28 @@ describe('byokCredentialEnroll custom base URL and API mode (ENC-1499)', () => {
             (otherMode.jsonBody as { id: string }).id,
         );
         expect((await store.listByProvider('user-a', 'openai')).length).to.equal(3);
+    });
+
+    it('explicit responses mode dedupes a legacy record with no stored mode', async () => {
+        const { deps, store } = makeDeps({ customBaseUrlResolver: publicResolver });
+        const legacy = await enroll(deps, { provider: 'openai', apiKey: API_KEY });
+        const legacyId = (legacy.jsonBody as { id: string }).id;
+        expect((await store.get('user-a', legacyId))?.openaiApiMode).to.equal(undefined);
+
+        const explicit = await enroll(deps, {
+            provider: 'openai',
+            apiKey: API_KEY,
+            openaiApiMode: 'responses',
+        });
+        expect((explicit.jsonBody as { id: string }).id).to.equal(legacyId);
+        expect((await store.listByProvider('user-a', 'openai')).length).to.equal(1);
+
+        const chat = await enroll(deps, {
+            provider: 'openai',
+            apiKey: API_KEY,
+            openaiApiMode: 'chat_completions',
+        });
+        expect((chat.jsonBody as { id: string }).id).to.not.equal(legacyId);
     });
 });
 

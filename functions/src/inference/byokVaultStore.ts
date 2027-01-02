@@ -1,5 +1,4 @@
 import * as admin from 'firebase-admin';
-import { CustomBaseUrl } from './customBaseUrl';
 import {
     BYOK_CAC_BACKUP_PROVIDER_ID,
     ByokVaultProviderId,
@@ -97,12 +96,14 @@ export function createFirestoreByokVaultStore(
     const credentialDoc = (uid: string, id: string) => credentialCollection(uid).doc(id);
 
     const toRecord = (id: string, data: admin.firestore.DocumentData): ByokVaultCredentialRecord => {
-        const baseUrl = CustomBaseUrl.parse(data.baseUrl)?.url;
+        const baseUrl =
+            typeof data.baseUrl === 'string' && data.baseUrl.length > 0
+                ? data.baseUrl
+                : undefined;
         return {
             id,
             provider: data.provider as ByokVaultProviderId,
             label: typeof data.label === 'string' ? data.label : '',
-            // Malformed stored baseUrl reads as unset, never downstream.
             ...(baseUrl !== undefined ? { baseUrl } : {}),
             ...(isOpenAiApiMode(data.openaiApiMode)
                 ? { openaiApiMode: data.openaiApiMode }
