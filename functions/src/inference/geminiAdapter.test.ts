@@ -190,7 +190,7 @@ describe('Gemini adapter body (ENC-1503)', () => {
         );
         expect(partsOf(contentsOf(imageOnly)[0])).to.deep.equal([
             { text: 'vol' },
-            { fileData: { fileUri: 'https://example.com/cat.png' } },
+            { fileData: { mimeType: 'image/png', fileUri: 'https://example.com/cat.png' } },
         ]);
 
         const noUser = buildGeminiBody(
@@ -225,7 +225,7 @@ describe('Gemini adapter body (ENC-1503)', () => {
         );
         expect(partsOf(contentsOf(body)[0])).to.deep.equal([
             { text: 'What is this?' },
-            { fileData: { fileUri: 'https://example.com/cat.png' } },
+            { fileData: { mimeType: 'image/png', fileUri: 'https://example.com/cat.png' } },
             { fileData: { mimeType: 'image/jpeg', fileUri: 'https://example.com/dog.jpg' } },
             { inlineData: { mimeType: 'image/webp', data: 'aGVsbG8=' } },
             { inlineData: { mimeType: 'image/png', data: 'd29ybGQ=' } },
@@ -233,7 +233,7 @@ describe('Gemini adapter body (ENC-1503)', () => {
         ]);
     });
 
-    it('replays assistant tool calls as functionCall parts without ids', () => {
+    it('replays assistant tool calls as functionCall parts with ids', () => {
         const body = buildGeminiBody(
             serverRequest({
                 messages: [
@@ -253,16 +253,17 @@ describe('Gemini adapter body (ENC-1503)', () => {
         const parts = partsOf(contentsOf(body)[1]);
         expect(parts[0]).to.deep.equal({ text: 'checking' });
         expect(parts[1]).to.deep.equal({
-            functionCall: { name: 'web_search', args: { q: 'cats' } },
+            functionCall: { name: 'web_search', args: { q: 'cats' }, id: 'call-1' },
         });
-        expect(parts[2]).to.deep.equal({ functionCall: { name: 'calc', args: {} } });
-        expect(parts[3]).to.deep.equal({ functionCall: { name: 'arr', args: {} } });
-        for (const part of parts.slice(1)) {
-            expect(part.functionCall as Record<string, unknown>).to.not.have.property('id');
-        }
+        expect(parts[2]).to.deep.equal({
+            functionCall: { name: 'calc', args: {}, id: 'call-2' },
+        });
+        expect(parts[3]).to.deep.equal({
+            functionCall: { name: 'arr', args: {}, id: 'call-3' },
+        });
     });
 
-    it('replays a captured thoughtSignature inside the functionCall part', () => {
+    it('replays a captured thoughtSignature as a sibling of functionCall', () => {
         const body = buildGeminiBody(
             serverRequest({
                 messages: [
@@ -284,14 +285,16 @@ describe('Gemini adapter body (ENC-1503)', () => {
         );
         const parts = partsOf(contentsOf(body)[1]);
         expect(parts[0]).to.deep.equal({
-            functionCall: { name: 'web_search', args: { q: 'cats' }, thoughtSignature: 'sig-abc' },
-        });
-        expect(parts[1]).to.deep.equal({
-            functionCall: { name: 'calc', args: {} },
+            functionCall: { name: 'web_search', args: { q: 'cats' }, id: 'call-1' },
+            thoughtSignature: 'sig-abc',
         });
         expect(
-            (parts[1].functionCall as Record<string, unknown>).thoughtSignature,
+            (parts[0].functionCall as Record<string, unknown>).thoughtSignature,
         ).to.equal(undefined);
+        expect(parts[1]).to.deep.equal({
+            functionCall: { name: 'calc', args: {}, id: 'call-2' },
+        });
+        expect(parts[1]).to.not.have.property('thoughtSignature');
     });
 
     it('names functionResponse parts by preceding call lookup and wraps non-object content', () => {
@@ -408,13 +411,12 @@ describe('Gemini adapter body (ENC-1503)', () => {
                     {
                         name: 'web_search',
                         description: 'Search.',
-                        parameters: { type: 'object', properties: { q: { type: 'string' } } },
+                        parametersJsonSchema: {
+                            type: 'object',
+                            properties: { q: { type: 'string' } },
+                        },
                     },
-                ],
-            },
-            {
-                functionDeclarations: [
-                    { name: 'z_tool', parameters: { type: 'object' } },
+                    { name: 'z_tool', parametersJsonSchema: { type: 'object' } },
                 ],
             },
         ]);
@@ -438,6 +440,92 @@ describe('Gemini adapter body (ENC-1503)', () => {
         const noTools = buildGeminiBody(serverRequest({ toolChoice: 'auto' }));
         expect(noTools).to.not.have.property('tools');
         expect(noTools).to.not.have.property('toolConfig');
+    });
+
+    it('packs all tools into one entry and passes raw JSON schema through parametersJsonSchema', () => {
+        const schema = {
+            $schema: 'https://json-schema.org/draft/2020-12/schema',
+            type: 'object',
+            additionalProperties: false,
+            properties: { q: { type: 'string' } },
+        };
+        const body = buildGeminiBody(
+            serverRequest({
+                tools: [
+                    { name: 'z_tool', parameters: { type: 'object' } },
+                    { name: 'web_search', parameters: schema },
+                ],
+            }),
+        );
+        const tools = body.tools as Record<string, unknown>[];
+        expect(tools).to.have.lengthOf(1);
+        const declarations = tools[0].functionDeclarations as Record<string, unknown>[];
+        expect(declarations.map((decl) => decl.name)).to.deep.equal(['web_search', 'z_tool']);
+        expect(declarations[0].parametersJsonSchema).to.deep.equal(schema);
+        expect(declarations[0]).to.not.have.property('parameters');
+    });
+
+    it('infers fileData mimeType from the URL extension and omits it when unknown', () => {
+        const body = buildGeminiBody(
+            serverRequest({
+                messages: [
+                    {
+                        role: 'user',
+                        parts: [
+                            { type: 'image', url: 'https://example.com/photo.JPG?size=large' },
+                            { type: 'image', url: 'https://example.com/scan.bmp' },
+                            { type: 'image', url: 'https://example.com/no-extension' },
+                        ],
+                    },
+                ],
+            }),
+        );
+        expect(partsOf(contentsOf(body)[0])).to.deep.equal([
+            {
+                fileData: {
+                    mimeType: 'image/jpeg',
+                    fileUri: 'https://example.com/photo.JPG?size=large',
+                },
+            },
+            { fileData: { fileUri: 'https://example.com/scan.bmp' } },
+            { fileData: { fileUri: 'https://example.com/no-extension' } },
+        ]);
+    });
+
+    it('drops leading functionResponse-only user contents until the first viable user', () => {
+        const body = buildGeminiBody(
+            serverRequest({
+                messages: [
+                    {
+                        role: 'assistant',
+                        toolCalls: [{ id: 'call-1', name: 'calc', arguments: '{}' }],
+                    },
+                    { role: 'tool', toolCallId: 'call-1', content: '42' },
+                    { role: 'assistant', content: 'mid' },
+                    { role: 'user', content: 'hi' },
+                ],
+            }),
+        );
+        expect(contentsOf(body)).to.deep.equal([{ role: 'user', parts: [{ text: 'hi' }] }]);
+    });
+
+    it('merges volatile text without creating consecutive user contents on a tool-result turn', () => {
+        const body = buildGeminiBody(
+            serverRequest({
+                volatileContext: 'volatile note',
+                messages: [
+                    {
+                        role: 'assistant',
+                        toolCalls: [{ id: 'call-1', name: 'calc', arguments: '{}' }],
+                    },
+                    { role: 'tool', toolCallId: 'call-1', content: '42' },
+                ],
+            }),
+        );
+        const contents = contentsOf(body);
+        expect(contents).to.deep.equal([
+            { role: 'user', parts: [{ text: 'volatile note' }] },
+        ]);
     });
 
     it('maps sampling into generationConfig with thinking only when enabled', () => {

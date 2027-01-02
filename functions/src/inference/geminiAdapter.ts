@@ -39,11 +39,31 @@ export function resolveGeminiThinkingBudget(sampling: {
     return resolveThinkingBudget(sampling);
 }
 
+const MIME_TYPE_BY_EXTENSION: Record<string, string> = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    heic: 'image/heic',
+    avif: 'image/avif',
+};
+
+function inferMimeTypeFromUrl(url: string): string | undefined {
+    const path = url.split(/[?#]/, 1)[0].toLowerCase();
+    const dot = path.lastIndexOf('.');
+    if (dot === -1) {
+        return undefined;
+    }
+    return MIME_TYPE_BY_EXTENSION[path.slice(dot + 1)];
+}
+
 function wireImagePart(part: Extract<ServerTurnContentPart, { type: 'image' }>): Record<string, unknown> {
     if (part.url !== undefined) {
+        const mimeType = part.mimeType ?? inferMimeTypeFromUrl(part.url);
         return {
             fileData: {
-                ...(part.mimeType !== undefined ? { mimeType: part.mimeType } : {}),
+                ...(mimeType !== undefined ? { mimeType } : {}),
                 fileUri: part.url,
             },
         };
@@ -139,10 +159,11 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
                         functionCall: {
                             name: call.name,
                             args: parseToolArgs(call.arguments),
-                            ...(call.thoughtSignature !== undefined
-                                ? { thoughtSignature: call.thoughtSignature }
-                                : {}),
+                            ...(call.id.length > 0 ? { id: call.id } : {}),
                         },
+                        ...(call.thoughtSignature !== undefined
+                            ? { thoughtSignature: call.thoughtSignature }
+                            : {}),
                     });
                 }
             }
@@ -165,7 +186,20 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
         }
     }
 
-    while (contents.length > 0 && contents[0].role === 'model') {
+    const isFunctionResponseOnly = (content: Record<string, unknown>): boolean => {
+        if (content.role !== 'user' || !Array.isArray(content.parts)) {
+            return false;
+        }
+        const parts = content.parts as Record<string, unknown>[];
+        return (
+            parts.length > 0 &&
+            parts.every((part) => isRecord(part) && 'functionResponse' in part)
+        );
+    };
+    while (
+        contents.length > 0 &&
+        (contents[0].role === 'model' || isFunctionResponseOnly(contents[0]))
+    ) {
         contents.shift();
     }
 
@@ -181,7 +215,7 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
                 parts.unshift({ text: volatile });
             }
         } else {
-            contents.push({ role: 'user', parts: [{ text: volatile }] });
+            appendContent('user', [{ text: volatile }]);
         }
     }
 
@@ -224,15 +258,15 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
 
     if (request.tools.length > 0) {
         const sorted = [...request.tools].sort((a, b) => a.name.localeCompare(b.name));
-        body.tools = sorted.map((tool) => ({
-            functionDeclarations: [
-                {
+        body.tools = [
+            {
+                functionDeclarations: sorted.map((tool) => ({
                     name: tool.name,
                     ...(tool.description !== undefined ? { description: tool.description } : {}),
-                    parameters: tool.parameters,
-                },
-            ],
-        }));
+                    parametersJsonSchema: tool.parameters,
+                })),
+            },
+        ];
         if (request.toolChoice !== undefined) {
             const choice = request.toolChoice;
             const functionCallingConfig: Record<string, unknown> =
