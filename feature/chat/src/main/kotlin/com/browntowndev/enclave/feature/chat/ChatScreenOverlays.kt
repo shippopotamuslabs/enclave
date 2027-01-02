@@ -22,14 +22,26 @@ internal fun ChatOverlays(
     overlayCallbacks: ChatOverlayCallbacks,
 ) {
     ShareBottomSheet(
-        shareState = uiState.shareState,
-        onShareTurn = overlayCallbacks.onShareTurn,
-        onShareFullChat = overlayCallbacks.onShareFullChat,
-        onDismiss = overlayCallbacks.onDismissShareSheet,
+        shareState = uiState.shareState, onShareTurn = overlayCallbacks.onShareTurn,
+        onShareFullChat = overlayCallbacks.onShareFullChat, onDismiss = overlayCallbacks.onDismissShareSheet,
     )
 
     uiState.cacSession.chooser?.let { chooser ->
-        CacChooserOverlay(chooser = chooser, cacSessionActions = cacSessionActions)
+        CacSessionChooserBottomSheet(
+            chooser = chooser,
+            onEnvironmentSelected = cacSessionActions.onChooserEnvironmentSelected,
+            onStartClick = cacSessionActions.onChooserStartClick,
+            onDismiss = cacSessionActions.onChooserDismiss,
+            repoPickerActions = cacSessionActions.repoPickerActions,
+            onSearchQueryChange = cacSessionActions.onChooserSearchQueryChange,
+            onFromGitHubClick = cacSessionActions.onFromGitHubClick,
+            onRepoPickerBack = cacSessionActions.onRepoPickerBack,
+            onRepoPickerContinueClick = cacSessionActions.onRepoPickerContinueClick,
+            onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
+            onChooserResume = cacSessionActions.onChooserResume,
+            onRetryEnvironmentsLoad = cacSessionActions.onChooserRetryEnvironmentsLoad,
+            drillDownActions = cacSessionActions.drillDownActions,
+        )
     }
 
     CacSheetsIfVisible(uiState = uiState, cacSessionActions = cacSessionActions)
@@ -64,10 +76,8 @@ internal fun ChatOverlays(
 
     if (uiState.liveVoiceState !is LiveVoiceUiState.Idle) {
         LiveVoiceOverlay(
-            modifier = Modifier.fillMaxSize(),
-            state = uiState.liveVoiceState,
-            onEnd = overlayCallbacks.onEndLiveVoice,
-            onToggleMute = overlayCallbacks.onToggleLiveVoiceMute,
+            modifier = Modifier.fillMaxSize(), state = uiState.liveVoiceState,
+            onEnd = overlayCallbacks.onEndLiveVoice, onToggleMute = overlayCallbacks.onToggleLiveVoiceMute,
         )
     }
 }
@@ -81,28 +91,6 @@ private fun com.browntowndev.enclave.core.ui.component.assignment.AssignmentSele
             AssignmentSelectionTab.Api
         else -> AssignmentSelectionTab.Provided
     }
-
-@Composable
-private fun CacChooserOverlay(
-    chooser: CacSessionChooserUiState,
-    cacSessionActions: CacSessionActions,
-) {
-    CacSessionChooserBottomSheet(
-        chooser = chooser,
-        onEnvironmentSelected = cacSessionActions.onChooserEnvironmentSelected,
-        onStartClick = cacSessionActions.onChooserStartClick,
-        onDismiss = cacSessionActions.onChooserDismiss,
-        repoPickerActions = cacSessionActions.repoPickerActions,
-        onSearchQueryChange = cacSessionActions.onChooserSearchQueryChange,
-        onFromGitHubClick = cacSessionActions.onFromGitHubClick,
-        onRepoPickerBack = cacSessionActions.onRepoPickerBack,
-        onRepoPickerContinueClick = cacSessionActions.onRepoPickerContinueClick,
-        onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
-        onChooserResume = cacSessionActions.onChooserResume,
-        onRetryEnvironmentsLoad = cacSessionActions.onChooserRetryEnvironmentsLoad,
-        drillDownActions = cacSessionActions.drillDownActions,
-    )
-}
 
 @Composable
 internal fun CouncilSeatOverlays(

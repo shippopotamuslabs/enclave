@@ -2,33 +2,30 @@ package com.browntowndev.enclave.feature.chat.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
@@ -126,9 +123,23 @@ private fun DrillDownCheckpointGroup(
             )
             when {
                 group.isUpstreamDeleted ->
-                    DrillDownBadge(stringResource(R.string.cac_chooser_checkpoint_upstream_deleted), colors.warning)
+                    EnclaveBadge(
+                        label = stringResource(R.string.cac_chooser_checkpoint_upstream_deleted),
+                        containerColor = colors.warning.copy(alpha = 0.14f),
+                        contentColor = colors.warning,
+                        shape = EnclaveThemeAccessor.shapes.pillShape,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        maxLines = 1,
+                    )
                 group.allExpired ->
-                    DrillDownBadge(stringResource(R.string.cac_chooser_checkpoint_all_expired_group), colors.textMuted)
+                    EnclaveBadge(
+                        label = stringResource(R.string.cac_chooser_checkpoint_all_expired_group),
+                        containerColor = colors.textMuted.copy(alpha = 0.14f),
+                        contentColor = colors.textMuted,
+                        shape = EnclaveThemeAccessor.shapes.pillShape,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        maxLines = 1,
+                    )
                 else ->
                     Text(
                         text = stringResource(R.string.cac_chooser_checkpoint_saved_count, group.checkpoints.size),
@@ -154,42 +165,27 @@ private fun DrillDownCheckpointRow(
     onClick: () -> Unit,
 ) {
     val colors = EnclaveThemeAccessor.colors
-    val shape = EnclaveThemeAccessor.shapes.panel
-    val enabled = !checkpoint.isExpired
-    val bg = if (selected && enabled) colors.accent.copy(alpha = 0.12f) else colors.surfaceRaised
-    val border = if (selected && enabled) colors.accent else colors.borderSubtle
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .alpha(if (enabled) 1f else 0.6f)
-                .clip(shape)
-                .background(bg, shape)
-                .border(1.dp, border, shape)
-                .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    DrillDownSelectableRow(
+        selected = selected,
+        enabled = !checkpoint.isExpired,
+        onClick = onClick,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        RadioButton(selected = selected && enabled, enabled = enabled, onClick = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = checkpoint.title,
-                style = EnclaveThemeAccessor.spec.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = colors.textPrimary,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = checkpoint.takenAtLabel,
-                style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                color = colors.textMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            CheckpointBadgeRow(checkpoint)
-        }
+        Text(
+            text = checkpoint.title,
+            style = EnclaveThemeAccessor.spec.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = checkpoint.takenAtLabel,
+            style = EnclaveThemeAccessor.spec.typography.bodySmall,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        CheckpointBadgeRow(checkpoint)
     }
 }
 
@@ -198,20 +194,52 @@ private fun CheckpointBadgeRow(checkpoint: CacCheckpointItemUi) {
     val colors = EnclaveThemeAccessor.colors
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (checkpoint.dirtyAtCapture) {
-            DrillDownBadge(stringResource(R.string.cac_chooser_checkpoint_dirty), colors.warning)
+            EnclaveBadge(
+                label = stringResource(R.string.cac_chooser_checkpoint_dirty),
+                containerColor = colors.warning.copy(alpha = 0.14f),
+                contentColor = colors.warning,
+                shape = EnclaveThemeAccessor.shapes.pillShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                maxLines = 1,
+            )
         } else {
-            DrillDownBadge(stringResource(R.string.cac_chooser_checkpoint_clean), colors.success)
+            EnclaveBadge(
+                label = stringResource(R.string.cac_chooser_checkpoint_clean),
+                containerColor = colors.success.copy(alpha = 0.14f),
+                contentColor = colors.success,
+                shape = EnclaveThemeAccessor.shapes.pillShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                maxLines = 1,
+            )
         }
         if (checkpoint.isExpired) {
-            DrillDownBadge(stringResource(R.string.cac_chooser_checkpoint_expired), colors.textMuted)
+            EnclaveBadge(
+                label = stringResource(R.string.cac_chooser_checkpoint_expired),
+                containerColor = colors.textMuted.copy(alpha = 0.14f),
+                contentColor = colors.textMuted,
+                shape = EnclaveThemeAccessor.shapes.pillShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                maxLines = 1,
+            )
         } else {
-            DrillDownBadge(
-                stringResource(R.string.cac_chooser_checkpoint_expires_in, checkpoint.daysUntilExpiry),
-                colors.textMuted,
+            EnclaveBadge(
+                label = stringResource(R.string.cac_chooser_checkpoint_expires_in, checkpoint.daysUntilExpiry),
+                containerColor = colors.textMuted.copy(alpha = 0.14f),
+                contentColor = colors.textMuted,
+                shape = EnclaveThemeAccessor.shapes.pillShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                maxLines = 1,
             )
         }
         if (checkpoint.isUpstreamDeleted) {
-            DrillDownBadge(stringResource(R.string.cac_chooser_checkpoint_local_branch_kept), colors.warning)
+            EnclaveBadge(
+                label = stringResource(R.string.cac_chooser_checkpoint_local_branch_kept),
+                containerColor = colors.warning.copy(alpha = 0.14f),
+                contentColor = colors.warning,
+                shape = EnclaveThemeAccessor.shapes.pillShape,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                maxLines = 1,
+            )
         }
     }
 }
@@ -307,6 +335,13 @@ private fun DrillDownRestoreFailedFooter(environmentName: String) {
             modifier = Modifier.weight(1f),
         )
         Spacer(modifier = Modifier.width(8.dp))
-        DrillDownBadge(stringResource(R.string.cac_chooser_restore_no_fallback_badge), colors.warning)
+        EnclaveBadge(
+            label = stringResource(R.string.cac_chooser_restore_no_fallback_badge),
+            containerColor = colors.warning.copy(alpha = 0.14f),
+            contentColor = colors.warning,
+            shape = EnclaveThemeAccessor.shapes.pillShape,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+            maxLines = 1,
+        )
     }
 }

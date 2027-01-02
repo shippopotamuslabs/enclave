@@ -3,29 +3,51 @@ package com.browntowndev.enclave.feature.chat.delegates
 import com.browntowndev.enclave.application.usecase.cac.CacEnvironmentResult
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentBranchesUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacSessionCheckpointsUseCase
+import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
+import com.browntowndev.enclave.core.ui.cac.cacRemoteExceptionCopy
+import com.browntowndev.enclave.core.ui.error.ViewModelErrorHandler
+import com.browntowndev.enclave.domain.model.cac.CacChatBinding
+import com.browntowndev.enclave.domain.model.cac.CacCreateSessionRequest
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.feature.chat.CacAccessUi
 import com.browntowndev.enclave.feature.chat.CacBranchesLoadStateUi
 import com.browntowndev.enclave.feature.chat.CacCheckpointsLoadStateUi
 import com.browntowndev.enclave.feature.chat.CacChooserModeUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacRestoreStateUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
+import com.browntowndev.enclave.feature.chat.ChatOperationNames
+import com.browntowndev.enclave.feature.chat.handleChatExceptionalFailure
+import com.browntowndev.enclave.feature.chat.handleChatFailure
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+/** Coordinator-owned callbacks the drill-down restore needs without holding the coordinator (ENC-1494). */
+internal class CacSessionDrillDownRestoreHooks(
+    val shared: CacSessionSharedState,
+    val startCacSessionUseCase: StartCacSessionUseCase,
+    val errorHandler: ViewModelErrorHandler,
+    val chatIdProvider: suspend () -> String,
+    val bindingProvider: suspend (String) -> CacChatBinding?,
+)
+
 /**
  * Owns Remote session environment drill-down state and parallel loading of
  * live branches + session checkpoints (ENC-1494). Never hard-codes branch
- * names and never falls back to Fresh on restore failure.
+ * names and never falls back to Fresh on restore failure. Sole writer of
+ * [CacChooserStepUi.EnvironmentDetail.restoreState] transitions.
  */
-// ENC-1494: drill-down state machine actions and parallel loaders for Remote session sheet.
-@Suppress("TooManyFunctions")
+// ENC-1494 (LargeClass, TooManyFunctions, kept): drill-down state machine, parallel loaders, and restore execution in one owner; splitting restore writes out would scatter restoreState ownership.
+@Suppress("LargeClass", "TooManyFunctions")
 internal class CacSessionChooserDrillDownController(
     private val uiState: MutableStateFlow<CacSessionUiState>,
     private val jobs: CacSessionChooserJobs,
     private val listCacEnvironmentBranchesUseCase: ListCacEnvironmentBranchesUseCase,
     private val listCacSessionCheckpointsUseCase: ListCacSessionCheckpointsUseCase,
+    private val restoreHooks: CacSessionDrillDownRestoreHooks,
     private val nowEpochMs: () -> Long = System::currentTimeMillis,
 ) {
     fun openEnvironmentDrillDown(
@@ -42,7 +64,7 @@ internal class CacSessionChooserDrillDownController(
                 chooser =
                     current.copy(
                         selectedEnvironment = environmentName,
-                        project = row.repoSlug.ifBlank { current.project },
+                        project = row.repoSlug,
                         justAddedEnvironment = null,
                         step =
                             CacChooserStepUi.EnvironmentDetail(
@@ -108,6 +130,152 @@ internal class CacSessionChooserDrillDownController(
         val detail = currentDetail() ?: return
         loadCheckpoints(scope, detail.environmentName)
     }
+
+    fun onRetryRestore(scope: CoroutineScope) {
+        val chooser = uiState.value.chooser ?: return
+        val detail = chooser.step as? CacChooserStepUi.EnvironmentDetail ?: return
+        val failed = detail.restoreState as? CacRestoreStateUi.Failed ?: return
+        if (uiState.value.access != CacAccessUi.Live || uiState.value.isStarting) return
+        startCheckpointRestore(
+            scope = scope,
+            environment = detail.environmentName,
+            project = chooser.project.trim().takeIf { it.isNotBlank() },
+            checkpointId = failed.checkpointId,
+        )
+    }
+
+    fun startCheckpointRestore(
+        scope: CoroutineScope,
+        environment: String,
+        project: String?,
+        checkpointId: String,
+    ) {
+        updateDetail(environment) { it.copy(restoreState = CacRestoreStateUi.Restoring(checkpointId)) }
+        uiState.update { it.copy(isStarting = true) }
+        restoreHooks.shared.startJob =
+            scope.launch {
+                var chatId: String? = null
+                var sessionIdBefore: String? = null
+                try {
+                    chatId = restoreHooks.chatIdProvider()
+                    sessionIdBefore = restoreHooks.bindingProvider(chatId).sessionIdOrNull()
+                    restoreHooks.startCacSessionUseCase(
+                        chatId = chatId,
+                        request =
+                            CacCreateSessionRequest(
+                                environment = environment,
+                                project = project,
+                                checkpointId = checkpointId,
+                            ),
+                    )
+                    uiState.update { it.copy(chooser = null) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    handleRestoreFailure(error, checkpointId, chatId, sessionIdBefore)
+                } finally {
+                    uiState.update { it.copy(isStarting = false) }
+                }
+            }
+    }
+
+    private suspend fun handleRestoreFailure(
+        error: Exception,
+        checkpointId: String,
+        chatId: String?,
+        sessionIdBefore: String?,
+    ) {
+        when (error) {
+            is CacRemoteException.CheckpointExpired -> {
+                recordRestoreRemoteFailure(error)
+                setRestoreFailed(
+                    checkpointId = checkpointId,
+                    errorCode = "checkpoint_expired",
+                    detailMessage = error.detail ?: error.message ?: "Checkpoint expired",
+                )
+            }
+            is CacRemoteException.CheckpointRestoreFailed -> {
+                recordRestoreRemoteFailure(error)
+                setRestoreFailed(
+                    checkpointId = checkpointId,
+                    errorCode = "checkpoint_restore_failed",
+                    detailMessage = error.detail ?: error.message ?: "Checkpoint restore failed",
+                )
+            }
+            is CacRemoteException -> {
+                recordRestoreRemoteFailure(error)
+                closeOrRestoreFailed(checkpointId, chatId, sessionIdBefore, cacRemoteExceptionCopy(error))
+            }
+            else -> {
+                restoreHooks.errorHandler.handleChatExceptionalFailure(
+                    operationName = ChatOperationNames.CAC_SESSION_START,
+                    cause = error,
+                    devMessage = RESTORE_DEV_MESSAGE,
+                )
+                closeOrRestoreFailed(checkpointId, chatId, sessionIdBefore, error.message ?: "Restore failed")
+            }
+        }
+    }
+
+    private suspend fun closeOrRestoreFailed(
+        checkpointId: String,
+        chatId: String?,
+        sessionIdBefore: String?,
+        failureDetail: String,
+    ) {
+        if (persistedNewBinding(chatId, sessionIdBefore)) {
+            uiState.update { it.copy(chooser = null) }
+        } else {
+            setRestoreFailed(
+                checkpointId = checkpointId,
+                errorCode = "checkpoint_restore_failed",
+                detailMessage = failureDetail,
+            )
+        }
+    }
+
+    private fun setRestoreFailed(
+        checkpointId: String,
+        errorCode: String,
+        detailMessage: String,
+    ) {
+        val current = currentDetail() ?: return
+        updateDetail(current.environmentName) {
+            it.copy(
+                restoreState =
+                    CacRestoreStateUi.Failed(
+                        checkpointId = checkpointId,
+                        errorCode = errorCode,
+                        detail = detailMessage,
+                    ),
+            )
+        }
+    }
+
+    private fun recordRestoreRemoteFailure(error: CacRemoteException) {
+        restoreHooks.errorHandler.handleChatFailure(
+            operationName = ChatOperationNames.CAC_SESSION_START,
+            userMessage = cacRemoteExceptionCopy(error),
+            cause = error,
+            devMessage = RESTORE_DEV_MESSAGE,
+        )
+    }
+
+    /**
+     * True only when this restore attempt persisted a new binding for the
+     * chat: the stored session changed from the pre-attempt snapshot, so a
+     * pre-existing unrelated binding never counts as this attempt's create.
+     */
+    private suspend fun persistedNewBinding(
+        chatId: String?,
+        sessionIdBefore: String?,
+    ): Boolean {
+        if (chatId == null) return false
+        val currentSessionId = restoreHooks.bindingProvider(chatId).sessionIdOrNull()
+        return currentSessionId != null && currentSessionId != sessionIdBefore
+    }
+
+    private fun CacChatBinding?.sessionIdOrNull(): String? = this?.sessionId
 
     fun loadBranches(
         scope: CoroutineScope,
@@ -199,5 +367,9 @@ internal class CacSessionChooserDrillDownController(
             if (detail.environmentName != environmentName) return@update state
             state.copy(chooser = chooser.copy(step = transform(detail)))
         }
+    }
+
+    private companion object {
+        const val RESTORE_DEV_MESSAGE = "Failed to restore CAC session from checkpoint"
     }
 }

@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.application.port.cac.CacSessionPort
+import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
@@ -28,7 +29,7 @@ class ListCacSessionCheckpointsUseCase
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
+            } catch (error: CacRemoteException) {
                 Result.failure(error)
             }
     }

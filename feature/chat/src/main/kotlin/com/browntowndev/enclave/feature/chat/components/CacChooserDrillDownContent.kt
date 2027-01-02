@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -33,6 +36,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.browntowndev.enclave.core.ui.component.enclave.EnclaveBadge
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSearchField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
@@ -90,9 +94,17 @@ internal fun ChooserEnvironmentDrillDownStep(args: ChooserDrillDownStepArgs) {
             when {
                 isRestoring -> DrillDownRestoringState()
                 !hasRepo || args.detail.mode == CacChooserModeUi.FRESH ->
-                    DrillDownFreshCard(environment, hasRepo, args.detail.branchesState)
+                    DrillDownFreshCard(
+                        environment = environment,
+                        hasRepo = hasRepo,
+                        branchesState = args.detail.branchesState,
+                    )
                 args.detail.mode == CacChooserModeUi.BRANCH ->
-                    DrillDownBranchContent(args.detail, args.onSearchQueryChange, args.actions)
+                    DrillDownBranchContent(
+                        detail = args.detail,
+                        onSearchQueryChange = args.onSearchQueryChange,
+                        actions = args.actions,
+                    )
                 else ->
                     DrillDownResumeContent(args.detail, args.actions)
             }
@@ -302,6 +314,43 @@ private fun DrillDownBranchContent(
     }
 }
 
+/** Shared selectable-card chrome for drill-down branch and checkpoint rows (ENC-1494). */
+@Composable
+internal fun DrillDownSelectableRow(
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = EnclaveThemeAccessor.colors
+    val shape = EnclaveThemeAccessor.shapes.panel
+    val effectiveSelected = selected && enabled
+    val bg = if (effectiveSelected) colors.accent.copy(alpha = 0.12f) else colors.surfaceRaised
+    val borderColor = if (effectiveSelected) colors.accent else colors.borderSubtle
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .alpha(if (enabled) 1f else 0.6f)
+                .clip(shape)
+                .background(bg, shape)
+                .border(1.dp, borderColor, shape)
+                .clickable(enabled = enabled, role = Role.RadioButton, onClick = onClick)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = effectiveSelected, enabled = enabled, onClick = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = verticalArrangement,
+            content = content,
+        )
+    }
+}
+
 @Composable
 private fun DrillDownBranchRow(
     branch: CacBranchRowUi,
@@ -309,48 +358,34 @@ private fun DrillDownBranchRow(
     onClick: () -> Unit,
 ) {
     val colors = EnclaveThemeAccessor.colors
-    val shape = EnclaveThemeAccessor.shapes.panel
-    val bg = if (selected) colors.accent.copy(alpha = 0.12f) else colors.surfaceRaised
-    val border = if (selected) colors.accent else colors.borderSubtle
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clip(shape)
-                .background(bg, shape)
-                .border(1.dp, border, shape)
-                .clickable(role = Role.RadioButton, onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = branch.name,
-                    style = EnclaveThemeAccessor.spec.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (branch.isDefault) {
-                    DrillDownBadge(
-                        text = stringResource(R.string.cac_chooser_branch_default),
-                        tint = colors.accent,
-                    )
-                }
-            }
-            if (branch.shortSha.isNotBlank()) {
-                Text(
-                    text = branch.shortSha,
-                    style = EnclaveThemeAccessor.spec.typography.bodySmall,
-                    color = colors.textMuted,
+    DrillDownSelectableRow(selected = selected, onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = branch.name,
+                style = EnclaveThemeAccessor.spec.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (branch.isDefault) {
+                EnclaveBadge(
+                    label = stringResource(R.string.cac_chooser_branch_default),
+                    containerColor = colors.accent.copy(alpha = 0.14f),
+                    contentColor = colors.accent,
+                    shape = EnclaveThemeAccessor.shapes.pillShape,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                     maxLines = 1,
                 )
             }
+        }
+        if (branch.shortSha.isNotBlank()) {
+            Text(
+                text = branch.shortSha,
+                style = EnclaveThemeAccessor.spec.typography.bodySmall,
+                color = colors.textMuted,
+                maxLines = 1,
+            )
         }
     }
 }

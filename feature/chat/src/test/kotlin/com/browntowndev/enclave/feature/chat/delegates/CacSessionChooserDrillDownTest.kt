@@ -8,7 +8,9 @@ import com.browntowndev.enclave.feature.chat.CacBranchesLoadStateUi
 import com.browntowndev.enclave.feature.chat.CacCheckpointsLoadStateUi
 import com.browntowndev.enclave.feature.chat.CacChooserModeUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
+import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
 import com.browntowndev.enclave.feature.chat.CacRestoreStateUi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -191,6 +193,13 @@ class CacSessionChooserDrillDownTest {
             assertEquals("Checkpoint expired on Jan 1", failed.detail)
             assertEquals(listOf("createAndBind:chat-1"), lifecyclePort.calls.filter { it.startsWith("createAndBind:") })
             assertEquals("cp-exp", lifecyclePort.lastCheckpointId)
+            assertNull(lifecyclePort.binding("chat-1"))
+            assertEquals(listOf("chat.cac.session.start"), fixture.errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), fixture.errorHandler.handledClassifications)
+            assertEquals(
+                "Failed to restore CAC session from checkpoint",
+                fixture.errorHandler.handledRequests.single().devMessage,
+            )
 
             lifecyclePort.createAndBindFailure = null
             coordinator.onRetryRestore(backgroundScope)
@@ -233,4 +242,190 @@ class CacSessionChooserDrillDownTest {
             assertEquals(CacRestoreStateUi.Idle, detail.restoreState)
             assertEquals(CacChooserModeUi.RESUME, detail.mode)
         }
+
+    @Test
+    fun `late restore failure after binding persisted closes chooser without retry state and records outcome`() =
+        runTest {
+            seedEnclaveWithCheckpoint()
+            lifecyclePort.createAndBindLateFailure = CacRemoteException.Unreachable()
+
+            openEnclaveDetail()
+            coordinator.onChooserModeSelected(CacChooserModeUi.RESUME)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+
+            assertNull(coordinator.uiState.value.chooser)
+            assertNotNull(lifecyclePort.binding("chat-1"))
+            assertEquals(1, lifecyclePort.calls.count { it.startsWith("createAndBind:") })
+            assertEquals(listOf("chat.cac.session.start"), fixture.errorHandler.handledOperationNames)
+            assertEquals(listOf(FailureClassification.EXPECTED), fixture.errorHandler.handledClassifications)
+            assertEquals(
+                "Failed to restore CAC session from checkpoint",
+                fixture.errorHandler.handledRequests.single().devMessage,
+            )
+            assertTrue(fixture.errorHandler.handledThrowables.single() is CacRemoteException.Unreachable)
+        }
+
+    @Test
+    fun `non-checkpoint remote restore failure before binding keeps failed retry state and records outcome`() =
+        runTest {
+            seedEnclaveWithCheckpoint()
+            lifecyclePort.createAndBindFailure = CacRemoteException.Unreachable()
+
+            openEnclaveDetail()
+            coordinator.onChooserModeSelected(CacChooserModeUi.RESUME)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+
+            val detail = coordinator.uiState.value.chooser?.step as CacChooserStepUi.EnvironmentDetail
+            val failed = detail.restoreState as CacRestoreStateUi.Failed
+            assertEquals("cp-1", failed.checkpointId)
+            assertEquals("checkpoint_restore_failed", failed.errorCode)
+            assertNull(lifecyclePort.binding("chat-1"))
+            assertEquals(listOf(FailureClassification.EXPECTED), fixture.errorHandler.handledClassifications)
+        }
+
+    @Test
+    fun `generic restore failure before binding keeps failed state and records exceptional outcome`() =
+        runTest {
+            seedEnclaveWithCheckpoint()
+            lifecyclePort.createAndBindGenericFailure = IllegalStateException("boom")
+
+            openEnclaveDetail()
+            coordinator.onChooserModeSelected(CacChooserModeUi.RESUME)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+
+            val detail = coordinator.uiState.value.chooser?.step as CacChooserStepUi.EnvironmentDetail
+            val failed = detail.restoreState as CacRestoreStateUi.Failed
+            assertEquals("cp-1", failed.checkpointId)
+            assertEquals("boom", failed.detail)
+            assertNull(lifecyclePort.binding("chat-1"))
+            assertEquals(listOf(FailureClassification.EXCEPTIONAL), fixture.errorHandler.handledClassifications)
+            assertEquals(
+                "Failed to restore CAC session from checkpoint",
+                fixture.errorHandler.handledRequests.single().devMessage,
+            )
+        }
+
+    @Test
+    fun `dismiss during restoring leaves chooser intact and success still closes it`() =
+        runTest {
+            seedEnclaveWithCheckpoint()
+
+            openEnclaveDetail()
+            coordinator.onChooserModeSelected(CacChooserModeUi.RESUME)
+            coordinator.requestStart(backgroundScope)
+
+            val restoring = coordinator.uiState.value.chooser?.step as CacChooserStepUi.EnvironmentDetail
+            assertTrue(restoring.restoreState is CacRestoreStateUi.Restoring)
+
+            coordinator.dismissChooser()
+            val afterDismiss = coordinator.uiState.value.chooser?.step as CacChooserStepUi.EnvironmentDetail
+            assertTrue(afterDismiss.restoreState is CacRestoreStateUi.Restoring)
+
+            runCurrent()
+            assertNull(coordinator.uiState.value.chooser)
+        }
+
+    @Test
+    fun `dismiss after restore failure settles clears the chooser`() =
+        runTest {
+            seedEnclaveWithCheckpoint()
+            lifecyclePort.createAndBindFailure =
+                CacRemoteException.CheckpointExpired(checkpointId = "cp-1", detail = "Checkpoint expired")
+
+            openEnclaveDetail()
+            coordinator.onChooserModeSelected(CacChooserModeUi.RESUME)
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+
+            coordinator.dismissChooser()
+            assertNull(coordinator.uiState.value.chooser)
+        }
+
+    @Test
+    fun `no-repo drill-down after repo drill-down starts with no project`() =
+        runTest {
+            sessionPort.environments =
+                listOf(
+                    fixture.env("enclave", repoSlug = "shippopotamuslabs/enclave"),
+                    fixture.env("default", repoSlug = ""),
+                )
+            coordinator.start(backgroundScope, fixture.chatIdFlow, fixture.settingsFlow)
+            runCurrent()
+            coordinator.openChooser(backgroundScope)
+            runCurrent()
+
+            coordinator.onEnvironmentDrillDown(backgroundScope, "enclave")
+            runCurrent()
+            assertEquals("shippopotamuslabs/enclave", coordinator.uiState.value.chooser?.project)
+
+            coordinator.onDrillDownBack()
+            coordinator.onEnvironmentDrillDown(backgroundScope, "default")
+            runCurrent()
+
+            val chooser = coordinator.uiState.value.chooser!!
+            assertEquals("", chooser.project)
+            assertEquals("default", (chooser.step as CacChooserStepUi.EnvironmentDetail).environmentName)
+
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+            assertEquals("default", lifecyclePort.lastCreateRequest?.environment)
+            assertNull(lifecyclePort.lastCreateRequest?.project)
+        }
+
+    @Test
+    fun `restore after environment reload uses drill-down environment not reloaded selection`() =
+        runTest {
+            seedEnclaveWithCheckpoint()
+
+            openEnclaveDetail()
+            coordinator.onChooserModeSelected(CacChooserModeUi.RESUME)
+
+            sessionPort.environments = listOf(fixture.env("other", repoSlug = "octocat/other"))
+            coordinator.refreshChooser(backgroundScope, reloadEnvironments = true)
+            runCurrent()
+            assertEquals("other", coordinator.uiState.value.chooser?.selectedEnvironment)
+
+            coordinator.requestStart(backgroundScope)
+            runCurrent()
+
+            assertEquals("enclave", lifecyclePort.lastCreateRequest?.environment)
+            assertEquals("cp-1", lifecyclePort.lastCreateRequest?.checkpointId)
+            assertNull(coordinator.uiState.value.chooser)
+        }
+
+    private val mainBranchList =
+        CacEnvironmentBranchList(
+            environment = "enclave",
+            repo = "shippopotamuslabs/enclave",
+            defaultBranch = "main",
+            branches = listOf(CacBranchSummary(name = "main", sha = "aaaaaaa")),
+        )
+
+    private fun checkpoint(checkpointId: String) =
+        CacSessionCheckpoint(
+            checkpointId = checkpointId,
+            environment = "enclave",
+            branch = "main",
+            title = "Work",
+            takenAt = "2027-01-02T05:00:00Z",
+            expiresAt = "2099-02-01T05:00:00Z",
+        )
+
+    private fun TestScope.seedEnclaveWithCheckpoint(checkpointId: String = "cp-1") {
+        sessionPort.environments = listOf(fixture.env("enclave", repoSlug = "shippopotamuslabs/enclave"))
+        environmentPort.branchesByEnvironment["enclave"] = mainBranchList
+        sessionPort.checkpoints = listOf(checkpoint(checkpointId))
+    }
+
+    private fun TestScope.openEnclaveDetail() {
+        coordinator.start(backgroundScope, fixture.chatIdFlow, fixture.settingsFlow)
+        runCurrent()
+        coordinator.openChooser(backgroundScope)
+        runCurrent()
+        coordinator.onEnvironmentDrillDown(backgroundScope, "enclave")
+        runCurrent()
+    }
 }

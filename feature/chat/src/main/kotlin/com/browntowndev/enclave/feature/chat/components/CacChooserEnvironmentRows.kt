@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.chat.components
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.cac.CacEnvironmentReviewStatusUi
@@ -51,6 +53,30 @@ internal fun ChooserSectionHeader(text: String) {
     )
 }
 
+/** Shared weighted label + Retry row for chooser load failures (ENC-1494). */
+@Composable
+internal fun LabelRetryRow(
+    label: String,
+    onRetry: () -> Unit,
+    textStyle: TextStyle,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = textStyle,
+            color = EnclaveThemeAccessor.colors.textMuted,
+            modifier = Modifier.weight(1f),
+        )
+        EnclaveTextButton(
+            text = stringResource(R.string.cac_chooser_retry),
+            onClick = onRetry,
+        )
+    }
+}
+
 @Composable
 internal fun ChooserExistingLoadFailureRow(
     envLoadFailed: Boolean,
@@ -61,25 +87,18 @@ internal fun ChooserExistingLoadFailureRow(
     // row into environments; render filteredEnvironments directly and put
     // the failure by the section label.
     if (!envLoadFailed) return
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text =
-                stringResource(
-                    if (hasEnvironments) {
-                        R.string.cac_chooser_env_load_failed
-                    } else {
-                        R.string.cac_chooser_env_load_failed_short
-                    },
-                ),
-            style = EnclaveThemeAccessor.spec.typography.bodySmall,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.weight(1f),
-        )
-        EnclaveTextButton(
-            text = stringResource(R.string.cac_chooser_retry),
-            onClick = onRetryEnvironmentsLoad,
-        )
-    }
+    LabelRetryRow(
+        label =
+            stringResource(
+                if (hasEnvironments) {
+                    R.string.cac_chooser_env_load_failed
+                } else {
+                    R.string.cac_chooser_env_load_failed_short
+                },
+            ),
+        onRetry = onRetryEnvironmentsLoad,
+        textStyle = EnclaveThemeAccessor.spec.typography.bodySmall,
+    )
 }
 
 @Composable

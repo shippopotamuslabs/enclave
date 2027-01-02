@@ -49,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -133,6 +134,16 @@ class CacSessionCoordinator
                 jobs = chooserJobs,
                 listCacEnvironmentBranchesUseCase = listCacEnvironmentBranchesUseCase,
                 listCacSessionCheckpointsUseCase = listCacSessionCheckpointsUseCase,
+                restoreHooks =
+                    CacSessionDrillDownRestoreHooks(
+                        shared = shared,
+                        startCacSessionUseCase = startCacSessionUseCase,
+                        errorHandler = errorHandler,
+                        chatIdProvider = {
+                            chatIdState?.value ?: activeChatIdOwner.ensurePersistedChatId().value
+                        },
+                        bindingProvider = { chatId -> observeCacBindingUseCase(chatId).first() },
+                    ),
             )
         private val accessObserver =
             CacSessionAccessObserver(
@@ -315,18 +326,7 @@ class CacSessionCoordinator
 
         fun onRetryCheckpointsLoad(scope: CoroutineScope) = drillDownController.retryCheckpointsLoad(scope)
 
-        fun onRetryRestore(scope: CoroutineScope) {
-            val chooser = _uiState.value.chooser ?: return
-            val detail = chooser.step as? CacChooserStepUi.EnvironmentDetail ?: return
-            val failed = detail.restoreState as? CacRestoreStateUi.Failed ?: return
-            if (_uiState.value.access != CacAccessUi.Live || _uiState.value.isStarting) return
-            startCheckpointRestore(
-                scope = scope,
-                environment = chooser.selectedEnvironment,
-                project = chooser.project.trim().takeIf { it.isNotBlank() },
-                checkpointId = failed.checkpointId,
-            )
-        }
+        fun onRetryRestore(scope: CoroutineScope) = drillDownController.onRetryRestore(scope)
 
         /** Enters the repo-picker step (ENC-1130); a no-op while GitHub is hidden. */
         fun onFromGitHubClicked() {
@@ -361,6 +361,8 @@ class CacSessionCoordinator
 
 
         fun dismissChooser() {
+            val detail = _uiState.value.chooser?.step as? CacChooserStepUi.EnvironmentDetail
+            if (detail?.restoreState is CacRestoreStateUi.Restoring) return
             chooserJobs.cancelChooserJobs()
             _uiState.update { it.copy(chooser = null) }
         }
@@ -368,14 +370,21 @@ class CacSessionCoordinator
         fun requestStart(scope: CoroutineScope) {
             val chooser = _uiState.value.chooser ?: return
             if (!chooser.canStart || _uiState.value.access != CacAccessUi.Live || _uiState.value.isStarting) return
-            val environment = chooser.selectedEnvironment
-            val project = chooser.project.trim().takeIf { it.isNotBlank() }
             val detail = chooser.step as? CacChooserStepUi.EnvironmentDetail
+            val environment = detail?.environmentName ?: chooser.selectedEnvironment
+            val project = chooser.project.trim().takeIf { it.isNotBlank() }
             if (detail != null && detail.mode == CacChooserModeUi.RESUME) {
-                detail.selectedCheckpointId?.let { startCheckpointRestore(scope, environment, project, it) }
+                detail.selectedCheckpointId?.let {
+                    drillDownController.startCheckpointRestore(scope, environment, project, it)
+                }
                 return
             }
-            launchSessionStart(scope, environment, project, detail?.takeIf { it.mode == CacChooserModeUi.BRANCH }?.selectedBranch)
+            launchSessionStart(
+                scope,
+                environment,
+                project,
+                detail?.takeIf { it.mode == CacChooserModeUi.BRANCH }?.selectedBranch,
+            )
         }
 
         private fun launchSessionStart(
@@ -417,84 +426,6 @@ class CacSessionCoordinator
                         _uiState.update { it.copy(isStarting = false) }
                     }
                 }
-        }
-
-        private fun startCheckpointRestore(
-            scope: CoroutineScope,
-            environment: String,
-            project: String?,
-            checkpointId: String,
-        ) {
-            updateChooser { chooser ->
-                val detail = chooser.step as? CacChooserStepUi.EnvironmentDetail ?: return@updateChooser chooser
-                chooser.copy(step = detail.copy(restoreState = CacRestoreStateUi.Restoring(checkpointId)))
-            }
-            _uiState.update { it.copy(isStarting = true) }
-            shared.startJob =
-                scope.launch {
-                    try {
-                        val chatId = chatIdState?.value ?: activeChatIdOwner.ensurePersistedChatId().value
-                        startCacSessionUseCase(
-                            chatId = chatId,
-                            request =
-                                CacCreateSessionRequest(
-                                    environment = environment,
-                                    project = project,
-                                    checkpointId = checkpointId,
-                                ),
-                        )
-                        _uiState.update { it.copy(chooser = null) }
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: CacRemoteException.CheckpointExpired) {
-                        setRestoreFailed(
-                            checkpointId = checkpointId,
-                            errorCode = "checkpoint_expired",
-                            detail = error.detail ?: error.message ?: "Checkpoint expired",
-                        )
-                    } catch (error: CacRemoteException.CheckpointRestoreFailed) {
-                        setRestoreFailed(
-                            checkpointId = checkpointId,
-                            errorCode = "checkpoint_restore_failed",
-                            detail = error.detail ?: error.message ?: "Checkpoint restore failed",
-                        )
-                    } catch (error: CacRemoteException) {
-                        setRestoreFailed(
-                            checkpointId = checkpointId,
-                            errorCode = "checkpoint_restore_failed",
-                            detail = cacRemoteExceptionCopy(error),
-                        )
-                    } catch (error: Exception) {
-                        setRestoreFailed(
-                            checkpointId = checkpointId,
-                            errorCode = "checkpoint_restore_failed",
-                            detail = error.message ?: "Restore failed",
-                        )
-                    } finally {
-                        _uiState.update { it.copy(isStarting = false) }
-                    }
-                }
-        }
-
-        private fun setRestoreFailed(
-            checkpointId: String,
-            errorCode: String,
-            detail: String,
-        ) {
-            updateChooser { chooser ->
-                val step = chooser.step as? CacChooserStepUi.EnvironmentDetail ?: return@updateChooser chooser
-                chooser.copy(
-                    step =
-                        step.copy(
-                            restoreState =
-                                CacRestoreStateUi.Failed(
-                                    checkpointId = checkpointId,
-                                    errorCode = errorCode,
-                                    detail = detail,
-                                ),
-                        ),
-                )
-            }
         }
 
         /** Dismisses the transient paywall sheet. */

@@ -1,8 +1,6 @@
 package com.browntowndev.enclave.feature.chat.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -11,16 +9,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveGroupDivider
 import com.browntowndev.enclave.core.ui.component.enclave.EnclavePrimaryButton
-import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.feature.chat.CacBranchesLoadStateUi
 import com.browntowndev.enclave.feature.chat.CacCheckpointsLoadStateUi
@@ -50,43 +44,11 @@ internal fun DrillDownErrorRetryRow(
     label: String,
     onRetry: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = EnclaveThemeAccessor.spec.typography.bodyMedium,
-            color = EnclaveThemeAccessor.colors.textMuted,
-            modifier = Modifier.weight(1f),
-        )
-        EnclaveTextButton(
-            text = stringResource(R.string.cac_chooser_retry),
-            onClick = onRetry,
-        )
-    }
-}
-
-@Composable
-internal fun DrillDownBadge(
-    text: String,
-    tint: Color,
-) {
-    val shape = EnclaveThemeAccessor.shapes.pillShape
-    Box(
-        modifier =
-            Modifier
-                .clip(shape)
-                .background(tint.copy(alpha = 0.14f), shape)
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-    ) {
-        Text(
-            text = text,
-            style = EnclaveThemeAccessor.spec.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-            color = tint,
-            maxLines = 1,
-        )
-    }
+    LabelRetryRow(
+        label = label,
+        onRetry = onRetry,
+        textStyle = EnclaveThemeAccessor.spec.typography.bodyMedium,
+    )
 }
 
 @Composable

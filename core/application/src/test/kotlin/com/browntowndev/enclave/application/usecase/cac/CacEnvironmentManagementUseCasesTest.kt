@@ -266,5 +266,16 @@ class CacEnvironmentManagementUseCasesTest {
 
             sessionPort.listSessionCheckpointsFailure = CacRemoteException.Unreachable()
             assertTrue(useCase(environment = "enclave").isFailure)
+
+            // Generic failures propagate instead of becoming Result failures (ENC-1494).
+            sessionPort.listSessionCheckpointsFailure = null
+            sessionPort.listSessionCheckpointsThrowable = IllegalStateException("boom")
+            var propagated: Throwable? = null
+            try {
+                useCase(environment = "enclave")
+            } catch (error: IllegalStateException) {
+                propagated = error
+            }
+            assertEquals("boom", propagated?.message)
         }
 }

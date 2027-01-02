@@ -78,7 +78,13 @@ internal fun CacSessionChooserContent(
         val detailStep = chooser.step as? CacChooserStepUi.EnvironmentDetail
         if (detailStep != null) {
             ChooserEnvironmentDrillDownStep(
-                ChooserDrillDownStepArgs(chooser, detailStep, onSearchQueryChange, onStartClick, drillDownActions),
+                ChooserDrillDownStepArgs(
+                    chooser = chooser,
+                    detail = detailStep,
+                    onSearchQueryChange = onSearchQueryChange,
+                    onStartClick = onStartClick,
+                    actions = drillDownActions,
+                ),
             )
             return@Column
         }

@@ -74,6 +74,9 @@ class FakeCacSessionPort : CacSessionPort {
     var setTodosFailure: CacRemoteException? = null
     var listEnvironmentsFailure: CacRemoteException? = null
     var listSessionCheckpointsFailure: CacRemoteException? = null
+
+    /** Generic failure for checkpoint listing; thrown when no typed failure is set (ENC-1494). */
+    var listSessionCheckpointsThrowable: Throwable? = null
     var lastListCheckpointsEnvironment: String? = null
     var lastListCheckpointsBranch: String? = null
     var lastCreateBranch: String? = null
@@ -344,6 +347,7 @@ class FakeCacSessionPort : CacSessionPort {
         lastListCheckpointsEnvironment = environment
         lastListCheckpointsBranch = branch
         listSessionCheckpointsFailure?.let { throw it }
+        listSessionCheckpointsThrowable?.let { throw it }
         checkpoints.filter { ckpt ->
             (environment.isNullOrBlank() || ckpt.environment == environment) &&
                 (branch.isNullOrBlank() || ckpt.branch == branch)
