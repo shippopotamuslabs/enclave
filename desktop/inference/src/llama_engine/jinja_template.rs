@@ -129,7 +129,9 @@ pub(crate) fn apply_jinja_chat_template(
             // "jinja unavailable" sentinel so [`apply_chat_template_with_fallback`]
             // can keep routing to the legacy path.
             let detail = error_msg.unwrap_or_else(|| "no detail reported".into());
-            Err(InferenceError::Engine(format!("jinja unavailable: {detail}")))
+            Err(InferenceError::Engine(format!(
+                "jinja unavailable: {detail}"
+            )))
         }
     }
 }
@@ -165,10 +167,9 @@ mod tests {
     fn gemma4_map_upper_substring_is_what_we_patch() {
         // Mirrors the official Gemma 4 chat template's array-type branch.
         let official = "type:{{ format_argument(item_value | map('upper') | list) }}";
-        let patched  = official.replace("item_value | map('upper') | list", "item_value");
+        let patched = official.replace("item_value | map('upper') | list", "item_value");
         assert_eq!(
-            patched,
-            "type:{{ format_argument(item_value) }}",
+            patched, "type:{{ format_argument(item_value) }}",
             "if this assertion fails, the Gemma 4 template's map('upper') expression \
              changed shape — update the C++ patcher needle to match"
         );

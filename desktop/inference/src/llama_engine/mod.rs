@@ -31,8 +31,8 @@ mod sampler;
 mod stops;
 
 use enclave_desktop_domain::download::ModelFormat;
-use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::context::params::LlamaContextParams;
+use llama_cpp_2::context::LlamaContext;
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::llama_batch::LlamaBatch;
 use llama_cpp_2::model::params::LlamaModelParams;
@@ -43,7 +43,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::InferenceError;
 use crate::engine::{FinishReason, InferenceEngine, InferenceRequest, InferenceResponse};
 use crate::llama_engine::gpu_diagnostics::{
     log_backend_capabilities, log_context_memory_breakdown, log_model_load_plan,
@@ -54,6 +53,7 @@ use crate::llama_engine::sampler::{build_sampler_chain, is_tool_contract_turn};
 use crate::llama_engine::stops::{
     is_generation_stop_token, split_piece_at_chat_stop, trim_chat_stop_suffixes,
 };
+use crate::InferenceError;
 
 /// The llama.cpp backend is a process-global singleton — initializing it more
 /// than once is an error (but idempotent in practice).
@@ -204,7 +204,11 @@ impl ModelState {
     /// that can drift from the actual cache state.
     fn next_eval_pos(&self) -> i32 {
         let max = self.context.kv_cache_seq_pos_max(0);
-        if max >= 0 { max + 1 } else { 0 }
+        if max >= 0 {
+            max + 1
+        } else {
+            0
+        }
     }
 
     /// Clear all KV state and the history tracking. Port of Android's
@@ -416,8 +420,8 @@ impl InferenceEngine for LlamaEngine {
         if !request.system_prompt.is_empty() {
             messages.push(("system".to_string(), request.system_prompt.clone()));
         }
-        for (role, content) in &request.messages {
-            messages.push((role.clone(), content.clone()));
+        for message in &request.messages {
+            messages.push((message.role.clone(), message.content.clone()));
         }
 
         let enable_thinking = request.reasoning_budget > 0;
@@ -631,6 +635,7 @@ impl InferenceEngine for LlamaEngine {
             text,
             reasoning,
             finish_reason,
+            ..Default::default()
         })
     }
 

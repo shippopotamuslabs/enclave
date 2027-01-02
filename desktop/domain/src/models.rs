@@ -28,6 +28,10 @@ pub struct DesktopSettings {
     pub local_model_path: Option<String>,
     pub api_key: Option<String>,
     pub api_endpoint: Option<String>,
+    /// Vault credential id for the gateway BYOK branch; `None` selects the
+    /// Provided branch (server-side key, no credential sent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub api_credential_id: Option<String>,
     /// The registry id of the model selected in the chat picker, persisted
     /// across restarts. `None` falls back to the Main-slot default.
     ///

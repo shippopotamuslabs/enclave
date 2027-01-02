@@ -3,8 +3,8 @@
 
 use enclave_desktop_domain::download::ModelFormat;
 
-use crate::InferenceError;
 use crate::engine::{FinishReason, InferenceEngine, InferenceRequest, InferenceResponse};
+use crate::InferenceError;
 
 /// A mock engine that echoes the last user message — used for testing the
 /// factory and transport wiring without a real model.
@@ -35,13 +35,14 @@ impl InferenceEngine for MockEngine {
         let last = request
             .messages
             .iter()
-            .rfind(|(role, _)| role == "user")
-            .map(|(_, text)| text.clone())
+            .rfind(|m| m.role == "user")
+            .map(|m| m.content.clone())
             .unwrap_or_default();
         Ok(InferenceResponse {
             text: format!("Mock response to: {last}"),
             reasoning: None,
             finish_reason: FinishReason::Stop,
+            ..Default::default()
         })
     }
 

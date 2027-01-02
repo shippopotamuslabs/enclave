@@ -49,8 +49,18 @@ pluggable transports, selected by model reference — mirroring Android's
 
 - `.gguf` → native llama.cpp engine (`llama_engine/`; optional `gpu` CUDA /
   `gpu-vulkan` features on the app crate).
-- `api://` → cloud HTTP transport (`api_transport.rs`), isolated in this
-  crate; credentials/config never enter domain or presentation.
+- `api://` → gateway transport (`gateway_transport.rs`,
+  `gateway_boundary.rs`, `gateway_sse.rs` in this crate): normalized
+  `EnclaveTurnRequest` turns posted to the deployed `inferenceGateway`
+  function with a Firebase ID token from the injected `GatewayTokenProvider`.
+  A vault credential id selects the BYOK branch; its absence selects the
+  Provided branch (server-side key). Local/self-hosted endpoints
+  (`localhost`, `127.0.0.1`, `::1`, `*.local`) use the direct
+  OpenAI-compatible transport (`api_transport.rs`) instead.
+- Credentials: API keys and tokens never enter domain or presentation. The
+  one exception is `api_credential_id` on `DesktopSettings`: an opaque,
+  non-secret vault credential reference (not key material), kept there so
+  the gateway branch selection survives restarts.
 
 Generation streams back as message updates; blocking engine work stays off
 the Iced UI loop.
