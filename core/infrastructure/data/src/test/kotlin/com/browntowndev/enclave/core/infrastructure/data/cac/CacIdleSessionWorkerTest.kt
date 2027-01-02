@@ -19,6 +19,7 @@ import com.browntowndev.enclave.domain.model.cac.CacSessionState
 import com.browntowndev.enclave.domain.model.cac.CacSessionStatus
 import com.browntowndev.enclave.domain.model.settings.CacConfig
 import com.browntowndev.enclave.domain.model.telemetry.FailureClassification
+import com.browntowndev.enclave.domain.model.telemetry.OperationErrorType
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.util.SystemClock
@@ -134,6 +135,36 @@ class CacIdleSessionWorkerTest {
             assertEquals(ListenableWorker.Result.retry(), result)
             val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
             assertEquals("cac.session.idle.check", outcome.operationName.value)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(false, outcome.isTerminal)
+        }
+
+    @Test
+    fun `doWork retries with the shared cac error type when the check throws a cac failure`() =
+        runTest {
+            seedIdleBinding()
+            settingsPort.settingsFlowFailure = CacRemoteException.NotConfigured
+
+            val result = buildWorker().doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+            assertEquals(OperationErrorType.RESOURCE_NOT_FOUND, outcome.errorType)
+            assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
+            assertEquals(false, outcome.isTerminal)
+        }
+
+    @Test
+    fun `doWork retries with http 5xx when the daemon reports an error`() =
+        runTest {
+            seedIdleBinding()
+            settingsPort.settingsFlowFailure = CacRemoteException.DaemonError("boom")
+
+            val result = buildWorker().doWork()
+
+            assertEquals(ListenableWorker.Result.retry(), result)
+            val outcome = telemetry.emittedEvents.filterIsInstance<OperationOutcome>().single()
+            assertEquals(OperationErrorType.HTTP_5XX, outcome.errorType)
             assertEquals(FailureClassification.EXPECTED, outcome.effectiveFailureClass)
             assertEquals(false, outcome.isTerminal)
         }

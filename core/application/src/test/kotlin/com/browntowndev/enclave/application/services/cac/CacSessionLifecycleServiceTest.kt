@@ -675,7 +675,7 @@ class CacSessionLifecycleServiceTest {
                     com.browntowndev.enclave.domain.model.cac.CacRemoteException.NotMcpEndpoint to
                         com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.VALIDATION_FAILED,
                     com.browntowndev.enclave.domain.model.cac.CacRemoteException.NotConfigured to
-                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.VALIDATION_FAILED,
+                        com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.RESOURCE_NOT_FOUND,
                     IllegalStateException("unexpected") to
                         com.browntowndev.enclave.domain.model.telemetry.OperationErrorType.UNKNOWN,
                 )

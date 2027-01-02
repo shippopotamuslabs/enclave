@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.data.repository
 
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+import com.browntowndev.enclave.application.telemetry.cacFailureErrorType
 import com.browntowndev.enclave.application.telemetry.catalogFailureErrorType
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.cac.CacToolErrorCode
@@ -26,7 +27,7 @@ internal fun toolExceptionErrorType(error: Throwable): OperationErrorType =
         is ProvidedSearchProxyException -> providedSearchProxyErrorType(error.code)
         is UpstreamProviderException ->
             typedSignalOperationErrorType(error) ?: OperationErrorType.NETWORK_OFFLINE
-        is CacRemoteException -> cacRemoteErrorType(error)
+        is CacRemoteException -> cacFailureErrorType(error)
         is IllegalArgumentException -> OperationErrorType.VALIDATION_FAILED
         is SecurityException -> OperationErrorType.AUTH_UNAUTHENTICATED
         is FileNotFoundException, is NoSuchElementException -> OperationErrorType.RESOURCE_NOT_FOUND
@@ -164,19 +165,6 @@ private fun cacSoftFailureErrorType(code: CacToolErrorCode): OperationErrorType 
         -> OperationErrorType.VALIDATION_FAILED
         CacToolErrorCode.CODING_DAEMON_ERROR, CacToolErrorCode.CODING_SESSION_PROVISIONING ->
             OperationErrorType.HTTP_5XX
-    }
-
-private fun cacRemoteErrorType(cause: CacRemoteException): OperationErrorType =
-    when (cause) {
-        is CacRemoteException.Unauthorized -> OperationErrorType.AUTH_UNAUTHENTICATED
-        is CacRemoteException.NotConfigured, is CacRemoteException.SessionGone ->
-            OperationErrorType.RESOURCE_NOT_FOUND
-        is CacRemoteException.InvalidUrl -> OperationErrorType.VALIDATION_FAILED
-        is CacRemoteException.Unreachable -> OperationErrorType.NETWORK_OFFLINE
-        is CacRemoteException.TransportIo ->
-            typedSignalOperationErrorType(cause.cause) ?: OperationErrorType.HTTP_5XX
-        is CacRemoteException.NotMcpEndpoint -> OperationErrorType.HTTP_4XX
-        is CacRemoteException.DaemonError -> OperationErrorType.HTTP_5XX
     }
 
 private fun providedInferenceErrorType(cause: ProvidedInferenceException): OperationErrorType =

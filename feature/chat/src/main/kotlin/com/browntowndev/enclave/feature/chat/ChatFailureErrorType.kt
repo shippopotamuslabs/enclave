@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.feature.chat
 
 import com.browntowndev.enclave.application.port.repository.ApiModelCatalogException
+import com.browntowndev.enclave.application.telemetry.cacFailureErrorType
 import com.browntowndev.enclave.application.usecase.share.ShareFailureException
 import com.browntowndev.enclave.application.usecase.share.ShareFailureKind
 import com.browntowndev.enclave.core.ui.cac.GITHUB_CONNECT_FAILED_COPY
@@ -26,23 +27,10 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 internal fun chatFailureErrorType(cause: Throwable): OperationErrorType =
     when (cause) {
         is ApiModelCatalogException, is ProvidedInferenceException -> discoveryFailureErrorType(cause)
-        is CacRemoteException -> cacRemoteErrorType(cause)
+        is CacRemoteException -> cacFailureErrorType(cause)
         is ShareFailureException -> shareFailureErrorType(cause)
         is ActiveModelConfigurationDecryptException -> OperationErrorType.AUTH_UNAUTHENTICATED
         else -> localSignalFailureErrorType(cause)
-    }
-
-private fun cacRemoteErrorType(cause: CacRemoteException): OperationErrorType =
-    when (cause) {
-        is CacRemoteException.Unauthorized -> OperationErrorType.AUTH_UNAUTHENTICATED
-        is CacRemoteException.NotConfigured, is CacRemoteException.SessionGone ->
-            OperationErrorType.RESOURCE_NOT_FOUND
-        is CacRemoteException.InvalidUrl -> OperationErrorType.VALIDATION_FAILED
-        is CacRemoteException.Unreachable -> OperationErrorType.NETWORK_OFFLINE
-        is CacRemoteException.TransportIo ->
-            typedSignalOperationErrorType(cause.cause) ?: OperationErrorType.HTTP_5XX
-        is CacRemoteException.NotMcpEndpoint -> OperationErrorType.HTTP_4XX
-        is CacRemoteException.DaemonError -> OperationErrorType.HTTP_5XX
     }
 
 private fun shareFailureErrorType(cause: ShareFailureException): OperationErrorType =
