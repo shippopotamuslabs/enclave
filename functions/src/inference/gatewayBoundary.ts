@@ -1,10 +1,3 @@
-/**
- * ENC-1498: gateway boundary contract for the versioned `inferenceGateway`
- * HTTP function. The boundary DTO is what the client sends; the server turn
- * models are the only shapes provider adapters (ENC-1500) consume. Mappers
- * between the two are pure and normalize `stream` (default false) and empty
- * `tools` (omitted on the way back).
- */
 import { isValidCredentialId } from './credentialId';
 import type { InferenceProxyErrorCode } from './inferenceProxyContract';
 import { MAX_PROVIDER_SLUGS, sanitizeProviderSlugList } from './providerRouting';
@@ -12,8 +5,6 @@ import { MAX_PROVIDER_SLUGS, sanitizeProviderSlugList } from './providerRouting'
 export const INFERENCE_GATEWAY_FUNCTION_NAME = 'inferenceGateway';
 
 export type GatewayErrorCode = InferenceProxyErrorCode;
-
-// --- Boundary DTO (client-facing wire shape) ---
 
 export type EnclaveTurnRole = 'user' | 'assistant' | 'system' | 'tool';
 
@@ -81,10 +72,6 @@ export interface EnclaveTurnRequest {
     stream: boolean;
 }
 
-// --- Internal server turn models (adapter-facing; ENC-1500 consumes only these) ---
-// Sub-shapes alias the boundary types; only ServerTurnRequest differs
-// (tools always present, sampling grouped).
-
 export type ServerTurnRole = EnclaveTurnRole;
 export type ServerTurnContentPart = EnclaveTurnContentPart;
 export type ServerTurnToolCall = EnclaveTurnToolCall;
@@ -119,8 +106,6 @@ export interface ServerTurnRequest {
     stream: boolean;
 }
 
-// --- Normalized stream events ---
-
 export const ENCLAVE_FINISH_REASONS = ['stop', 'tool_use', 'max_tokens', 'other'] as const;
 export type EnclaveFinishReason = (typeof ENCLAVE_FINISH_REASONS)[number];
 
@@ -153,7 +138,6 @@ export type ServerTurnUsage = EnclaveTurnUsage;
 
 export type ServerTurnStreamEvent = EnclaveTurnStreamEvent;
 
-/** Provider adapter seam for ENC-1500: internal models in, internal events out. */
 export interface GatewayProviderAdapter {
     readonly id: string;
     streamTurn(
@@ -161,8 +145,6 @@ export interface GatewayProviderAdapter {
         signal?: AbortSignal,
     ): AsyncIterable<ServerTurnStreamEvent>;
 }
-
-// --- Boundary validation ---
 
 export class InvalidEnclaveTurnRequestError extends Error {
     readonly code: 'invalid_request' = 'invalid_request';
@@ -599,8 +581,6 @@ function parseOrThrow(value: unknown): EnclaveTurnRequest {
     return request;
 }
 
-// --- Boundary <-> internal mappers (pure; deep copies, no aliasing) ---
-
 function cloneMessage(message: EnclaveTurnMessage): EnclaveTurnMessage {
     const out: EnclaveTurnMessage = { ...message };
     if (message.parts !== undefined) {
@@ -756,8 +736,6 @@ export function toEnclaveTurnStreamEvent(
             return { ...event };
     }
 }
-
-// --- SSE serialization ---
 
 export function serializeEnclaveTurnStreamEvent(event: EnclaveTurnStreamEvent): string {
     return `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;

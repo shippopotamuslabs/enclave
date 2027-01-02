@@ -150,7 +150,6 @@ describe('gatewayBoundary (ENC-1498)', () => {
                 toolChoice: 'required',
                 tools: [{ name: 'web_search', parameters: {} }],
             });
-            // parts:[] alongside a real body stays valid.
             expectValid({
                 ...minimalBody(),
                 messages: [{ role: 'user', content: 'hi', parts: [] }],
