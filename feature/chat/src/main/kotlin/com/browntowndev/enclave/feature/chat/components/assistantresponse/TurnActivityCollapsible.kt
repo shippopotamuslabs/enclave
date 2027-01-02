@@ -485,7 +485,19 @@ private fun rememberStreamingThoughtElapsed(
     // gap, so the tick bases on the indicator start instead.
     val startMs = streamingEntry?.thinkingStartTimeMs ?: fallbackStartMs
     val tickerKey: Any = streamingEntry?.ordinal ?: "indicator"
-    var elapsedSeconds by remember(tickerKey, startMs) { mutableIntStateOf(0) }
+    // Seed from the start synchronously (ENC-1484): the effect below only
+    // runs after composition, so a zero seed rendered "Thinking 0s" for
+    // the first frame of every new ticker key — a new thought segment,
+    // or the switch to the phase-live indicator start in a gap.
+    var elapsedSeconds by remember(tickerKey, startMs) {
+        mutableIntStateOf(
+            if (startMs != null && startMs > 0L && !isPreview) {
+                ((System.currentTimeMillis() - startMs) / 1000).toInt().coerceAtLeast(0)
+            } else {
+                0
+            },
+        )
+    }
     if (startMs != null && startMs > 0L && !isPreview) {
         LaunchedEffect(tickerKey, startMs) {
             while (true) {

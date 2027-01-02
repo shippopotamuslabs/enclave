@@ -305,7 +305,8 @@ class TurnActivityAggregationTest {
         val summary = aggregateTurnActivity(listOf(thought(ordinal = 0, isStreaming = true)))!!
         val entry = activeTurnActivityEntry(summary)
 
-        assertEquals("Thinking 0s", liveTurnActivityHeaderLabel(entry, elapsedSeconds = 0))
+        // ENC-1484: zero elapsed (ticker not yet landed) reads bare, never "0s".
+        assertEquals("Thinking", liveTurnActivityHeaderLabel(entry, elapsedSeconds = 0))
         assertEquals("Thinking 1m 5s", liveTurnActivityHeaderLabel(entry, elapsedSeconds = 65))
     }
 
@@ -335,6 +336,60 @@ class TurnActivityAggregationTest {
             "Calling 3 tools",
             liveTurnActivityHeaderLabel(activeTurnActivityEntry(threeCalls), elapsedSeconds = 0),
         )
+    }
+
+    // ENC-1484 Bug 1: a streaming thought sub-row uses live grammar; a
+    // finished thought sub-row keeps "Thought for".
+    @Test
+    fun streaming_thought_sub_row_uses_live_grammar_finished_keeps_thought_for() {
+        val streaming = streamingThoughtEntryLabel(elapsedSeconds = 12)
+        assertEquals("Thinking", streaming.lead)
+        assertEquals("12s", streaming.emphasis)
+
+        val atZero = streamingThoughtEntryLabel(elapsedSeconds = 0)
+        assertEquals("Thinking", atZero.lead)
+        assertEquals("", atZero.emphasis)
+
+        val finishedSummary =
+            aggregateTurnActivity(listOf(thought(ordinal = 0, durationSeconds = 12L)))!!
+        val finished = thoughtEntryLabel(finishedSummary.entries.single() as TurnActivityEntry.Thought)
+        assertEquals("Thought for", finished.lead)
+        assertEquals("12s", finished.emphasis)
+    }
+
+    // ENC-1484 Bug 2 transition cells: sealed thought, wave not yet
+    // running — no active entry, so the phase-live label carries the
+    // indicator elapsed; at zero it stays bare and never prints "0s".
+    // Sealed thought with a running wave reads "Calling …" at any elapsed.
+    @Test
+    fun thought_to_tool_transition_cells_never_show_zero_elapsed() {
+        val sealedPlusPendingWave =
+            aggregateTurnActivity(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 10L),
+                    wave(ordinal = 1, card("a"), card("b")),
+                ),
+            )!!
+        val pendingEntry = activeTurnActivityEntry(sealedPlusPendingWave)
+        assertNull(pendingEntry)
+        assertEquals("Thinking", liveTurnActivityHeaderLabel(pendingEntry, elapsedSeconds = 0))
+        assertEquals("Thinking 10s", liveTurnActivityHeaderLabel(pendingEntry, elapsedSeconds = 10))
+
+        val sealedPlusRunningWave =
+            aggregateTurnActivity(
+                listOf(
+                    thought(ordinal = 0, durationSeconds = 10L),
+                    wave(
+                        ordinal = 1,
+                        card("a", status = ToolCallStatusUi.RUNNING),
+                        card("b", status = ToolCallStatusUi.RUNNING),
+                    ),
+                ),
+            )!!
+        val runningEntry = activeTurnActivityEntry(sealedPlusRunningWave)
+        assertTrue(runningEntry is TurnActivityEntry.Tools)
+        assertEquals("Calling 2 tools", liveTurnActivityHeaderLabel(runningEntry, elapsedSeconds = 0))
+        assertEquals("Calling 2 tools", liveTurnActivityHeaderLabel(runningEntry, elapsedSeconds = 10))
     }
 
     @Test

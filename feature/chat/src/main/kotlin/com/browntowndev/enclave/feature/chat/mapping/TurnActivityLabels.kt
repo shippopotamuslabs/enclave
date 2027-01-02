@@ -46,32 +46,32 @@ internal fun activeTurnActivityEntry(summary: TurnActivitySummary): TurnActivity
  * entry falls back to the bare "Thinking". A null entry with a positive
  * elapsed reads "Thinking 12s" too: the phase-live header (ENC-1483) has
  * no active entry during a chunkless reasoning gap and ticks from the
- * indicator start instead. The header only calls this for live runs.
+ * indicator start instead. A streaming entry at zero elapsed (ticker not
+ * yet landed, ENC-1484) reads the bare "Thinking": the header never
+ * shows a 0s count. The header only calls this for live runs.
  */
 internal fun liveTurnActivityHeaderLabel(
     entry: TurnActivityEntry?,
     elapsedSeconds: Int,
-): String =
-    when (entry) {
+): String {
+    val tickLabel =
+        if (elapsedSeconds > 0) {
+            "Thinking ${formatTurnActivityDuration(elapsedSeconds.toLong())}"
+        } else {
+            "Thinking"
+        }
+    return when (entry) {
         is TurnActivityEntry.Thought ->
-            if (entry.isStreaming) {
-                "Thinking ${formatTurnActivityDuration(elapsedSeconds.toLong().coerceAtLeast(0L))}"
-            } else {
-                "Thinking"
-            }
+            if (entry.isStreaming) tickLabel else "Thinking"
         is TurnActivityEntry.Tools ->
             if (entry.wave.isRunning) {
                 if (entry.wave.calls.size == 1) "Calling 1 tool" else "Calling ${entry.wave.calls.size} tools"
             } else {
                 "Thinking"
             }
-        null ->
-            if (elapsedSeconds > 0) {
-                "Thinking ${formatTurnActivityDuration(elapsedSeconds.toLong())}"
-            } else {
-                "Thinking"
-            }
+        null -> tickLabel
     }
+}
 
 /** "6 files touched" / "1 file touched"; null when nothing was touched. */
 internal fun filesTouchedLabel(count: Int): String? =
@@ -113,12 +113,21 @@ internal fun thoughtEntryLabel(entry: TurnActivityEntry.Thought): TurnActivityLa
     }
 }
 
-/** Sub-row label for a streaming thought entry, using the live elapsed tick. */
+/**
+ * Sub-row label for a streaming thought entry (ENC-1484): live grammar
+ * matching the header — "Thinking 12s" while the thought streams, bare
+ * "Thinking" until the first tick lands. Finished entries keep
+ * [thoughtEntryLabel]'s "Thought for".
+ */
 internal fun streamingThoughtEntryLabel(elapsedSeconds: Int): TurnActivityLabel =
-    TurnActivityLabel(
-        lead = "Thought for",
-        emphasis = formatTurnActivityDuration(elapsedSeconds.toLong().coerceAtLeast(0L)),
-    )
+    if (elapsedSeconds > 0) {
+        TurnActivityLabel(
+            lead = "Thinking",
+            emphasis = formatTurnActivityDuration(elapsedSeconds.toLong()),
+        )
+    } else {
+        TurnActivityLabel(lead = "Thinking", emphasis = "")
+    }
 
 /**
  * Sub-row label for a tool wave: "Called 5 tools", files detail when

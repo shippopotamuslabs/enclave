@@ -455,11 +455,13 @@ class TurnActivityScrollToggleTest {
             // Finished run: summary header, collapsed (no sub-row).
             onAllNodesWithText("Thought 10s").assertCountEquals(1)
             onAllNodesWithText("Thought for 10s").assertCountEquals(0)
-            // Active run: exactly one "Thinking 0s" header, collapsed by
+            // Active run: exactly one bare "Thinking" header, collapsed by
             // default (ENC-1481: every run starts collapsed). With
             // isPreview=true the streaming elapsed stays at zero seconds,
-            // so the streaming sub-row stays absent until the user taps.
-            onAllNodesWithText("Thinking 0s").assertCountEquals(1)
+            // so the header reads bare (ENC-1484: never "Thinking 0s") and
+            // the streaming sub-row stays absent until the user taps.
+            onAllNodesWithText("Thinking").assertCountEquals(1)
+            onAllNodesWithText("Thinking 0s").assertCountEquals(0)
             onAllNodesWithText("Thought for 0s", substring = true).assertCountEquals(0)
         }
 
@@ -570,13 +572,20 @@ class TurnActivityScrollToggleTest {
                 }
             }
 
-            // Live run starts collapsed: header only, no sub-row.
-            onAllNodesWithText("Thinking 0s").assertCountEquals(1)
+            // Live run starts collapsed: header only, no sub-row. Preview
+            // pauses the ticker at zero, so the header reads bare
+            // "Thinking" (ENC-1484: never "Thinking 0s").
+            onAllNodesWithText("Thinking").assertCountEquals(1)
+            onAllNodesWithText("Thinking 0s").assertCountEquals(0)
             onAllNodesWithText("Thought for 0s", substring = true).assertCountEquals(0)
 
-            onNodeWithText("Thinking 0s").performClick()
+            onNodeWithText("Thinking").performClick()
             waitForIdle()
-            onAllNodesWithText("Thought for 0s", substring = true).assertCountEquals(1)
+            // ENC-1484 Bug 1: the expanded streaming sub-row uses live
+            // grammar ("Thinking" at zero preview elapsed), never the
+            // finished "Thought for" lead.
+            onAllNodesWithText("Thinking").assertCountEquals(2)
+            onAllNodesWithText("Thought for", substring = true).assertCountEquals(0)
 
             // The run finishes under the same anchor: the header becomes
             // the summary header and the tap-expanded state survives.
