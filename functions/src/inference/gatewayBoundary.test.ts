@@ -142,9 +142,19 @@ describe('gatewayBoundary (ENC-1498)', () => {
         });
 
         it('accepts string toolChoice values and boundary numbers', () => {
-            for (const toolChoice of ['auto', 'none', 'required']) {
+            for (const toolChoice of ['auto', 'none']) {
                 expectValid({ ...minimalBody(), toolChoice });
             }
+            expectValid({
+                ...minimalBody(),
+                toolChoice: 'required',
+                tools: [{ name: 'web_search', parameters: {} }],
+            });
+            // parts:[] alongside a real body stays valid.
+            expectValid({
+                ...minimalBody(),
+                messages: [{ role: 'user', content: 'hi', parts: [] }],
+            });
             expectValid({
                 ...minimalBody(),
                 temperature: 0,
@@ -213,6 +223,23 @@ describe('gatewayBoundary (ENC-1498)', () => {
             expectInvalid({ ...minimalBody(), messages: [{ role: 'assistant', reasoningContent: 'x' }] });
             expectInvalid({ ...minimalBody(), messages: [{ role: 'user', content: 42 }] });
             expectInvalid({ ...minimalBody(), messages: [{ role: 'user', content: null }] });
+        });
+
+        it('rejects messages whose only body is empty parts or empty-string content', () => {
+            expectInvalid({ ...minimalBody(), messages: [{ role: 'user', parts: [] }] });
+            expectInvalid({
+                ...minimalBody(),
+                messages: [{ role: 'tool', toolCallId: 'c1', parts: [] }],
+            });
+            expectInvalid({ ...minimalBody(), messages: [{ role: 'user', content: '' }] });
+            expectInvalid({
+                ...minimalBody(),
+                messages: [{ role: 'tool', toolCallId: 'c1', content: '' }],
+            });
+            expectInvalid({
+                ...minimalBody(),
+                messages: [{ role: 'assistant', content: '', reasoningContent: 'x' }],
+            });
         });
 
         it('rejects misplaced tool fields and tool messages without toolCallId', () => {
@@ -284,6 +311,25 @@ describe('gatewayBoundary (ENC-1498)', () => {
             expectInvalid({ ...minimalBody(), toolChoice: { type: 'function' } });
             expectInvalid({ ...minimalBody(), toolChoice: { type: 'tool', name: 't' } });
             expectInvalid({ ...minimalBody(), toolChoice: { type: 'function', name: '' } });
+        });
+
+        it('rejects toolChoice that forces an undeclared tool', () => {
+            expectInvalid({ ...minimalBody(), toolChoice: 'required' });
+            expectInvalid({ ...minimalBody(), toolChoice: 'required', tools: [] });
+            expectInvalid({
+                ...minimalBody(),
+                toolChoice: { type: 'function', name: 'web_search' },
+            });
+            expectInvalid({
+                ...minimalBody(),
+                toolChoice: { type: 'function', name: 'web_search' },
+                tools: [],
+            });
+            expectInvalid({
+                ...minimalBody(),
+                toolChoice: { type: 'function', name: 'web_search' },
+                tools: [{ name: 'other_tool', parameters: {} }],
+            });
         });
 
         it('rejects malformed sampling and reasoning options', () => {
@@ -369,6 +415,33 @@ describe('gatewayBoundary (ENC-1498)', () => {
                 type: 'text',
                 text: 'What is in this image?',
             });
+        });
+
+        it('deep-clones tool parameters at parse and at both mappers', () => {
+            interface NestedParameters {
+                properties: { query: { type: string } };
+            }
+            const body = fullBody();
+            const boundary = expectValid(body);
+            const inputParameters = (
+                body.tools as Array<{ parameters: NestedParameters }>
+            )[0].parameters;
+            inputParameters.properties.query.type = 'number';
+            const boundaryParameters = boundary.tools?.[0].parameters as unknown as NestedParameters;
+            expect(boundaryParameters.properties.query.type).to.equal('string');
+
+            const server = toServerTurnRequest(boundary);
+            const serverParameters = server.tools[0].parameters as unknown as NestedParameters;
+            serverParameters.properties.query.type = 'boolean';
+            expect(boundaryParameters.properties.query.type).to.equal('string');
+
+            boundaryParameters.properties.query.type = 'integer';
+            expect(serverParameters.properties.query.type).to.equal('boolean');
+
+            const backAgain = toEnclaveTurnRequest(server);
+            const backParameters = backAgain.tools?.[0].parameters as unknown as NestedParameters;
+            backParameters.properties.query.type = 'array';
+            expect(serverParameters.properties.query.type).to.equal('boolean');
         });
 
         it('round-trips stream events in both directions', () => {

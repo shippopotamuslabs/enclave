@@ -7,6 +7,7 @@
  */
 import { isValidCredentialId } from './credentialId';
 import type { InferenceProxyErrorCode } from './inferenceProxyContract';
+import { MAX_PROVIDER_SLUGS, sanitizeProviderSlugList } from './providerRouting';
 
 export const INFERENCE_GATEWAY_FUNCTION_NAME = 'inferenceGateway';
 
@@ -81,40 +82,15 @@ export interface EnclaveTurnRequest {
 }
 
 // --- Internal server turn models (adapter-facing; ENC-1500 consumes only these) ---
+// Sub-shapes alias the boundary types; only ServerTurnRequest differs
+// (tools always present, sampling grouped).
 
 export type ServerTurnRole = EnclaveTurnRole;
-
-export type ServerTurnContentPart =
-    | { type: 'text'; text: string }
-    | { type: 'image'; url?: string; data?: string; mimeType?: string };
-
-export interface ServerTurnToolCall {
-    id: string;
-    name: string;
-    arguments: string;
-}
-
-export interface ServerTurnMessage {
-    role: ServerTurnRole;
-    content?: string;
-    parts?: ServerTurnContentPart[];
-    toolCalls?: ServerTurnToolCall[];
-    toolCallId?: string;
-    reasoningContent?: string;
-}
-
-export interface ServerTurnToolDefinition {
-    name: string;
-    description?: string;
-    parameters: Record<string, unknown>;
-}
-
-export type ServerTurnToolChoice =
-    | 'auto'
-    | 'none'
-    | 'required'
-    | { type: 'function'; name: string };
-
+export type ServerTurnContentPart = EnclaveTurnContentPart;
+export type ServerTurnToolCall = EnclaveTurnToolCall;
+export type ServerTurnMessage = EnclaveTurnMessage;
+export type ServerTurnToolDefinition = EnclaveTurnToolDefinition;
+export type ServerTurnToolChoice = EnclaveTurnToolChoice;
 export type ServerReasoningEffort = EnclaveReasoningEffort;
 
 export interface ServerTurnSampling {
@@ -127,15 +103,7 @@ export interface ServerTurnSampling {
     includeReasoningContent?: boolean;
 }
 
-export interface ServerTurnRoutingPreferences {
-    order?: string[];
-    only?: string[];
-    allowFallbacks?: boolean;
-    requireParameters?: boolean;
-    zdr?: boolean;
-    dataCollection?: 'allow' | 'deny';
-    sort?: 'price' | 'latency' | 'throughput';
-}
+export type ServerTurnRoutingPreferences = EnclaveTurnRoutingPreferences;
 
 export interface ServerTurnRequest {
     model: string;
@@ -181,28 +149,9 @@ export type EnclaveTurnStreamEvent =
 
 export type ServerFinishReason = EnclaveFinishReason;
 
-export interface ServerTurnUsage {
-    inputTokens: number;
-    outputTokens: number;
-    cachedTokens?: number;
-    reasoningTokens?: number;
-    costUsd?: number;
-}
+export type ServerTurnUsage = EnclaveTurnUsage;
 
-export type ServerTurnStreamEvent =
-    | { type: 'text_delta'; text: string }
-    | { type: 'thinking_delta'; text: string }
-    | {
-          type: 'tool_call_delta';
-          index: number;
-          id?: string;
-          name?: string;
-          argumentsDelta?: string;
-      }
-    | { type: 'tool_call'; id: string; name: string; arguments: string }
-    | { type: 'usage'; usage: ServerTurnUsage }
-    | { type: 'done'; finishReason: ServerFinishReason; resolvedModelId?: string }
-    | { type: 'error'; code: GatewayErrorCode; message: string };
+export type ServerTurnStreamEvent = EnclaveTurnStreamEvent;
 
 /** Provider adapter seam for ENC-1500: internal models in, internal events out. */
 export interface GatewayProviderAdapter {
@@ -361,7 +310,10 @@ function parseMessage(raw: unknown, path: string): EnclaveTurnMessage {
     if (role === 'tool' && raw.toolCallId === undefined) {
         fail(`${path}.toolCallId is required on tool messages.`);
     }
-    const hasBody = raw.content !== undefined || parts !== undefined || toolCalls !== undefined;
+    const hasBody =
+        (typeof raw.content === 'string' && raw.content.length > 0) ||
+        (parts !== undefined && parts.length > 0) ||
+        toolCalls !== undefined;
     if (!hasBody) {
         fail(`${path} must carry content, parts, or toolCalls.`);
     }
@@ -397,9 +349,15 @@ function parseToolDefinition(raw: unknown, path: string): EnclaveTurnToolDefinit
     if (!isRecord(raw.parameters)) {
         fail(`${path}.parameters must be an object.`);
     }
+    let parameters: Record<string, unknown>;
+    try {
+        parameters = structuredClone(raw.parameters);
+    } catch {
+        fail(`${path}.parameters must be JSON data.`);
+    }
     const tool: EnclaveTurnToolDefinition = {
         name: raw.name,
-        parameters: raw.parameters,
+        parameters,
     };
     if (raw.description !== undefined) {
         tool.description = raw.description as string;
@@ -457,40 +415,15 @@ function parseBoolean(raw: unknown, path: string): boolean | undefined {
     return raw;
 }
 
-// Slug rules mirror the Provided routing allowlist in inferenceProxy.ts.
-const PROVIDER_SLUG_PATTERN = /^[a-z0-9]+([._-][a-z0-9]+)*(\/[a-z0-9]+([._-][a-z0-9]+)*)*$/i;
-const MAX_PROVIDER_SLUG_LENGTH = 64;
-const MAX_PROVIDER_SLUGS = 16;
-
 function parseSlugList(raw: unknown, path: string): string[] | undefined {
     if (raw === undefined) {
         return undefined;
     }
-    if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_PROVIDER_SLUGS) {
-        fail(`${path} must be an array of 1 to ${MAX_PROVIDER_SLUGS} provider slugs.`);
+    const result = sanitizeProviderSlugList(raw);
+    if (!result.ok) {
+        fail(`${path} must be an array of 1 to ${MAX_PROVIDER_SLUGS} valid provider slugs.`);
     }
-    const seen = new Set<string>();
-    const result: string[] = [];
-    for (const item of raw) {
-        if (typeof item !== 'string') {
-            fail(`${path} entries must be strings.`);
-        }
-        const trimmed = item.trim();
-        if (
-            trimmed.length === 0 ||
-            trimmed.length > MAX_PROVIDER_SLUG_LENGTH ||
-            trimmed.includes('..') ||
-            !PROVIDER_SLUG_PATTERN.test(trimmed)
-        ) {
-            fail(`${path} contains an invalid provider slug.`);
-        }
-        const key = trimmed.toLowerCase();
-        if (!seen.has(key)) {
-            seen.add(key);
-            result.push(trimmed);
-        }
-    }
-    return result;
+    return result.value;
 }
 
 function parseRouting(raw: unknown, path: string): EnclaveTurnRoutingPreferences | undefined {
@@ -563,6 +496,14 @@ function parseOrThrow(value: unknown): EnclaveTurnRequest {
     }
     const toolChoice =
         value.toolChoice === undefined ? undefined : parseToolChoice(value.toolChoice, 'toolChoice');
+    if (toolChoice === 'required' && (tools === undefined || tools.length === 0)) {
+        fail('toolChoice required needs at least one declared tool.');
+    }
+    if (typeof toolChoice === 'object' && toolChoice !== undefined) {
+        if (tools === undefined || !tools.some((tool) => tool.name === toolChoice.name)) {
+            fail('toolChoice names a tool that is not declared in tools.');
+        }
+    }
 
     const temperature = parseFiniteNumber(value.temperature, 'temperature');
     if (temperature !== undefined && temperature < 0) {
@@ -660,19 +601,21 @@ function parseOrThrow(value: unknown): EnclaveTurnRequest {
 
 // --- Boundary <-> internal mappers (pure; deep copies, no aliasing) ---
 
-function cloneContentPart<T extends EnclaveTurnContentPart>(part: T): T {
-    return { ...part };
-}
-
-function cloneMessageCore<M extends EnclaveTurnMessage>(message: M): M {
-    const out: M = { ...message };
+function cloneMessage(message: EnclaveTurnMessage): EnclaveTurnMessage {
+    const out: EnclaveTurnMessage = { ...message };
     if (message.parts !== undefined) {
-        out.parts = message.parts.map((part) => cloneContentPart(part)) as M['parts'];
+        out.parts = message.parts.map((part) => ({ ...part }));
     }
     if (message.toolCalls !== undefined) {
-        out.toolCalls = message.toolCalls.map((call) => ({ ...call })) as M['toolCalls'];
+        out.toolCalls = message.toolCalls.map((call) => ({ ...call }));
     }
     return out;
+}
+
+function cloneTools(
+    tools: EnclaveTurnToolDefinition[] | undefined,
+): EnclaveTurnToolDefinition[] {
+    return (tools ?? []).map((tool) => structuredClone(tool));
 }
 
 function cloneToolChoice(
@@ -684,13 +627,13 @@ function cloneToolChoice(
     return { ...choice };
 }
 
-function cloneRouting<T extends EnclaveTurnRoutingPreferences>(
-    routing: T | undefined,
-): T | undefined {
+function cloneRouting(
+    routing: EnclaveTurnRoutingPreferences | undefined,
+): EnclaveTurnRoutingPreferences | undefined {
     if (routing === undefined) {
         return undefined;
     }
-    const out: T = { ...routing };
+    const out: EnclaveTurnRoutingPreferences = { ...routing };
     if (routing.order !== undefined) {
         out.order = [...routing.order];
     }
@@ -700,116 +643,95 @@ function cloneRouting<T extends EnclaveTurnRoutingPreferences>(
     return out;
 }
 
+interface CommonTurnFields {
+    model: string;
+    credentialId?: string;
+    systemPrompt?: string;
+    volatileContext?: string;
+    messages: EnclaveTurnMessage[];
+    toolChoice?: EnclaveTurnToolChoice;
+    openRouterRouting?: EnclaveTurnRoutingPreferences;
+    threadId?: string;
+}
+
+function commonFields(source: CommonTurnFields): CommonTurnFields {
+    const out: CommonTurnFields = {
+        model: source.model,
+        messages: source.messages.map(cloneMessage),
+    };
+    if (source.credentialId !== undefined) {
+        out.credentialId = source.credentialId;
+    }
+    if (source.systemPrompt !== undefined) {
+        out.systemPrompt = source.systemPrompt;
+    }
+    if (source.volatileContext !== undefined) {
+        out.volatileContext = source.volatileContext;
+    }
+    const toolChoice = cloneToolChoice(source.toolChoice);
+    if (toolChoice !== undefined) {
+        out.toolChoice = toolChoice;
+    }
+    const routing = cloneRouting(source.openRouterRouting);
+    if (routing !== undefined) {
+        out.openRouterRouting = routing;
+    }
+    if (source.threadId !== undefined) {
+        out.threadId = source.threadId;
+    }
+    return out;
+}
+
+const SAMPLING_KEYS = [
+    'temperature',
+    'topP',
+    'topK',
+    'maxTokens',
+    'reasoningEffort',
+    'reasoningBudget',
+    'includeReasoningContent',
+] as const;
+
+function extractSampling(source: EnclaveTurnRequest): ServerTurnSampling {
+    const out: ServerTurnSampling = {};
+    const target = out as Record<string, unknown>;
+    for (const key of SAMPLING_KEYS) {
+        const value = source[key];
+        if (value !== undefined) {
+            target[key] = value;
+        }
+    }
+    return out;
+}
+
+function applySampling(target: EnclaveTurnRequest, sampling: ServerTurnSampling): void {
+    const source = sampling as Record<string, unknown>;
+    for (const key of SAMPLING_KEYS) {
+        const value = source[key];
+        if (value !== undefined) {
+            (target as unknown as Record<string, unknown>)[key] = value;
+        }
+    }
+}
+
 export function toServerTurnRequest(request: EnclaveTurnRequest): ServerTurnRequest {
-    const server: ServerTurnRequest = {
-        model: request.model,
-        messages: request.messages.map((m) => cloneMessageCore(m)),
-        tools: (request.tools ?? []).map((tool) => ({
-            ...tool,
-            parameters: { ...tool.parameters },
-        })),
-        sampling: {},
+    return {
+        ...commonFields(request),
+        tools: cloneTools(request.tools),
+        sampling: extractSampling(request),
         stream: request.stream,
     };
-    if (request.credentialId !== undefined) {
-        server.credentialId = request.credentialId;
-    }
-    if (request.systemPrompt !== undefined) {
-        server.systemPrompt = request.systemPrompt;
-    }
-    if (request.volatileContext !== undefined) {
-        server.volatileContext = request.volatileContext;
-    }
-    const toolChoice = cloneToolChoice(request.toolChoice);
-    if (toolChoice !== undefined) {
-        server.toolChoice = toolChoice;
-    }
-    const sampling: ServerTurnSampling = server.sampling;
-    if (request.temperature !== undefined) {
-        sampling.temperature = request.temperature;
-    }
-    if (request.topP !== undefined) {
-        sampling.topP = request.topP;
-    }
-    if (request.topK !== undefined) {
-        sampling.topK = request.topK;
-    }
-    if (request.maxTokens !== undefined) {
-        sampling.maxTokens = request.maxTokens;
-    }
-    if (request.reasoningEffort !== undefined) {
-        sampling.reasoningEffort = request.reasoningEffort;
-    }
-    if (request.reasoningBudget !== undefined) {
-        sampling.reasoningBudget = request.reasoningBudget;
-    }
-    if (request.includeReasoningContent !== undefined) {
-        sampling.includeReasoningContent = request.includeReasoningContent;
-    }
-    const routing = cloneRouting(request.openRouterRouting);
-    if (routing !== undefined) {
-        server.openRouterRouting = routing;
-    }
-    if (request.threadId !== undefined) {
-        server.threadId = request.threadId;
-    }
-    return server;
 }
 
 export function toEnclaveTurnRequest(request: ServerTurnRequest): EnclaveTurnRequest {
     const boundary: EnclaveTurnRequest = {
-        model: request.model,
-        messages: request.messages.map((m) => cloneMessageCore(m)),
+        ...commonFields(request),
         stream: request.stream,
     };
-    if (request.credentialId !== undefined) {
-        boundary.credentialId = request.credentialId;
-    }
-    if (request.systemPrompt !== undefined) {
-        boundary.systemPrompt = request.systemPrompt;
-    }
-    if (request.volatileContext !== undefined) {
-        boundary.volatileContext = request.volatileContext;
-    }
     if (request.tools.length > 0) {
-        boundary.tools = request.tools.map((tool) => ({
-            ...tool,
-            parameters: { ...tool.parameters },
-        }));
+        boundary.tools = cloneTools(request.tools);
     }
-    const toolChoice = cloneToolChoice(request.toolChoice);
-    if (toolChoice !== undefined) {
-        boundary.toolChoice = toolChoice;
-    }
-    const sampling = request.sampling;
-    if (sampling.temperature !== undefined) {
-        boundary.temperature = sampling.temperature;
-    }
-    if (sampling.topP !== undefined) {
-        boundary.topP = sampling.topP;
-    }
-    if (sampling.topK !== undefined) {
-        boundary.topK = sampling.topK;
-    }
-    if (sampling.maxTokens !== undefined) {
-        boundary.maxTokens = sampling.maxTokens;
-    }
-    if (sampling.reasoningEffort !== undefined) {
-        boundary.reasoningEffort = sampling.reasoningEffort;
-    }
-    if (sampling.reasoningBudget !== undefined) {
-        boundary.reasoningBudget = sampling.reasoningBudget;
-    }
-    if (sampling.includeReasoningContent !== undefined) {
-        boundary.includeReasoningContent = sampling.includeReasoningContent;
-    }
-    const routing = cloneRouting(request.openRouterRouting);
-    if (routing !== undefined) {
-        boundary.openRouterRouting = routing;
-    }
-    if (request.threadId !== undefined) {
-        boundary.threadId = request.threadId;
-    }
+    applySampling(boundary, request.sampling);
     return boundary;
 }
 
