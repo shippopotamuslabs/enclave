@@ -1,9 +1,5 @@
 package com.browntowndev.enclave.application.services.cac
 
-import com.browntowndev.enclave.core.testing.FakeCacChatBindingStorePort
-import com.browntowndev.enclave.core.testing.FakeCacEffectiveEndpointPort
-import com.browntowndev.enclave.core.testing.FakeCacPendingStopSchedulerPort
-import com.browntowndev.enclave.core.testing.FakeCacSessionPort
 import com.browntowndev.enclave.core.testing.FakeLibraryItemPort
 import com.browntowndev.enclave.core.testing.seed
 import com.browntowndev.enclave.domain.model.cac.CacChatBinding
@@ -26,62 +22,13 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Assertions.assertThrows
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 @DisplayName("CacSessionLifecycleService")
-class CacSessionLifecycleServiceTest {
-    private lateinit var store: FakeCacChatBindingStorePort
-    private lateinit var sessionPort: FakeCacSessionPort
-    private lateinit var endpointPort: FakeCacEffectiveEndpointPort
-    private lateinit var scheduler: FakeCacPendingStopSchedulerPort
-
-    @BeforeEach
-    fun setup() {
-        store = FakeCacChatBindingStorePort()
-        sessionPort = FakeCacSessionPort()
-        endpointPort = FakeCacEffectiveEndpointPort()
-        scheduler = FakeCacPendingStopSchedulerPort()
-        seedEndpointUrl(NORMALIZED_DAEMON_URL)
-    }
-
-    private val artifactScheduler = com.browntowndev.enclave.core.testing.FakeCacArtifactIngestSchedulerPort()
-    private val messagePort = com.browntowndev.enclave.core.testing.FakeMessagePort()
-
-    private fun newService(
-        pollIntervalMs: Long = 10L,
-        pollTimeoutMs: Long = 50L,
-        artifactPort: com.browntowndev.enclave.core.testing.FakeCacArtifactPort =
-            com.browntowndev.enclave.core.testing.FakeCacArtifactPort(),
-        itemPort: com.browntowndev.enclave.core.testing.FakeLibraryItemPort =
-            com.browntowndev.enclave.core.testing.FakeLibraryItemPort(),
-        telemetry: com.browntowndev.enclave.core.testing.FakeTelemetry =
-            com.browntowndev.enclave.core.testing.FakeTelemetry(),
-    ): CacSessionLifecycleService =
-        CacSessionLifecycleService(
-            sessionPort,
-            store,
-            endpointPort,
-            scheduler,
-            com.browntowndev.enclave.application.services.cac.CacSessionArtifactPull(
-                scheduler = artifactScheduler,
-                ingestArtifacts = testIngestArtifactsUseCase(messagePort, artifactPort, itemPort),
-                messagePort = messagePort,
-            ),
-            LivingContractWriter(
-                sessionPort,
-                telemetry,
-                object : com.browntowndev.enclave.domain.util.Clock {
-                    override fun currentTimeMillis(): Long = TEST_NOW
-                },
-            ),
-            pollIntervalMs,
-            pollTimeoutMs,
-        ) { TEST_NOW }
-
+class CacSessionLifecycleServiceTest : CacSessionLifecycleTestSupport() {
     private fun attachedDocument(
         id: String,
         chatId: String,
@@ -97,52 +44,6 @@ class CacSessionLifecycleServiceTest {
             provenance = LibraryProvenance(sourceKind = LibrarySourceKind.CAC, chatId = ChatId(chatId)),
             stateSchemaJson = """{"version":1,"keys":{}}""",
         )
-
-    /** Points the effective-endpoint fake at [url] (already in pinned, normalized form). */
-    private fun seedEndpointUrl(url: String?) {
-        endpointPort.endpointUrl = url
-        endpointPort.endpointError = null
-    }
-
-    private suspend fun seedBinding(
-        chatId: String = "chat-1",
-        sessionId: String = "session-1",
-        status: CacSessionStatus = CacSessionStatus.RUNNING,
-        environment: String = "stratum",
-        pendingStop: Boolean = false,
-        daemonUrl: String = NORMALIZED_DAEMON_URL,
-        livingDocumentEditContext: LivingDocumentEditContext? = null,
-    ) {
-        store.upsert(
-            CacChatBinding(
-                chatId = chatId,
-                sessionId = sessionId,
-                daemonUrl = daemonUrl,
-                environment = environment,
-                project = "enclave",
-                status = status,
-                createdAtEpochMs = TEST_NOW,
-                updatedAtEpochMs = TEST_NOW,
-                pendingStop = pendingStop,
-                livingDocumentEditContext = livingDocumentEditContext,
-            ),
-        )
-    }
-
-    private fun seedDaemonState(
-        sessionId: String = "session-1",
-        status: CacSessionStatus = CacSessionStatus.RUNNING,
-        environment: String = "stratum",
-    ) {
-        sessionPort.seedState(
-            CacSessionState(
-                sessionId = sessionId,
-                status = status,
-                environment = environment,
-                project = "enclave",
-            ),
-        )
-    }
 
     @Test
     fun `createAndBind persists the binding and polls provisioning to running`() =
@@ -606,11 +507,6 @@ class CacSessionLifecycleServiceTest {
             assertEquals(TEST_NOW, stored.updatedAtEpochMs)
         }
 
-    private companion object {
-        const val TEST_NOW = 1_000L
-        const val NORMALIZED_DAEMON_URL = "https://daemon.example.com/mcp"
-        const val GATEWAY_URL = "https://us-central1-test-project.cloudfunctions.net/cacGateway"
-    }
     @Test
     fun `createAndBind writes the living document contract into the session`() =
         runTest {
