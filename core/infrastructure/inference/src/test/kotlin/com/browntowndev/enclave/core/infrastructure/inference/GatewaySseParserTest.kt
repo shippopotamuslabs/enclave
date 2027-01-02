@@ -92,8 +92,6 @@ class GatewaySseParserTest {
             state.feed(
                 data("""{"type":"tool_call_delta","index":0,"id":"c1","name":"web_search","argumentsDelta":"{\"q\":"}"""),
                 data("""{"type":"tool_call_delta","index":1,"id":"c2","name":"web_extract","argumentsDelta":"{\"url\":","thoughtSignature":"delta-sig"}"""),
-                // Final for c1 only; its arguments are authoritative and
-                // complete the truncated delta fragments.
                 data("""{"type":"tool_call","id":"c1","name":"web_search","arguments":"{\"q\":\"cats\"}"}"""),
                 data("""{"type":"done","finishReason":"tool_use"}"""),
             )
@@ -103,7 +101,6 @@ class GatewaySseParserTest {
             assertEquals(2, result.toolCalls.size)
             assertEquals("c1", result.toolCalls[0].id)
             assertEquals("""{"q":"cats"}""", result.toolCalls[0].argumentsJson)
-            // Delta-only c2 retained verbatim, signature included.
             assertEquals("c2", result.toolCalls[1].id)
             assertEquals("web_extract", result.toolCalls[1].name)
             assertEquals("""{"url":""", result.toolCalls[1].argumentsJson)

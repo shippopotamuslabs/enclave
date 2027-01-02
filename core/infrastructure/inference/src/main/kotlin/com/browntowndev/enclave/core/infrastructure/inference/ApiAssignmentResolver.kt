@@ -129,9 +129,6 @@ internal class ApiAssignmentResolver(
                 vaultCredentialId = vaultCredentialId,
             )
         }
-        // Vaulted but the provider has no proxy chat surface (fal
-        // media-only today): a dedicated mismatch, not the generic
-        // missing-key one.
         val detail =
             "modelType=$modelType apiConfigId=${apiConfigId.value} " +
                 "provider=${apiCreds.provider.name}"

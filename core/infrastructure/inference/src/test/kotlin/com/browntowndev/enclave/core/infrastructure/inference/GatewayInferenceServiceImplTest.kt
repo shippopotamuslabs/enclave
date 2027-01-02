@@ -173,7 +173,6 @@ class GatewayInferenceServiceImplTest {
             assertTrue(body.contains(""""volatileContext":"sidecar""""), body)
             assertTrue(!body.contains("credentialId"), body)
             assertTrue(!body.contains("apiKey") && !body.contains("api_key"), body)
-            // ENC-1294: the gateway turn ran inside one PROXY_REQUEST span.
             assertEquals(listOf(SpanKind.PROXY_REQUEST), telemetry.tracedSpans.map { it.kind })
         }
 
@@ -273,7 +272,6 @@ class GatewayInferenceServiceImplTest {
                     ?: error("expected failure for $status/$code")
             }
 
-            // Provided maps its own billing/key codes.
             assertTrue(providedError(402, "allowance_exceeded") is ProvidedInferenceException.AllowanceExhausted)
             assertTrue(providedError(403, "provided_key_not_provisioned") is ProvidedInferenceException.KeyNotProvisioned)
             assertTrue(providedError(401, "unauthenticated") is ProvidedInferenceException.Unauthenticated)
@@ -283,7 +281,6 @@ class GatewayInferenceServiceImplTest {
             assertTrue(providedUpstream is ProvidedInferenceException.Upstream, "$providedUpstream")
             assertEquals("provided_model_not_found", (providedUpstream as ProvidedInferenceException.Upstream).code)
 
-            // BYOK never triggers Provided billing/provisioning copy.
             val byokAllowance = byokError(402, "allowance_exceeded")
             assertTrue(byokAllowance is ProvidedInferenceException.Upstream, "$byokAllowance")
             assertEquals("allowance_exceeded", (byokAllowance as ProvidedInferenceException.Upstream).code)
@@ -291,7 +288,6 @@ class GatewayInferenceServiceImplTest {
             assertTrue(byokKey is ProvidedInferenceException.Upstream, "$byokKey")
             assertEquals("provided_key_not_provisioned", (byokKey as ProvidedInferenceException.Upstream).code)
 
-            // BYOK-specific codes keep their exact code in Upstream.
             val rejected = byokError(401, "byok_key_rejected")
             assertTrue(rejected is ProvidedInferenceException.Upstream, "$rejected")
             assertEquals("byok_key_rejected", (rejected as ProvidedInferenceException.Upstream).code)
@@ -299,12 +295,10 @@ class GatewayInferenceServiceImplTest {
             assertTrue(missing is ProvidedInferenceException.Upstream, "$missing")
             assertEquals("credential_not_found", (missing as ProvidedInferenceException.Upstream).code)
 
-            // Shared gate codes still map on the BYOK branch.
             assertTrue(byokError(401, "unauthenticated") is ProvidedInferenceException.Unauthenticated)
             assertTrue(byokError(403, "entitlement_required") is ProvidedInferenceException.EntitlementRequired)
             assertTrue(byokError(429, "rate_limited") is ProvidedInferenceException.RateLimited)
 
-            // Blank code falls back to each branch's own upstream code.
             val byokBlank = byokError(500, "")
             assertTrue(byokBlank is ProvidedInferenceException.Upstream, "$byokBlank")
             assertEquals("byok_upstream_error", (byokBlank as ProvidedInferenceException.Upstream).code)
@@ -589,7 +583,6 @@ class GatewayInferenceServiceImplTest {
             assertEquals(null, capturedRequest)
         }
 
-    /** Queue-backed SSE source: producer offers chunks; close() unblocks reads. */
     private class BlockingSource : Source {
         private companion object {
             val EOF_MARKER = ByteArray(0)

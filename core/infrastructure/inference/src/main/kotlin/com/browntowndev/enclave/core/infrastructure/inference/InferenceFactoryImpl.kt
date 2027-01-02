@@ -107,8 +107,6 @@ class InferenceFactoryImpl
         // the factory holds only the cache instance.
         private val activeCache = ActiveServiceCache()
 
-        // Gateway staged-image decryption (fail-closed media cipher),
-        // mirroring the local lane's AndroidLlamaInferenceFiles wiring.
         private val gatewayImageDecryptor: ((ByteArray) -> ByteArray?)? =
             cryptoManager?.let { manager ->
                 val cipher = EncryptedMediaFileCipher(manager)

@@ -11,13 +11,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.math.BigDecimal
 
-/**
- * Client boundary DTOs for the unified `inferenceGateway` function
- * (ENC-1504), mirroring `functions/src/inference/gatewayBoundary.ts`
- * field for field. Wire DTOs live in infrastructure only; domain models
- * stay wire-free. Null fields are omitted from the JSON body, matching
- * the server parser's absent-means-unset contract.
- */
 internal sealed interface EnclaveContentPartDto {
     fun toJson(): JsonObject
 }

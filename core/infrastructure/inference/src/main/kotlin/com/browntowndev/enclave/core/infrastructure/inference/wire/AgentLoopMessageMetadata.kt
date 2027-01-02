@@ -40,7 +40,6 @@ data class RawToolCallRef(
     val id: String?,
     val name: String,
     val argumentsJson: String,
-    /** Opaque provider thought signature replayed verbatim next turn (Gemini); null on other wires. */
     val thoughtSignature: String? = null,
 )
 

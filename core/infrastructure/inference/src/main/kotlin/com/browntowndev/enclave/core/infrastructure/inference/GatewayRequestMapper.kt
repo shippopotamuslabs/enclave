@@ -12,12 +12,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-/**
- * Maps one Rust-loop turn onto the `EnclaveTurnRequest` boundary DTO
- * (ENC-1504). System prompt and volatile context travel as their own
- * fields (the server places volatile text at the live user tail), so
- * they are never folded into [sessionMessages].
- */
 // ENC-1434 (LongParameterList): mirrors the RustCompatibleInferenceService turn inputs plus gateway identity.
 @Suppress("LongParameterList")
 internal object GatewayRequestMapper {
@@ -88,14 +82,6 @@ internal object GatewayRequestMapper {
         return result
     }
 
-    /**
-     * Volatile placement is server-side on the gateway wire. The Rust
-     * loop already prepends [GenerationOptions.volatileTurnContext]
-     * into the live user content for every provider except the
-     * OpenAI-sidecar set, so only that set sends it as the boundary
-     * field; [contextSidecars] always travel there instead of as a
-     * leading system message.
-     */
     private fun volatileContext(
         provider: ApiProvider?,
         contextSidecars: String?,
@@ -117,8 +103,6 @@ internal object GatewayRequestMapper {
         val meta = metadata()
         val toolCallId = meta.toolCallId
         if (toolCallId != null) {
-            // Orphan tool results (their assistant call was dropped or
-            // never emitted) would be rejected upstream; drop the row.
             if (toolCallId !in emittedToolCallIds) return null
             return EnclaveMessageDto(
                 role = "tool",
@@ -184,14 +168,6 @@ internal object GatewayRequestMapper {
         )
     }
 
-    /**
-     * Classifies one attached-image URI onto a boundary image part.
-     * HTTP(S) URIs ride as `url`; `data:image/...;base64,` URIs
-     * decompose into `data` plus `mimeType`. Staged file URIs classify
-     * to null here and must arrive pre-resolved via `resolvedImageParts`
-     * (the service resolves bytes fail-closed); an unclassified URI
-     * with no resolved part fails the turn instead of dropping silently.
-     */
     internal fun imagePartForUri(uri: String): EnclaveImagePartDto? {
         val trimmed = uri.trim()
         if (trimmed.startsWith("data:image/")) {
@@ -211,7 +187,6 @@ internal object GatewayRequestMapper {
         return null
     }
 
-    /** Sanitized OpenRouter routing preferences for the boundary `openRouterRouting` field. */
     internal fun routingPreferences(configuration: OpenRouterRoutingConfiguration): EnclaveRoutingPreferencesDto {
         val slug = sanitizedSlug(configuration.preferredProvider)
         val effective = configuration.copy(preferredProvider = slug).enforcePinningInvariant()
@@ -235,13 +210,10 @@ internal object GatewayRequestMapper {
         }
     }
 
-    // Client mirror of the server slug allowlist (`providerRouting.ts`):
-    // each slash segment is alphanumerics joined by single separators, and
-    // the full slug is at most 64 characters.
+    // Client mirror of the server providerRouting.ts slug allowlist.
     private val slugSegmentPattern = Regex("[A-Za-z0-9]+([._-][A-Za-z0-9]+)*")
     private const val MAX_SLUG_LENGTH = 64
 
-    /** Returns the trimmed slug when every segment is valid, else null. */
     internal fun sanitizedSlug(raw: String?): String? {
         val trimmed = raw?.trim().orEmpty()
         if (trimmed.isEmpty() || trimmed.length > MAX_SLUG_LENGTH) return null

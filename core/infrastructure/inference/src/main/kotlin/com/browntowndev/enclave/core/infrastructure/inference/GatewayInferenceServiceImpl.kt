@@ -36,25 +36,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.IOException
 
-/**
- * Unified inference-gateway client (ENC-1504): one turn pipeline for
- * Provided (no [vaultCredentialId]) and BYOK vaulted credentials
- * (`credentialId` on the boundary DTO) against the `inferenceGateway`
- * function. The device never holds a provider key; the gateway picks
- * the upstream surface per credential. Request building lives in
- * [GatewayRequestMapper], SSE consumption in [GatewaySseParser].
- *
- * Error mapping is code-only via [mapProxyErrorByCode]: Provided maps
- * its billing/key codes to typed exceptions, while BYOK keeps every
- * non-gate code (including `byok_*` and `credential_not_found`) in
- * [ProvidedInferenceException.Upstream] so a provider failure can never
- * trigger Enclave Cloud plan or provisioning copy.
- */
-/**
- * Turn identity for [GatewayInferenceServiceImpl]: exactly one of the
- * Enclave Provided lane (no credential) or a BYOK vaulted lane
- * (credential id plus provider routing inputs).
- */
 internal sealed interface GatewayIdentity {
     data object Provided : GatewayIdentity
 
@@ -143,9 +124,6 @@ internal class GatewayInferenceServiceImpl(
         options: GenerationOptions,
         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
     ): AgentModelTurnResult {
-        // ENC-1294: one proxy-request span per turn; typed failures thrown
-        // below are marked on the span by Telemetry.trace with a bounded
-        // reason (no exception attached) and rethrown unchanged.
         val span =
             TraceSpan(
                 kind = SpanKind.PROXY_REQUEST,
@@ -209,11 +187,6 @@ internal class GatewayInferenceServiceImpl(
             "BYOK proxy turn modelType=$modelType provider=$provider model=$modelId"
         }
 
-    /**
-     * BYOK eligibility runs before body building: an ineligible provider
-     * must surface the typed not-configured error even when message
-     * metadata would make the mapper throw a raw `IllegalStateException`.
-     */
     private fun validateProviderEligible() {
         if (isProvided) return
         val currentProvider = provider
@@ -273,13 +246,6 @@ internal class GatewayInferenceServiceImpl(
     }
 }
 
-/**
- * Resolves staged attachment URIs (encrypted cache files) into
- * base64 image parts fail-closed: any URI the pure classifier
- * cannot represent must decrypt and read cleanly, or the turn
- * fails typed instead of silently sending a text-only turn.
- * Http/data URIs classify in the mapper and never reach here.
- */
 internal suspend fun resolveGatewayStagedImageParts(
     imageUris: List<String>,
     decryptImageBytes: ((ByteArray) -> ByteArray?)?,

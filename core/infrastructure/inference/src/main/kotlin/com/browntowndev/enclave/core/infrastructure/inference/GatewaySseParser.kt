@@ -18,18 +18,6 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/**
- * SSE parser for the normalized gateway stream (ENC-1504): one JSON
- * object per `data:` line, discriminated by its `type` field
- * (`text_delta`, `thinking_delta`, `tool_call_delta`, `tool_call`,
- * `usage`, `done`, `error`). The `event:` line is ignored; the payload
- * type is authoritative. Unknown event types are ignored for forward
- * compatibility, and malformed lines are skipped, never thrown — a bad
- * chunk must not crash the turn (mirrors the former Provided parser's
- * tolerance). Final `tool_call` events override the matching
- * delta-assembled call (by id, then name, then position); calls seen
- * only as deltas are retained.
- */
 internal class GatewaySseParser {
     internal class TrackedToolCall(
         var id: String? = null,
@@ -52,7 +40,6 @@ internal class GatewaySseParser {
         var errorMessage: String? = null
     }
 
-    /** Returns true when the stream is terminal (`done` or `error` seen). */
     suspend fun processSseLine(
         line: String,
         state: SseState,
@@ -117,10 +104,6 @@ internal class GatewaySseParser {
         )
     }
 
-    /**
-     * Consumes a live gateway SSE [response] body line by line until a
-     * terminal event or EOF and assembles the turn result.
-     */
     suspend fun consumeSse(
         response: Response,
         onTextToken: suspend (String) -> Unit,
@@ -153,11 +136,6 @@ internal class GatewaySseParser {
             )
         }
 
-    /**
-     * Blocking read on IO, one SSE line at a time (no full buffering).
-     * Cancellation handler closes the body immediately, unblocking the
-     * read instead of waiting for job completion.
-     */
     private suspend fun readSseLine(
         response: Response,
         source: okio.BufferedSource,
@@ -271,13 +249,6 @@ private fun GatewaySseParser.SseState.assembledGatewayDeltaCalls(): List<AgentRa
         }
     }
 
-/**
- * Merges final `tool_call` events into the delta-assembled calls: each
- * final overrides the first unconsumed assembled call matching by id,
- * then by name, then by position (adapters emit finals in delta
- * order). Assembled calls no final claims are retained; a delta-only
- * thought signature survives when the final carries none.
- */
 private fun GatewaySseParser.SseState.mergedGatewayToolCalls(): List<AgentRawToolCall> {
     if (finalToolCalls.isEmpty()) return assembledGatewayDeltaCalls()
     val merged = assembledGatewayDeltaCalls().toMutableList()

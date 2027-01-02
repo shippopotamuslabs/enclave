@@ -93,13 +93,8 @@ class GatewayRequestMapperTest {
     fun `volatile turn context rides the boundary only for sidecar-delivered providers`() {
         val options =
             GenerationOptions(reasoningBudget = 0, volatileTurnContext = "rag text")
-        // Provided and Anthropic: the Rust loop already prepended the
-        // volatile text into the live user content, so resending it
-        // would duplicate it server-side.
         assertNull(build(options = options, provider = null)["volatileContext"])
         assertNull(build(options = options, provider = ApiProvider.ANTHROPIC)["volatileContext"])
-        // OpenAI-sidecar set: the Rust loop did not prepend, so the
-        // boundary field is the delivery path.
         assertEquals(
             "rag text",
             field(build(options = options, provider = ApiProvider.OPENAI), "volatileContext"),
