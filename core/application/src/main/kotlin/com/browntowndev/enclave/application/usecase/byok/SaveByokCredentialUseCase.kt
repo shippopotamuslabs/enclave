@@ -31,21 +31,24 @@ sealed interface SaveByokCredentialOutcome {
     ) : SaveByokCredentialOutcome
 }
 
-/**
- * The single BYOK credential save (ENC-1345): a blank key saves
- * locally through [SaveApiCredentialsUseCase]; a typed key goes
- * through the vault save gate ([vaultBlockedReasonCode]) and, when
- * in scope, enrolls via [EnrollByokVaultCredentialUseCase] so the
- * plaintext never reaches the local store. Gate-blocked typed keys
- * save nothing. Enrollment failures (including
- * [VaultEnrollPersistenceException] and [VaultLegacyKeyClearException])
- * propagate unchanged.
- */
+/** Blank key: local save, or vault metadata update on a signed-in vaulted row. Typed key: enrolls when in scope. */
+fun shouldBlankSaveUpdateVaultMetadata(
+    isSignedIn: Boolean,
+    credentialsId: ApiCredentialsId,
+    vaultCredentialId: String?,
+    hasReusableSelection: Boolean,
+): Boolean =
+    isSignedIn &&
+        vaultCredentialId != null &&
+        credentialsId.value.isNotEmpty() &&
+        !hasReusableSelection
+
 interface SaveByokCredentialUseCase {
     suspend operator fun invoke(
         credentials: ApiCredentials,
         apiKey: String,
         isSignedIn: Boolean,
+        hasReusableSelection: Boolean = false,
     ): SaveByokCredentialOutcome
 }
 
@@ -61,23 +64,10 @@ class SaveByokCredentialUseCaseImpl
             credentials: ApiCredentials,
             apiKey: String,
             isSignedIn: Boolean,
+            hasReusableSelection: Boolean,
         ): SaveByokCredentialOutcome {
             if (apiKey.isBlank()) {
-                val vaultCredentialId =
-                    ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentials.credentialAlias)
-                if (isSignedIn && vaultCredentialId != null && credentials.id.value.isNotEmpty()) {
-                    val metadata =
-                        updateByokVaultCredentialUseCase(
-                            credentialsId = credentials.id,
-                            label = credentials.displayName,
-                            baseUrl = credentials.baseUrl,
-                            openaiApiMode = credentials.openaiApiMode,
-                        )
-                    return SaveByokCredentialOutcome.Updated(metadata, credentials.id)
-                }
-                return SaveByokCredentialOutcome.SavedLocally(
-                    saveApiCredentialsUseCase(credentials, apiKey),
-                )
+                return blankSaveOutcome(credentials, isSignedIn, hasReusableSelection)
             }
             val existingId = credentials.id.value.takeIf { it.isNotEmpty() }
             val rowShape =
@@ -115,5 +105,35 @@ class SaveByokCredentialUseCaseImpl
                         }?.id
                         ?: error("Enrolled vault credential row not found")
             return SaveByokCredentialOutcome.Enrolled(metadata, localCredentialsId)
+        }
+
+        private suspend fun blankSaveOutcome(
+            credentials: ApiCredentials,
+            isSignedIn: Boolean,
+            hasReusableSelection: Boolean,
+        ): SaveByokCredentialOutcome {
+            val vaultCredentialId =
+                ByokVaultCredentialMarker.vaultCredentialIdFromAlias(credentials.credentialAlias)
+            if (
+                shouldBlankSaveUpdateVaultMetadata(
+                    isSignedIn = isSignedIn,
+                    credentialsId = credentials.id,
+                    vaultCredentialId = vaultCredentialId,
+                    hasReusableSelection = hasReusableSelection,
+                )
+            ) {
+                val metadata =
+                    updateByokVaultCredentialUseCase(
+                        credentialsId = credentials.id,
+                        provider = credentials.provider,
+                        label = credentials.displayName,
+                        baseUrl = credentials.baseUrl,
+                        openaiApiMode = credentials.openaiApiMode,
+                    )
+                return SaveByokCredentialOutcome.Updated(metadata, credentials.id)
+            }
+            return SaveByokCredentialOutcome.SavedLocally(
+                saveApiCredentialsUseCase(credentials, ""),
+            )
         }
     }

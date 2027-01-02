@@ -42,6 +42,28 @@ class ByokVaultCredentialUseCasesTest {
         }
 
     @Test
+    fun `enroll strips a typed responses suffix and overrides the mode`() =
+        runTest {
+            val repository = FakeApiModelPort()
+            val vaultPort = FakeByokVaultPort()
+            val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
+
+            useCase(
+                provider = ApiProvider.OPENAI,
+                label = "Main",
+                apiKey = "sk-test",
+                baseUrl = "https://proxy.example.test/v1/responses",
+                openaiApiMode = OpenAiApiMode.CHAT_COMPLETIONS,
+            )
+
+            assertEquals(listOf("https://proxy.example.test/v1"), vaultPort.enrollBaseUrlCalls)
+            assertEquals(listOf(OpenAiApiMode.RESPONSES), vaultPort.enrollModeCalls)
+            val saved = repository.saveCredentialsCalls.single()
+            assertEquals("https://proxy.example.test/v1", saved.credentials.baseUrl)
+            assertEquals(OpenAiApiMode.RESPONSES, saved.credentials.openaiApiMode)
+        }
+
+    @Test
     fun `enroll forwards baseUrl and mode for openai and stores them locally`() =
         runTest {
             val repository = FakeApiModelPort()

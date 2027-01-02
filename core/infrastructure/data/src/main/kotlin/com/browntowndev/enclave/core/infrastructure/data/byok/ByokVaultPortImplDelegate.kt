@@ -28,6 +28,16 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal sealed interface VaultUpdateField<out T> {
+    data object Unchanged : VaultUpdateField<Nothing>
+
+    data object Clear : VaultUpdateField<Nothing>
+
+    data class Set<T>(
+        val value: T,
+    ) : VaultUpdateField<T>
+}
+
 internal class ByokVaultPortImplDelegate(
     private val tokenPort: ProvidedInferenceTokenPort,
     private val endpointPort: ProvidedEndpointsPort,
@@ -60,17 +70,28 @@ internal class ByokVaultPortImplDelegate(
 
     suspend fun executeUpdate(
         vaultCredentialId: String,
-        label: String?,
-        baseUrl: String?,
-        openaiApiMode: OpenAiApiMode?,
+        label: VaultUpdateField<String>,
+        baseUrl: VaultUpdateField<String>,
+        openaiApiMode: VaultUpdateField<OpenAiApiMode>,
     ): String {
         val body =
             buildJsonObject {
                 put("credentialId", vaultCredentialId)
-                label?.let { put("label", it) }
-                baseUrl?.let { put("baseUrl", it) } ?: put("baseUrl", JsonPrimitive(null))
-                openaiApiMode?.let { put("openaiApiMode", it.toWire()) }
-                    ?: put("openaiApiMode", JsonPrimitive(null))
+                when (label) {
+                    VaultUpdateField.Unchanged -> Unit
+                    VaultUpdateField.Clear -> put("label", JsonPrimitive(null))
+                    is VaultUpdateField.Set -> put("label", label.value)
+                }
+                when (baseUrl) {
+                    VaultUpdateField.Unchanged -> Unit
+                    VaultUpdateField.Clear -> put("baseUrl", JsonPrimitive(null))
+                    is VaultUpdateField.Set -> put("baseUrl", baseUrl.value)
+                }
+                when (openaiApiMode) {
+                    VaultUpdateField.Unchanged -> Unit
+                    VaultUpdateField.Clear -> put("openaiApiMode", JsonPrimitive(null))
+                    is VaultUpdateField.Set -> put("openaiApiMode", openaiApiMode.value.toWire())
+                }
             }
         return executeAuthorized(BYOK_CREDENTIAL_UPDATE_FUNCTION, body.toString())
     }

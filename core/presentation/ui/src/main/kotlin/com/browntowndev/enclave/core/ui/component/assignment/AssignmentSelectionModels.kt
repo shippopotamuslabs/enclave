@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
 import com.browntowndev.enclave.domain.model.config.supportsByokCustomBaseUrl
+import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import java.util.UUID
 
 /**
@@ -369,6 +370,9 @@ enum class ApiProviderUi(
 
     val supportsByokCustomBaseUrl: Boolean
         get() = toDomain().supportsByokCustomBaseUrl
+
+    val supportsOpenAiApiMode: Boolean
+        get() = toDomain().supportsOpenAiApiMode
 
     companion object {
         const val GENERIC_PRESET_TEMPERATURE: Double =

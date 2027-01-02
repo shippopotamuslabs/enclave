@@ -19,11 +19,15 @@ import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
 import com.browntowndev.enclave.core.ui.component.assignment.OpenAiApiModeUi
 import com.browntowndev.enclave.core.ui.component.assignment.ReusableApiCredentialUi
+import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.assignment.toDomain
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveCircularProgressIndicator
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveOutlinedTextField
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveSegmentedControl
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveTextButton
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
+import com.browntowndev.enclave.domain.model.config.isValidOptionalHttpsBaseUrl
+import com.browntowndev.enclave.domain.model.config.normalizeVaultBaseUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
 // ENC-1435 (LongParameterList): hoisted BYOK form state/callback surface shared by settings configure screens
@@ -92,34 +96,35 @@ internal fun normalizeBaseUrlInput(
     raw: String,
     currentMode: OpenAiApiModeUi,
 ): NormalizedBaseUrlInput {
-    var value = raw.trim()
-    while (value.endsWith("/") && !value.endsWith("://")) {
-        value = value.dropLast(1)
-    }
-    var mode = currentMode
-    if (provider == ApiProviderUi.OPENAI) {
-        val lower = value.lowercase()
-        val suffixMode =
-            when {
-                lower.endsWith("/chat/completions") -> OpenAiApiModeUi.CHAT_COMPLETIONS
-                lower.endsWith("/responses") -> OpenAiApiModeUi.RESPONSES
-                else -> null
-            }
-        if (suffixMode != null) {
-            val suffixLength =
-                if (suffixMode == OpenAiApiModeUi.CHAT_COMPLETIONS) "/chat/completions".length else "/responses".length
-            value = value.dropLast(suffixLength).trimEnd('/')
-            mode = suffixMode
-        }
-    }
-    return NormalizedBaseUrlInput(baseUrl = value.takeIf { it.isNotBlank() }, openaiApiMode = mode)
+    val normalized = normalizeVaultBaseUrl(provider.toDomain(), raw, currentMode.toDomain())
+    return NormalizedBaseUrlInput(
+        baseUrl = normalized.baseUrl,
+        openaiApiMode = normalized.openaiApiMode?.toAssignmentUi() ?: currentMode,
+    )
 }
 
-internal fun baseUrlErrorText(baseUrl: String?): String? {
-    val value = baseUrl?.trim().orEmpty()
-    if (value.isEmpty()) return null
-    return if (value.startsWith("https://")) null else "Use a URL that starts with https://."
+internal fun baseUrlInputTransition(
+    provider: ApiProviderUi,
+    raw: String,
+    previousBaseUrl: String?,
+    currentMode: OpenAiApiModeUi,
+): NormalizedBaseUrlInput {
+    val isPasteLike = raw.length > (previousBaseUrl ?: "").length + 1
+    val trimmed = raw.trim()
+    val lower = trimmed.lowercase()
+    val hasOpenAiSuffix =
+        provider.supportsOpenAiApiMode &&
+            (lower.endsWith("/responses") || lower.endsWith("/chat/completions") ||
+                lower.trimEnd('/').endsWith("/responses") || lower.trimEnd('/').endsWith("/chat/completions"))
+    return if (isPasteLike || hasOpenAiSuffix) {
+        normalizeBaseUrlInput(provider, raw, currentMode)
+    } else {
+        NormalizedBaseUrlInput(baseUrl = raw.takeIf { it.isNotBlank() }, openaiApiMode = currentMode)
+    }
 }
+
+internal fun baseUrlErrorText(baseUrl: String?): String? =
+    if (isValidOptionalHttpsBaseUrl(baseUrl)) null else "Use a URL that starts with https://."
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -141,18 +146,19 @@ private fun CredentialsBaseUrlField(
                 EnclaveOutlinedTextField(
                     value = asset.baseUrl ?: "",
                     onValueChange = { raw ->
-                        val previousLength = (asset.baseUrl ?: "").length
-                        if (raw.length > previousLength + 1) {
-                            val normalized = normalizeBaseUrlInput(asset.provider, raw, asset.openaiApiMode)
-                            onAssetChange(
-                                asset.copy(
-                                    baseUrl = normalized.baseUrl,
-                                    openaiApiMode = normalized.openaiApiMode,
-                                ),
+                        val next =
+                            baseUrlInputTransition(
+                                provider = asset.provider,
+                                raw = raw,
+                                previousBaseUrl = asset.baseUrl,
+                                currentMode = asset.openaiApiMode,
                             )
-                        } else {
-                            onAssetChange(asset.copy(baseUrl = raw.takeIf { it.isNotBlank() }))
-                        }
+                        onAssetChange(
+                            asset.copy(
+                                baseUrl = next.baseUrl,
+                                openaiApiMode = next.openaiApiMode,
+                            ),
+                        )
                     },
                     enabled = baseUrlEnabled,
                     isError = errorText != null,
@@ -160,7 +166,7 @@ private fun CredentialsBaseUrlField(
                     label = { Text("Base URL (Optional)") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (asset.provider == ApiProviderUi.OPENAI) {
+                if (asset.provider.supportsOpenAiApiMode) {
                     OpenAiEndpointModeField(
                         asset = asset,
                         onAssetChange = onAssetChange,

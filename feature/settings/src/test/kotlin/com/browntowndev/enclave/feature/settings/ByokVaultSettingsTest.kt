@@ -8,6 +8,7 @@ import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
@@ -613,6 +614,42 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
             assertEquals(ApiProvider.OPENAI, call.provider)
             assertEquals("", call.currentApiKey)
             assertEquals(ByokVaultCredentialMarker.aliasFor("cred-1"), call.credentialAlias)
+        }
+
+    @Test
+    fun `vaulted test success is not invalidated by editing the draft base URL`() =
+        runTest {
+            val fixtures = FakeSettingsApiProviderUseCases()
+            val coordinator = coordinator(fixtures, FakeByokVaultPort(), FakeApiModelPort())
+            val currentApiKey = MutableStateFlow("")
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1")),
+                )
+
+            coordinator.onTestApiProviderConnection(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = currentApiKey,
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+            assertEquals(ApiConnectionTestStatus.SUCCESS, apiState.value.connectionTestStatus)
+
+            coordinator.onApiProviderAssetDraftChange(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = currentApiKey,
+                asset =
+                    draftUi(
+                        credentialsId = "local-9",
+                        vaultId = "cred-1",
+                        baseUrl = "https://draft-only.example.test/v1",
+                    ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(ApiConnectionTestStatus.SUCCESS, apiState.value.connectionTestStatus)
         }
 
     private class VaultSaveFixture(

@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.byok.VaultEnrollPersistenceE
 import com.browntowndev.enclave.application.usecase.byok.VaultLegacyKeyClearException
 import com.browntowndev.enclave.application.usecase.byok.VaultRowShape
 import com.browntowndev.enclave.application.usecase.byok.blockedSaveReason
+import com.browntowndev.enclave.application.usecase.byok.shouldBlankSaveUpdateVaultMetadata
 import com.browntowndev.enclave.application.usecase.byok.vaultBlockedReasonCode
 import com.browntowndev.enclave.application.usecase.byok.vaultSaveRowShapeCode
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
@@ -23,6 +24,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.CancellationException
@@ -192,10 +194,13 @@ internal class ByokVaultProvidersCoordinator(
             )
         if (session.currentApiKey.value.isBlank()) {
             val isBlankVaultedEdit =
-                isSignedIn &&
-                    existingCredentialsId != null &&
-                    draftVaultValues.existingVaultCredentialId != null &&
-                    session.apiState.value.selectedReusableApiCredentialAlias == null
+                shouldBlankSaveUpdateVaultMetadata(
+                    isSignedIn = isSignedIn,
+                    credentialsId = ApiCredentialsId(existingCredentialsId.orEmpty()),
+                    vaultCredentialId = draftVaultValues.existingVaultCredentialId,
+                    hasReusableSelection =
+                        session.apiState.value.selectedReusableApiCredentialAlias != null,
+                )
             if (!isBlankVaultedEdit) {
                 return VaultedCredentialSaveOutcome.NotApplicable(provider = provider, rowShape = rowShape)
             }
@@ -312,7 +317,7 @@ internal class ByokVaultProvidersCoordinator(
                                 baseUrl = args.assetDraft.baseUrl,
                                 credentialAlias = args.assetDraft.credentialAlias,
                                 openaiApiMode =
-                                    if (args.provider == ApiProvider.OPENAI) {
+                                    if (args.provider.supportsOpenAiApiMode) {
                                         args.assetDraft.openaiApiMode.toDomain()
                                     } else {
                                         null
@@ -320,6 +325,8 @@ internal class ByokVaultProvidersCoordinator(
                             ),
                         apiKey = args.currentApiKey.value,
                         isSignedIn = args.isSignedIn,
+                        hasReusableSelection =
+                            args.apiState.value.selectedReusableApiCredentialAlias != null,
                     )
             ) {
                 is SaveByokCredentialOutcome.Enrolled -> outcome.metadata

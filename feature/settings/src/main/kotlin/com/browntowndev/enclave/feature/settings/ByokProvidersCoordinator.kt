@@ -430,9 +430,7 @@ internal class ByokProvidersCoordinator
                             apiKey = "",
                             sourceCredentialAlias = null,
                             openaiApiMode =
-                                if (launchSaveApiCredentialsArgs.assetDraft.provider ==
-                                    com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi.OPENAI
-                                ) {
+                                if (launchSaveApiCredentialsArgs.assetDraft.provider.supportsOpenAiApiMode) {
                                     launchSaveApiCredentialsArgs.assetDraft.openaiApiMode.toDomain()
                                 } else {
                                     null
@@ -782,13 +780,18 @@ private fun connectionFingerprint(
     asset: ApiModelAssetUi,
     apiKey: String,
     credentialAlias: String?,
-): String =
-    apiConnectionFingerprint(
+): String {
+    val isVaultedTest =
+        apiKey.isBlank() &&
+            com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+                .vaultCredentialIdFromAlias(credentialAlias.orEmpty()) != null
+    return apiConnectionFingerprint(
         provider = asset.provider.toDomain(),
-        baseUrl = asset.baseUrl,
+        baseUrl = if (isVaultedTest) null else asset.baseUrl,
         apiKey = apiKey,
         credentialAlias = credentialAlias,
     )
+}
 
 private fun ApiProvidersTransientState.connectionTestStatusForFingerprint(fingerprint: String): ApiConnectionTestStatus =
     if (connectionTestStatus == ApiConnectionTestStatus.SUCCESS && connectionTestFingerprint != fingerprint) {

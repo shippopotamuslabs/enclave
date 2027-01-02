@@ -2,6 +2,7 @@ package com.browntowndev.enclave.feature.settings
 
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.domain.model.config.isValidOptionalHttpsBaseUrl
 
 internal fun isByokSaveEnabled(isByokSaveEnabledArgs: IsByokSaveEnabledArgs): Boolean =
     when {
@@ -54,7 +55,6 @@ internal fun isCredentialsSaveEnabled(
         apiKey.isNotBlank() ||
             editor.selectedReusableCredential != null ||
             draftAsset.credentialsId.isNotEmpty()
-    val baseUrlValid =
-        draftAsset.baseUrl.isNullOrBlank() || draftAsset.baseUrl?.trim()?.startsWith("https://") == true
+    val baseUrlValid = isValidOptionalHttpsBaseUrl(draftAsset.baseUrl)
     return draftAsset.displayName.isNotBlank() && hasCredential && baseUrlValid
 }

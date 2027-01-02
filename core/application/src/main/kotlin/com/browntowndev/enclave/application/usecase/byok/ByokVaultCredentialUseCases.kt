@@ -8,9 +8,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
-import com.browntowndev.enclave.domain.model.config.supportsByokCustomBaseUrl
 import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
-import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -93,19 +91,15 @@ class EnrollByokVaultCredentialUseCaseImpl
                 existingRowContext(existingCredentialsId, apiKey, previousCredentialAlias)
             val legacyAlias = existingRowContext.legacyAlias
             val supersedesCredentialId = existingRowContext.supersedesCredentialId
-            val effectiveBaseUrl =
-                baseUrl
-                    ?.trim()
-                    ?.takeIf { provider.supportsByokCustomBaseUrl && it.isNotBlank() }
-            val effectiveMode = openaiApiMode?.takeIf { provider.supportsOpenAiApiMode }
+            val routing = effectiveVaultRouting(provider, baseUrl, openaiApiMode)
             val metadata =
                 byokVaultPort.enroll(
                     provider = provider,
                     label = label,
                     apiKey = apiKey,
                     supersedesCredentialId = supersedesCredentialId,
-                    baseUrl = effectiveBaseUrl,
-                    openaiApiMode = effectiveMode,
+                    baseUrl = routing.baseUrl,
+                    openaiApiMode = routing.openaiApiMode,
                 )
             // Blank-key save: only the enroll call above ever sees the key.
             // With an existing id this updates that row in place (presets
@@ -121,19 +115,21 @@ class EnrollByokVaultCredentialUseCaseImpl
                             displayName = metadata.label.ifBlank { provider.displayName },
                             provider = provider,
                             baseUrl =
-                                if (provider.supportsByokCustomBaseUrl) {
-                                    metadata.baseUrl ?: effectiveBaseUrl
-                                } else {
-                                    provider.defaultBaseUrl()
-                                },
+                                persistedVaultBaseUrl(
+                                    provider = provider,
+                                    metadataBaseUrl = metadata.baseUrl,
+                                    routing = routing,
+                                    unsupportedFallback = provider.defaultBaseUrl(),
+                                ),
                             credentialAlias = vaultedAlias,
                             encryptedApiKey = null,
                             openaiApiMode =
-                                if (provider.supportsOpenAiApiMode) {
-                                    metadata.openaiApiMode ?: effectiveMode
-                                } else {
-                                    null
-                                },
+                                persistedVaultMode(
+                                    provider = provider,
+                                    metadataMode = metadata.openaiApiMode,
+                                    routing = routing,
+                                    unsupportedFallback = null,
+                                ),
                         ),
                     apiKey = "",
                 )

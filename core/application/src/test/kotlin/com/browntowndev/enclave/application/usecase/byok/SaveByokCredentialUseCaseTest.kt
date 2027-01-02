@@ -339,6 +339,28 @@ class SaveByokCredentialUseCaseTest {
             assertEquals(1, saveLocal.calls.size)
         }
 
+    @Test
+    fun `blank key with a reusable selection saves locally without updating the vault`() =
+        runTest {
+            val update = RecordingUpdateUseCase()
+            val saveLocal = RecordingSaveLocalUseCase()
+            val useCase =
+                SaveByokCredentialUseCaseImpl(RecordingEnrollUseCase(), saveLocal, FakeApiModelPort(), update)
+
+            val outcome =
+                useCase(
+                    credentials =
+                        credentials(id = "local-9", alias = ByokVaultCredentialMarker.aliasFor("cred-9")),
+                    apiKey = "",
+                    isSignedIn = true,
+                    hasReusableSelection = true,
+                )
+
+            assertTrue(outcome is SaveByokCredentialOutcome.SavedLocally)
+            assertTrue(update.calls.isEmpty())
+            assertEquals(1, saveLocal.calls.size)
+        }
+
     private fun credentials(
         id: String = "",
         provider: ApiProvider = ApiProvider.OPENAI,
@@ -402,6 +424,7 @@ class SaveByokCredentialUseCaseTest {
     ) : UpdateByokVaultCredentialUseCase {
         data class Args(
             val credentialsId: ApiCredentialsId,
+            val provider: ApiProvider,
             val label: String,
             val baseUrl: String?,
             val openaiApiMode: OpenAiApiMode?,
@@ -411,11 +434,12 @@ class SaveByokCredentialUseCaseTest {
 
         override suspend fun invoke(
             credentialsId: ApiCredentialsId,
+            provider: ApiProvider,
             label: String,
             baseUrl: String?,
             openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
-            calls += Args(credentialsId, label, baseUrl, openaiApiMode)
+            calls += Args(credentialsId, provider, label, baseUrl, openaiApiMode)
             return result
         }
     }

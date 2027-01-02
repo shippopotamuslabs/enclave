@@ -60,16 +60,14 @@ class ByokVaultPortImpl
                     )
             val text =
                 delegate.executeEnroll(
-                    providerId,
-                    label,
-                    apiKey,
-                    supersedesCredentialId,
-                    baseUrl,
-                    openaiApiMode,
+                    providerId = providerId,
+                    label = label,
+                    apiKey = apiKey,
+                    supersedesCredentialId = supersedesCredentialId,
+                    baseUrl = baseUrl,
+                    openaiApiMode = openaiApiMode,
                 )
-            val root = delegate.parseObject(text)
-            return delegate.parseMetadata(root)
-                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+            return parseMetadataOrThrow(text)
         }
 
         override suspend fun updateMetadata(
@@ -78,11 +76,20 @@ class ByokVaultPortImpl
             baseUrl: String?,
             openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
-            val text = delegate.executeUpdate(vaultCredentialId, label, baseUrl, openaiApiMode)
-            val root = delegate.parseObject(text)
-            return delegate.parseMetadata(root)
-                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+            val text =
+                delegate.executeUpdate(
+                    vaultCredentialId = vaultCredentialId,
+                    label = label?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Unchanged,
+                    baseUrl = baseUrl?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear,
+                    openaiApiMode =
+                        openaiApiMode?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear,
+                )
+            return parseMetadataOrThrow(text)
         }
+
+        private fun parseMetadataOrThrow(text: String): ByokVaultCredential =
+            delegate.parseMetadata(delegate.parseObject(text))
+                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
 
         override suspend fun enrollWithServerProviderId(
             serverProviderId: String,
@@ -90,7 +97,13 @@ class ByokVaultPortImpl
             apiKey: String,
             supersedesCredentialId: String?,
         ): String {
-            val text = delegate.executeEnroll(serverProviderId, label, apiKey, supersedesCredentialId)
+            val text =
+                delegate.executeEnroll(
+                    providerId = serverProviderId,
+                    label = label,
+                    apiKey = apiKey,
+                    supersedesCredentialId = supersedesCredentialId,
+                )
             val id =
                 (delegate.parseObject(text)["id"] as? JsonPrimitive)
                     ?.contentOrNull

@@ -1,12 +1,22 @@
 package com.browntowndev.enclave.feature.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelConfigUi
+import com.browntowndev.enclave.core.ui.component.assignment.ApiProviderUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenAiApiModeUi
 import com.browntowndev.enclave.core.ui.component.assignment.toAssignmentUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.core.ui.component.byok.ContextConfiguration
+import com.browntowndev.enclave.core.ui.component.byok.CredentialsConfigurationForm
 import com.browntowndev.enclave.core.ui.component.byok.IncludeReasoningContentOnRequestSwitch
 import com.browntowndev.enclave.core.ui.component.byok.OpenRouterRoutingSection
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
@@ -101,6 +111,118 @@ class ByokConfigureFormsTest {
             .performClick()
 
         assert(!onShowProvidersSheetCalled)
+    }
+
+    private fun credentialsAsset(
+        provider: ApiProviderUi = ApiProviderUi.OPENAI,
+        mode: OpenAiApiModeUi = OpenAiApiModeUi.RESPONSES,
+        baseUrl: String? = null,
+    ) = ApiModelAssetUi(
+        credentialsId = "",
+        displayName = "Main",
+        provider = provider,
+        baseUrl = baseUrl,
+        credentialAlias = "",
+        configurations = emptyList(),
+        openaiApiMode = mode,
+    )
+
+    private fun setCredentialsForm(
+        asset: ApiModelAssetUi,
+        onAssetChange: (ApiModelAssetUi) -> Unit,
+        baseUrlEnabled: Boolean = true,
+    ) {
+        composeExtension.setContent {
+            EnclaveTheme {
+                CredentialsConfigurationForm(
+                    asset = asset,
+                    reusableCredentials = emptyList(),
+                    selectedReusableCredential = null,
+                    apiKey = "sk-test",
+                    connectionTestStatus = ApiConnectionTestStatus.IDLE,
+                    onAssetChange = onAssetChange,
+                    onApiKeyChange = {},
+                    onSelectReusableCredential = {},
+                    onTestConnection = {},
+                    baseUrlEnabled = baseUrlEnabled,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun credentialsForm_openAiPasteResponsesSuffix_stripsUrlAndSelectsResponses() {
+        var captured: ApiModelAssetUi? = null
+        setCredentialsForm(
+            asset = credentialsAsset(mode = OpenAiApiModeUi.CHAT_COMPLETIONS),
+            onAssetChange = { captured = it },
+        )
+
+        composeExtension
+            .onAllNodes(hasSetTextAction(), useUnmergedTree = true)[0]
+            .performTextInput("https://proxy.example.test/v1/responses")
+
+        assert(captured?.baseUrl == "https://proxy.example.test/v1")
+        assert(captured?.openaiApiMode == OpenAiApiModeUi.RESPONSES)
+    }
+
+    @Test
+    fun credentialsForm_openAiPasteChatCompletionsSuffix_stripsUrlAndSelectsChatCompletions() {
+        var captured: ApiModelAssetUi? = null
+        setCredentialsForm(
+            asset = credentialsAsset(),
+            onAssetChange = { captured = it },
+        )
+
+        composeExtension
+            .onAllNodes(hasSetTextAction(), useUnmergedTree = true)[0]
+            .performTextInput("https://proxy.example.test/v1/chat/completions")
+
+        assert(captured?.baseUrl == "https://proxy.example.test/v1")
+        assert(captured?.openaiApiMode == OpenAiApiModeUi.CHAT_COMPLETIONS)
+    }
+
+    @Test
+    fun credentialsForm_tappingChatCompletionsSegment_selectsChatCompletions() {
+        var captured: ApiModelAssetUi? = null
+        setCredentialsForm(
+            asset = credentialsAsset(),
+            onAssetChange = { captured = it },
+        )
+
+        composeExtension.onNodeWithText("Chat Completions", useUnmergedTree = true).performClick()
+
+        assert(captured?.openaiApiMode == OpenAiApiModeUi.CHAT_COMPLETIONS)
+    }
+
+    @Test
+    fun credentialsForm_baseUrlFieldEnabledState_andEndpointToggleVisibility_followProvider() {
+        setCredentialsForm(asset = credentialsAsset(), onAssetChange = {})
+
+        composeExtension.onAllNodes(hasSetTextAction(), useUnmergedTree = true)[0].assertIsEnabled()
+        composeExtension.onNodeWithText("Endpoint API", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun credentialsForm_googleAsset_hidesEndpointToggle_andDisabledBaseUrlStaysDisabled() {
+        setCredentialsForm(
+            asset = credentialsAsset(provider = ApiProviderUi.GOOGLE),
+            onAssetChange = {},
+            baseUrlEnabled = false,
+        )
+
+        val anyNode = androidx.compose.ui.test.SemanticsMatcher("any") { true }
+        val allNodes = composeExtension.onAllNodes(anyNode, useUnmergedTree = true).fetchSemanticsNodes()
+        val baseUrlIndex =
+            allNodes.indexOfFirst { node ->
+                val editable =
+                    runCatching { node.config[androidx.compose.ui.semantics.SemanticsProperties.EditableText] }
+                        .getOrNull()
+                editable != null && editable.text.isEmpty()
+            }
+        assert(baseUrlIndex >= 0)
+        composeExtension.onAllNodes(anyNode, useUnmergedTree = true)[baseUrlIndex].assertIsNotEnabled()
+        composeExtension.onAllNodesWithText("Endpoint API", useUnmergedTree = true)[0].assertDoesNotExist()
     }
 
     @Test

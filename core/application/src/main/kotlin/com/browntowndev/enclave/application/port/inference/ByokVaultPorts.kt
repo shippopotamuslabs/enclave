@@ -36,7 +36,6 @@ const val BYOK_MODEL_DISCOVERY_FUNCTION = "byokModelDiscovery"
  * vocabulary (401 session / 403 entitlement / 429 / upstream status).
  */
 interface ByokVaultPort {
-    // Public port contract: callers pass provider, label, key, and routing fields by name
     @Suppress("LongParameterList")
     suspend fun enroll(
         provider: ApiProvider,
