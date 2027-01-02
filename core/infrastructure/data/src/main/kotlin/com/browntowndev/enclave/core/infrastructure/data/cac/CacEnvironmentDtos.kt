@@ -1,7 +1,9 @@
 package com.browntowndev.enclave.core.infrastructure.data.cac
 
+import com.browntowndev.enclave.domain.model.cac.CacBranchSummary
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import kotlinx.serialization.SerialName
@@ -124,6 +126,36 @@ internal data class DaemonApprovalRequestedDto(
     @SerialName("script_revision") val scriptRevision: Int,
     @SerialName("script_sha256") val scriptSha256: String,
 )
+
+@Serializable
+internal data class DaemonBranchSummaryDto(
+    val name: String,
+    val sha: String,
+    @SerialName("protected") val isProtected: Boolean = false,
+) {
+    fun toDomain(): CacBranchSummary =
+        CacBranchSummary(
+            name = name,
+            sha = sha,
+            isProtected = isProtected,
+        )
+}
+
+@Serializable
+internal data class DaemonEnvironmentBranchListDto(
+    val environment: String,
+    val repo: String,
+    @SerialName("default_branch") val defaultBranch: String? = null,
+    val branches: List<DaemonBranchSummaryDto> = emptyList(),
+) {
+    fun toDomain(): CacEnvironmentBranchList =
+        CacEnvironmentBranchList(
+            environment = environment,
+            repo = repo,
+            defaultBranch = defaultBranch,
+            branches = branches.map { it.toDomain() },
+        )
+}
 
 private enum class ComputeKindDto {
     SMALL,

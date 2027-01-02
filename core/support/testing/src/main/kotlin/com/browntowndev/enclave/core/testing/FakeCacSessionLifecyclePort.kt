@@ -34,6 +34,15 @@ class FakeCacSessionLifecyclePort(
 
     var createAndBindFailure: CacRemoteException? = null
 
+    /** Generic failure thrown before any binding persists (ENC-1494 restore tests). */
+    var createAndBindGenericFailure: Throwable? = null
+
+    /** Failure thrown after the binding persists, mirroring a post-create poll failure (ENC-1494). */
+    var createAndBindLateFailure: Throwable? = null
+
+    var lastCreateRequest: CacCreateSessionRequest? = null
+        private set
+
     /** Outbox placement copied onto bindings from [createAndBind] (ENC-1466); empty by default. */
     var createOutboxDir: String = ""
 
@@ -67,7 +76,9 @@ class FakeCacSessionLifecyclePort(
         lastLivingDocumentContext = livingDocumentContext
         lastBranch = request.branch
         lastCheckpointId = request.checkpointId
+        lastCreateRequest = request
         createAndBindFailure?.let { throw it }
+        createAndBindGenericFailure?.let { throw it }
         val binding =
             CacChatBinding(
                 chatId = chatId,
@@ -83,6 +94,7 @@ class FakeCacSessionLifecyclePort(
                 outboxGuidance = createOutboxGuidance,
             )
         seed(binding)
+        createAndBindLateFailure?.let { throw it }
         return binding
     }
 

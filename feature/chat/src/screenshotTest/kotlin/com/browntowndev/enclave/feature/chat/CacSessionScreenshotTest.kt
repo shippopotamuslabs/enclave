@@ -401,6 +401,96 @@ fun CacChooserEmptyEnvironmentsTonalDarkPreview() {
 }
 
 @PreviewTest
+@Preview(name = "CacChooserDetailFresh Tonal Light", showBackground = true)
+@Composable
+fun CacChooserDetailFreshTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChooserDetailFreshSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailFresh Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserDetailFreshTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChooserDetailFreshSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailBranch Tonal Light", showBackground = true)
+@Composable
+fun CacChooserDetailBranchTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChooserDetailBranchSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailBranch Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserDetailBranchTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChooserDetailBranchSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailResume Tonal Light", showBackground = true)
+@Composable
+fun CacChooserDetailResumeTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChooserDetailResumeSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailResume Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserDetailResumeTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChooserDetailResumeSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailLoading Tonal Light", showBackground = true)
+@Composable
+fun CacChooserDetailLoadingTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChooserDetailLoadingSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailLoading Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserDetailLoadingTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChooserDetailLoadingSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailFailed Tonal Light", showBackground = true)
+@Composable
+fun CacChooserDetailFailedTonalLightPreview() {
+    EnclaveTheme(darkTheme = false) {
+        EnclaveGlassHost { CacChooserDetailFailedSample() }
+    }
+}
+
+@PreviewTest
+@Preview(name = "CacChooserDetailFailed Tonal Dark", showBackground = true)
+@Composable
+fun CacChooserDetailFailedTonalDarkPreview() {
+    EnclaveTheme(darkTheme = true) {
+        EnclaveGlassHost { CacChooserDetailFailedSample() }
+    }
+}
+
+@PreviewTest
 @Preview(name = "CacStepsSheetMixed Tonal Light", showBackground = true)
 @Composable
 fun CacStepsSheetMixedTonalLightPreview() {
@@ -905,6 +995,171 @@ private fun CacChooserConnectSample() {
             onStartClick = {},
         )
     }
+}
+
+@Composable
+private fun CacChooserDetailSample(detail: CacChooserStepUi.EnvironmentDetail) {
+    EnclaveStagedSheet {
+        CacSessionChooserContent(
+            chooser =
+                CacSessionChooserUiState(
+                    environments =
+                        listOf(
+                            WorkbenchEnvironmentRowUi(
+                                name = "enclave",
+                                repoSlug = "shippopotamuslabs/enclave",
+                                status = CacEnvironmentReviewStatusUi.Published,
+                                version = 3,
+                                checkpointRef = "ckpt-9f2ab41cd7",
+                            ),
+                            WorkbenchEnvironmentRowUi(name = "default"),
+                        ),
+                    selectedEnvironment = "enclave",
+                    project = "shippopotamuslabs/enclave",
+                    step = detail,
+                ),
+            onEnvironmentSelected = {},
+            onStartClick = {},
+        )
+    }
+}
+
+private val CacChooserDetailBranchesState =
+    CacBranchesLoadStateUi.Loaded(
+        defaultBranch = "trunk",
+        branches =
+            listOf(
+                CacBranchRowUi(name = "trunk", shortSha = "1111111", isDefault = true, isProtected = true),
+                CacBranchRowUi(name = "feat/drilldown", shortSha = "2222222"),
+                CacBranchRowUi(name = "fix/widget-alignment", shortSha = "3333333"),
+            ),
+    )
+
+private val CacChooserDetailCheckpointsState =
+    CacCheckpointsLoadStateUi.Loaded(
+        groups =
+            listOf(
+                CacCheckpointBranchGroupUi(
+                    branch = "feat/drilldown",
+                    checkpoints =
+                        listOf(
+                            CacCheckpointItemUi(
+                                checkpointId = "cp-2",
+                                branch = "feat/drilldown",
+                                title = "Drill-down work",
+                                takenAtLabel = "Jan 2, 2027",
+                                takenAtEpochMs = 1767312000000L,
+                                dirtyAtCapture = true,
+                                daysUntilExpiry = 10,
+                                isExpired = false,
+                                isUpstreamDeleted = false,
+                            ),
+                            CacCheckpointItemUi(
+                                checkpointId = "cp-1",
+                                branch = "feat/drilldown",
+                                title = "Earlier checkpoint",
+                                takenAtLabel = "Jan 1, 2027",
+                                takenAtEpochMs = 1767225600000L,
+                                dirtyAtCapture = false,
+                                daysUntilExpiry = 9,
+                                isExpired = false,
+                                isUpstreamDeleted = false,
+                            ),
+                        ),
+                    isUpstreamDeleted = false,
+                    allExpired = false,
+                ),
+                CacCheckpointBranchGroupUi(
+                    branch = "feature/old",
+                    checkpoints =
+                        listOf(
+                            CacCheckpointItemUi(
+                                checkpointId = "cp-0",
+                                branch = "feature/old",
+                                title = "Old session",
+                                takenAtLabel = "Dec 20, 2026",
+                                takenAtEpochMs = 1766188800000L,
+                                dirtyAtCapture = false,
+                                daysUntilExpiry = 0,
+                                isExpired = true,
+                                isUpstreamDeleted = false,
+                            ),
+                        ),
+                    isUpstreamDeleted = false,
+                    allExpired = true,
+                ),
+            ),
+        hasAnyActive = true,
+        hasAnyExpired = true,
+    )
+
+@Composable
+private fun CacChooserDetailFreshSample() {
+    CacChooserDetailSample(
+        CacChooserStepUi.EnvironmentDetail(
+            environmentName = "enclave",
+            mode = CacChooserModeUi.FRESH,
+            branchesState = CacChooserDetailBranchesState,
+            checkpointsState = CacChooserDetailCheckpointsState,
+        ),
+    )
+}
+
+@Composable
+private fun CacChooserDetailBranchSample() {
+    CacChooserDetailSample(
+        CacChooserStepUi.EnvironmentDetail(
+            environmentName = "enclave",
+            mode = CacChooserModeUi.BRANCH,
+            selectedBranch = "feat/drilldown",
+            branchesState = CacChooserDetailBranchesState,
+            checkpointsState = CacChooserDetailCheckpointsState,
+        ),
+    )
+}
+
+@Composable
+private fun CacChooserDetailResumeSample() {
+    CacChooserDetailSample(
+        CacChooserStepUi.EnvironmentDetail(
+            environmentName = "enclave",
+            mode = CacChooserModeUi.RESUME,
+            selectedCheckpointId = "cp-2",
+            branchesState = CacChooserDetailBranchesState,
+            checkpointsState = CacChooserDetailCheckpointsState,
+        ),
+    )
+}
+
+@Composable
+private fun CacChooserDetailLoadingSample() {
+    CacChooserDetailSample(
+        CacChooserStepUi.EnvironmentDetail(
+            environmentName = "enclave",
+            mode = CacChooserModeUi.BRANCH,
+            branchesState = CacBranchesLoadStateUi.Loading,
+            checkpointsState = CacCheckpointsLoadStateUi.Loading,
+        ),
+    )
+}
+
+@Composable
+private fun CacChooserDetailFailedSample() {
+    CacChooserDetailSample(
+        CacChooserStepUi.EnvironmentDetail(
+            environmentName = "enclave",
+            mode = CacChooserModeUi.RESUME,
+            selectedCheckpointId = "cp-2",
+            branchesState = CacChooserDetailBranchesState,
+            checkpointsState = CacChooserDetailCheckpointsState,
+            restoreState =
+                CacRestoreStateUi.Failed(
+                    checkpointId = "cp-2",
+                    errorCode = "checkpoint_expired",
+                    detail = "Checkpoint expired on Jan 1",
+                ),
+        ),
+    )
 }
 
 @Composable

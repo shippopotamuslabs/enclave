@@ -7,6 +7,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.browntowndev.enclave.core.ui.cac.GitHubRepoPickerActions
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveModalBottomSheet
+import com.browntowndev.enclave.feature.chat.CacChooserDrillDownActions
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 
 /**
@@ -48,6 +49,7 @@ fun CacSessionChooserBottomSheet(
     onManualEnvironmentClick: () -> Unit = {},
     onChooserResume: () -> Unit = {},
     onRetryEnvironmentsLoad: () -> Unit = {},
+    drillDownActions: CacChooserDrillDownActions = CacChooserDrillDownActions(),
 ) {
     // Returning from the GitHub connect browser flow resumes the sheet:
     // silently refresh the picker so Disconnected flips to Ready (ENC-1130).
@@ -64,6 +66,7 @@ fun CacSessionChooserBottomSheet(
             onRepoPickerContinueClick = onRepoPickerContinueClick,
             onManualEnvironmentClick = onManualEnvironmentClick,
             onRetryEnvironmentsLoad = onRetryEnvironmentsLoad,
+            drillDownActions = drillDownActions,
         )
     }
 }

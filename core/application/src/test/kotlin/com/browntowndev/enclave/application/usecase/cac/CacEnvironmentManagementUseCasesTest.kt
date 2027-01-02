@@ -1,12 +1,16 @@
 package com.browntowndev.enclave.application.usecase.cac
 
 import com.browntowndev.enclave.core.testing.FakeCacEnvironmentManagementPort
+import com.browntowndev.enclave.core.testing.FakeCacSessionPort
+import com.browntowndev.enclave.domain.model.cac.CacBranchSummary
 import com.browntowndev.enclave.domain.model.cac.CacComputeSpec
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentValidationError
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
+import com.browntowndev.enclave.domain.model.cac.CacSessionCheckpoint
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotEquals
@@ -215,5 +219,63 @@ class CacEnvironmentManagementUseCasesTest {
             bind("bound-env", "octocat/one")
             assertTrue(bind("bound-env", "octocat/two") is CacEnvironmentResult.RemoteFailure)
             assertEquals("octocat/one", port.listEnvironments().single().repoSlug)
+        }
+
+    @Test
+    fun `listEnvironmentBranches validates input and returns seeded branches`() =
+        runTest {
+            val port = FakeCacEnvironmentManagementPort()
+            val expected =
+                CacEnvironmentBranchList(
+                    environment = "enclave",
+                    repo = "shippopotamuslabs/enclave",
+                    defaultBranch = "main",
+                    branches = listOf(CacBranchSummary(name = "main", sha = "1234567890", isProtected = true)),
+                )
+            port.branchesByEnvironment["enclave"] = expected
+            val useCase = ListCacEnvironmentBranchesUseCase(port)
+
+            assertEquals(CacEnvironmentResult.InvalidInput, useCase("  "))
+            assertEquals(CacEnvironmentResult.InvalidInput, useCase(".."))
+            assertEquals(CacEnvironmentResult.Success(expected), useCase(" enclave "))
+
+            port.listBranchesFailure = CacRemoteException.Unreachable()
+            assertTrue(useCase("enclave") is CacEnvironmentResult.RemoteFailure)
+        }
+
+    @Test
+    fun `listSessionCheckpoints forwards trimmed filters and maps failures`() =
+        runTest {
+            val sessionPort = FakeCacSessionPort()
+            val checkpoint =
+                CacSessionCheckpoint(
+                    checkpointId = "cp-1",
+                    environment = "enclave",
+                    branch = "feat/demo",
+                    takenAt = "2027-01-02T05:00:00Z",
+                    expiresAt = "2027-02-01T05:00:00Z",
+                )
+            sessionPort.checkpoints = listOf(checkpoint)
+            val useCase = ListCacSessionCheckpointsUseCase(sessionPort)
+
+            val result = useCase(environment = " enclave ", branch = "  ")
+            assertTrue(result.isSuccess)
+            assertEquals(listOf(checkpoint), result.getOrNull())
+            assertEquals("enclave", sessionPort.lastListCheckpointsEnvironment)
+            assertEquals(null, sessionPort.lastListCheckpointsBranch)
+
+            sessionPort.listSessionCheckpointsFailure = CacRemoteException.Unreachable()
+            assertTrue(useCase(environment = "enclave").isFailure)
+
+            // Generic failures propagate instead of becoming Result failures (ENC-1494).
+            sessionPort.listSessionCheckpointsFailure = null
+            sessionPort.listSessionCheckpointsThrowable = IllegalStateException("boom")
+            var propagated: Throwable? = null
+            try {
+                useCase(environment = "enclave")
+            } catch (error: IllegalStateException) {
+                propagated = error
+            }
+            assertEquals("boom", propagated?.message)
         }
 }

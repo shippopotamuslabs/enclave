@@ -9,7 +9,9 @@ import com.browntowndev.enclave.application.usecase.cac.GetCacEnvironmentForAppr
 import com.browntowndev.enclave.application.usecase.cac.GetCacSessionDockUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectUrlUseCase
 import com.browntowndev.enclave.application.usecase.cac.GetGitHubConnectionUseCase
+import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentBranchesUseCase
 import com.browntowndev.enclave.application.usecase.cac.ListCacEnvironmentsUseCase
+import com.browntowndev.enclave.application.usecase.cac.ListCacSessionCheckpointsUseCase
 import com.browntowndev.enclave.application.usecase.cac.ObserveCacBindingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacProgressPollingUseCase
 import com.browntowndev.enclave.application.usecase.cac.StartCacSessionUseCase
@@ -29,8 +31,10 @@ import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
 import com.browntowndev.enclave.domain.model.telemetry.DecisionTracePoint
 import com.browntowndev.enclave.feature.chat.CacAccessUi
+import com.browntowndev.enclave.feature.chat.CacChooserModeUi
 import com.browntowndev.enclave.feature.chat.CacChooserStepUi
 import com.browntowndev.enclave.feature.chat.CacPrTabUi
+import com.browntowndev.enclave.feature.chat.CacRestoreStateUi
 import com.browntowndev.enclave.feature.chat.CacSessionChooserUiState
 import com.browntowndev.enclave.feature.chat.CacSessionPhaseUi
 import com.browntowndev.enclave.feature.chat.CacSessionUiState
@@ -45,6 +49,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -79,6 +84,8 @@ class CacSessionCoordinator
         private val startCacSessionUseCase: StartCacSessionUseCase,
         private val stopCacSessionUseCase: StopCacSessionUseCase,
         private val listCacEnvironmentsUseCase: ListCacEnvironmentsUseCase,
+        private val listCacEnvironmentBranchesUseCase: ListCacEnvironmentBranchesUseCase,
+        private val listCacSessionCheckpointsUseCase: ListCacSessionCheckpointsUseCase,
         private val getGitHubConnectionUseCase: GetGitHubConnectionUseCase,
         private val getCacEnvironmentForApprovalUseCase: GetCacEnvironmentForApprovalUseCase,
         private val getGitHubConnectUrlUseCase: GetGitHubConnectUrlUseCase,
@@ -120,6 +127,23 @@ class CacSessionCoordinator
                 jobs = chooserJobs,
                 bindCacEnvironmentRepoUseCase = bindCacEnvironmentRepoUseCase,
                 errorHandler = errorHandler,
+            )
+        private val drillDownController =
+            CacSessionChooserDrillDownController(
+                uiState = _uiState,
+                jobs = chooserJobs,
+                listCacEnvironmentBranchesUseCase = listCacEnvironmentBranchesUseCase,
+                listCacSessionCheckpointsUseCase = listCacSessionCheckpointsUseCase,
+                restoreHooks =
+                    CacSessionDrillDownRestoreHooks(
+                        shared = shared,
+                        startCacSessionUseCase = startCacSessionUseCase,
+                        errorHandler = errorHandler,
+                        chatIdProvider = {
+                            chatIdState?.value ?: activeChatIdOwner.ensurePersistedChatId().value
+                        },
+                        bindingProvider = { chatId -> observeCacBindingUseCase(chatId).first() },
+                    ),
             )
         private val accessObserver =
             CacSessionAccessObserver(
@@ -281,8 +305,28 @@ class CacSessionCoordinator
                 when (val step = chooser.step) {
                     is CacChooserStepUi.Browse -> chooser.copy(step = step.copy(searchQuery = query))
                     is CacChooserStepUi.RepoPicker -> chooser.copy(step = step.copy(searchQuery = query))
+                    is CacChooserStepUi.EnvironmentDetail -> chooser.copy(step = step.copy(branchSearchQuery = query))
                 }
             }
+
+        fun onEnvironmentDrillDown(
+            scope: CoroutineScope,
+            environmentName: String,
+        ) = drillDownController.openEnvironmentDrillDown(scope, environmentName)
+
+        fun onDrillDownBack() = drillDownController.onDrillDownBack()
+
+        fun onChooserModeSelected(mode: CacChooserModeUi) = drillDownController.onModeSelected(mode)
+
+        fun onChooserBranchSelected(branch: String) = drillDownController.onBranchSelected(branch)
+
+        fun onChooserCheckpointSelected(checkpointId: String) = drillDownController.onCheckpointSelected(checkpointId)
+
+        fun onRetryBranchesLoad(scope: CoroutineScope) = drillDownController.retryBranchesLoad(scope)
+
+        fun onRetryCheckpointsLoad(scope: CoroutineScope) = drillDownController.retryCheckpointsLoad(scope)
+
+        fun onRetryRestore(scope: CoroutineScope) = drillDownController.onRetryRestore(scope)
 
         /** Enters the repo-picker step (ENC-1130); a no-op while GitHub is hidden. */
         fun onFromGitHubClicked() {
@@ -317,17 +361,38 @@ class CacSessionCoordinator
 
 
         fun dismissChooser() {
+            val detail = _uiState.value.chooser?.step as? CacChooserStepUi.EnvironmentDetail
+            if (detail?.restoreState is CacRestoreStateUi.Restoring) return
             chooserJobs.cancelChooserJobs()
             _uiState.update { it.copy(chooser = null) }
         }
 
         fun requestStart(scope: CoroutineScope) {
             val chooser = _uiState.value.chooser ?: return
-            if (!chooser.canStart) return
-            if (_uiState.value.access != CacAccessUi.Live) return
-            if (_uiState.value.isStarting) return
-            val environment = chooser.selectedEnvironment
-            val project = chooser.project.trim()
+            if (!chooser.canStart || _uiState.value.access != CacAccessUi.Live || _uiState.value.isStarting) return
+            val detail = chooser.step as? CacChooserStepUi.EnvironmentDetail
+            val environment = detail?.environmentName ?: chooser.selectedEnvironment
+            val project = chooser.project.trim().takeIf { it.isNotBlank() }
+            if (detail != null && detail.mode == CacChooserModeUi.RESUME) {
+                detail.selectedCheckpointId?.let {
+                    drillDownController.startCheckpointRestore(scope, environment, project, it)
+                }
+                return
+            }
+            launchSessionStart(
+                scope,
+                environment,
+                project,
+                detail?.takeIf { it.mode == CacChooserModeUi.BRANCH }?.selectedBranch,
+            )
+        }
+
+        private fun launchSessionStart(
+            scope: CoroutineScope,
+            environment: String,
+            project: String?,
+            branch: String?,
+        ) {
             _uiState.update { it.copy(chooser = null, isStarting = true) }
             shared.startJob =
                 scope.launch {
@@ -338,7 +403,8 @@ class CacSessionCoordinator
                             request =
                                 CacCreateSessionRequest(
                                     environment = environment,
-                                    project = project.takeIf { it.isNotBlank() },
+                                    project = project,
+                                    branch = branch,
                                 ),
                         )
                     } catch (error: CancellationException) {

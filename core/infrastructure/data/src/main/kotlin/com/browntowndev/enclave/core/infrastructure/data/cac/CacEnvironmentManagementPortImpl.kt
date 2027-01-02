@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import com.browntowndev.enclave.application.port.cac.CacEnvironmentManagementPort
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentApprovalSummary
+import com.browntowndev.enclave.domain.model.cac.CacEnvironmentBranchList
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentDraft
 import com.browntowndev.enclave.domain.model.cac.CacEnvironmentStatus
 import com.browntowndev.enclave.domain.model.cac.CacRemoteException
@@ -126,6 +127,12 @@ class CacEnvironmentManagementPortImpl
                 }
             val daemonNames = daemonEnvs.mapTo(hashSetOf()) { it.name }
             return daemonEnvs + localDrafts.filter { it.name !in daemonNames }
+        }
+
+        override suspend fun listEnvironmentBranches(name: String): CacEnvironmentBranchList {
+            val trimmed = name.trim()
+            require(isValidEnvironmentName(trimmed)) { "Invalid environment name" }
+            return delegate.fetchEnvironmentBranches(trimmed)
         }
 
         internal companion object {

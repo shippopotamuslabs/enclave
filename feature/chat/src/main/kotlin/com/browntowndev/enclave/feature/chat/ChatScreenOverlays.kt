@@ -22,10 +22,8 @@ internal fun ChatOverlays(
     overlayCallbacks: ChatOverlayCallbacks,
 ) {
     ShareBottomSheet(
-        shareState = uiState.shareState,
-        onShareTurn = overlayCallbacks.onShareTurn,
-        onShareFullChat = overlayCallbacks.onShareFullChat,
-        onDismiss = overlayCallbacks.onDismissShareSheet,
+        shareState = uiState.shareState, onShareTurn = overlayCallbacks.onShareTurn,
+        onShareFullChat = overlayCallbacks.onShareFullChat, onDismiss = overlayCallbacks.onDismissShareSheet,
     )
 
     uiState.cacSession.chooser?.let { chooser ->
@@ -42,6 +40,7 @@ internal fun ChatOverlays(
             onManualEnvironmentClick = cacSessionActions.onManualEnvironmentClick,
             onChooserResume = cacSessionActions.onChooserResume,
             onRetryEnvironmentsLoad = cacSessionActions.onChooserRetryEnvironmentsLoad,
+            drillDownActions = cacSessionActions.drillDownActions,
         )
     }
 
@@ -77,10 +76,8 @@ internal fun ChatOverlays(
 
     if (uiState.liveVoiceState !is LiveVoiceUiState.Idle) {
         LiveVoiceOverlay(
-            modifier = Modifier.fillMaxSize(),
-            state = uiState.liveVoiceState,
-            onEnd = overlayCallbacks.onEndLiveVoice,
-            onToggleMute = overlayCallbacks.onToggleLiveVoiceMute,
+            modifier = Modifier.fillMaxSize(), state = uiState.liveVoiceState,
+            onEnd = overlayCallbacks.onEndLiveVoice, onToggleMute = overlayCallbacks.onToggleLiveVoiceMute,
         )
     }
 }
