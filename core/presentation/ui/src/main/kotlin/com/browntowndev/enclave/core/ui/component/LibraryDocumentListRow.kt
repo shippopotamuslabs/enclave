@@ -31,15 +31,19 @@ import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 /**
  * Documents list row (ENC-1086): 88dp card, 64dp square thumb, title and
  * meta. Shared verbatim by the Library Documents list (studio) and the
- * History Pinned section (ENC-1095); callers supply gestures and an
- * optional long-press [menu] slot rendered over the row.
+ * History Pinned section (ENC-1095); callers supply gestures, an optional
+ * [trailing] slot rendered in the Row after the texts, and an optional
+ * long-press [menu] slot rendered over the row.
  */
+// ENC-1489 keep (LongParameterList): state, gesture callbacks, and the trailing/menu slots are the row's distinct caller surface; Library uses trailing, History uses menu, grouping would hide that split.
+@Suppress("LongParameterList")
 @Composable
 fun LibraryDocumentListRow(
     state: LibraryDocumentListRowState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
+    trailing: @Composable () -> Unit = {},
     menu: @Composable () -> Unit = {},
 ) {
     Box(modifier = modifier) {
@@ -79,6 +83,7 @@ fun LibraryDocumentListRow(
             DocumentListThumb(state = state)
             Spacer(modifier = Modifier.size(ShippopotamusSpacing.s12))
             DocumentListTexts(state = state, modifier = Modifier.weight(1f))
+            trailing()
         }
         menu()
     }

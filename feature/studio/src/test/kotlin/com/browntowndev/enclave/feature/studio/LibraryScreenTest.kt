@@ -1,9 +1,8 @@
 package com.browntowndev.enclave.feature.studio
 
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,11 +12,13 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.browntowndev.enclave.application.port.repository.DEFAULT_GALLERY_ALBUM_ID
+import com.browntowndev.enclave.core.ui.component.LibraryPreviewTileIcon
 import com.browntowndev.enclave.core.ui.model.AlbumMediaTypeUi
 import com.browntowndev.enclave.core.ui.testing.ComposeRuleExtension
 import com.browntowndev.enclave.core.ui.theme.EnclaveTheme
@@ -35,11 +36,9 @@ class LibraryScreenTest {
 
     @Test
     fun videoItemsRenderStaticThumbnailWithoutPlayerControls() {
-        composeExtension.setContent {
-            EnclaveTheme {
-                LibraryScreen(
-                    uiState =
-                        LibraryUiState(
+        setLibraryScreenContent(
+            uiState = {
+                LibraryUiState(
                             albums =
                                 listOf(
                                     LibraryAlbumUi(
@@ -57,20 +56,9 @@ class LibraryScreenTest {
                                             ),
                                     ),
                                 ),
-                        ),
-                    onBackClick = {},
-                    onMediaClick = { _, _ -> },
-                    onAddAlbum = {},
-                    onRenameAlbum = { _, _ -> },
-                    onDeleteAlbums = {},
-                    onShareMedia = {},
-                    onMediaItemMeasured = { _, _ -> },
-                    onDeleteMedia = {},
-                    onMoveMedia = { _, _ -> },
-                    onSelectSegment = {},
-                )
-            }
-        }
+                        )
+            },
+        )
 
         composeExtension.waitUntil(timeoutMillis = 5_000) {
             composeExtension
@@ -85,11 +73,9 @@ class LibraryScreenTest {
 
     @Test
     fun defaultAlbumIsSelectableAndHidesDeleteIcon() {
-        composeExtension.setContent {
-            EnclaveTheme {
-                LibraryScreen(
-                    uiState =
-                        LibraryUiState(
+        setLibraryScreenContent(
+            uiState = {
+                LibraryUiState(
                             albums =
                                 listOf(
                                     LibraryAlbumUi(
@@ -104,20 +90,9 @@ class LibraryScreenTest {
                                     ),
                                 ),
                             documents = LibraryDocumentsUiState(isLoading = false),
-                        ),
-                    onBackClick = {},
-                    onMediaClick = { _, _ -> },
-                    onAddAlbum = {},
-                    onRenameAlbum = { _, _ -> },
-                    onDeleteAlbums = {},
-                    onShareMedia = {},
-                    onMediaItemMeasured = { _, _ -> },
-                    onDeleteMedia = {},
-                    onMoveMedia = { _, _ -> },
-                    onSelectSegment = {},
-                )
-            }
-        }
+                        )
+            },
+        )
 
         composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
 
@@ -139,13 +114,11 @@ class LibraryScreenTest {
 
     @Test
     fun switchingToDocumentsClearsSelectionAndHidesAddAlbumIcon() {
-        composeExtension.setContent {
-            var segment by remember { mutableStateOf(LibrarySegmentUi.MEDIA) }
-            EnclaveTheme {
-                LibraryScreen(
-                    uiState =
-                        LibraryUiState(
-                            selectedSegment = segment,
+        val segment = mutableStateOf(LibrarySegmentUi.MEDIA)
+        setLibraryScreenContent(
+            uiState = {
+                LibraryUiState(
+                    selectedSegment = segment.value,
                             albums =
                                 listOf(
                                     LibraryAlbumUi(
@@ -160,20 +133,10 @@ class LibraryScreenTest {
                                     ),
                                 ),
                             documents = LibraryDocumentsUiState(isLoading = false),
-                        ),
-                    onBackClick = {},
-                    onMediaClick = { _, _ -> },
-                    onAddAlbum = {},
-                    onRenameAlbum = { _, _ -> },
-                    onDeleteAlbums = {},
-                    onShareMedia = {},
-                    onMediaItemMeasured = { _, _ -> },
-                    onDeleteMedia = {},
-                    onMoveMedia = { _, _ -> },
-                    onSelectSegment = { segment = it },
-                )
-            }
-        }
+                        )
+            },
+            onSelectSegment = { segment.value = it },
+        )
 
         val mediaTab = hasText("Media") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
         val documentsTab = hasText("Documents") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
@@ -209,4 +172,120 @@ class LibraryScreenTest {
         composeExtension.onAllNodesWithContentDescription("Delete").assertCountEquals(0)
         composeExtension.onNodeWithText("1 Selected").assertDoesNotExist()
     }
+
+    @Test
+    fun gridOverflowMenuPinsAndDismisses() {
+        setDocumentsContent(documentsState(layout = LibraryDocumentLayout.GRID))
+
+        composeExtension.onNodeWithText("Frenchies").assertIsDisplayed()
+        composeExtension.onNodeWithText("3 documents").assertIsDisplayed()
+
+        composeExtension.onNodeWithContentDescription("More actions for DocsTitle").performClick()
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
+                .onAllNodesWithText("Pin to top")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeExtension.onNodeWithText("Pin to top").assertIsDisplayed()
+        composeExtension.onNodeWithText("Move to folder").assertIsDisplayed()
+        composeExtension.onNodeWithText("Share").assertIsDisplayed()
+        composeExtension.onNodeWithText("Delete").assertIsDisplayed()
+
+        composeExtension.onNodeWithText("Pin to top").performClick()
+        composeExtension.onNodeWithText("Pin to top").assertDoesNotExist()
+    }
+
+    @Test
+    fun listOverflowMenuDeleteShowsConfirmation() {
+        setDocumentsContent(documentsState(layout = LibraryDocumentLayout.LIST))
+
+        composeExtension.onNodeWithContentDescription("More actions for DocsTitle").performClick()
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
+                .onAllNodesWithText("Delete")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeExtension.onNodeWithText("Delete").performClick()
+
+        composeExtension.waitUntil(timeoutMillis = 5_000) {
+            composeExtension
+                .onAllNodesWithText("Delete this document? This cannot be undone.")
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeExtension
+            .onNodeWithText("Delete this document? This cannot be undone.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun overflowButtonHiddenInSelectionMode() {
+        // Selection mode is a state input: with no controller the Select
+        // toolbar button is a no-op, so render the selection state directly.
+        setDocumentsContent(
+            documentsState(layout = LibraryDocumentLayout.GRID).copy(isSelectionMode = true),
+        )
+
+        composeExtension.onAllNodesWithContentDescription("More actions for DocsTitle").assertCountEquals(0)
+    }
+
+    private fun setDocumentsContent(documents: LibraryDocumentsUiState) {
+        setLibraryScreenContent(
+            uiState = {
+                LibraryUiState(
+                    selectedSegment = LibrarySegmentUi.DOCUMENTS,
+                    documents = documents,
+                )
+            },
+        )
+    }
+
+    private fun setLibraryScreenContent(
+        uiState: @Composable () -> LibraryUiState,
+        onSelectSegment: (LibrarySegmentUi) -> Unit = {},
+    ) {
+        composeExtension.setContent {
+            EnclaveTheme {
+                LibraryScreen(
+                    uiState = uiState(),
+                    onBackClick = {},
+                    onMediaClick = { _, _ -> },
+                    onAddAlbum = {},
+                    onRenameAlbum = { _, _ -> },
+                    onDeleteAlbums = {},
+                    onShareMedia = {},
+                    onMediaItemMeasured = { _, _ -> },
+                    onDeleteMedia = {},
+                    onMoveMedia = { _, _ -> },
+                    onSelectSegment = onSelectSegment,
+                )
+            }
+        }
+    }
+
+    private fun documentsState(layout: LibraryDocumentLayout): LibraryDocumentsUiState =
+        LibraryDocumentsUiState(
+            isLoading = false,
+            folders = listOf(LibraryFolderUi(id = "f1", name = "Frenchies", itemCount = 3)),
+            items =
+                listOf(
+                    LibraryDocumentUi(
+                        id = "doc-1",
+                        title = "DocsTitle",
+                        metaLine = "PDF · 1.2 MB",
+                        previewUri = null,
+                        badgeLabel = "PDF",
+                        tileIcon = LibraryPreviewTileIcon.DOCUMENT,
+                        excerpt = null,
+                        contentScale = ContentScale.Crop,
+                        pinnedInLibrary = false,
+                        isInteractiveHtml = false,
+                        mimeType = "application/pdf",
+                        folderId = null,
+                    ),
+                ),
+            layout = layout,
+        )
 }

@@ -19,8 +19,11 @@ import androidx.compose.material.icons.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Share
 import com.browntowndev.enclave.core.ui.component.enclave.EnclaveIconButton
+import com.browntowndev.enclave.core.ui.component.enclave.enclaveMenuSurface
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,29 +42,22 @@ import androidx.compose.ui.unit.dp
 import com.browntowndev.enclave.core.ui.theme.EnclaveThemeAccessor
 import com.browntowndev.enclave.core.ui.theme.ShippopotamusSpacing
 
-/** Folder card at the segment root (ENC-1086): 72dp, glyph tile, name, count. */
+/** Folder rows at the segment root (ENC-1489): full-width 72dp rows, glyph tile, name, count, chevron. */
 @Composable
-internal fun FoldersGrid(
+internal fun FoldersList(
     folders: List<LibraryFolderUi>,
     state: LibraryDocumentsUiState,
     callbacks: LibraryDocumentsCallbacks,
     folderActions: LibraryDocumentFolderUiActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12)) {
-        folders.chunked(2).forEach { rowFolders ->
-            Row(horizontalArrangement = Arrangement.spacedBy(ShippopotamusSpacing.s12)) {
-                rowFolders.forEach { folder ->
-                    Box(modifier = Modifier.weight(1f)) {
-                        FolderCard(
-                            folder = folder,
-                            state = state,
-                            callbacks = callbacks,
-                            folderActions = folderActions,
-                        )
-                    }
-                }
-                if (rowFolders.size == 1) Box(modifier = Modifier.weight(1f))
-            }
+        folders.forEach { folder ->
+            FolderCard(
+                folder = folder,
+                state = state,
+                callbacks = callbacks,
+                folderActions = folderActions,
+            )
         }
     }
 }
@@ -106,6 +102,12 @@ private fun FolderCard(
             }
             Spacer(modifier = Modifier.size(ShippopotamusSpacing.s12))
             FolderCardTexts(folder = folder, modifier = Modifier.weight(1f))
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = EnclaveThemeAccessor.colors.textMuted,
+                modifier = Modifier.size(24.dp),
+            )
         }
         FolderCardMenu(
             folder = folder,
@@ -123,8 +125,13 @@ private fun FolderCardMenu(
     onDismiss: () -> Unit,
     folderActions: LibraryDocumentFolderUiActions,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.enclaveMenuSurface(),
+    ) {
         DropdownMenuItem(
+            leadingIcon = { Icon(imageVector = Icons.Default.Edit, contentDescription = null) },
             text = { Text(text = "Rename") },
             onClick = {
                 folderActions.onRenameFolderClick(folder)
@@ -132,7 +139,14 @@ private fun FolderCardMenu(
             },
         )
         DropdownMenuItem(
-            text = { Text(text = "Delete folder") },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = EnclaveThemeAccessor.colors.error,
+                )
+            },
+            text = { Text(text = "Delete folder", color = EnclaveThemeAccessor.colors.error) },
             onClick = {
                 folderActions.onDeleteRequested(folder)
                 onDismiss()
