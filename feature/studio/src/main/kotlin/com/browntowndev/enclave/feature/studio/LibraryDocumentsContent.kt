@@ -67,7 +67,7 @@ internal class DocumentsDialogState {
  * Documents segment content (ENC-1086): toolbar or selection bar, pinned
  * section, folders at root, then the item grid or list. Tap opens the item
  * through [LibraryDocumentsCallbacks.onDocumentClick] (the screen adds
- * navigation); long-press opens the item menu.
+ * navigation); the overflow button opens the item menu (ENC-1489).
  */
 @Composable
 internal fun LibraryDocumentsContent(
@@ -293,7 +293,7 @@ private fun DocumentsFoldersSection(
                 }
             },
         )
-        FoldersGrid(
+        FoldersList(
             folders = state.folders,
             state = state,
             callbacks = callbacks,
