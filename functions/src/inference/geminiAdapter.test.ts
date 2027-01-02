@@ -264,6 +264,38 @@ describe('Gemini adapter body (ENC-1503)', () => {
         }
     });
 
+    it('replays a captured thoughtSignature inside the functionCall part', () => {
+        const body = buildGeminiBody(
+            serverRequest({
+                messages: [
+                    { role: 'user', content: 'search please' },
+                    {
+                        role: 'assistant',
+                        toolCalls: [
+                            {
+                                id: 'call-1',
+                                name: 'web_search',
+                                arguments: '{"q":"cats"}',
+                                thoughtSignature: 'sig-abc',
+                            },
+                            { id: 'call-2', name: 'calc', arguments: '{}' },
+                        ],
+                    },
+                ],
+            }),
+        );
+        const parts = partsOf(contentsOf(body)[1]);
+        expect(parts[0]).to.deep.equal({
+            functionCall: { name: 'web_search', args: { q: 'cats' }, thoughtSignature: 'sig-abc' },
+        });
+        expect(parts[1]).to.deep.equal({
+            functionCall: { name: 'calc', args: {} },
+        });
+        expect(
+            (parts[1].functionCall as Record<string, unknown>).thoughtSignature,
+        ).to.equal(undefined);
+    });
+
     it('names functionResponse parts by preceding call lookup and wraps non-object content', () => {
         const body = buildGeminiBody(
             serverRequest({
@@ -282,18 +314,51 @@ describe('Gemini adapter body (ENC-1503)', () => {
                 ],
             }),
         );
+        // Parallel tool results merge into ONE user content (the
+        // contents array must strictly alternate user/model).
         const contents = contentsOf(body);
+        expect(contents.map((content) => content.role)).to.deep.equal([
+            'user',
+            'model',
+            'user',
+        ]);
         expect(partsOf(contents[2])).to.deep.equal([
             { functionResponse: { name: 'web_search', response: { results: [] } } },
-        ]);
-        expect(partsOf(contents[3])).to.deep.equal([
             { functionResponse: { name: 'calc', response: { result: 'plain answer' } } },
-        ]);
-        // Orphan results keep their call id as the name (historical shape).
-        expect(partsOf(contents[4])).to.deep.equal([
+            // Orphan results keep their call id as the name (historical shape).
             { functionResponse: { name: 'missing-9', response: { result: '[1,2]' } } },
         ]);
-        expect(contents[2].role).to.equal('user');
+    });
+
+    it('merges consecutive user messages and drops leading assistant messages', () => {
+        const body = buildGeminiBody(
+            serverRequest({
+                messages: [
+                    { role: 'assistant', content: 'stale opener' },
+                    { role: 'user', content: 'one' },
+                    { role: 'user', content: 'two' },
+                    { role: 'assistant', content: 'answer one' },
+                    { role: 'assistant', content: 'answer two' },
+                    { role: 'user', content: 'three' },
+                ],
+            }),
+        );
+        expect(contentsOf(body)).to.deep.equal([
+            { role: 'user', parts: [{ text: 'one' }, { text: 'two' }] },
+            { role: 'model', parts: [{ text: 'answer one' }, { text: 'answer two' }] },
+            { role: 'user', parts: [{ text: 'three' }] },
+        ]);
+    });
+
+    it('falls back to a user turn when dropping leading assistants empties contents', () => {
+        const body = buildGeminiBody(
+            serverRequest({
+                messages: [{ role: 'assistant', content: 'only an opener' }],
+            }),
+        );
+        expect(contentsOf(body)).to.deep.equal([
+            { role: 'user', parts: [{ text: 'Continue.' }] },
+        ]);
     });
 
     it('replays reasoningContent as a thought part only when includeReasoningContent is set', () => {
@@ -489,6 +554,49 @@ describe('Gemini adapter stream (ENC-1503)', () => {
         expect(
             events.filter((event) => (event as { type: string }).type === 'tool_call_delta'),
         ).to.have.lengthOf(0);
+    });
+
+    it('captures thoughtSignature from functionCall parts onto the tool_call event', async () => {
+        const adapter = createGeminiAdapter({
+            callUpstream: async () =>
+                attempt(
+                    sseResponse([
+                        chunk([
+                            {
+                                functionCall: { name: 'web_search', args: { q: 'cats' } },
+                                thoughtSignature: 'sig-part',
+                            },
+                            {
+                                functionCall: {
+                                    name: 'calc',
+                                    args: {},
+                                    thoughtSignature: 'sig-inner',
+                                },
+                            },
+                            { functionCall: { name: 'plain', args: {} } },
+                        ],
+                        { finishReason: 'STOP' }),
+                    ]),
+                ),
+            inStreamErrorCode: 'byok_upstream_error',
+        });
+        const events = await collect(adapter);
+        expect(events[0]).to.deep.equal({
+            type: 'tool_call',
+            id: 'call_0',
+            name: 'web_search',
+            arguments: '{"q":"cats"}',
+            thoughtSignature: 'sig-part',
+        });
+        expect(events[1]).to.deep.include({ name: 'calc', thoughtSignature: 'sig-inner' });
+        expect(events[2]).to.deep.equal({
+            type: 'tool_call',
+            id: 'call_2',
+            name: 'plain',
+            arguments: '{}',
+        });
+        expect((events[2] as Record<string, unknown>).thoughtSignature).to.equal(undefined);
+        expect(events.at(-1)).to.deep.include({ type: 'done', finishReason: 'tool_use' });
     });
 
     it('skips nameless functionCall parts without counting them as tool use', async () => {

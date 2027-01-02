@@ -295,6 +295,34 @@ describe('gatewayBoundary (ENC-1498)', () => {
             });
         });
 
+        it('carries an optional thoughtSignature on tool calls (ENC-1503 chomp)', () => {
+            const withSig = expectValid({
+                ...minimalBody(),
+                messages: [
+                    {
+                        role: 'assistant',
+                        toolCalls: [
+                            {
+                                id: 'c1',
+                                name: 'web_search',
+                                arguments: '{}',
+                                thoughtSignature: 'sig-abc',
+                            },
+                            { id: 'c2', name: 'calc', arguments: '{}' },
+                        ],
+                    },
+                ],
+            });
+            expect(withSig.messages[0].toolCalls).to.deep.equal([
+                { id: 'c1', name: 'web_search', arguments: '{}', thoughtSignature: 'sig-abc' },
+                { id: 'c2', name: 'calc', arguments: '{}' },
+            ]);
+            // Both boundary<->server mappers carry the field verbatim.
+            const server = toServerTurnRequest(withSig);
+            expect(server.messages[0].toolCalls?.[0].thoughtSignature).to.equal('sig-abc');
+            expect(toEnclaveTurnRequest(server)).to.deep.equal(withSig);
+        });
+
         it('rejects malformed assistant tool calls', () => {
             const wrap = (toolCalls: unknown) => ({
                 ...minimalBody(),
@@ -305,6 +333,9 @@ describe('gatewayBoundary (ENC-1498)', () => {
             expectInvalid(wrap([{ name: 't', arguments: '{}' }]));
             expectInvalid(wrap([{ id: 'c', arguments: '{}' }]));
             expectInvalid(wrap([{ id: 'c', name: 't', arguments: 42 }]));
+            expectInvalid(wrap([{ id: 'c', name: 't', arguments: '{}', thoughtSignature: '' }]));
+            expectInvalid(wrap([{ id: 'c', name: 't', arguments: '{}', thoughtSignature: '   ' }]));
+            expectInvalid(wrap([{ id: 'c', name: 't', arguments: '{}', thoughtSignature: 42 }]));
             expectInvalid(wrap([null]));
         });
 

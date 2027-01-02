@@ -9,9 +9,12 @@ import {
 } from './gatewayBoundary';
 import { SseLineFeed } from './sseLineFeed';
 import {
+    decodeImageDataPart,
     normalizeUpstreamUsage,
     NormalizedUpstreamUsage,
+    parseJsonObject,
     plainMessageText,
+    resolveThinkingBudget,
     runUpstreamSseAdapter,
     UpstreamUsageKeyOrders,
 } from './adapterShared';
@@ -50,24 +53,12 @@ const EPHEMERAL_CACHE_CONTROL = { type: 'ephemeral' } as const;
 export const ANTHROPIC_DEFAULT_MAX_TOKENS = 4096;
 
 const THINKING_BUDGET_MIN = 1024;
-const THINKING_BUDGET_BY_EFFORT: Record<string, number> = {
-    low: 1024,
-    medium: 1536,
-    high: 2048,
-    xhigh: 3072,
-};
 
 export function resolveAnthropicThinkingBudget(sampling: {
     reasoningEffort?: string;
     reasoningBudget?: number;
 }): number | undefined {
-    if (sampling.reasoningBudget !== undefined && sampling.reasoningBudget > 0) {
-        return Math.max(THINKING_BUDGET_MIN, sampling.reasoningBudget);
-    }
-    if (sampling.reasoningEffort === undefined) {
-        return undefined;
-    }
-    return THINKING_BUDGET_BY_EFFORT[sampling.reasoningEffort];
+    return resolveThinkingBudget(sampling, (budget) => Math.max(THINKING_BUDGET_MIN, budget));
 }
 
 function wireImageBlock(
@@ -76,35 +67,15 @@ function wireImageBlock(
     if (part.url !== undefined) {
         return { type: 'image', source: { type: 'url', url: part.url } };
     }
-    const data = part.data ?? '';
-    const dataUrl = /^data:([^;,]+);base64,([\s\S]*)$/.exec(data);
-    if (dataUrl) {
-        return {
-            type: 'image',
-            source: {
-                type: 'base64',
-                media_type: part.mimeType ?? dataUrl[1],
-                data: dataUrl[2],
-            },
-        };
-    }
+    const decoded = decodeImageDataPart(part);
     return {
         type: 'image',
-        source: {
-            type: 'base64',
-            media_type: part.mimeType ?? 'image/png',
-            data,
-        },
+        source: { type: 'base64', media_type: decoded.mimeType, data: decoded.data },
     };
 }
 
 function parseToolInput(argumentsJson: string): Record<string, unknown> {
-    try {
-        const parsed = JSON.parse(argumentsJson) as unknown;
-        return isRecord(parsed) ? parsed : {};
-    } catch {
-        return {};
-    }
+    return parseJsonObject(argumentsJson) ?? {};
 }
 
 interface WireMessage {

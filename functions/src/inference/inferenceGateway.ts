@@ -509,10 +509,14 @@ async function resolveByokBranch(params: {
         }
     }
     const spec = BYOK_PROVIDER_MATRIX[provider as ByokProviderId];
-    if (
-        provider === 'google' &&
-        joinGeminiUrl(spec.baseUrl, params.serverRequest.model) === undefined
-    ) {
+    // Google always uses the canonical base (the custom-base gate
+    // above already rejected a google baseUrl), so its URL is
+    // computed once here and reused below.
+    const geminiUrl =
+        provider === 'google'
+            ? joinGeminiUrl(spec.baseUrl, params.serverRequest.model)
+            : undefined;
+    if (provider === 'google' && geminiUrl === undefined) {
         sendError(res, 400, 'invalid_request', 'Model id is invalid.');
         return { ok: false };
     }

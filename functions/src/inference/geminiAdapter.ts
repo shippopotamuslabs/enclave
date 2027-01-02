@@ -9,7 +9,13 @@ import {
     ServerTurnUsage,
 } from './gatewayBoundary';
 import { SseLineFeed } from './sseLineFeed';
-import { plainMessageText, runUpstreamSseAdapter } from './adapterShared';
+import {
+    decodeImageDataPart,
+    parseJsonObject,
+    plainMessageText,
+    resolveThinkingBudget,
+    runUpstreamSseAdapter,
+} from './adapterShared';
 import { isRecord, nonNegativeFiniteNumber } from './byokShared';
 
 /**
@@ -31,9 +37,15 @@ import { isRecord, nonNegativeFiniteNumber } from './byokShared';
  *   AUTO/NONE/ANY, with a named choice carrying
  *   `allowedFunctionNames`; `toolConfig` ships only alongside tools,
  *   as the historical mapper did.
- * - Assistant tool calls replay as `functionCall` parts (name +
- *   parsed-object `args`, invalid/non-object JSON becomes `{}`) with
- *   no call id (the historical `Part.fromFunctionCall` carried none).
+ * - Contents alternate user/model like the Anthropic wire messages:
+ *   consecutive same-role turns merge into one content (parallel
+ *   tool results become one user content with several
+ *   `functionResponse` parts), leading model contents drop, and an
+ *   emptied history falls back to a user turn. Assistant tool calls
+ *   replay as `functionCall` parts (name + parsed-object `args`,
+ *   invalid/non-object JSON becomes `{}`) with no call id (the
+ *   historical `Part.fromFunctionCall` carried none); a captured
+ *   `thoughtSignature` replays inside the `functionCall`.
  *   Tool results replay as a user `functionResponse` part named by
  *   lookup of the preceding assistant call for `toolCallId` (the
  *   historical mapper named it by call id outright; the lookup with
@@ -62,7 +74,9 @@ import { isRecord, nonNegativeFiniteNumber } from './byokShared';
  *   part becomes a complete `tool_call` event at once (REST streaming
  *   delivers whole calls; no `tool_call_delta` exists on this wire).
  *   Downstream ids use the part's `id` when present, else
- *   `call_<ordinal>` by encounter order. Both `data:`-prefixed and
+ *   `call_<ordinal>` by encounter order. A part-level (or
+ *   functionCall-level) `thoughtSignature` rides the `tool_call`
+ *   event for verbatim replay next turn. Both `data:`-prefixed and
  *   bare-JSON SSE lines parse.
  * - Finish reasons follow the historical mapping (`STOP` -> stop,
  *   or `tool_use` when a function call was seen; `MAX_TOKENS` ->
@@ -106,32 +120,18 @@ export function joinGeminiUrl(baseUrl: string, model: string): string | undefine
 
 // --- Thinking budget ---
 
-const THINKING_BUDGET_BY_EFFORT: Record<string, number> = {
-    low: 1024,
-    medium: 1536,
-    high: 2048,
-    xhigh: 3072,
-};
-
 /**
  * The `thinkingBudget` for `generationConfig.thinkingConfig`, or
  * undefined when thinking stays off: an explicit positive
  * `reasoningBudget` wins verbatim (the historical Google rule);
- * otherwise effort maps low 1024 / medium 1536 / high 2048 /
- * xhigh 3072 (the gateway effort budgets, shared with the Anthropic
- * adapter), and `none`/absent means no thinking config.
+ * otherwise the shared effort map applies and `none`/absent means
+ * no thinking config.
  */
 export function resolveGeminiThinkingBudget(sampling: {
     reasoningEffort?: string;
     reasoningBudget?: number;
 }): number | undefined {
-    if (sampling.reasoningBudget !== undefined && sampling.reasoningBudget > 0) {
-        return sampling.reasoningBudget;
-    }
-    if (sampling.reasoningEffort === undefined) {
-        return undefined;
-    }
-    return THINKING_BUDGET_BY_EFFORT[sampling.reasoningEffort];
+    return resolveThinkingBudget(sampling);
 }
 
 // --- Gemini request body ---
@@ -145,40 +145,18 @@ function wireImagePart(part: Extract<ServerTurnContentPart, { type: 'image' }>):
             },
         };
     }
-    const data = part.data ?? '';
-    const dataUrl = /^data:([^;,]+);base64,([\s\S]*)$/.exec(data);
-    if (dataUrl) {
-        return {
-            inlineData: {
-                mimeType: part.mimeType ?? dataUrl[1],
-                data: dataUrl[2],
-            },
-        };
-    }
-    return { inlineData: { mimeType: part.mimeType ?? 'image/png', data } };
+    const decoded = decodeImageDataPart(part);
+    return { inlineData: { mimeType: decoded.mimeType, data: decoded.data } };
 }
 
 /** Parses tool-call arguments for a `functionCall` args struct; invalid or non-object JSON becomes `{}`. */
 function parseToolArgs(argumentsJson: string): Record<string, unknown> {
-    try {
-        const parsed = JSON.parse(argumentsJson) as unknown;
-        return isRecord(parsed) ? parsed : {};
-    } catch {
-        return {};
-    }
+    return parseJsonObject(argumentsJson) ?? {};
 }
 
 /** The `functionResponse` struct for one tool result: parsed JSON object content, else `{result}`. */
 function functionResponseBody(content: string): Record<string, unknown> {
-    try {
-        const parsed = JSON.parse(content) as unknown;
-        if (isRecord(parsed)) {
-            return parsed;
-        }
-    } catch {
-        // Plain-text results fall through to the `{result}` wrap.
-    }
-    return { result: content };
+    return parseJsonObject(content) ?? { result: content };
 }
 
 /**
@@ -204,7 +182,24 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
 
     const contents: Record<string, unknown>[] = [];
     const toolNameById = new Map<string, string>();
-    let lastLiveUser: { contentIndex: number; textPartIndex: number } | undefined;
+    let lastLiveUserContent: Record<string, unknown> | undefined;
+    // generateContent requires strictly alternating roles starting
+    // with user: consecutive same-role turns merge into one content
+    // (parallel tool results land as several parts of one user
+    // content), and leading model contents drop below.
+    const appendContent = (
+        role: 'user' | 'model',
+        parts: Record<string, unknown>[],
+    ): Record<string, unknown> => {
+        const last = contents[contents.length - 1];
+        if (last && last.role === role) {
+            (last.parts as Record<string, unknown>[]).push(...parts);
+            return last;
+        }
+        const content: Record<string, unknown> = { role, parts };
+        contents.push(content);
+        return content;
+    };
 
     for (const message of request.messages) {
         if (message.role === 'system') {
@@ -213,17 +208,14 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
         if (message.role === 'tool') {
             const toolCallId = message.toolCallId ?? '';
             const name = toolNameById.get(toolCallId) ?? (toolCallId.length > 0 ? toolCallId : 'unknown');
-            contents.push({
-                role: 'user',
-                parts: [
-                    {
-                        functionResponse: {
-                            name,
-                            response: functionResponseBody(plainMessageText(message)),
-                        },
+            appendContent('user', [
+                {
+                    functionResponse: {
+                        name,
+                        response: functionResponseBody(plainMessageText(message)),
                     },
-                ],
-            });
+                },
+            ]);
             continue;
         }
         if (message.role === 'assistant') {
@@ -254,12 +246,18 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
             if (message.toolCalls !== undefined) {
                 for (const call of message.toolCalls) {
                     parts.push({
-                        functionCall: { name: call.name, args: parseToolArgs(call.arguments) },
+                        functionCall: {
+                            name: call.name,
+                            args: parseToolArgs(call.arguments),
+                            ...(call.thoughtSignature !== undefined
+                                ? { thoughtSignature: call.thoughtSignature }
+                                : {}),
+                        },
                     });
                 }
             }
             if (parts.length > 0) {
-                contents.push({ role: 'model', parts });
+                appendContent('model', parts);
             }
             continue;
         }
@@ -273,20 +271,21 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
             }
         }
         if (parts.length > 0) {
-            lastLiveUser = {
-                contentIndex: contents.length,
-                textPartIndex: parts.findIndex((part) => typeof part.text === 'string'),
-            };
-            contents.push({ role: 'user', parts });
+            lastLiveUserContent = appendContent('user', parts);
         }
+    }
+
+    while (contents.length > 0 && contents[0].role === 'model') {
+        contents.shift();
     }
 
     const volatile = request.volatileContext?.trim();
     if (volatile) {
-        if (lastLiveUser) {
-            const parts = contents[lastLiveUser.contentIndex].parts as Record<string, unknown>[];
-            if (lastLiveUser.textPartIndex >= 0) {
-                const part = parts[lastLiveUser.textPartIndex];
+        if (lastLiveUserContent) {
+            const parts = lastLiveUserContent.parts as Record<string, unknown>[];
+            const textPartIndex = parts.findIndex((part) => typeof part.text === 'string');
+            if (textPartIndex >= 0) {
+                const part = parts[textPartIndex];
                 part.text = `${volatile}\n\n${part.text as string}`;
             } else {
                 parts.unshift({ text: volatile });
@@ -297,9 +296,11 @@ export function buildGeminiBody(request: ServerTurnRequest): Record<string, unkn
     }
 
     if (contents.length === 0) {
-        // generateContent requires a non-empty contents array; a
-        // system-only history falls back to one user turn carrying
-        // the system text (mirroring the Anthropic adapter).
+        // generateContent requires a non-empty contents array
+        // starting with a user turn; a system-only (or
+        // leading-assistant-only) history falls back to one user
+        // turn carrying the system text (mirroring the Anthropic
+        // adapter).
         contents.push({
             role: 'user',
             parts: [{ text: systemTexts.join('\n\n') || 'Continue.' }],
@@ -522,11 +523,15 @@ class GeminiSseParser {
                 const ordinal = this.toolCallCount;
                 this.toolCallCount += 1;
                 const args = isRecord(functionCall.args) ? functionCall.args : {};
+                const thoughtSignature =
+                    this.nonEmptyString(part.thoughtSignature) ??
+                    this.nonEmptyString(functionCall.thoughtSignature);
                 events.push({
                     type: 'tool_call',
                     id: this.nonEmptyString(functionCall.id) ?? `call_${ordinal}`,
                     name,
                     arguments: JSON.stringify(args),
+                    ...(thoughtSignature !== undefined ? { thoughtSignature } : {}),
                 });
                 continue;
             }
