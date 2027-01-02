@@ -9,7 +9,6 @@ import {
 import { parseEnclaveTurnRequestOrThrow, toServerTurnRequest } from './gatewayBoundary';
 import { jsonResponse, sseResponse } from './httpTestFakes';
 
-/** Wraps a Response in the attempt shape the adapter config expects. */
 function attempt(response: Response): GatewayUpstreamAttempt {
     return { response, redact: (text) => text };
 }
@@ -197,7 +196,6 @@ describe('ChatCompletions adapter stream (ENC-1500)', () => {
         let caught: unknown;
         try {
             for await (const _event of adapter.streamTurn(serverRequest())) {
-                // collect
             }
         } catch (error) {
             caught = error;

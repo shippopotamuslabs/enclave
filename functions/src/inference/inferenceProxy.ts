@@ -599,10 +599,6 @@ export async function handleInferenceProxyRequest(
             typeof cost === 'number' && Number.isFinite(cost)
                 ? usdToMicro(Math.max(0, cost))
                 : undefined;
-        // ENC-1044 token-priced settle (ENC-1044 R1 #5): the pure
-        // `settleMicroUsd` truth table owns the decision; the
-        // upstream-cost settle stays authoritative for roster
-        // models with no cache-read rate (curated amounts unchanged).
         const actualMicroUsd = settleMicroUsd(
             catalogModel,
             catalogSource,

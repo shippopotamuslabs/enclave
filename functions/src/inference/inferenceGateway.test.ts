@@ -19,16 +19,12 @@ import { createUsageMeter, UsageMeter } from './usageMeter';
 import { CatalogModel } from './providedRoster';
 import { ProvidedLiveModelResolver } from './providedLiveCatalog';
 import { buildChatCompletionsBody } from './chatCompletionsAdapter';
+import { CustomBaseUrl } from './customBaseUrl';
 import { parseEnclaveTurnRequestOrThrow, toServerTurnRequest } from './gatewayBoundary';
 import { estimateTokensRequestMicroUsd } from './reserveEstimator';
 import { FakeFetch, FakeRequest, FakeResponse, jsonResponse, sseResponse } from './httpTestFakes';
 import { KeyNotProvisionedError } from './upstreamKeyResolver';
 
-/**
- * ENC-1500: inferenceGateway handler + ChatCompletions adapter. Provided
- * turns reserve/settle through the usage meter; BYOK turns never touch
- * the meter, onUsage, or the Provided key resolver.
- */
 
 const RAW_KEY = '[REDACTED]';
 const API_KEY = 'sk-' + 'test-byok-key-do-not-log';
@@ -283,7 +279,6 @@ describe('inferenceGateway Provided branch', () => {
         expect(sentBody.provider).to.deep.equal({ data_collection: 'deny' });
         expect(sentBody.stream).to.equal(true);
         const entry = await harness.ledger.getEntry('alice', PERIOD_KEY, 'res-1');
-        // Token-priced: 600*1.25 + 400*1.25 (no cache rate) + 500*10 = 6250.
         expect(entry).to.deep.include({
             status: 'completed',
             inputTokens: 1000,
@@ -579,14 +574,12 @@ describe('inferenceGateway BYOK branch', () => {
     });
 
     it('forwards a custom base URL through the pinned fetch', async () => {
-        const pinnedCalls: { url: string; addresses: readonly string[] }[] = [];
+        const pinnedCalls: { url: string; addresses: readonly string[] | undefined }[] = [];
         const harness = makeDeps({
-            resolveCustomBaseUrl: async () => ({
-                normalized: 'https://api.custom-proxy.com/v1',
-                addresses: ['93.184.216.34'],
-            }),
-            pinnedFetch: async (url, _init, addresses) => {
-                pinnedCalls.push({ url, addresses });
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix, _init) => {
+                pinnedCalls.push({ url: `${base.url}${pathSuffix}`, addresses: base.addresses });
                 return sseResponse([
                     { choices: [{ delta: { content: 'via custom' }, finish_reason: 'stop' }] },
                     '[DONE]',

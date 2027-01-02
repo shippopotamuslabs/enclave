@@ -12,19 +12,9 @@ import { nonNegativeFiniteNumber } from './byokShared';
 import { SseLineFeed } from './sseLineFeed';
 import { cachedTokensFromUsage } from './upstreamForwarding';
 
-/**
- * ChatCompletions wire adapter (ENC-1500): builds the OpenAI-shaped
- * request body from internal models and normalizes upstream SSE
- * chunks back into internal stream events. Extracted from
- * `inferenceGateway.ts` so the wire translation is testable without
- * the HTTP handler.
- */
-
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-
-// --- ChatCompletions request body ---
 
 function wireContentPart(part: ServerTurnContentPart): Record<string, unknown> {
     if (part.type === 'text') {
@@ -66,13 +56,6 @@ function plainMessageText(message: ServerTurnMessage): string {
     return '';
 }
 
-/**
- * Builds the OpenAI ChatCompletions body from internal models only.
- * `systemPrompt` becomes the first system message; the volatile
- * sidecar is prepended to the last live user message (mirroring the
- * Android `VolatileTurnContextWireSupport` prepend), falling back to
- * an appended user message when no user message exists.
- */
 export function buildChatCompletionsBody(
     request: ServerTurnRequest,
     options: { includeProviderRouting?: boolean } = {},
@@ -195,29 +178,15 @@ export function buildChatCompletionsBody(
     return body;
 }
 
-// --- ChatCompletions SSE parsing ---
-
 export interface GatewayUpstreamAttempt {
     response: Response;
-    /** Redacts attempted secrets (and bearer-shaped text) from error text. */
     redact: (text: string) => string;
 }
 
 export interface ChatCompletionsAdapterConfig {
-    /** Performs the upstream POST and returns the attempt with its redactor. */
     callUpstream: (serializedBody: string, signal?: AbortSignal) => Promise<GatewayUpstreamAttempt>;
-    /** Error code for in-stream error chunks. */
     inStreamErrorCode: GatewayErrorCode;
-    /**
-     * Prebuilt wire body for this single turn (built once by the
-     * gateway so the reserve estimate and the send share it).
-     */
     preparedBody?: Record<string, unknown>;
-    /**
-     * Emit the OpenRouter `provider` routing block. Only Provided and
-     * BYOK `openrouter` turns set this; other BYOK providers never
-     * receive OpenRouter routing fields.
-     */
     includeProviderRouting?: boolean;
 }
 
@@ -276,12 +245,6 @@ interface TrackedToolCall {
     arguments: string;
 }
 
-/**
- * Index resolution mirrors the Android `ProvidedSseParser`: an explicit
- * index wins; an index-less delta carrying a new id/name reserves the
- * next index; any other index-less delta continues the most recently
- * touched call (or index 0 for the first call).
- */
 function resolveToolCallIndex(
     explicitIndex: number | undefined,
     incomingId: string | undefined,
@@ -468,7 +431,6 @@ class ChatCompletionsSseParser {
     }
 }
 
-/** Thrown when upstream answers non-2xx before streaming begins. */
 export class GatewayUpstreamHttpError extends Error {
     readonly response: Response;
     readonly redact: (text: string) => string;
@@ -481,13 +443,6 @@ export class GatewayUpstreamHttpError extends Error {
     }
 }
 
-/**
- * ChatCompletions adapter (ENC-1500): internal models in, normalized
- * stream events out. A non-2xx upstream response throws
- * `GatewayUpstreamHttpError` carrying the unconsumed response so the
- * handler can apply the frozen JSON error taxonomy; in-stream error
- * chunks yield a terminal `error` event instead.
- */
 export function createChatCompletionsAdapter(
     config: ChatCompletionsAdapterConfig,
 ): GatewayProviderAdapter {
@@ -519,9 +474,7 @@ export function createChatCompletionsAdapter(
             }
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
-            // Race each read against the abort signal so a disconnect
-            // wakes a blocked upstream read even when the transport
-            // ignores the signal (the finally block cancels the reader).
+            // Race each read so disconnect wakes it even when transport ignores abort.
             const readChunk = async (): Promise<ReadableStreamReadResult<Uint8Array>> => {
                 if (!signal) {
                     return reader.read();
@@ -583,7 +536,6 @@ export function createChatCompletionsAdapter(
                 try {
                     await reader.cancel();
                 } catch {
-                    // Reader already settled; cancellation is best-effort.
                 }
             }
             if (parser.inStreamError) {

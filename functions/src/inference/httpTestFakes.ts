@@ -1,12 +1,5 @@
 import { EventEmitter } from 'node:events';
 
-/**
- * Shared HTTP test fakes (ENC-1500): request/response/fetch doubles for
- * the gateway and adapter suites. The proxy suites keep their local
- * fakes; their `FakeResponse` adds proxy-specific helpers
- * (`expectNoRawKey`, a write hook) that do not migrate mechanically.
- */
-
 export const FAKE_HTTP_TOKEN = 'valid-' + 'token';
 export const FAKE_HTTP_AUTH_HEADER = 'Bearer ' + FAKE_HTTP_TOKEN;
 
@@ -78,7 +71,6 @@ export class FakeResponse extends EventEmitter {
         return this.jsonBody as { error: { code: string; message: string } };
     }
 
-    /** Parses the SSE `data:` payloads written to this response, in order. */
     parseEvents(): Record<string, unknown>[] {
         return this.bodyText()
             .split('\n\n')

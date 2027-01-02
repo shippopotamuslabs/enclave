@@ -21,11 +21,7 @@ import {
 } from './byokProviderMatrix';
 import { getDefaultByokKms, getDefaultByokStore } from './byokShared';
 import { ByokVaultCredentialRecord, ByokVaultStore } from './byokVaultStore';
-import {
-    fetchPinnedHttps,
-    resolveCustomBaseUrl as resolveCustomBaseUrlDefault,
-    ResolvedCustomBaseUrl,
-} from './customBaseUrl';
+import { CustomBaseUrl, fetchPinnedHttps } from './customBaseUrl';
 import {
     EnclaveTurnUsage,
     GatewayErrorCode,
@@ -83,36 +79,8 @@ export {
 };
 export type { ChatCompletionsAdapterConfig, GatewayUpstreamAttempt };
 
-/**
- * ENC-1500: versioned `inferenceGateway` HTTP function. One POST surface
- * for both key sources, dispatched by the boundary `credentialId`:
- *
- * - Provided (no `credentialId`): model admission, pricing, and the
- *   `data_collection` decision come from the live OpenRouter catalog
- *   (ENC-1306); the turn reserves first, streams through the per-user
- *   OpenRouter key (lazy provisioning plus one forced-refresh retry on
- *   401/403, mirroring `inferenceProxy`), then settles exactly once from
- *   the streamed usage or releases the hold on pre-generation failure.
- * - BYOK (`credentialId` present): the vaulted credential is unwrapped
- *   in-process and the turn streams to the provider's
- *   `POST /chat/completions` surface. Only the chat-completions family
- *   (`openai`, `openrouter`, `xai`, `zai`, `deepseek`) is served in this
- *   ticket; deterministic OpenAI mode routing is ENC-1501. BYOK turns
- *   never reserve, settle, release, or fire usage.
- *
- * Both branches share the proxy gate (revocation-checked ID token,
- * entitlement, one rate-limit bucket) before any parsing, lookup, or
- * decrypt, and both always speak SSE downstream: the upstream call is
- * always streaming, so `stream: false` collects the same normalized
- * events over the same SSE wire instead of a buffered JSON body.
- * Upstream HTTP failures before the stream starts keep the frozen
- * proxy error taxonomy as JSON; failures after the first byte surface
- * as a terminal `error` stream event.
- */
-
 export const GATEWAY_SERVICE_ACCOUNT = INFERENCE_PROXY_SERVICE_ACCOUNT;
 
-/** BYOK providers served by the ChatCompletions adapter in ENC-1500. */
 export const CHAT_COMPLETIONS_BYOK_PROVIDERS = [
     'openai',
     'openrouter',
@@ -128,10 +96,6 @@ export function isChatCompletionsByokProvider(
     return (CHAT_COMPLETIONS_BYOK_PROVIDERS as readonly string[]).includes(provider);
 }
 
-/**
- * Injectable seams, mirroring `InferenceProxyDeps`. Tests supply fakes
- * for every field; production wiring is `defaultInferenceGatewayDeps`.
- */
 export interface InferenceGatewayDeps {
     verifyIdToken: (idToken: string) => Promise<{ uid: string }>;
     assertEntitled: (uid: string) => Promise<void>;
@@ -145,17 +109,14 @@ export interface InferenceGatewayDeps {
     byokStore?: ByokVaultStore;
     byokKms?: KmsEnvelopeClient;
     providedLiveCatalog?: ProvidedLiveModelResolver;
-    /** Pinned HTTPS fetch for custom-base-URL egress (SSRF-safe). */
     pinnedFetch?: (
-        url: string,
+        base: CustomBaseUrl,
+        pathSuffix: string,
         init: RequestInit,
-        addresses: readonly string[],
     ) => Promise<Response>;
-    /** Full custom-base-URL egress check; undefined means rejected. */
-    resolveCustomBaseUrl?: (value: unknown) => Promise<ResolvedCustomBaseUrl | undefined>;
+    resolveCustomBaseUrl?: (value: unknown) => Promise<CustomBaseUrl | undefined>;
 }
 
-/** Thrown by the Provided call closure when no per-user key is available. */
 export class GatewayKeyNotProvisionedError extends Error {
     constructor() {
         super('Inference key not provisioned.');
@@ -179,8 +140,6 @@ function parseJsonUnknown(req: InferenceProxyRequestLike): unknown {
     }
 }
 
-// --- HTTP handler ---
-
 type GatewayBranchState =
     | {
           branch: 'provided';
@@ -201,11 +160,6 @@ type GatewayBranchState =
           inStreamErrorCode: GatewayErrorCode;
       };
 
-/**
- * Pure gateway handler: method gate, shared proxy gate, boundary
- * validation (before any catalog or vault lookup), then the Provided
- * reserve/stream/settle flow or the unmetered BYOK vault flow.
- */
 export async function handleInferenceGatewayRequest(
     req: InferenceProxyRequestLike,
     res: InferenceProxyResponseLike,
@@ -416,7 +370,6 @@ async function resolveProvidedBranch(params: {
         model: catalogModel.upstreamId,
         openRouterRouting: {
             ...(params.serverRequest.openRouterRouting ?? {}),
-            // ENC-1306: the catalog decision owns data collection.
             dataCollection: catalogModel.requiresDataCollection ? 'allow' : 'deny',
         },
     };
@@ -488,7 +441,7 @@ async function resolveByokBranch(params: {
         );
         return { ok: false };
     }
-    let resolvedCustom: ResolvedCustomBaseUrl | undefined;
+    let resolvedCustom: CustomBaseUrl | undefined;
     if (record.baseUrl !== undefined) {
         if (!supportsCustomBaseUrl(provider)) {
             sendError(res, 400, 'invalid_request', 'BYOK credential is invalid.');
@@ -496,7 +449,7 @@ async function resolveByokBranch(params: {
         }
         const resolver =
             deps.resolveCustomBaseUrl ??
-            ((value: unknown) => resolveCustomBaseUrlDefault(value));
+            ((value: unknown) => CustomBaseUrl.resolve(value));
         resolvedCustom = await resolver(record.baseUrl);
         if (!resolvedCustom) {
             sendError(res, 400, 'invalid_request', 'BYOK credential is invalid.');
@@ -519,8 +472,6 @@ async function resolveByokBranch(params: {
         return { ok: false };
     }
     const spec = BYOK_PROVIDER_MATRIX[provider as ByokProviderId];
-    const baseUrl = resolvedCustom?.normalized ?? spec.baseUrl;
-    const url = `${baseUrl}/chat/completions`;
     const pinnedFetch = deps.pinnedFetch ?? fetchPinnedHttps;
     const redact = (text: string): string => redactUpstreamText(text, [apiKey]);
     const callUpstream = async (
@@ -539,8 +490,8 @@ async function resolveByokBranch(params: {
             signal: signal ?? params.signal,
         };
         const response = resolvedCustom
-            ? await pinnedFetch(url, init, resolvedCustom.addresses)
-            : await deps.upstreamFetch(url, init);
+            ? await pinnedFetch(resolvedCustom, '/chat/completions', init)
+            : await deps.upstreamFetch(`${spec.baseUrl}/chat/completions`, init);
         return { response, redact };
     };
     return {
@@ -703,8 +654,8 @@ function defaultInferenceGatewayDeps(): InferenceGatewayDeps {
         nowMs: () => Date.now(),
         byokStore: getDefaultByokStore(),
         byokKms: getDefaultByokKms(),
-        pinnedFetch: (url, init, addresses) => fetchPinnedHttps(url, init, addresses),
-        resolveCustomBaseUrl: (value) => resolveCustomBaseUrlDefault(value),
+        pinnedFetch: (base, pathSuffix, init) => fetchPinnedHttps(base, pathSuffix, init),
+        resolveCustomBaseUrl: (value) => CustomBaseUrl.resolve(value),
     };
 }
 

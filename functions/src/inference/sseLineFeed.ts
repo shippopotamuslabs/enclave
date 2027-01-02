@@ -1,15 +1,6 @@
-/**
- * Shared SSE text framing (ENC-1500 chomp): incremental line feed for
- * decoded SSE text, plus a drain wait that also wakes on disconnect.
- * `SseUsageExtractor` (proxy) and the ChatCompletions parser (gateway)
- * both split lines through `SseLineFeed`; the gateway additionally
- * waits on `waitForDrain` while the proxy keeps its own wake-on-close
- * drain handling in its forwarding loops.
- */
 
 export type SseLineListener = (line: string) => void;
 
-/** Splits decoded text on newlines as it arrives; `flush` emits any tail. */
 export class SseLineFeed {
     private buffer = '';
 
@@ -38,12 +29,6 @@ interface DrainWaitResponse {
     removeListener?: (event: string, listener: (...args: unknown[]) => void) => void;
 }
 
-/**
- * Resolves when the response drains, closes, errors, or the abort
- * signal fires — whichever comes first. Listeners are removed on
- * settle when the response supports removal, so a disconnect can
- * never leave a write hanging on backpressure.
- */
 export function waitForDrain(
     res: DrainWaitResponse,
     signal?: AbortSignal,

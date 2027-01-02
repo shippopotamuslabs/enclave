@@ -13,15 +13,6 @@ import {
     UpstreamKeyResolver,
 } from './upstreamKeyResolver';
 
-/**
- * Shared upstream forwarding helpers (ENC-1500 chomp): redaction and
- * error classification (ENC-1145), bounded upstream error responses,
- * token-priced settlement (ENC-1044), and the per-user OpenRouter key
- * call with lazy provisioning plus one forced-refresh retry. Both
- * `inferenceProxy` and `inferenceGateway` consume this module;
- * `inferenceProxy` re-exports the names its tests import.
- */
-
 const OPENROUTER_CHAT_COMPLETIONS_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const UPSTREAM_ERROR_MESSAGE = 'Upstream provider error.';
 
@@ -37,7 +28,6 @@ const PROVIDER_KEY_PATTERN = /\bsk-[A-Za-z0-9_*-]{8,}/g;
 const KEY_VALUE_TOKEN_PATTERN = /\b(api[_-]?key|key)\s*[:=]\s*["']?[A-Za-z0-9_*-]{8,}["']?/gi;
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
-/** Shared exact-secret + pattern redaction for upstream error text (ENC-1145). */
 export function redactUpstreamText(text: string, secrets: readonly string[]): string {
     let sanitized = text;
     for (const secret of secrets) {
@@ -85,18 +75,15 @@ async function readBoundedResponseText(response: Response, maxBytes: number): Pr
             total += value.byteLength;
         }
     } catch {
-        // Preserve upstream HTTP status/code even when the error body read fails.
     } finally {
         try {
             await reader.cancel();
         } catch {
-            // Reader cancellation is best-effort.
         }
     }
     return Buffer.concat(chunks, total).toString('utf8');
 }
 
-/** Parse the upstream error body once; non-JSON or non-object bodies yield undefined. */
 function parseUpstreamErrorBody(rawBodyText: string): Record<string, unknown> | undefined {
     try {
         const parsed: unknown = JSON.parse(rawBodyText);
@@ -136,12 +123,6 @@ export function classifyProvidedUpstreamErrorCode(status: number): InferenceProx
     return status === 404 ? 'provided_model_not_found' : 'provided_upstream_error';
 }
 
-/**
- * ENC-1190: OpenRouter carries the upstream provider's own error code at
- * `error.metadata.provider_error_code` (e.g. `rate_limited` on a free-model
- * 429). Accept the flatter placements too, so a provider that surfaces the
- * field on the error or the body still maps.
- */
 function upstreamProviderErrorCode(
     parsed: Record<string, unknown> | undefined,
 ): string | undefined {
@@ -182,7 +163,6 @@ export async function respondWithUpstreamError(params: {
     upstream: Response;
     uid: string;
     branch: 'provided' | 'byok';
-    // A rate_limited provider code replaces this fallback when present.
     fallbackCode: InferenceProxyErrorCode;
     redact: (text: string) => string;
     logMeta: Record<string, unknown>;
@@ -194,9 +174,6 @@ export async function respondWithUpstreamError(params: {
         return;
     }
     const responseStatus = normalizeUpstreamErrorStatus(params.upstream.status);
-    // ENC-1190: a 429 whose provider error code is rate_limited maps to the
-    // shared rate_limited contract code on both key paths (the provided /
-    // byok_* split applies only where the paths' codes differ, ENC-1145).
     const parsedBody = parseUpstreamErrorBody(rawBody);
     const code = isUpstreamRateLimited(params.upstream.status, parsedBody)
         ? 'rate_limited'
@@ -217,13 +194,6 @@ export async function respondWithUpstreamError(params: {
     sendError(params.res, responseStatus, code, upstreamErrorMessage(parsedBody, params.redact));
 }
 
-/**
- * Cached prompt tokens reported in usage (ENC-1044): OpenRouter and
- * OpenAI shapes carry `prompt_tokens_details.cached_tokens`;
- * `input_tokens_details.cached_tokens` and a top-level
- * `cache_read_input_tokens` are accepted as fallbacks. The result is
- * clamped to the reported prompt-token total when both are present.
- */
 export function cachedTokensFromUsage(
     usage: Record<string, unknown> | undefined,
 ): number | undefined {
@@ -245,22 +215,12 @@ export function cachedTokensFromUsage(
     if (cached === undefined) {
         return undefined;
     }
-    // Clamp against whichever prompt total is present (ENC-1044 R1 #1):
-    // chat shape `prompt_tokens`, Responses shape `input_tokens`.
     const promptTokens =
         nonNegativeFiniteNumber(usage.prompt_tokens) ??
         nonNegativeFiniteNumber(usage.input_tokens);
     return promptTokens !== undefined ? Math.min(cached, promptTokens) : cached;
 }
 
-/**
- * Token-priced settle amount in micro-USD (ENC-1044): non-cached
- * prompt tokens at the prompt rate, cached prompt tokens at the
- * cache-read rate when the model publishes one (otherwise the prompt
- * rate — cached tokens are never free), completion tokens at the
- * completion rate. Rates are USD per million, i.e. micro-USD per
- * token. Rounds half up, mirroring `usdToMicro`.
- */
 export function tokenPricedMicroUsd(
     catalogModel: CatalogModel,
     promptTokens: number,
@@ -277,21 +237,6 @@ export function tokenPricedMicroUsd(
     return Math.floor(raw + 0.5);
 }
 
-/**
- * Settle truth table (ENC-1044 R1 #5, pure): decides the settle
- * amount in micro-USD from the catalog model/source, the usage
- * report, and the upstream-reported cost. Returns undefined when
- * neither token pricing nor an upstream cost applies (the caller
- * then settles at the reservation estimate on completed requests).
- *
- * Token pricing applies when cached tokens were reported and the
- * model publishes a cache-read rate (either source) or the model is
- * live-resolved, and for live-resolved models when upstream reports
- * no cost. Prompt/completion totals accept the Responses aliases
- * `input_tokens`/`output_tokens` (R1 #1). A token-priced amount of
- * 0 never discards a positive upstream cost (R1 #2); with no
- * upstream cost a 0 token price settles 0 (genuine free model).
- */
 export function settleMicroUsd(
     catalogModel: CatalogModel | undefined,
     catalogSource: CatalogSource | undefined,
@@ -306,7 +251,6 @@ export function settleMicroUsd(
     );
 }
 
-/** Token counts extracted from either usage dialect, for settling. */
 export interface UsageCounts {
     inputTokens?: number;
     outputTokens?: number;
@@ -314,7 +258,6 @@ export interface UsageCounts {
     reasoningTokens?: number;
 }
 
-/** Extracts counts from a raw OpenAI-shaped usage record (proxy dialect). */
 export function usageCountsFromRawUsage(
     usage: Record<string, unknown> | undefined,
 ): UsageCounts | undefined {
@@ -341,16 +284,6 @@ export function usageCountsFromRawUsage(
     };
 }
 
-/**
- * Settle truth table over extracted counts (ENC-1044 R1 #5): the same
- * decision `settleMicroUsd` makes over a raw usage record, without
- * rebuilding one. Token pricing applies when cached tokens were
- * reported and the model publishes a cache-read rate (either source)
- * or the model is live-resolved, and for live-resolved models when
- * upstream reports no cost. A token-priced amount of 0 never discards
- * a positive upstream cost; with no upstream cost a 0 token price
- * settles 0 (genuine free model).
- */
 export function settleMicroUsdFromCounts(
     catalogModel: CatalogModel | undefined,
     catalogSource: CatalogSource | undefined,
@@ -407,16 +340,6 @@ export interface CallUpstreamWithRetryParams {
     isDisconnected: () => boolean;
 }
 
-/**
- * Resolves the caller's key (lazily provisioning it on initial
- * `key_not_provisioned` when `ensureInferenceKey` is wired, ENC-1144) and
- * calls upstream, retrying exactly once with a force-refreshed key when a
- * cached key is rejected with 401/403 (the cached secret may be stale
- * after rotation). A cached-key rejection's body is cancelled best-effort
- * before the retry. Never touches the response: key-not-provisioned and
- * disconnect-aware failures return as discriminated outcomes for the
- * handler to map; unexpected errors throw.
- */
 export async function callUpstreamWithRetry(
     params: CallUpstreamWithRetryParams,
 ): Promise<CallUpstreamOutcome> {
@@ -486,7 +409,6 @@ export async function callUpstreamWithRetry(
         try {
             await upstreamResponse.body?.cancel();
         } catch {
-            // Discarding the rejected attempt's body is best-effort.
         }
         const freshKey = await resolveKey(true);
         if (!freshKey) {

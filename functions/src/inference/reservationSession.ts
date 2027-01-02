@@ -11,11 +11,6 @@ import {
 export { settleMicroUsdFromCounts, usageCountsFromRawUsage };
 export type { UsageCounts };
 
-/**
- * The raw OpenAI-shaped record carried on usage events, rebuilt from
- * normalized counts. This shapes the `onUsage` payload only; settling
- * reads the normalized counts directly via `settleMicroUsdFromCounts`.
- */
 export function usageRecordFromNormalizedUsage(
     usage: EnclaveTurnUsage | undefined,
 ): Record<string, unknown> | undefined {
@@ -45,7 +40,6 @@ export interface ReservationSessionDeps {
     uid: () => string;
     model: () => string;
     startedAtMs: () => number;
-    /** Log prefix, e.g. 'inference proxy' / 'inference gateway'. */
     label: string;
 }
 
@@ -64,14 +58,6 @@ export interface ReservationSession {
     ): Promise<void>;
 }
 
-/**
- * One reservation lifecycle (ENC-741): reserve stores the hold on
- * success, release drops it at most once and never after firing, and
- * fireUsage settles exactly once (firing `onUsage` for log parity
- * first, even when no reservation exists). Shared by `inferenceProxy`
- * and `inferenceGateway`; callers compute the settle amount and token
- * counts from their own usage dialect before calling `fireUsage`.
- */
 export function createReservationSession(deps: ReservationSessionDeps): ReservationSession {
     let reservation: { reservationId: string; periodKey: string } | undefined;
     let reservationReleased = false;

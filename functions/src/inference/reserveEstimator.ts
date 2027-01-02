@@ -42,9 +42,6 @@ function messageChars(messages: unknown): number {
             if ('content' in record) {
                 chars += contentChars(record.content);
             }
-            // Assistant tool-call history and replayed reasoning are
-            // forwarded text too; counting only `content` undercounts
-            // the reserve for tool-heavy turns.
             if ('tool_calls' in record) {
                 chars += jsonLength(record.tool_calls);
             }
