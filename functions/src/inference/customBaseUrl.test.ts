@@ -2,69 +2,60 @@ import { expect } from 'chai';
 import 'mocha';
 import {
     createPinnedLookup,
+    CustomBaseUrl,
     CustomBaseUrlHostnameResolver,
     fetchPinnedHttps,
     fetchWithManualRedirect,
     isBlockedIpAddress,
-    normalizeCustomBaseUrl,
-    resolveAndValidateCustomBaseUrl,
-    resolveCustomBaseUrl,
-    validateCustomBaseUrl,
 } from './customBaseUrl';
-
-/**
- * ENC-1499: the shared custom-base-URL egress policy. Structural cases
- * pin `validateCustomBaseUrl`; resolution cases inject resolvers so no
- * test touches real DNS.
- */
 
 const PUBLIC_RESOLVER: CustomBaseUrlHostnameResolver = async () => ['93.184.216.34'];
 
-describe('validateCustomBaseUrl normalization', () => {
+describe('CustomBaseUrl.parse normalization', () => {
     it('strips a trailing slash from the path', () => {
-        expect(normalizeCustomBaseUrl('https://proxy.example.com/v1/')).to.equal(
+        expect(CustomBaseUrl.parse('https://proxy.example.com/v1/')?.url).to.equal(
             'https://proxy.example.com/v1',
         );
     });
 
     it('normalizes a root path to the bare origin', () => {
-        expect(normalizeCustomBaseUrl('https://proxy.example.com/')).to.equal(
+        expect(CustomBaseUrl.parse('https://proxy.example.com/')?.url).to.equal(
             'https://proxy.example.com',
         );
-        expect(normalizeCustomBaseUrl('https://proxy.example.com')).to.equal(
+        expect(CustomBaseUrl.parse('https://proxy.example.com')?.url).to.equal(
             'https://proxy.example.com',
         );
     });
 
     it('trims outer whitespace and lowercases scheme and host', () => {
-        expect(normalizeCustomBaseUrl('  HTTPS://PROXY.Example.COM/V1  ')).to.equal(
+        expect(CustomBaseUrl.parse('  HTTPS://PROXY.Example.COM/V1  ')?.url).to.equal(
             'https://proxy.example.com/V1',
         );
     });
 
     it('elides the default port and keeps an explicit non-default port', () => {
-        expect(normalizeCustomBaseUrl('https://proxy.example.com:443/v1')).to.equal(
+        expect(CustomBaseUrl.parse('https://proxy.example.com:443/v1')?.url).to.equal(
             'https://proxy.example.com/v1',
         );
-        expect(normalizeCustomBaseUrl('https://proxy.example.com:8443/v1')).to.equal(
+        expect(CustomBaseUrl.parse('https://proxy.example.com:8443/v1')?.url).to.equal(
             'https://proxy.example.com:8443/v1',
         );
     });
 
     it('strips one trailing root dot from the host', () => {
-        expect(normalizeCustomBaseUrl('https://proxy.example.com./v1')).to.equal(
+        expect(CustomBaseUrl.parse('https://proxy.example.com./v1')?.url).to.equal(
             'https://proxy.example.com/v1',
         );
     });
 
     it('accepts a multi-segment path', () => {
-        expect(normalizeCustomBaseUrl('https://proxy.example.com/api/paas/v4')).to.equal(
+        expect(CustomBaseUrl.parse('https://proxy.example.com/api/paas/v4')?.url).to.equal(
             'https://proxy.example.com/api/paas/v4',
         );
     });
 });
 
-describe('validateCustomBaseUrl rejections', () => {
+describe('CustomBaseUrl.parse rejections', () => {
     const cases: Array<[string, unknown]> = [
         ['http scheme', 'http://proxy.example.com/v1'],
         ['ws scheme', 'ws://proxy.example.com/v1'],
@@ -95,8 +86,7 @@ describe('validateCustomBaseUrl rejections', () => {
 
     for (const [name, value] of cases) {
         it(`rejects ${name}`, () => {
-            expect(validateCustomBaseUrl(value).ok, JSON.stringify(value)).to.equal(false);
-            expect(normalizeCustomBaseUrl(value)).to.equal(undefined);
+            expect(CustomBaseUrl.parse(value), JSON.stringify(value)).to.equal(undefined);
         });
     }
 
@@ -108,19 +98,15 @@ describe('validateCustomBaseUrl rejections', () => {
             'https://0.0.0.0/v1',
             'https://10.0.0.5/v1',
             'https://192.168.1.1/v1',
-            'https://2130706433/v1', // decimal 127.0.0.1
-            'https://0x7f000001/v1', // hex 127.0.0.1
-            'https://0177.0.0.1/v1', // octal 127.0.0.1
+            'https://2130706433/v1',
+            'https://0x7f000001/v1',
+            'https://0177.0.0.1/v1',
             'https://[::1]/v1',
             'https://[2606:4700:4700::1111]/v1',
             'https://[::ffff:127.0.0.1]/v1',
         ];
         for (const value of literals) {
-            const result = validateCustomBaseUrl(value);
-            expect(result.ok, value).to.equal(false);
-            if (!result.ok) {
-                expect(result.reason, value).to.equal('ip_literal');
-            }
+            expect(CustomBaseUrl.parse(value), value).to.equal(undefined);
         }
     });
 
@@ -134,27 +120,14 @@ describe('validateCustomBaseUrl rejections', () => {
             'host.test',
             'host.example',
         ]) {
-            const result = validateCustomBaseUrl(`https://${host}/v1`);
-            expect(result.ok, host).to.equal(false);
-            if (!result.ok) {
-                expect(result.reason, host).to.equal('blocked_hostname');
-            }
+            expect(CustomBaseUrl.parse(`https://${host}/v1`), host).to.equal(undefined);
         }
     });
 
-    it('names the reason for the headline cases', () => {
-        expect(validateCustomBaseUrl('http://proxy.example.com/v1')).to.deep.equal({
-            ok: false,
-            reason: 'not_https',
-        });
-        expect(validateCustomBaseUrl('https://u:p@proxy.example.com/v1')).to.deep.equal({
-            ok: false,
-            reason: 'embedded_credentials',
-        });
-        expect(validateCustomBaseUrl('https://proxy.example.com/v1?x=1')).to.deep.equal({
-            ok: false,
-            reason: 'query_or_fragment',
-        });
+    it('rejects the headline invalid forms', () => {
+        expect(CustomBaseUrl.parse('http://proxy.example.com/v1')).to.equal(undefined);
+        expect(CustomBaseUrl.parse('https://u:p@proxy.example.com/v1')).to.equal(undefined);
+        expect(CustomBaseUrl.parse('https://proxy.example.com/v1?x=1')).to.equal(undefined);
     });
 });
 
@@ -253,22 +226,19 @@ describe('isBlockedIpAddress IPv6 ranges', () => {
     }
 });
 
-describe('resolveAndValidateCustomBaseUrl', () => {
+describe('CustomBaseUrl.resolve', () => {
     it('passes when every resolved address is public', async () => {
-        const result = await resolveAndValidateCustomBaseUrl(
+        const result = await CustomBaseUrl.resolve(
             'https://proxy.example.com/v1/',
             PUBLIC_RESOLVER,
         );
-        expect(result).to.deep.equal({
-            ok: true,
-            normalized: 'https://proxy.example.com/v1',
-            addresses: ['93.184.216.34'],
-        });
+        expect(result?.url).to.equal('https://proxy.example.com/v1');
+        expect(result?.addresses).to.deep.equal(['93.184.216.34']);
     });
 
     it('passes the DNS hostname to the resolver', async () => {
         let seen: string | undefined;
-        await resolveAndValidateCustomBaseUrl('https://proxy.example.com:8443/v1', async (host) => {
+        await CustomBaseUrl.resolve('https://proxy.example.com:8443/v1', async (host) => {
             seen = host;
             return ['93.184.216.34'];
         });
@@ -276,75 +246,63 @@ describe('resolveAndValidateCustomBaseUrl', () => {
     });
 
     it('rejects when any resolved address is private', async () => {
-        const result = await resolveAndValidateCustomBaseUrl(
+        const result = await CustomBaseUrl.resolve(
             'https://proxy.example.com/v1',
             async () => ['93.184.216.34', '10.0.0.5'],
         );
-        expect(result).to.deep.equal({ ok: false, reason: 'dns_resolved_blocked_ip' });
+        expect(result).to.equal(undefined);
     });
 
     it('rejects loopback and link-local v6 answers', async () => {
         for (const addresses of [['::1'], ['fe80::1'], ['::ffff:7f00:1']]) {
-            const result = await resolveAndValidateCustomBaseUrl(
+            const result = await CustomBaseUrl.resolve(
                 'https://proxy.example.com/v1',
                 async () => addresses,
             );
-            expect(result.ok, JSON.stringify(addresses)).to.equal(false);
+            expect(result, JSON.stringify(addresses)).to.equal(undefined);
         }
     });
 
     it('fails closed when resolution throws', async () => {
-        const result = await resolveAndValidateCustomBaseUrl(
+        const result = await CustomBaseUrl.resolve(
             'https://proxy.example.com/v1',
             async () => {
                 throw new Error('ENOTFOUND');
             },
         );
-        expect(result).to.deep.equal({ ok: false, reason: 'dns_resolution_failed' });
+        expect(result).to.equal(undefined);
     });
 
     it('fails closed when resolution returns no addresses', async () => {
-        const result = await resolveAndValidateCustomBaseUrl(
+        const result = await CustomBaseUrl.resolve(
             'https://proxy.example.com/v1',
             async () => [],
         );
-        expect(result).to.deep.equal({ ok: false, reason: 'dns_resolution_failed' });
+        expect(result).to.equal(undefined);
     });
 
     it('never calls the resolver for a structurally invalid URL', async () => {
         let calls = 0;
-        const result = await resolveAndValidateCustomBaseUrl(
+        const result = await CustomBaseUrl.resolve(
             'http://proxy.example.com/v1',
             async () => {
                 calls += 1;
                 return ['93.184.216.34'];
             },
         );
-        expect(result.ok).to.equal(false);
+        expect(result).to.equal(undefined);
         expect(calls).to.equal(0);
     });
 
     it('fails closed when resolution exceeds the timeout', async () => {
         const neverResolves: CustomBaseUrlHostnameResolver = () =>
             new Promise<readonly string[]>(() => undefined);
-        const result = await resolveAndValidateCustomBaseUrl(
+        const result = await CustomBaseUrl.resolve(
             'https://proxy.example.com/v1',
             neverResolves,
             20,
         );
-        expect(result).to.deep.equal({ ok: false, reason: 'dns_resolution_failed' });
-    });
-
-    it('resolveCustomBaseUrl returns normalized plus addresses, or undefined', async () => {
-        expect(
-            await resolveCustomBaseUrl('https://proxy.example.com/v1/', PUBLIC_RESOLVER),
-        ).to.deep.equal({
-            normalized: 'https://proxy.example.com/v1',
-            addresses: ['93.184.216.34'],
-        });
-        expect(
-            await resolveCustomBaseUrl('https://proxy.example.com/v1', async () => ['10.0.0.1']),
-        ).to.equal(undefined);
+        expect(result).to.equal(undefined);
     });
 });
 
@@ -412,24 +370,22 @@ describe('createPinnedLookup', () => {
 });
 
 describe('fetchPinnedHttps guards', () => {
-    it('rejects a non-https URL without connecting', async () => {
+    it('rejects an unresolved-addresses instance without connecting', async () => {
+        const parsed = CustomBaseUrl.parse('https://proxy.example.com/v1');
+        if (parsed === undefined) {
+            throw new Error('expected a parsed custom base URL');
+        }
+        expect(parsed.addresses).to.equal(undefined);
         let thrown: unknown;
         try {
-            await fetchPinnedHttps('http://proxy.example.com/v1', {}, ['93.184.216.34']);
+            await fetchPinnedHttps(parsed, '/models', {});
         } catch (error) {
             thrown = error;
         }
         expect(thrown).to.be.instanceOf(TypeError);
     });
 
-    it('rejects an empty validated address set without connecting', async () => {
-        let thrown: unknown;
-        try {
-            await fetchPinnedHttps('https://proxy.example.com/v1', {}, []);
-        } catch (error) {
-            thrown = error;
-        }
-        expect(thrown).to.be.instanceOf(TypeError);
+    it('rejects a raw string at the type level via parse', async () => {
+        expect(CustomBaseUrl.parse('http://proxy.example.com/v1')).to.equal(undefined);
     });
 });
-

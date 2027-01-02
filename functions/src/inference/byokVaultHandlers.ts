@@ -38,8 +38,8 @@ import {
 } from './byokVaultStore';
 import { isValidCredentialId } from './credentialId';
 import {
+    CustomBaseUrl,
     CustomBaseUrlHostnameResolver,
-    resolveCustomBaseUrl,
 } from './customBaseUrl';
 import { LEDGER_API_SERVICE_ACCOUNT } from './usageLedgerApi';
 
@@ -56,7 +56,6 @@ export interface ByokVaultDeps {
     kms: KmsEnvelopeClient;
     nowMs: () => number;
     newId: () => string;
-    /** DNS resolver for custom-base-URL egress checks (ENC-1499); tests inject fakes. */
     customBaseUrlResolver?: CustomBaseUrlHostnameResolver;
 }
 
@@ -106,17 +105,6 @@ async function applySupersede(
     await deps.store.delete(uid, supersedesCredentialId);
 }
 
-/**
- * POST {provider, label?, apiKey, supersedesCredentialId?, baseUrl?,
- * openaiApiMode?} → enrolls the (trimmed) key under a fresh DEK, or
- * returns the existing record for the same provider, key, custom base
- * URL, and API mode (ENC-1499: differing custom fields are a different
- * credential, never a dedupe collision). A set `baseUrl` must pass the
- * SSRF-safe egress check and is stored only normalized; a set mode is
- * stored as given. Clearing values (`null`/blank) mean unset here.
- * Response is metadata only; the plaintext key never appears in any
- * response, log line, or stored document.
- */
 export async function handleByokCredentialEnroll(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -155,7 +143,7 @@ export async function handleByokCredentialEnroll(
             const providerId = provider as ByokVaultProviderId;
             let normalizedBaseUrl: string | undefined;
             if (baseUrlField.kind === 'set') {
-                const resolved = await resolveCustomBaseUrl(
+                const resolved = await CustomBaseUrl.resolve(
                     baseUrlField.value,
                     deps.customBaseUrlResolver,
                 );
@@ -163,7 +151,7 @@ export async function handleByokCredentialEnroll(
                     sendError(res, 400, 'invalid_request', 'Invalid BYOK credential enrollment request.');
                     return;
                 }
-                normalizedBaseUrl = resolved.normalized;
+                normalizedBaseUrl = resolved.url;
             }
             const openaiApiMode: OpenAiApiMode | undefined =
                 modeField.kind === 'set' ? modeField.value : undefined;
@@ -224,20 +212,6 @@ export async function handleByokCredentialEnroll(
     );
 }
 
-/**
- * POST {credentialId, label?, baseUrl?, openaiApiMode?} → metadata-only
- * update of one vaulted credential (ENC-1499); never returns secret
- * material. Absent fields keep their stored values. `baseUrl: null` or
- * `''` clears the custom URL back to the provider's canonical one;
- * `openaiApiMode: null` or `''` clears the stored mode back to unset
- * (the routing default). Setting a base URL is openai/anthropic-only
- * and must pass the SSRF-safe egress check; setting a mode is
- * openai-only. Clearing is allowed on any provider (a no-op there).
- * Label follows enroll validation: a string up to 80 chars, `null`
- * clears to empty. Validation order: field shapes, then credential
- * existence (404), then provider restrictions and DNS (400). A body
- * with no fields is an idempotent no-change update.
- */
 export async function handleByokCredentialUpdate(
     req: HttpProxyRequestLike,
     res: HttpProxyResponseLike,
@@ -283,7 +257,7 @@ export async function handleByokCredentialUpdate(
             if (baseUrlField.kind === 'cleared') {
                 delete updated.baseUrl;
             } else if (baseUrlField.kind === 'set') {
-                const resolved = await resolveCustomBaseUrl(
+                const resolved = await CustomBaseUrl.resolve(
                     baseUrlField.value,
                     deps.customBaseUrlResolver,
                 );
@@ -291,7 +265,7 @@ export async function handleByokCredentialUpdate(
                     sendError(res, 400, 'invalid_request', 'Invalid BYOK credential update request.');
                     return;
                 }
-                updated.baseUrl = resolved.normalized;
+                updated.baseUrl = resolved.url;
             }
             if (modeField.kind === 'cleared') {
                 delete updated.openaiApiMode;

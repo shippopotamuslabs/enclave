@@ -11,8 +11,6 @@ import {
     createFirestoreByokVaultStore,
 } from './byokVaultStore';
 
-/** Test-only BYOK fakes: in-memory store + fake KMS envelope + vault handler harness. */
-
 export class InMemoryByokVaultStore implements ByokVaultStore {
     private readonly byTenant = new Map<string, Map<string, ByokVaultCredentialRecord>>();
 

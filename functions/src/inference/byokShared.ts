@@ -71,13 +71,6 @@ export function trimmedValidByokApiKey(value: unknown): string | undefined {
     return trimmed;
 }
 
-/**
- * A request field that can be absent, explicitly cleared (`null` or a
- * blank string), set to a raw value, or invalid. Shared by enroll,
- * metadata update, and discovery so the clearing semantics stay one
- * rule: clearing a custom base URL means "use the canonical upstream",
- * clearing an API mode means "unset, i.e. the routing default" (ENC-1499).
- */
 export type ClearableFieldParse<T> =
     | { kind: 'absent' }
     | { kind: 'cleared' }
@@ -113,13 +106,6 @@ export type ByokLabelFieldParse =
     | { kind: 'value'; label: string }
     | { kind: 'invalid' };
 
-/**
- * The one label rule for enroll and metadata update (ENC-1499): absent
- * stays absent, `null` clears to empty, a string over the cap is
- * invalid. Non-string non-null values are invalid on update
- * (`invalidNonString: true`) and coerce to empty on enroll, preserving
- * each handler's prior contract.
- */
 export function parseByokLabelField(
     value: unknown,
     invalidNonString: boolean,

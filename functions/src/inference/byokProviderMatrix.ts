@@ -111,7 +111,6 @@ export function isByokProviderId(value: unknown): value is ByokProviderId {
     );
 }
 
-/** Providers a custom base URL may be set on (ENC-1499). */
 export const CUSTOM_BASE_URL_PROVIDER_IDS = ['openai', 'anthropic'] as const;
 export type CustomBaseUrlProviderId = (typeof CUSTOM_BASE_URL_PROVIDER_IDS)[number];
 
@@ -122,11 +121,9 @@ export function supportsCustomBaseUrl(provider: unknown): provider is CustomBase
     );
 }
 
-/** OpenAI wire modes; stored only when explicitly set (ENC-1499). */
 export const OPENAI_API_MODES = ['responses', 'chat_completions'] as const;
 export type OpenAiApiMode = (typeof OPENAI_API_MODES)[number];
 
-/** Unset mode means this default everywhere routing applies (ENC-1501). */
 export const DEFAULT_OPENAI_API_MODE: OpenAiApiMode = 'responses';
 
 export function isOpenAiApiMode(value: unknown): value is OpenAiApiMode {
@@ -136,12 +133,10 @@ export function isOpenAiApiMode(value: unknown): value is OpenAiApiMode {
     );
 }
 
-/** True only for `openai`, the sole provider an API mode may be set on. */
 export function supportsOpenAiApiMode(provider: unknown): boolean {
     return provider === 'openai';
 }
 
-/** The mode routing must use: the stored value, else the default. */
 export function effectiveOpenAiApiMode(mode: OpenAiApiMode | undefined): OpenAiApiMode {
     return mode ?? DEFAULT_OPENAI_API_MODE;
 }

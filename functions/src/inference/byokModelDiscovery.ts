@@ -28,10 +28,10 @@ import {
 import { ByokVaultStore } from './byokVaultStore';
 import { isValidCredentialId } from './credentialId';
 import {
+    CustomBaseUrl,
     CustomBaseUrlHostnameResolver,
     fetchPinnedHttps,
     fetchWithManualRedirect,
-    resolveCustomBaseUrl,
 } from './customBaseUrl';
 import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
 
@@ -46,18 +46,6 @@ import { INFERENCE_PROXY_SERVICE_ACCOUNT } from './inferenceProxyContract';
  * and returns the normalized list — the Provided catalog never
  * constrains this path. Unmetered like the BYOK proxy branch; the
  * shared gate (auth, entitlement, rate limit) still applies.
- *
- * ENC-1499: a vaulted credential's stored custom base URL, or a typed
- * key's optional `baseUrl` (openai/anthropic only), replaces the
- * canonical base URL for the models fetch after the shared SSRF-safe
- * egress check passes again at fetch time; the fetch is then pinned
- * to the validated addresses (no DNS-rebinding window). A stored
- * custom URL on a provider that may not have one fails closed (400).
- * Body `baseUrl` contract: on the credential path a well-formed body
- * value is ignored (the stored record wins), but a malformed one
- * (non-string, etc.) still rejects the whole request with 400.
- * Canonical providers without a custom URL keep the exact prior
- * behavior (no DNS check, server-pinned base URL, injected fetch).
  */
 
 export interface ByokModelDiscoveryDeps {
@@ -68,13 +56,11 @@ export interface ByokModelDiscoveryDeps {
     byokKms: KmsEnvelopeClient;
     upstreamFetch: typeof fetch;
     nowMs: () => number;
-    /** DNS resolver for custom-base-URL egress checks (ENC-1499); tests inject fakes. */
     customBaseUrlResolver?: CustomBaseUrlHostnameResolver;
-    /** Pinned HTTPS fetch for custom URLs, given the validated addresses; defaults to `fetchPinnedHttps`. */
     pinnedFetch?: (
-        url: string,
+        base: CustomBaseUrl,
+        pathSuffix: string,
         init: RequestInit,
-        addresses: readonly string[],
     ) => Promise<Response>;
 }
 
@@ -288,10 +274,9 @@ export async function handleByokModelDiscoveryRequest(
             customBaseUrl = baseUrlField.value;
         }
         const spec = BYOK_PROVIDER_MATRIX[providerId];
-        let effectiveBaseUrl = spec.baseUrl;
-        let pinnedAddresses: readonly string[] | undefined;
+        let resolvedCustomBaseUrl: CustomBaseUrl | undefined;
         if (customBaseUrl !== undefined) {
-            const resolved = await resolveCustomBaseUrl(
+            const resolved = await CustomBaseUrl.resolve(
                 customBaseUrl,
                 deps.customBaseUrlResolver,
             );
@@ -299,23 +284,25 @@ export async function handleByokModelDiscoveryRequest(
                 sendError(res, 400, 'invalid_request', 'Invalid model discovery request.');
                 return;
             }
-            effectiveBaseUrl = resolved.normalized;
-            pinnedAddresses = resolved.addresses;
+            resolvedCustomBaseUrl = resolved;
         }
         const fetchInit: RequestInit = {
             method: 'GET',
             headers: { ...spec.fixedHeaders, ...byokAuthHeader(providerId, apiKey as string) },
             signal: AbortSignal.timeout(DISCOVERY_UPSTREAM_TIMEOUT_MS),
         };
-        const upstreamUrl = `${effectiveBaseUrl}${modelsPath}`;
         const upstream =
-            pinnedAddresses !== undefined
+            resolvedCustomBaseUrl !== undefined
                 ? await (deps.pinnedFetch ?? fetchPinnedHttps)(
-                      upstreamUrl,
+                      resolvedCustomBaseUrl,
+                      modelsPath,
                       fetchInit,
-                      pinnedAddresses,
                   )
-                : await fetchWithManualRedirect(deps.upstreamFetch, upstreamUrl, fetchInit);
+                : await fetchWithManualRedirect(
+                      deps.upstreamFetch,
+                      `${spec.baseUrl}${modelsPath}`,
+                      fetchInit,
+                  );
         if (upstream.status < 200 || upstream.status >= 300) {
             const bodyText = await upstream.text();
             logger.warn('byok model discovery: upstream error', { uid, provider: providerId, status: upstream.status });

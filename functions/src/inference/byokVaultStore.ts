@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin';
-import { validateCustomBaseUrl } from './customBaseUrl';
+import { CustomBaseUrl } from './customBaseUrl';
 import {
     BYOK_CAC_BACKUP_PROVIDER_ID,
     ByokVaultProviderId,
@@ -23,12 +23,7 @@ export const BYOK_VAULT_ERROR_CODES = [
 ] as const;
 export type ByokVaultErrorCode = (typeof BYOK_VAULT_ERROR_CODES)[number];
 
-/**
- * A stored vault credential: ciphertext envelopes only, never plaintext.
- * `baseUrl` (ENC-1499) is the normalized custom upstream origin, absent
- * meaning the provider's canonical base URL. `openaiApiMode` is stored
- * only when explicitly set; absent means `DEFAULT_OPENAI_API_MODE`.
- */
+/** A stored vault credential: ciphertext envelopes only, never plaintext. */
 export interface ByokVaultCredentialRecord {
     id: string;
     provider: ByokVaultProviderId;
@@ -41,12 +36,7 @@ export interface ByokVaultCredentialRecord {
     createdAtMs: number;
 }
 
-/**
- * Metadata-only view safe to return to the device. Mirrors the stored
- * custom fields exactly: `baseUrl`/`openaiApiMode` appear only when set
- * on the record. An absent mode means the routing default
- * (`DEFAULT_OPENAI_API_MODE`); the record never gains a stored default.
- */
+/** Metadata-only view safe to return to the device. */
 export interface ByokVaultCredentialMetadata {
     id: string;
     provider: ByokVaultProviderId;
@@ -106,24 +96,23 @@ export function createFirestoreByokVaultStore(
         firestore.collection('users').doc(uid).collection(BYOK_VAULT_COLLECTION);
     const credentialDoc = (uid: string, id: string) => credentialCollection(uid).doc(id);
 
-    const toRecord = (id: string, data: admin.firestore.DocumentData): ByokVaultCredentialRecord => ({
-        id,
-        provider: data.provider as ByokVaultProviderId,
-        label: typeof data.label === 'string' ? data.label : '',
-        // Legacy documents predate ENC-1499, and a malformed stored value
-        // must read as unset (canonical upstream), never flow downstream:
-        // only a structurally valid custom base URL survives the read.
-        ...(typeof data.baseUrl === 'string' && validateCustomBaseUrl(data.baseUrl).ok
-            ? { baseUrl: data.baseUrl }
-            : {}),
-        ...(isOpenAiApiMode(data.openaiApiMode)
-            ? { openaiApiMode: data.openaiApiMode }
-            : {}),
-        wrappedDekB64: String(data.wrappedDekB64 ?? ''),
-        nonceB64: String(data.nonceB64 ?? ''),
-        ciphertextB64: String(data.ciphertextB64 ?? ''),
-        createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
-    });
+    const toRecord = (id: string, data: admin.firestore.DocumentData): ByokVaultCredentialRecord => {
+        const baseUrl = CustomBaseUrl.parse(data.baseUrl)?.url;
+        return {
+            id,
+            provider: data.provider as ByokVaultProviderId,
+            label: typeof data.label === 'string' ? data.label : '',
+            // Malformed stored baseUrl reads as unset, never downstream.
+            ...(baseUrl !== undefined ? { baseUrl } : {}),
+            ...(isOpenAiApiMode(data.openaiApiMode)
+                ? { openaiApiMode: data.openaiApiMode }
+                : {}),
+            wrappedDekB64: String(data.wrappedDekB64 ?? ''),
+            nonceB64: String(data.nonceB64 ?? ''),
+            ciphertextB64: String(data.ciphertextB64 ?? ''),
+            createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
+        };
+    };
 
     return {
         async put(uid, record) {
@@ -137,8 +126,6 @@ export function createFirestoreByokVaultStore(
             await credentialDoc(uid, record.id).set({
                 provider: record.provider,
                 label: record.label,
-                // Custom fields are written only when set, so clearing one
-                // removes the key from the document entirely (ENC-1499).
                 ...(record.baseUrl !== undefined ? { baseUrl: record.baseUrl } : {}),
                 ...(record.openaiApiMode !== undefined
                     ? { openaiApiMode: record.openaiApiMode }

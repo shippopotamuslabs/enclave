@@ -17,12 +17,6 @@ import {
     ByokVaultCredentialRecord,
 } from './byokVaultStore';
 
-/**
- * ENC-1499: vault custom base URL / API mode enrollment, metadata
- * update, and Firestore custom-field mapping. Split from
- * byokVault.test.ts; shared fakes live in byokTestFakes.ts.
- */
-
 describe('Firestore vault store custom fields (ENC-1499)', () => {
     it('put writes baseUrl/openaiApiMode only when set (ENC-1499)', async () => {
         const { firestore, touched } = makeFakeVaultFirestore();

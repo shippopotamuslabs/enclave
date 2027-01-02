@@ -12,6 +12,7 @@ import {
     ByokModelDiscoveryDeps,
     handleByokModelDiscoveryRequest,
 } from './byokModelDiscovery';
+import { CustomBaseUrl } from './customBaseUrl';
 import { handleByokCredentialEnroll, sealByokApiKey } from './byokVault';
 
 /**
@@ -399,8 +400,10 @@ describe('byokModelDiscovery custom base URL (ENC-1499)', () => {
 
     interface PinnedCall {
         url: string;
+        base: CustomBaseUrl;
+        pathSuffix: string;
         init: RequestInit;
-        addresses: readonly string[];
+        addresses: readonly string[] | undefined;
     }
 
     class FakePinnedFetch {
@@ -409,11 +412,17 @@ describe('byokModelDiscovery custom base URL (ENC-1499)', () => {
             new Response(JSON.stringify({ data: [] }), { status: 200 });
 
         fetch = async (
-            url: string,
+            base: CustomBaseUrl,
+            pathSuffix: string,
             init: RequestInit,
-            addresses: readonly string[],
         ): Promise<Response> => {
-            this.calls.push({ url, init, addresses });
+            this.calls.push({
+                url: `${base.url}${pathSuffix}`,
+                base,
+                pathSuffix,
+                init,
+                addresses: base.addresses,
+            });
             return this.responseFactory();
         };
     }
