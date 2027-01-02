@@ -46,6 +46,7 @@ import { estimateTokensRequestMicroUsd } from './reserveEstimator';
 import { usdToMicro } from './usageLedger';
 import { getDefaultUsageMeter, UsageMeter } from './usageMeter';
 import { defaultOnUsage } from './usageLogging';
+import { sanitizeProviderSlugList } from './providerRouting';
 
 /**
  * ENC-740 / ENC-1161: authenticated inference proxy — one function for
@@ -452,9 +453,6 @@ export async function validateCatalogRequest(
     return { ok: true, model, catalogModel, catalogSource, stream, upstreamBody };
 }
 
-const PROVIDER_SLUG_PATTERN = /^[a-z0-9]+([._-][a-z0-9]+)*(\/[a-z0-9]+([._-][a-z0-9]+)*)*$/i;
-const MAX_PROVIDER_SLUG_LENGTH = 64;
-const MAX_PROVIDER_SLUGS = 16;
 const ALLOWED_DATA_COLLECTION = new Set(['allow', 'deny']);
 const ALLOWED_PROVIDER_SORT = new Set(['price', 'latency', 'throughput']);
 
@@ -465,36 +463,6 @@ function hasOwn(obj: Record<string, unknown>, key: string): boolean {
 type ProviderSanitizeResult =
     | { ok: true; value: Record<string, unknown> | undefined }
     | { ok: false };
-
-function sanitizeProviderSlugList(
-    value: unknown,
-): { ok: true; value: string[] } | { ok: false } {
-    if (!Array.isArray(value) || value.length === 0 || value.length > MAX_PROVIDER_SLUGS) {
-        return { ok: false };
-    }
-    const seen = new Set<string>();
-    const result: string[] = [];
-    for (const item of value) {
-        if (typeof item !== 'string') {
-            return { ok: false };
-        }
-        const trimmed = item.trim();
-        if (
-            trimmed.length === 0 ||
-            trimmed.length > MAX_PROVIDER_SLUG_LENGTH ||
-            trimmed.includes('..') ||
-            !PROVIDER_SLUG_PATTERN.test(trimmed)
-        ) {
-            return { ok: false };
-        }
-        const key = trimmed.toLowerCase();
-        if (!seen.has(key)) {
-            seen.add(key);
-            result.push(trimmed);
-        }
-    }
-    return { ok: true, value: result };
-}
 
 /**
  * Allowlists the safe OpenRouter `provider` routing fields for Provided
