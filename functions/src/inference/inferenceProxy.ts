@@ -139,6 +139,7 @@ const PROVIDER_KEY_PATTERN = /\bsk-[A-Za-z0-9_*-]{8,}/g;
 const KEY_VALUE_TOKEN_PATTERN = /\b(api[_-]?key|key)\s*[:=]\s*["']?[A-Za-z0-9_*-]{8,}["']?/gi;
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 
+/** Shared exact-secret + pattern redaction for upstream error text (ENC-1145). */
 export function redactUpstreamText(text: string, secrets: readonly string[]): string {
     let sanitized = text;
     for (const secret of secrets) {
@@ -233,7 +234,7 @@ function normalizeUpstreamErrorStatus(status: number): number {
     return status;
 }
 
-function classifyProvidedUpstreamErrorCode(status: number): InferenceProxyErrorCode {
+export function classifyProvidedUpstreamErrorCode(status: number): InferenceProxyErrorCode {
     return status === 404 ? 'provided_model_not_found' : 'provided_upstream_error';
 }
 
@@ -268,7 +269,7 @@ function isUpstreamRateLimited(
 
 const RETRY_AFTER_PATTERN = /^[\x20-\x7E]{1,128}$/;
 
-function classifyByokUpstreamErrorCode(status: number): InferenceProxyErrorCode {
+export function classifyByokUpstreamErrorCode(status: number): InferenceProxyErrorCode {
     if (status === 401 || status === 403) {
         return 'byok_key_rejected';
     }
@@ -278,7 +279,7 @@ function classifyByokUpstreamErrorCode(status: number): InferenceProxyErrorCode 
     return 'byok_upstream_error';
 }
 
-async function respondWithUpstreamError(params: {
+export async function respondWithUpstreamError(params: {
     res: InferenceProxyResponseLike;
     upstream: Response;
     uid: string;
@@ -637,10 +638,12 @@ export type CallUpstreamOutcome =
     | { kind: 'key_not_provisioned' }
     | { kind: 'disconnected' };
 
-interface CallUpstreamWithRetryParams {
+export interface CallUpstreamWithRetryParams {
     upstreamKey: UpstreamKeyResolver;
     ensureInferenceKey?: (uid: string) => Promise<void>;
     upstreamFetch: typeof fetch;
+    /** Upstream endpoint; defaults to the OpenRouter chat completions URL. */
+    url?: string;
     uid: string;
     serializedUpstreamBody: string;
     signal: AbortSignal;
@@ -657,7 +660,7 @@ interface CallUpstreamWithRetryParams {
  * disconnect-aware failures return as discriminated outcomes for the
  * handler to map; unexpected errors throw.
  */
-async function callUpstreamWithRetry(
+export async function callUpstreamWithRetry(
     params: CallUpstreamWithRetryParams,
 ): Promise<CallUpstreamOutcome> {
     const resolveKey = async (
@@ -680,7 +683,7 @@ async function callUpstreamWithRetry(
     };
 
     const callUpstream = (rawKey: string): Promise<Response> =>
-        params.upstreamFetch(OPENROUTER_CHAT_COMPLETIONS_URL, {
+        params.upstreamFetch(params.url ?? OPENROUTER_CHAT_COMPLETIONS_URL, {
             method: 'POST',
             headers: {
                 Authorization: `Bearer ${rawKey}`,

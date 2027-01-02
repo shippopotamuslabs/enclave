@@ -17,6 +17,7 @@ export { rotateInferenceKey, revokeInferenceKey } from './inference/keyProvision
 export { reconcileOpenRouterKeys } from './inference/keyReconciliation';
 export { revokeKeyForAccountDeletion } from './inference/accountDeletionRevocation';
 export { inferenceProxy } from './inference/inferenceProxy';
+export { inferenceGateway } from './inference/inferenceGateway';
 export { cacGateway } from './cac/cacGateway';
 export { usageLedgerApi } from './inference/usageLedgerApi';
 export { providedUsage } from './inference/providedUsage';
