@@ -15,8 +15,8 @@ import com.browntowndev.enclave.domain.model.telemetry.OperationName
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcome
 import com.browntowndev.enclave.domain.model.telemetry.OperationOutcomeKind
 import com.browntowndev.enclave.domain.model.telemetry.TelemetryEventId
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import java.util.UUID
 
 internal sealed interface ApiAssignmentResolution {
     /**
@@ -129,9 +129,9 @@ internal class ApiAssignmentResolver(
                 vaultCredentialId = vaultCredentialId,
             )
         }
-        // Vaulted but the provider cannot be driven through the
-        // proxy yet (Anthropic/Google native formats, fal media):
-        // a dedicated mismatch, not the generic missing-key one.
+        // Vaulted but the provider has no proxy chat surface (fal
+        // media-only today): a dedicated mismatch, not the generic
+        // missing-key one.
         val detail =
             "modelType=$modelType apiConfigId=${apiConfigId.value} " +
                 "provider=${apiCreds.provider.name}"

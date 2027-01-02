@@ -60,19 +60,20 @@ private data class ByokVaultProviderInfo(
 
 /**
  * The one provider table behind the vault derivations below. Anthropic
- * and Google speak native wire formats, so their vaulted chat routing
- * joins when a native-format proxy client lands (the server allowlist
- * already accepts their paths); fal.ai is media-only with no chat
- * surface, but vaultable for media (ENC-1164 server matrix row `fal`),
- * so its server id is enrolled while proxy chat stays unsupported.
+ * and Google joined the vault proxy with the unified inference gateway
+ * (ENC-1504): the gateway's native adapters drive their wire formats
+ * server-side, so every chat provider supports proxy chat. fal.ai is
+ * media-only with no chat surface, but vaultable for media (ENC-1164
+ * server matrix row `fal`), so its server id is enrolled while proxy
+ * chat stays unsupported.
  */
 private val BYOK_VAULT_PROVIDER_INFO: Map<ApiProvider, ByokVaultProviderInfo> =
     mapOf(
-        ApiProvider.ANTHROPIC to ByokVaultProviderInfo(serverId = "anthropic", supportsProxyChat = false),
+        ApiProvider.ANTHROPIC to ByokVaultProviderInfo(serverId = "anthropic", supportsProxyChat = true),
         ApiProvider.OPENAI to ByokVaultProviderInfo(serverId = "openai", supportsProxyChat = true),
         ApiProvider.OPENROUTER to ByokVaultProviderInfo(serverId = "openrouter", supportsProxyChat = true),
         ApiProvider.XAI to ByokVaultProviderInfo(serverId = "xai", supportsProxyChat = true),
-        ApiProvider.GOOGLE to ByokVaultProviderInfo(serverId = "google", supportsProxyChat = false),
+        ApiProvider.GOOGLE to ByokVaultProviderInfo(serverId = "google", supportsProxyChat = true),
         ApiProvider.ZAI to ByokVaultProviderInfo(serverId = "zai", supportsProxyChat = true),
         ApiProvider.DEEPSEEK to ByokVaultProviderInfo(serverId = "deepseek", supportsProxyChat = true),
         ApiProvider.FAL to ByokVaultProviderInfo(serverId = "fal", supportsProxyChat = false),

@@ -91,7 +91,21 @@ class ByokVaultCredentialTest {
                 alias = ByokVaultCredentialMarker.aliasFor("cred-1"),
                 provider = ApiProvider.ANTHROPIC,
             )
-        assertFalse(vaultedAnthropic.isByokVaultProxyEligible)
+        assertTrue(vaultedAnthropic.isByokVaultProxyEligible)
+
+        val vaultedGoogle =
+            credentials(
+                alias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                provider = ApiProvider.GOOGLE,
+            )
+        assertTrue(vaultedGoogle.isByokVaultProxyEligible)
+
+        val vaultedFal =
+            credentials(
+                alias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                provider = ApiProvider.FAL,
+            )
+        assertFalse(vaultedFal.isByokVaultProxyEligible)
 
         // Alias-plus-local-key rows are never eligible: the device blob
         // means the row is not vaulted at all.
@@ -118,11 +132,14 @@ class ByokVaultCredentialTest {
     }
 
     @Test
-    fun `only OpenAI-compatible providers support vault proxy chat today`() {
+    fun `every chat provider supports vault proxy chat through the gateway`() {
+        assertTrue(ApiProvider.ANTHROPIC.supportsByokVaultProxyChat)
         assertTrue(ApiProvider.OPENAI.supportsByokVaultProxyChat)
+        assertTrue(ApiProvider.OPENROUTER.supportsByokVaultProxyChat)
+        assertTrue(ApiProvider.XAI.supportsByokVaultProxyChat)
+        assertTrue(ApiProvider.GOOGLE.supportsByokVaultProxyChat)
+        assertTrue(ApiProvider.ZAI.supportsByokVaultProxyChat)
         assertTrue(ApiProvider.DEEPSEEK.supportsByokVaultProxyChat)
-        assertFalse(ApiProvider.ANTHROPIC.supportsByokVaultProxyChat)
-        assertFalse(ApiProvider.GOOGLE.supportsByokVaultProxyChat)
         assertFalse(ApiProvider.FAL.supportsByokVaultProxyChat)
         assertFalse(ApiProvider.PROVIDED.supportsByokVaultProxyChat)
     }

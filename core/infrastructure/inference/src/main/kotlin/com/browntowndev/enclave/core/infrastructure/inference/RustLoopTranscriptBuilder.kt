@@ -122,6 +122,7 @@ internal class RustLoopTranscriptBuilder(
                                     call.id?.let { put("id", it) }
                                     put("name", call.name)
                                     put("arguments_json", call.argumentsJson)
+                                    call.thoughtSignature?.takeIf { it.isNotBlank() }?.let { put("thought_signature", it) }
                                 },
                             )
                         }
@@ -130,7 +131,6 @@ internal class RustLoopTranscriptBuilder(
             }
         }.toString()
     }
-
 }
 
 internal fun AgentLoopMessage.toChatMessage(): ChatMessage =

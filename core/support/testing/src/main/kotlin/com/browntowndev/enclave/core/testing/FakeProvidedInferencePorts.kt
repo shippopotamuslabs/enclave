@@ -4,6 +4,7 @@ import com.browntowndev.enclave.application.port.inference.BYOK_CAC_CREDENTIAL_R
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_DELETE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROLL_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_FUNCTION
+import com.browntowndev.enclave.application.port.inference.INFERENCE_GATEWAY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_SEARCH_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_FAL_MODEL_CATALOG_FUNCTION
@@ -30,6 +31,7 @@ class FakeProvidedInferenceTokenPort(
 @Suppress("LongParameterList")
 class FakeProvidedEndpointsPort(
     var inferenceUrl: String? = "https://example.test/inferenceProxy",
+    var gatewayUrl: String? = "https://example.test/inferenceGateway",
     var usageUrl: String? = "https://example.test/providedUsage",
     var webSearchUrl: String? = "https://example.test/providedWebSearch",
     var webExtractUrl: String? = "https://example.test/providedWebExtract",
@@ -46,6 +48,7 @@ class FakeProvidedEndpointsPort(
     override fun url(functionName: String): String? =
         mapOf(
             PROVIDED_INFERENCE_PROXY_FUNCTION to inferenceUrl,
+            INFERENCE_GATEWAY_FUNCTION to gatewayUrl,
             PROVIDED_USAGE_FUNCTION to usageUrl,
             PROVIDED_WEB_SEARCH_FUNCTION to webSearchUrl,
             PROVIDED_WEB_EXTRACT_FUNCTION to webExtractUrl,

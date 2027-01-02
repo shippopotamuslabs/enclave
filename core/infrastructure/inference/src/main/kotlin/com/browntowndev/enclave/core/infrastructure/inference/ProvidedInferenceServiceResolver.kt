@@ -64,14 +64,16 @@ internal class ProvidedInferenceServiceResolver(
         modelType: ModelType,
     ): LlmInferencePort {
         val raw =
-            ProvidedInferenceServiceImpl(
-                catalogModelId = catalogModelId,
+            GatewayInferenceServiceImpl(
+                modelId = catalogModelId,
                 modelType = modelType,
+                vaultCredentialId = null,
+                provider = null,
+                providedModelRoutingPort = providedModelRoutingPort,
                 tokenPort = tokenPort,
                 endpointPort = endpointPort,
                 telemetry = telemetry,
                 okHttpClient = httpClient,
-                providedModelRoutingPort = providedModelRoutingPort,
             )
         return rustLoopWrapperFactory.wrapWithRustLoop(raw, "PROVIDED", modelType)
     }

@@ -1,0 +1,250 @@
+package com.browntowndev.enclave.core.infrastructure.inference
+
+import com.browntowndev.enclave.application.port.inference.INFERENCE_GATEWAY_FUNCTION
+import com.browntowndev.enclave.application.port.inference.InferenceEvent
+import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
+import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
+import com.browntowndev.enclave.application.port.repository.NoopProvidedModelRoutingPort
+import com.browntowndev.enclave.application.port.repository.ProvidedModelRoutingPort
+import com.browntowndev.enclave.application.telemetry.Telemetry
+import com.browntowndev.enclave.core.infrastructure.inference.telemetry.sanitizeTelemetryProvider
+import com.browntowndev.enclave.core.support.debuglog.DebugLog
+import com.browntowndev.enclave.domain.model.chat.ChatMessage
+import com.browntowndev.enclave.domain.model.config.OpenRouterRoutingConfiguration
+import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
+import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
+import com.browntowndev.enclave.domain.model.inference.AgentModelTurnResult
+import com.browntowndev.enclave.domain.model.inference.ApiProvider
+import com.browntowndev.enclave.domain.model.inference.GenerationOptions
+import com.browntowndev.enclave.domain.model.inference.ModelType
+import com.browntowndev.enclave.domain.model.inference.ToolDefinition
+import com.browntowndev.enclave.domain.model.telemetry.OperationName
+import com.browntowndev.enclave.domain.model.telemetry.SpanAttribute
+import com.browntowndev.enclave.domain.model.telemetry.SpanKind
+import com.browntowndev.enclave.domain.model.telemetry.TelemetryModelId
+import com.browntowndev.enclave.domain.model.telemetry.TraceSpan
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import java.io.IOException
+
+/**
+ * Unified inference-gateway client (ENC-1504): one turn pipeline for
+ * Provided (no [vaultCredentialId]) and BYOK vaulted credentials
+ * (`credentialId` on the boundary DTO) against the `inferenceGateway`
+ * function. The device never holds a provider key; the gateway picks
+ * the upstream surface per credential. Request building lives in
+ * [GatewayRequestMapper], SSE consumption in [GatewaySseParser].
+ *
+ * Error mapping is code-only via [mapProxyErrorByCode]: Provided maps
+ * its billing/key codes to typed exceptions, while BYOK keeps every
+ * non-gate code (including `byok_*` and `credential_not_found`) in
+ * [ProvidedInferenceException.Upstream] so a provider failure can never
+ * trigger Enclave Cloud plan or provisioning copy.
+ */
+// ENC-1434 (LongParameterList): mirrors the former Provided/BYOK proxy constructor inputs (identity plus shared ports).
+@Suppress("LongParameterList")
+internal class GatewayInferenceServiceImpl(
+    private val modelId: String,
+    private val modelType: ModelType,
+    private val vaultCredentialId: String?,
+    private val provider: ApiProvider?,
+    private val providerBaseUrl: String? = null,
+    private val openRouterRouting: OpenRouterRoutingConfiguration? = null,
+    private val providedModelRoutingPort: ProvidedModelRoutingPort = NoopProvidedModelRoutingPort,
+    private val tokenPort: ProvidedInferenceTokenPort,
+    private val endpointPort: ProvidedEndpointsPort,
+    private val telemetry: Telemetry,
+    private val okHttpClient: OkHttpClient = OkHttpClient(),
+) : RustCompatibleInferenceService {
+    private val sseParser = GatewaySseParser()
+
+    private val isProvided: Boolean get() = vaultCredentialId == null
+
+    private val logTag: String get() = if (isProvided) TAG_PROVIDED else TAG_BYOK
+
+    private val endpointNotConfiguredMessage: String
+        get() =
+            if (isProvided) {
+                "Provided inference endpoint is not configured."
+            } else {
+                "BYOK proxy endpoint is not configured."
+            }
+
+    override val baseUrl: String? get() = endpointPort.url(INFERENCE_GATEWAY_FUNCTION)
+
+    override val resolvedModelId: String? get() = modelId
+
+    override val telemetryProvider: String?
+        get() =
+            if (isProvided || provider == null) {
+                sanitizeTelemetryProvider(baseUrl, fallback = "provided")
+            } else {
+                sanitizeTelemetryProvider(
+                    rawUrl =
+                        providerBaseUrl ?: provider.defaultBaseUrl()
+                            ?: defaultProxyProviderBaseUrl(provider),
+                    fallback = provider.name.lowercase(),
+                )
+            }
+
+    override fun sendPrompt(
+        prompt: String,
+        closeConversation: Boolean,
+    ): Flow<InferenceEvent> = error("sendPrompt not supported; GatewayInferenceServiceImpl is wrapped by RustLoopInferenceService")
+
+    override fun sendPrompt(
+        prompt: String,
+        options: GenerationOptions,
+        closeConversation: Boolean,
+    ): Flow<InferenceEvent> = error("sendPrompt not supported; GatewayInferenceServiceImpl is wrapped by RustLoopInferenceService")
+
+    override suspend fun setHistory(messages: List<ChatMessage>) = Unit
+
+    override suspend fun closeSession() = Unit
+
+    @Suppress("LongParameterList")
+    override suspend fun completeSingleTurn(
+        sessionMessages: List<AgentLoopMessage>,
+        systemPrompt: String,
+        contextSidecars: String?,
+        availableTools: List<ToolDefinition>,
+        allowToolCall: Boolean,
+        onTextToken: suspend (String) -> Unit,
+        onThinkingToken: suspend (String) -> Unit,
+        options: GenerationOptions,
+        onLifecycleEvent: suspend (InferenceEvent) -> Unit,
+    ): AgentModelTurnResult {
+        // ENC-1294: one proxy-request span per turn; typed failures thrown
+        // below are marked on the span by Telemetry.trace with a bounded
+        // reason (no exception attached) and rethrown unchanged.
+        val span =
+            TraceSpan(
+                kind = SpanKind.PROXY_REQUEST,
+                attributes =
+                    listOf(
+                        SpanAttribute.Operation(OperationName("proxy.request")),
+                        SpanAttribute.Model(TelemetryModelId(modelId)),
+                    ),
+            )
+        return telemetry.trace(span) {
+            DebugLog.d(logTag, turnDebugMessage())
+            try {
+                val idToken =
+                    tokenPort.idToken()?.takeIf { it.isNotBlank() }
+                        ?: throw ProvidedInferenceException.Unauthenticated()
+                val endpoint =
+                    endpointPort.url(INFERENCE_GATEWAY_FUNCTION)?.takeIf { it.isNotBlank() }
+                        ?: throw InferenceModelNotConfiguredException(endpointNotConfiguredMessage)
+                validateProviderEligible()
+                val requestBody =
+                    GatewayRequestMapper
+                        .buildRequest(
+                            modelId = modelId,
+                            credentialId = vaultCredentialId,
+                            provider = provider,
+                            sessionMessages = sessionMessages,
+                            systemPrompt = systemPrompt,
+                            contextSidecars = contextSidecars,
+                            availableTools = availableTools,
+                            allowToolCall = allowToolCall,
+                            options = options,
+                            openRouterRouting = turnRoutingConfiguration(),
+                        ).toJson()
+                val request =
+                    Request
+                        .Builder()
+                        .url(endpoint)
+                        .header("Authorization", "Bearer $idToken")
+                        .header("Accept", "text/event-stream")
+                        .post(requestBody.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                return@trace streamTurn(request, onTextToken, onThinkingToken)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ProvidedInferenceException) {
+                throw e
+            } catch (e: InferenceModelNotConfiguredException) {
+                throw e
+            } catch (e: IOException) {
+                throw ProvidedInferenceException.StreamEndedUnexpectedly(e)
+            }
+        }
+    }
+
+    private fun turnDebugMessage(): String =
+        if (isProvided) {
+            "Provided turn modelType=$modelType model=$modelId"
+        } else {
+            "BYOK proxy turn modelType=$modelType provider=$provider model=$modelId"
+        }
+
+    /**
+     * BYOK eligibility runs before body building: an ineligible provider
+     * must surface the typed not-configured error even when message
+     * metadata would make the mapper throw a raw `IllegalStateException`.
+     */
+    private fun validateProviderEligible() {
+        if (isProvided) return
+        if (provider == null || !provider.supportsByokVaultProxyChat) {
+            throw InferenceModelNotConfiguredException(
+                "${provider?.displayName ?: "BYOK"} credentials cannot use the BYOK proxy.",
+            )
+        }
+    }
+
+    private fun turnRoutingConfiguration(): OpenRouterRoutingConfiguration? =
+        if (isProvided) {
+            providedModelRoutingPort.snapshot.value[modelId] ?: OpenRouterRoutingConfiguration()
+        } else {
+            openRouterRouting
+        }
+
+    private suspend fun streamTurn(
+        request: Request,
+        onTextToken: suspend (String) -> Unit,
+        onThinkingToken: suspend (String) -> Unit,
+    ): AgentModelTurnResult {
+        val response = ProvidedHttpSupport.executeCall(okHttpClient.newCall(request))
+        return response.use { resp ->
+            if (!resp.isSuccessful) throw mapHttpError(resp)
+            sseParser.consumeSse(
+                response = resp,
+                onTextToken = onTextToken,
+                onThinkingToken = onThinkingToken,
+                includeProvidedOnlyCodes = isProvided,
+            )
+        }
+    }
+
+    private suspend fun mapHttpError(response: Response): ProvidedInferenceException {
+        val info = ProvidedHttpSupport.readErrorInfo(response, logTag)
+        DebugLog.w(logTag, "Gateway inference HTTP ${response.code} code=${info.code}")
+        return mapProxyErrorByCode(
+            status = response.code,
+            code = info.code,
+            fallbackCode = if (isProvided) "provided_upstream_error" else "byok_upstream_error",
+            includeProvidedOnlyCodes = isProvided,
+            retryAfterMs = info.retryAfterMs,
+        ).also { if (info.message.isNotBlank()) DebugLog.d(logTag, "Gateway inference error: ${info.message}") }
+    }
+
+    private companion object {
+        const val TAG_PROVIDED = "ProvidedInference"
+        const val TAG_BYOK = "ByokProxyInference"
+
+        fun defaultProxyProviderBaseUrl(provider: ApiProvider): String? =
+            when (provider) {
+                ApiProvider.OPENAI -> "https://api.openai.com/v1"
+                ApiProvider.ANTHROPIC -> "https://api.anthropic.com/v1"
+                ApiProvider.OPENROUTER -> "https://openrouter.ai/api/v1"
+                else -> null
+            }
+    }
+}

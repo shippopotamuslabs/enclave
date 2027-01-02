@@ -37,8 +37,8 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
     fun `vault enrollment applies requires sign-in and a proxy provider`() {
         assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.OPENAI))
         assertFalse(byokVaultEnrollmentApplies(false, ApiProvider.OPENAI))
-        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.ANTHROPIC))
-        assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.GOOGLE))
+        assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.ANTHROPIC))
+        assertTrue(byokVaultEnrollmentApplies(true, ApiProvider.GOOGLE))
         assertFalse(byokVaultEnrollmentApplies(true, ApiProvider.FAL))
     }
 

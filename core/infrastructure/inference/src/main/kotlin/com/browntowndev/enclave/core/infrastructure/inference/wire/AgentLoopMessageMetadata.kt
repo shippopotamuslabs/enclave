@@ -1,7 +1,7 @@
 package com.browntowndev.enclave.core.infrastructure.inference.wire
 
-import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import com.browntowndev.enclave.core.infrastructure.inference.EngineInternalMessageMapper
+import com.browntowndev.enclave.domain.model.inference.AgentLoopMessage
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -40,6 +40,8 @@ data class RawToolCallRef(
     val id: String?,
     val name: String,
     val argumentsJson: String,
+    /** Opaque provider thought signature replayed verbatim next turn (Gemini); null on other wires. */
+    val thoughtSignature: String? = null,
 )
 
 /**
@@ -73,7 +75,9 @@ private fun JsonObject?.rawToolCalls(): List<RawToolCallRef> {
         val name = obj["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         val id = obj["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
         val argsJson = obj["arguments_json"]?.jsonPrimitive?.contentOrNull ?: "{}"
-        RawToolCallRef(id = id, name = name, argumentsJson = argsJson)
+        val thoughtSignature =
+            obj["thought_signature"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+        RawToolCallRef(id = id, name = name, argumentsJson = argsJson, thoughtSignature = thoughtSignature)
     }
 }
 

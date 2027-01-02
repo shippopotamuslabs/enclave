@@ -20,8 +20,8 @@ import com.browntowndev.enclave.application.telemetry.Telemetry
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
 import com.browntowndev.enclave.application.usecase.chat.TurnSessionRegistry
-import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
+import com.browntowndev.enclave.application.usecase.library.BuildLivingDocumentEditContextUseCase
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import com.browntowndev.enclave.domain.util.Clock
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
@@ -106,7 +106,7 @@ internal class RustLoopWrapperFactory(
                     ),
                 telemetry = telemetry,
                 turnSessionRegistry =
-                    if (service is ProvidedProxyInferenceServiceBase) {
+                    if (service is GatewayInferenceServiceImpl) {
                         wiring.turnSessionRegistry
                     } else {
                         null

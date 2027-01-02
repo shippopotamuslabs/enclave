@@ -5,6 +5,9 @@ import com.browntowndev.enclave.domain.model.inference.ProvidedMonthlyUsageResul
 /** Gen 2 function name for Provided inference (the proxy) (ENC-1148). */
 const val PROVIDED_INFERENCE_PROXY_FUNCTION = "inferenceProxy"
 
+/** Gen 2 function name for the unified inference gateway (ENC-1504): one POST surface for Provided and BYOK turns. */
+const val INFERENCE_GATEWAY_FUNCTION = "inferenceGateway"
+
 /** Gen 2 function name for the live Provided catalog read (ENC-1043). */
 const val PROVIDED_LIVE_CATALOG_FUNCTION = "providedLiveCatalog"
 

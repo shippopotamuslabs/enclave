@@ -81,8 +81,8 @@ internal enum class ProvidedHttpErrorKind {
 }
 
 /**
- * Code-only error mapping shared by [ProvidedInferenceServiceImpl] and
- * [ByokProxyInferenceServiceImpl] (ENC-1145). HTTP [status] is carried only
+ * Code-only error mapping used by [GatewayInferenceServiceImpl] for both
+ * branches (ENC-1145). HTTP [status] is carried only
  * for diagnostics on [ProvidedInferenceException.Upstream] and never drives
  * classification. Provided-only billing/key codes are only mapped when
  * [includeProvidedOnlyCodes] is true so BYOK responses never trigger Enclave

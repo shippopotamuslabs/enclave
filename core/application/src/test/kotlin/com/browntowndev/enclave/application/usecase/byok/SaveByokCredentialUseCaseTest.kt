@@ -68,15 +68,15 @@ class SaveByokCredentialUseCaseTest {
 
             val outcome =
                 useCase(
-                    credentials = credentials(provider = ApiProvider.ANTHROPIC),
-                    apiKey = "sk-ant",
+                    credentials = credentials(provider = ApiProvider.FAL),
+                    apiKey = "sk-fal",
                     isSignedIn = true,
                 )
 
             val blocked = outcome as SaveByokCredentialOutcome.Blocked
             assertEquals(VaultBlockedReason.PROVIDER_UNSUPPORTED, blocked.reason.reasonCode)
             assertEquals(
-                "Anthropic cloud chat is not available through Enclave functions yet.",
+                "fal.ai cloud chat is not available through Enclave functions yet.",
                 blocked.reason.message,
             )
             assertTrue(enroll.calls.isEmpty())
@@ -244,13 +244,12 @@ class SaveByokCredentialUseCaseTest {
         id: String = "",
         provider: ApiProvider = ApiProvider.OPENAI,
         alias: String = "openai",
-    ) =
-        ApiCredentials(
-            id = ApiCredentialsId(id),
-            displayName = "Main",
-            provider = provider,
-            credentialAlias = alias,
-        )
+    ) = ApiCredentials(
+        id = ApiCredentialsId(id),
+        displayName = "Main",
+        provider = provider,
+        credentialAlias = alias,
+    )
 
     private class RecordingEnrollUseCase(
         var result: ByokVaultCredential =

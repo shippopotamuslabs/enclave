@@ -11,7 +11,6 @@ import com.browntowndev.enclave.application.port.inference.ToolExecutorPort
 import com.browntowndev.enclave.application.port.repository.NoopDeviceEnvironmentRepository
 import com.browntowndev.enclave.application.usecase.chat.RollingSummarizer
 import com.browntowndev.enclave.application.usecase.chat.SearchToolsHostCoordinator
-import com.browntowndev.enclave.application.usecase.chat.ToolSessionActivationRegistry
 import com.browntowndev.enclave.application.usecase.inference.ResolveCompactionSummaryModelUseCase
 import com.browntowndev.enclave.core.infrastructure.inference.conversation.ConversationSignature
 import com.browntowndev.enclave.core.testing.FakeActiveModelProvider
@@ -35,7 +34,6 @@ import com.browntowndev.enclave.domain.model.inference.ToolDefinition
 import com.browntowndev.enclave.domain.model.inference.ToolDisclosureMode
 import com.browntowndev.enclave.domain.model.inference.ToolExecutionResult
 import com.browntowndev.enclave.domain.util.JTokkitTokenCounter
-import javax.inject.Provider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOf
@@ -44,17 +42,18 @@ import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
+import javax.inject.Provider
 
 /**
  * ENC-1318 Slice 3 invariants:
  * - Provider `tools[]` JSON is byte-identical within and across turns (no mid-turn growth).
- * - `ProvidedRequestMapper` emits byte-identical `tools[]` regardless of caller list order.
+ * - `GatewayRequestMapper` emits byte-identical `tools[]` regardless of caller list order.
  * - LiteRT conversation signatures are not invalidated by tool disclosure when no new
  *   callable native tool is introduced.
  */
 class ToolsPrefixStabilityTest {
     @Test
-    fun `ProvidedRequestMapper tools JSON is byte-identical regardless of input ordering`() {
+    fun `GatewayRequestMapper tools JSON is byte-identical regardless of input ordering`() {
         val bundle =
             listOf(
                 ToolDefinition.START_CODING_SESSION,
@@ -66,24 +65,26 @@ class ToolsPrefixStabilityTest {
         val reversed = bundle.reversed()
         val options = GenerationOptions(reasoningBudget = 0)
 
-        val turn1 =
-            ProvidedRequestMapper.buildRequestBody(
-                catalogModelId = "nemotron-test",
-                promptInputs = ProvidedPromptInputs(emptyList(), "system", null),
-                availableTools = bundle,
-                allowToolCall = true,
-                options = options,
-            )
-        val turn2 =
-            ProvidedRequestMapper.buildRequestBody(
-                catalogModelId = "nemotron-test",
-                promptInputs = ProvidedPromptInputs(emptyList(), "system", null),
-                availableTools = reversed,
-                allowToolCall = true,
-                options = options,
-            )
+        fun toolsJson(availableTools: List<ToolDefinition>): String =
+            GatewayRequestMapper
+                .buildRequest(
+                    modelId = "nemotron-test",
+                    credentialId = null,
+                    provider = null,
+                    sessionMessages = emptyList(),
+                    systemPrompt = "system",
+                    contextSidecars = null,
+                    availableTools = availableTools,
+                    allowToolCall = true,
+                    options = options,
+                    openRouterRouting = null,
+                ).toJson()["tools"]
+                .toString()
 
-        assertEquals(turn1["tools"].toString(), turn2["tools"].toString())
+        val turn1 = toolsJson(bundle)
+        val turn2 = toolsJson(reversed)
+
+        assertEquals(turn1, turn2)
     }
 
     @Test
@@ -92,8 +93,10 @@ class ToolsPrefixStabilityTest {
             val capturedToolsJson = mutableListOf<String>()
             val inner =
                 object : RustCompatibleInferenceService {
-                    override fun sendPrompt(prompt: String, closeConversation: Boolean): Flow<InferenceEvent> =
-                        flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
+                    override fun sendPrompt(
+                        prompt: String,
+                        closeConversation: Boolean,
+                    ): Flow<InferenceEvent> = flowOf(InferenceEvent.Finished(ModelType.DEFAULT))
 
                     override fun sendPrompt(
                         prompt: String,
@@ -117,14 +120,19 @@ class ToolsPrefixStabilityTest {
                         onLifecycleEvent: suspend (InferenceEvent) -> Unit,
                     ): AgentModelTurnResult {
                         val toolsJson =
-                            ProvidedRequestMapper
-                                .buildRequestBody(
-                                    catalogModelId = "nemotron-test",
-                                    promptInputs = ProvidedPromptInputs(sessionMessages, systemPrompt, contextSidecars),
+                            GatewayRequestMapper
+                                .buildRequest(
+                                    modelId = "nemotron-test",
+                                    credentialId = null,
+                                    provider = null,
+                                    sessionMessages = sessionMessages,
+                                    systemPrompt = systemPrompt,
+                                    contextSidecars = contextSidecars,
                                     availableTools = availableTools,
                                     allowToolCall = allowToolCall,
                                     options = options,
-                                )["tools"]
+                                    openRouterRouting = null,
+                                ).toJson()["tools"]
                                 .toString()
                         capturedToolsJson.add(toolsJson)
                         return AgentModelTurnResult(
@@ -216,7 +224,9 @@ class ToolsPrefixStabilityTest {
                                     ToolDefinition.SEARCH_TOOLS.catalogEntry().copy(disclosureMode = ToolDisclosureMode.PRELOADED),
                                     ToolDefinition.WEB_SEARCH.catalogEntry().copy(disclosureMode = ToolDisclosureMode.PRELOADED),
                                     ToolDefinition.WEB_EXTRACT.catalogEntry().copy(disclosureMode = ToolDisclosureMode.PRELOADED),
-                                    ToolDefinition.SEARCH_CHAT_HISTORY.catalogEntry().copy(disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND),
+                                    ToolDefinition.SEARCH_CHAT_HISTORY.catalogEntry().copy(
+                                        disclosureMode = ToolDisclosureMode.DISCLOSE_ON_DEMAND,
+                                    ),
                                 ),
                             activeTools =
                                 listOf(

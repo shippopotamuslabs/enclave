@@ -233,6 +233,8 @@ data class AgentModelTurnUsage(
     val outputTokens: Int? = null,
     val cacheReadInputTokens: Int? = null,
     val reportedCostUsd: java.math.BigDecimal? = null,
+    /** Provider-reported reasoning/thinking tokens, when the upstream reports them separately. */
+    val reasoningTokens: Int? = null,
 )
 
 data class AgentModelTurnResult(
@@ -273,6 +275,12 @@ data class AgentRawToolCall(
     val id: String?,
     val name: String,
     val argumentsJson: String,
+    /**
+     * Opaque provider thought signature captured on the streamed tool call
+     * (Gemini `thoughtSignature`), replayed verbatim on the next turn.
+     * Null on every provider that does not issue one.
+     */
+    val thoughtSignature: String? = null,
 )
 
 sealed class AgentFinishReason {

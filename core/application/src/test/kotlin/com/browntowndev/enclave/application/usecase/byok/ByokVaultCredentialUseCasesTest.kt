@@ -79,7 +79,7 @@ class ByokVaultCredentialUseCasesTest {
             val vaultPort = FakeByokVaultPort()
             val useCase = EnrollByokVaultCredentialUseCaseImpl(vaultPort, repository, FakeApiKeyProvider())
 
-            val thrown = runCatching { useCase(ApiProvider.ANTHROPIC, "Main", "sk-ant") }.exceptionOrNull()
+            val thrown = runCatching { useCase(ApiProvider.FAL, "Main", "sk-fal") }.exceptionOrNull()
 
             assertTrue(thrown is InferenceModelNotConfiguredException, "$thrown")
             assertTrue(
@@ -261,7 +261,9 @@ class ByokVaultCredentialUseCasesTest {
             assertEquals(1, vaultPort.enrollCalls.size)
             assertEquals(
                 ByokVaultCredentialMarker.aliasFor("cred-1"),
-                repository.saveCredentialsCalls.last().credentials.credentialAlias,
+                repository.saveCredentialsCalls
+                    .last()
+                    .credentials.credentialAlias,
             )
         }
 
