@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 @Entity(
@@ -26,6 +27,8 @@ data class ApiCredentialsEntity(
     val credentialAlias: String,
     @ColumnInfo(name = "encrypted_api_key", typeAffinity = ColumnInfo.BLOB)
     val encryptedApiKey: ByteArray? = null,
+    @ColumnInfo(name = "openai_api_mode")
+    val openaiApiMode: OpenAiApiMode? = null,
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
     @ColumnInfo(name = "updated_at")

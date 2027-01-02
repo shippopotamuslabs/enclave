@@ -7,6 +7,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.config.supportsByokVaultProxyChat
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -49,6 +50,7 @@ interface EnrollByokVaultCredentialUseCase {
         existingCredentialsId: ApiCredentialsId? = null,
         baseUrl: String? = null,
         previousCredentialAlias: String? = null,
+        openaiApiMode: OpenAiApiMode? = null,
     ): ByokVaultCredential
 }
 
@@ -66,10 +68,9 @@ class EnrollByokVaultCredentialUseCaseImpl
             existingCredentialsId: ApiCredentialsId?,
             baseUrl: String?,
             previousCredentialAlias: String?,
+            openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
-            // Vaulted chat runs through the BYOK proxy, which can only
-            // drive OpenAI-compatible providers today. Reject before any
-            // server enroll so no orphan vault row is created.
+            // Reject before enroll: providers without vault proxy chat would orphan a server row.
             if (!provider.supportsByokVaultProxyChat) {
                 throw InferenceModelNotConfiguredException(
                     "${provider.displayName} credentials cannot be stored in the BYOK vault: " +
@@ -88,12 +89,15 @@ class EnrollByokVaultCredentialUseCaseImpl
                 existingRowContext(existingCredentialsId, apiKey, previousCredentialAlias)
             val legacyAlias = existingRowContext.legacyAlias
             val supersedesCredentialId = existingRowContext.supersedesCredentialId
+            val routing = effectiveVaultRouting(provider, baseUrl, openaiApiMode)
             val metadata =
                 byokVaultPort.enroll(
                     provider = provider,
                     label = label,
                     apiKey = apiKey,
                     supersedesCredentialId = supersedesCredentialId,
+                    baseUrl = routing.baseUrl,
+                    openaiApiMode = routing.openaiApiMode,
                 )
             // Blank-key save: only the enroll call above ever sees the key.
             // With an existing id this updates that row in place (presets
@@ -108,9 +112,22 @@ class EnrollByokVaultCredentialUseCaseImpl
                             id = existingCredentialsId ?: ApiCredentialsId(""),
                             displayName = metadata.label.ifBlank { provider.displayName },
                             provider = provider,
-                            baseUrl = baseUrl?.takeIf { it.isNotBlank() } ?: provider.defaultBaseUrl(),
+                            baseUrl =
+                                persistedVaultBaseUrl(
+                                    provider = provider,
+                                    metadataBaseUrl = metadata.baseUrl,
+                                    routing = routing,
+                                    unsupportedFallback = provider.defaultBaseUrl(),
+                                ),
                             credentialAlias = vaultedAlias,
                             encryptedApiKey = null,
+                            openaiApiMode =
+                                persistedVaultMode(
+                                    provider = provider,
+                                    metadataMode = metadata.openaiApiMode,
+                                    routing = routing,
+                                    unsupportedFallback = null,
+                                ),
                         ),
                     apiKey = "",
                 )

@@ -186,6 +186,56 @@ class ByokVaultCredentialTest {
     }
 
     @Test
+    fun `normalizeVaultBaseUrl strips openai suffixes and sets the mode`() {
+        val responses =
+            normalizeVaultBaseUrl(
+                ApiProvider.OPENAI,
+                "https://proxy.example.test/v1/responses/",
+                OpenAiApiMode.CHAT_COMPLETIONS,
+            )
+        assertEquals("https://proxy.example.test/v1", responses.baseUrl)
+        assertEquals(OpenAiApiMode.RESPONSES, responses.openaiApiMode)
+
+        val chat =
+            normalizeVaultBaseUrl(
+                ApiProvider.OPENAI,
+                "https://proxy.example.test/v1/chat/completions",
+                OpenAiApiMode.RESPONSES,
+            )
+        assertEquals("https://proxy.example.test/v1", chat.baseUrl)
+        assertEquals(OpenAiApiMode.CHAT_COMPLETIONS, chat.openaiApiMode)
+
+        // Idempotent: normalizing the result changes nothing.
+        val again = normalizeVaultBaseUrl(ApiProvider.OPENAI, responses.baseUrl, responses.openaiApiMode)
+        assertEquals(responses, again)
+    }
+
+    @Test
+    fun `normalizeVaultBaseUrl keeps suffixes for non-openai providers`() {
+        val result =
+            normalizeVaultBaseUrl(
+                ApiProvider.ANTHROPIC,
+                "https://proxy.example.test/v1/responses/",
+                OpenAiApiMode.CHAT_COMPLETIONS,
+            )
+        assertEquals("https://proxy.example.test/v1/responses", result.baseUrl)
+        assertEquals(OpenAiApiMode.CHAT_COMPLETIONS, result.openaiApiMode)
+        assertNull(normalizeVaultBaseUrl(ApiProvider.OPENAI, " ", null).baseUrl)
+    }
+
+    @Test
+    fun `isValidOptionalHttpsBaseUrl requires an https scheme and a host`() {
+        assertTrue(isValidOptionalHttpsBaseUrl(null))
+        assertTrue(isValidOptionalHttpsBaseUrl(""))
+        assertTrue(isValidOptionalHttpsBaseUrl("https://host.example.test/v1"))
+        assertTrue(isValidOptionalHttpsBaseUrl("HTTPS://host.example.test/v1"))
+        assertFalse(isValidOptionalHttpsBaseUrl("https://"))
+        assertFalse(isValidOptionalHttpsBaseUrl("https:///v1"))
+        assertFalse(isValidOptionalHttpsBaseUrl("http://host.example.test/v1"))
+        assertFalse(isValidOptionalHttpsBaseUrl("https://ho st.example.test/v1"))
+    }
+
+    @Test
     fun `search vault eligibility is the marker check, independent of chat providers`() {
         assertTrue(isByokVaultSearchEligible("cred-1"))
         assertFalse(isByokVaultSearchEligible(null))

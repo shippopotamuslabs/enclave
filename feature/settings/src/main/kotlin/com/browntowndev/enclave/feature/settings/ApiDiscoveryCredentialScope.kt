@@ -46,6 +46,9 @@ internal fun ApiModelAssetUi.toDiscoveryScope(): ApiModelDiscoveryScope =
 internal fun apiConnectionFingerprint(
     provider: com.browntowndev.enclave.domain.model.inference.ApiProvider,
     baseUrl: String?,
+    openaiApiMode: String,
     apiKey: String,
     credentialAlias: String?,
-): String = "${provider.name}|${baseUrl.normalizedDiscoveryBaseUrl()}|${apiKey.ifBlank { credentialAlias.orEmpty() }}"
+): String =
+    "${provider.name}|${baseUrl.normalizedDiscoveryBaseUrl()}|$openaiApiMode|" +
+        "${apiKey.ifBlank { credentialAlias.orEmpty() }}"

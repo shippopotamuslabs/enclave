@@ -5,6 +5,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -19,7 +20,7 @@ class SaveByokCredentialUseCaseTest {
             val enroll = RecordingEnrollUseCase()
             val repository = FakeApiModelPort()
             val saveLocal = RecordingSaveLocalUseCase()
-            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository)
+            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository, RecordingUpdateUseCase())
 
             val outcome =
                 useCase(
@@ -41,7 +42,7 @@ class SaveByokCredentialUseCaseTest {
             val enroll = RecordingEnrollUseCase()
             val repository = FakeApiModelPort()
             val saveLocal = RecordingSaveLocalUseCase()
-            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository)
+            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository, RecordingUpdateUseCase())
 
             val outcome =
                 useCase(
@@ -64,7 +65,7 @@ class SaveByokCredentialUseCaseTest {
             val enroll = RecordingEnrollUseCase()
             val repository = FakeApiModelPort()
             val saveLocal = RecordingSaveLocalUseCase()
-            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository)
+            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository, RecordingUpdateUseCase())
 
             val outcome =
                 useCase(
@@ -91,6 +92,7 @@ class SaveByokCredentialUseCaseTest {
                     RecordingEnrollUseCase(),
                     RecordingSaveLocalUseCase(),
                     FakeApiModelPort(),
+                    RecordingUpdateUseCase(),
                 )
 
             val outcome =
@@ -116,6 +118,7 @@ class SaveByokCredentialUseCaseTest {
                     RecordingEnrollUseCase(),
                     RecordingSaveLocalUseCase(),
                     FakeApiModelPort(),
+                    RecordingUpdateUseCase(),
                 )
 
             val outcome =
@@ -153,7 +156,7 @@ class SaveByokCredentialUseCaseTest {
                 ),
             )
             val saveLocal = RecordingSaveLocalUseCase()
-            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository)
+            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, repository, RecordingUpdateUseCase())
 
             val outcome =
                 useCase(
@@ -181,7 +184,7 @@ class SaveByokCredentialUseCaseTest {
             val enroll = RecordingEnrollUseCase()
             val saveLocal = RecordingSaveLocalUseCase()
             val useCase =
-                SaveByokCredentialUseCaseImpl(enroll, saveLocal, FakeApiModelPort())
+                SaveByokCredentialUseCaseImpl(enroll, saveLocal, FakeApiModelPort(), RecordingUpdateUseCase())
 
             val outcome =
                 useCase(
@@ -206,7 +209,7 @@ class SaveByokCredentialUseCaseTest {
             val failure = VaultEnrollPersistenceException(cause)
             val enroll = RecordingEnrollUseCase(failure = failure)
             val useCase =
-                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), FakeApiModelPort())
+                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), FakeApiModelPort(), RecordingUpdateUseCase())
 
             val thrown =
                 runCatching {
@@ -225,7 +228,7 @@ class SaveByokCredentialUseCaseTest {
         runTest {
             val enroll = RecordingEnrollUseCase()
             val useCase =
-                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), FakeApiModelPort())
+                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), FakeApiModelPort(), RecordingUpdateUseCase())
 
             val thrown =
                 runCatching {
@@ -240,15 +243,137 @@ class SaveByokCredentialUseCaseTest {
             assertEquals("Enrolled vault credential row not found", thrown?.message)
         }
 
+    @Test
+    fun `typed key threads baseUrl and openaiApiMode into enroll`() =
+        runTest {
+            val enroll = RecordingEnrollUseCase()
+            val repository = FakeApiModelPort()
+            repository.seedCredentials(
+                listOf(
+                    ApiCredentials(
+                        id = ApiCredentialsId("local-7"),
+                        displayName = "Main",
+                        provider = ApiProvider.OPENAI,
+                        credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                        encryptedApiKey = null,
+                    ),
+                ),
+            )
+            val useCase =
+                SaveByokCredentialUseCaseImpl(enroll, RecordingSaveLocalUseCase(), repository, RecordingUpdateUseCase())
+
+            useCase(
+                credentials =
+                    credentials(
+                        baseUrl = "https://proxy.example.test/v1",
+                        openaiApiMode = OpenAiApiMode.CHAT_COMPLETIONS,
+                    ),
+                apiKey = "sk-typed",
+                isSignedIn = true,
+            )
+
+            val args = enroll.calls.single()
+            assertEquals("https://proxy.example.test/v1", args.baseUrl)
+            assertEquals(OpenAiApiMode.CHAT_COMPLETIONS, args.openaiApiMode)
+        }
+
+    @Test
+    fun `blank key on a signed-in vaulted row updates vault metadata`() =
+        runTest {
+            val enroll = RecordingEnrollUseCase()
+            val update =
+                RecordingUpdateUseCase(
+                    result =
+                        ByokVaultCredential(
+                            id = "cred-9",
+                            provider = ApiProvider.OPENAI,
+                            label = "Main",
+                            createdAtMs = 42L,
+                        ),
+                )
+            val saveLocal = RecordingSaveLocalUseCase()
+            val useCase = SaveByokCredentialUseCaseImpl(enroll, saveLocal, FakeApiModelPort(), update)
+
+            val outcome =
+                useCase(
+                    credentials =
+                        credentials(
+                            id = "local-9",
+                            alias = ByokVaultCredentialMarker.aliasFor("cred-9"),
+                            baseUrl = "https://proxy.example.test/v1",
+                            openaiApiMode = OpenAiApiMode.RESPONSES,
+                        ),
+                    apiKey = "",
+                    isSignedIn = true,
+                )
+
+            val updated = outcome as SaveByokCredentialOutcome.Updated
+            assertEquals(ApiCredentialsId("local-9"), updated.localCredentialsId)
+            assertEquals("cred-9", updated.metadata.id)
+            val args = update.calls.single()
+            assertEquals(ApiCredentialsId("local-9"), args.credentialsId)
+            assertEquals("https://proxy.example.test/v1", args.baseUrl)
+            assertEquals(OpenAiApiMode.RESPONSES, args.openaiApiMode)
+            assertTrue(enroll.calls.isEmpty())
+            assertTrue(saveLocal.calls.isEmpty())
+        }
+
+    @Test
+    fun `blank key on a vaulted row signed out saves locally`() =
+        runTest {
+            val update = RecordingUpdateUseCase()
+            val saveLocal = RecordingSaveLocalUseCase()
+            val useCase =
+                SaveByokCredentialUseCaseImpl(RecordingEnrollUseCase(), saveLocal, FakeApiModelPort(), update)
+
+            val outcome =
+                useCase(
+                    credentials =
+                        credentials(id = "local-9", alias = ByokVaultCredentialMarker.aliasFor("cred-9")),
+                    apiKey = "",
+                    isSignedIn = false,
+                )
+
+            assertTrue(outcome is SaveByokCredentialOutcome.SavedLocally)
+            assertTrue(update.calls.isEmpty())
+            assertEquals(1, saveLocal.calls.size)
+        }
+
+    @Test
+    fun `blank key with a reusable selection saves locally without updating the vault`() =
+        runTest {
+            val update = RecordingUpdateUseCase()
+            val saveLocal = RecordingSaveLocalUseCase()
+            val useCase =
+                SaveByokCredentialUseCaseImpl(RecordingEnrollUseCase(), saveLocal, FakeApiModelPort(), update)
+
+            val outcome =
+                useCase(
+                    credentials =
+                        credentials(id = "local-9", alias = ByokVaultCredentialMarker.aliasFor("cred-9")),
+                    apiKey = "",
+                    isSignedIn = true,
+                    hasReusableSelection = true,
+                )
+
+            assertTrue(outcome is SaveByokCredentialOutcome.SavedLocally)
+            assertTrue(update.calls.isEmpty())
+            assertEquals(1, saveLocal.calls.size)
+        }
+
     private fun credentials(
         id: String = "",
         provider: ApiProvider = ApiProvider.OPENAI,
         alias: String = "openai",
+        baseUrl: String? = null,
+        openaiApiMode: OpenAiApiMode? = null,
     ) = ApiCredentials(
         id = ApiCredentialsId(id),
         displayName = "Main",
         provider = provider,
+        baseUrl = baseUrl,
         credentialAlias = alias,
+        openaiApiMode = openaiApiMode,
     )
 
     private class RecordingEnrollUseCase(
@@ -268,6 +393,7 @@ class SaveByokCredentialUseCaseTest {
             val existingCredentialsId: ApiCredentialsId?,
             val baseUrl: String?,
             val previousCredentialAlias: String?,
+            val openaiApiMode: OpenAiApiMode?,
         )
 
         val calls = mutableListOf<Args>()
@@ -279,9 +405,41 @@ class SaveByokCredentialUseCaseTest {
             existingCredentialsId: ApiCredentialsId?,
             baseUrl: String?,
             previousCredentialAlias: String?,
+            openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
-            calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl, previousCredentialAlias)
+            calls += Args(provider, label, apiKey, existingCredentialsId, baseUrl, previousCredentialAlias, openaiApiMode)
             failure?.let { throw it }
+            return result
+        }
+    }
+
+    private class RecordingUpdateUseCase(
+        var result: ByokVaultCredential =
+            ByokVaultCredential(
+                id = "cred-1",
+                provider = ApiProvider.OPENAI,
+                label = "Main",
+                createdAtMs = 42L,
+            ),
+    ) : UpdateByokVaultCredentialUseCase {
+        data class Args(
+            val credentialsId: ApiCredentialsId,
+            val provider: ApiProvider,
+            val label: String,
+            val baseUrl: String?,
+            val openaiApiMode: OpenAiApiMode?,
+        )
+
+        val calls = mutableListOf<Args>()
+
+        override suspend fun invoke(
+            credentialsId: ApiCredentialsId,
+            provider: ApiProvider,
+            label: String,
+            baseUrl: String?,
+            openaiApiMode: OpenAiApiMode?,
+        ): ByokVaultCredential {
+            calls += Args(credentialsId, provider, label, baseUrl, openaiApiMode)
             return result
         }
     }

@@ -411,7 +411,7 @@ class EnclaveDatabaseMigrationTest {
 
     @Test
     @org.junit.jupiter.api.DisplayName("LV-DB-VERSION-001")
-    fun lvDbVersion001_databaseVersionIsTwentyOne() {
+    fun lvDbVersion001_databaseVersionIsTwentyTwo() {
         val db =
             Room
                 .inMemoryDatabaseBuilder(
@@ -421,7 +421,7 @@ class EnclaveDatabaseMigrationTest {
                 .build()
 
         try {
-            assertEquals(21, db.openHelper.writableDatabase.version)
+            assertEquals(22, db.openHelper.writableDatabase.version)
         } finally {
             db.close()
         }
@@ -1672,6 +1672,44 @@ class EnclaveDatabaseMigrationTest {
             assertNull(it.getString(3))
             assertNull(it.getString(4))
             assertNull(it.getString(5))
+            assertFalse(it.moveToNext())
+        }
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("SCN-MIGRATION-21-22-001")
+    fun migration21To22_addsOpenaiApiModeAndKeepsCredentialRows() {
+        val migratedDb =
+            runMigrationPath(
+                "migration-test-db-21-22",
+                21,
+                listOf(EnclaveDatabaseMigrations.MIGRATION_21_22),
+                targetVersion = 22,
+                seed = { db ->
+                    db.execSQL(
+                        "INSERT INTO api_credentials (id, display_name, provider, base_url, " +
+                            "credential_alias, encrypted_api_key, created_at, updated_at, pending_sync, deleted) VALUES " +
+                            "('cred-row-1', 'Main', 'OPENAI', 'https://proxy.example.test/v1', 'vaulted:cred-1', NULL, 100, 100, 0, 0)",
+                    )
+                },
+            )
+
+        assertEquals(22, migratedDb.version)
+
+        val columns = columnNames(migratedDb, "api_credentials")
+        assertTrue("openai_api_mode" in columns)
+        assertTrue("base_url" in columns)
+
+        val cursor =
+            migratedDb.query(
+                "SELECT id, display_name, base_url, openai_api_mode FROM api_credentials",
+            )
+        cursor.use {
+            assertTrue(it.moveToFirst())
+            assertEquals("cred-row-1", it.getString(0))
+            assertEquals("Main", it.getString(1))
+            assertEquals("https://proxy.example.test/v1", it.getString(2))
+            assertNull(it.getString(3))
             assertFalse(it.moveToNext())
         }
     }

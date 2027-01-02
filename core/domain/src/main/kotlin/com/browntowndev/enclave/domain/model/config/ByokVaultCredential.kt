@@ -14,6 +14,8 @@ data class ByokVaultCredential(
     val provider: ApiProvider,
     val label: String,
     val createdAtMs: Long,
+    val baseUrl: String? = null,
+    val openaiApiMode: OpenAiApiMode? = null,
 )
 
 /**
@@ -90,6 +92,57 @@ val ApiProvider.byokVaultProviderId: String?
 /** True when this provider's chat can be driven through the BYOK proxy today. */
 val ApiProvider.supportsByokVaultProxyChat: Boolean
     get() = BYOK_VAULT_PROVIDER_INFO[this]?.supportsProxyChat ?: false
+
+val ApiProvider.supportsByokCustomBaseUrl: Boolean
+    get() = this == ApiProvider.OPENAI || this == ApiProvider.ANTHROPIC
+
+val ApiProvider.supportsOpenAiApiMode: Boolean
+    get() = this == ApiProvider.OPENAI
+
+data class NormalizedVaultBaseUrl(
+    val baseUrl: String?,
+    val openaiApiMode: OpenAiApiMode?,
+)
+
+fun normalizeVaultBaseUrl(
+    provider: ApiProvider,
+    rawBaseUrl: String?,
+    currentMode: OpenAiApiMode?,
+): NormalizedVaultBaseUrl {
+    var value = rawBaseUrl?.trim().orEmpty()
+    while (value.endsWith("/") && !value.endsWith("://")) {
+        value = value.dropLast(1)
+    }
+    var mode = currentMode
+    if (provider.supportsOpenAiApiMode) {
+        val lower = value.lowercase()
+        val suffixMode =
+            when {
+                lower.endsWith("/chat/completions") -> OpenAiApiMode.CHAT_COMPLETIONS
+                lower.endsWith("/responses") -> OpenAiApiMode.RESPONSES
+                else -> null
+            }
+        if (suffixMode != null) {
+            val suffixLength =
+                if (suffixMode == OpenAiApiMode.CHAT_COMPLETIONS) {
+                    "/chat/completions".length
+                } else {
+                    "/responses".length
+                }
+            value = value.dropLast(suffixLength).trimEnd('/')
+            mode = suffixMode
+        }
+    }
+    return NormalizedVaultBaseUrl(baseUrl = value.takeIf { it.isNotBlank() }, openaiApiMode = mode)
+}
+
+fun isValidOptionalHttpsBaseUrl(value: String?): Boolean {
+    val trimmed = value?.trim().orEmpty()
+    if (trimmed.isEmpty()) return true
+    if (trimmed.any { it.isWhitespace() }) return false
+    if (!trimmed.lowercase().startsWith("https://")) return false
+    return trimmed.substring(8).substringBefore('/').isNotBlank()
+}
 
 /** The provider for a server vault id, or null when the id is not a vault provider. */
 fun apiProviderForByokVaultServerId(serverId: String?): ApiProvider? =

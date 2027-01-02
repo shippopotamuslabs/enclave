@@ -6,6 +6,8 @@ import com.browntowndev.enclave.domain.model.config.LiveVoiceProviderId
 import com.browntowndev.enclave.domain.model.config.ProvidedRosterModel
 import com.browntowndev.enclave.domain.model.config.MediaProviderId
 import com.browntowndev.enclave.domain.model.config.TtsProviderId
+import com.browntowndev.enclave.domain.model.config.supportsByokCustomBaseUrl
+import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import java.util.UUID
 
 /**
@@ -183,6 +185,7 @@ data class ApiModelAssetUi(
     val configurations: List<ApiModelConfigUi>,
     /** Server vault credential id when this asset's key lives in the vault (ENC-1159). */
     val byokVaultCredentialId: String? = null,
+    val openaiApiMode: OpenAiApiModeUi = OpenAiApiModeUi.RESPONSES,
 ) {
     init {
         // Enforcement of the invariant above (ENC-788): construction or copy
@@ -365,6 +368,12 @@ enum class ApiProviderUi(
             com.browntowndev.enclave.domain.model.inference.TtsProviderPolicy
                 .supportsCustomBaseUrl(toDomain())
 
+    val supportsByokCustomBaseUrl: Boolean
+        get() = toDomain().supportsByokCustomBaseUrl
+
+    val supportsOpenAiApiMode: Boolean
+        get() = toDomain().supportsOpenAiApiMode
+
     companion object {
         const val GENERIC_PRESET_TEMPERATURE: Double =
             com.browntowndev.enclave.domain.model.inference.ApiProvider.GENERIC_PRESET_TEMPERATURE
@@ -430,6 +439,13 @@ enum class AssignmentModelTypeUi {
     IMAGE_TO_VIDEO,
     MUSIC_GENERATION,
     UNASSIGNED,
+}
+
+enum class OpenAiApiModeUi(
+    val displayName: String,
+) {
+    RESPONSES("Responses"),
+    CHAT_COMPLETIONS("Chat Completions"),
 }
 
 /** Mirror of the domain OpenRouter provider-sort enum for assignment UI (ENC-524). */

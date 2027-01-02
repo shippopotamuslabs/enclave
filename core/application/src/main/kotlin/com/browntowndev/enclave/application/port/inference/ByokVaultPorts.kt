@@ -1,6 +1,7 @@
 package com.browntowndev.enclave.application.port.inference
 
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 
 /** Gen 2 function name for BYOK vault enrollment (ENC-1159). */
@@ -8,6 +9,8 @@ const val BYOK_CREDENTIAL_ENROLL_FUNCTION = "byokCredentialEnroll"
 
 /** Gen 2 function name for BYOK vault delete (ENC-1159). */
 const val BYOK_CREDENTIAL_DELETE_FUNCTION = "byokCredentialDelete"
+
+const val BYOK_CREDENTIAL_UPDATE_FUNCTION = "byokCredentialUpdate"
 
 /** Gen 2 function name for the CAC backup restore read. */
 const val BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION = "byokCacCredentialRestore"
@@ -33,11 +36,22 @@ const val BYOK_MODEL_DISCOVERY_FUNCTION = "byokModelDiscovery"
  * vocabulary (401 session / 403 entitlement / 429 / upstream status).
  */
 interface ByokVaultPort {
+    @Suppress("LongParameterList")
     suspend fun enroll(
         provider: ApiProvider,
         label: String,
         apiKey: String,
         supersedesCredentialId: String? = null,
+        baseUrl: String? = null,
+        openaiApiMode: OpenAiApiMode? = null,
+    ): ByokVaultCredential
+
+    suspend fun updateMetadata(
+        vaultCredentialId: String,
+        provider: ApiProvider,
+        label: String? = null,
+        baseUrl: String? = null,
+        openaiApiMode: OpenAiApiMode? = null,
     ): ByokVaultCredential
 
     /**

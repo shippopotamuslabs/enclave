@@ -6,15 +6,13 @@ import com.browntowndev.enclave.application.usecase.byok.vaultBlockedReasonCode
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.CancellationException
 
 internal const val BYOK_VAULT_STORED_NOTE = "Stored in your vault. The key is not on this device."
 internal const val BYOK_VAULT_DELETE_LABEL = "Delete from vault"
-internal const val BYOK_VAULT_TEST_CONNECTION_NOTE =
-    "Vault credentials are used through your vault and can't be tested here."
-
 /**
  * ENC-1165: vault enrollment is the only credential save path for
  * proxy-chat providers (no toggle, no device-key save). Derived
@@ -22,8 +20,7 @@ internal const val BYOK_VAULT_TEST_CONNECTION_NOTE =
  * when no blocked branch applies (signed in and a
  * proxy-chat-capable provider; new, vaulted, and legacy rows all
  * enroll, ENC-1172), without building a
- * [BlockedSaveReason]. The screen uses it only to disable the
- * custom base-URL field (the proxy drives canonical endpoints).
+ * [BlockedSaveReason].
  */
 internal fun byokVaultEnrollmentApplies(
     isSignedIn: Boolean,
@@ -62,12 +59,16 @@ internal enum class ByokVaultOperation {
     DELETE,
 }
 
+private const val HTTP_STATUS_BAD_REQUEST = 400
+
 /** Plain distinct copy for vault failures; never echoes server text or keys. */
 internal fun byokVaultErrorMessage(
     error: Throwable,
     operation: ByokVaultOperation,
 ): String =
     when (error) {
+        is InferenceModelNotConfiguredException ->
+            error.message?.takeIf { it.isNotBlank() } ?: vaultGenericErrorMessage(operation)
         is ProvidedInferenceException.Unauthenticated ->
             "Your session has expired. Sign in again and try again."
         is ProvidedInferenceException.EntitlementRequired ->
@@ -84,12 +85,24 @@ internal fun byokVaultErrorMessage(
             } else {
                 "Couldn't delete this vault credential. Check your connection and try again."
             }
-        else ->
-            if (operation == ByokVaultOperation.STORE) {
-                "Couldn't store this key in your vault. Check your connection and try again."
+        is ProvidedInferenceException.Upstream ->
+            if (
+                operation == ByokVaultOperation.STORE &&
+                    error.status == HTTP_STATUS_BAD_REQUEST &&
+                    error.code == "invalid_request"
+            ) {
+                "That base URL isn't valid. Use a public https:// URL without query parameters."
             } else {
-                "Couldn't delete this vault credential. Check your connection and try again."
+                vaultGenericErrorMessage(operation)
             }
+        else -> vaultGenericErrorMessage(operation)
+    }
+
+private fun vaultGenericErrorMessage(operation: ByokVaultOperation): String =
+    if (operation == ByokVaultOperation.STORE) {
+        "Couldn't store this key in your vault. Check your connection and try again."
+    } else {
+        "Couldn't delete this vault credential. Check your connection and try again."
     }
 
 /**

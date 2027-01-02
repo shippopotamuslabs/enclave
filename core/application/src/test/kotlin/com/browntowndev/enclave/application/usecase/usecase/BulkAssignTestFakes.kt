@@ -53,6 +53,7 @@ class FakeSaveByokCredentialUseCase : SaveByokCredentialUseCase {
         val credentials: ApiCredentials,
         val apiKey: String,
         val isSignedIn: Boolean,
+        val hasReusableSelection: Boolean = false,
     )
 
     val calls = mutableListOf<Args>()
@@ -61,8 +62,9 @@ class FakeSaveByokCredentialUseCase : SaveByokCredentialUseCase {
         credentials: ApiCredentials,
         apiKey: String,
         isSignedIn: Boolean,
+        hasReusableSelection: Boolean,
     ): SaveByokCredentialOutcome {
-        calls += Args(credentials, apiKey, isSignedIn)
+        calls += Args(credentials, apiKey, isSignedIn, hasReusableSelection)
         failure?.let { throw it }
         return result
     }

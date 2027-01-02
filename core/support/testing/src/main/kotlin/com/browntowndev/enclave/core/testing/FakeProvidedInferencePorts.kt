@@ -3,6 +3,7 @@ package com.browntowndev.enclave.core.testing
 import com.browntowndev.enclave.application.port.inference.BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_DELETE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROLL_FUNCTION
+import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_UPDATE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.BYOK_MODEL_DISCOVERY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.INFERENCE_GATEWAY_FUNCTION
 import com.browntowndev.enclave.application.port.inference.PROVIDED_EXA_CONTENTS_FUNCTION
@@ -37,6 +38,7 @@ class FakeProvidedEndpointsPort(
     var exaContentsUrl: String? = "https://example.test/providedExaContents",
     var xSearchUrl: String? = "https://example.test/providedXSearch",
     var byokEnrollUrl: String? = "https://example.test/byokCredentialEnroll",
+    var byokUpdateUrl: String? = "https://example.test/byokCredentialUpdate",
     var byokDeleteUrl: String? = "https://example.test/byokCredentialDelete",
     var byokCacRestoreUrl: String? = "https://example.test/byokCacCredentialRestore",
     var byokDiscoveryUrl: String? = "https://example.test/byokModelDiscovery",
@@ -53,6 +55,7 @@ class FakeProvidedEndpointsPort(
             PROVIDED_EXA_CONTENTS_FUNCTION to exaContentsUrl,
             PROVIDED_X_SEARCH_FUNCTION to xSearchUrl,
             BYOK_CREDENTIAL_ENROLL_FUNCTION to byokEnrollUrl,
+            BYOK_CREDENTIAL_UPDATE_FUNCTION to byokUpdateUrl,
             BYOK_CREDENTIAL_DELETE_FUNCTION to byokDeleteUrl,
             BYOK_CAC_CREDENTIAL_RESTORE_FUNCTION to byokCacRestoreUrl,
             BYOK_MODEL_DISCOVERY_FUNCTION to byokDiscoveryUrl,

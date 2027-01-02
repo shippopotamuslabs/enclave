@@ -96,6 +96,7 @@ internal class ApiModelRepositoryImplDelegate(
                 baseUrl = storage.storedBaseUrl,
                 credentialAlias = storage.credentialAlias,
                 encryptedApiKey = storage.encryptedKeyPayload,
+                openaiApiMode = credentials.openaiApiMode,
                 createdAt = createdAt,
                 updatedAt = now,
                 pendingSync = 1,

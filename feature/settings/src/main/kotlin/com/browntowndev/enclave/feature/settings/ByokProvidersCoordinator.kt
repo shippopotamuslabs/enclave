@@ -429,6 +429,12 @@ internal class ByokProvidersCoordinator
                                     .credentialAlias,
                             apiKey = "",
                             sourceCredentialAlias = null,
+                            openaiApiMode =
+                                if (launchSaveApiCredentialsArgs.assetDraft.provider.supportsOpenAiApiMode) {
+                                    launchSaveApiCredentialsArgs.assetDraft.openaiApiMode.toDomain()
+                                } else {
+                                    null
+                                },
                         ),
                     ).getOrElse { throw it }
 
@@ -574,21 +580,22 @@ internal class ByokProvidersCoordinator
             onShowSnackbar: (String) -> Unit,
         ) {
             val assetDraft = apiState.value.assetDraft ?: return
-            // A saved vault credential has no device key to test with; the
-            // vault proxy path is exercised by real chat calls, not here.
-            if (
-                assetDraft.byokVaultCredentialId != null &&
-                currentApiKey.value.isBlank() &&
-                apiState.value.selectedReusableApiCredentialAlias == null
-            ) {
-                return
-            }
             val credentialAlias = resolveApiCredentialAlias(apiState.value, assetDraft)
             val canTest =
                 currentApiKey.value.isNotBlank() ||
                     credentialAlias != null ||
                     assetDraft.credentialsId.isNotEmpty()
             if (!canTest) return
+            if (
+                vaultedDraftDiffersFromSaved(
+                    draftAsset = assetDraft,
+                    savedAsset = apiState.value.selectedAsset,
+                    apiKey = currentApiKey.value,
+                    credentialAlias = credentialAlias,
+                )
+            ) {
+                return
+            }
 
             apiState.update { it.copy(connectionTestStatus = ApiConnectionTestStatus.TESTING) }
             scope.launch(
@@ -787,6 +794,8 @@ private fun connectionFingerprint(
     apiConnectionFingerprint(
         provider = asset.provider.toDomain(),
         baseUrl = asset.baseUrl,
+        openaiApiMode =
+            if (asset.provider.supportsOpenAiApiMode) asset.openaiApiMode.toDomain().name else "",
         apiKey = apiKey,
         credentialAlias = credentialAlias,
     )

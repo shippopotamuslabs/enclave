@@ -128,6 +128,55 @@ class ApiModelCatalogRepositoryImplTest {
         }
 
     @Test
+    fun `fetchModels forwards baseUrl for a typed openai key`() =
+        runTest {
+            val repo = repoWith("""{"models":[{"id":"gpt-5","name":"GPT-5"}]}""")
+
+            repo.fetchModels(
+                ApiProvider.OPENAI,
+                credential = "sk-typed",
+                baseUrl = "https://proxy.example.test/v1",
+            )
+
+            val body = capturedBody.orEmpty()
+            assertTrue(body.contains(""""apiKey":"sk-typed""""), body)
+            assertTrue(body.contains(""""baseUrl":"https://proxy.example.test/v1""""), body)
+            assertTrue(!body.contains("credentialId"), body)
+        }
+
+    @Test
+    fun `fetchModels does not forward baseUrl for a vaulted credential`() =
+        runTest {
+            val repo = repoWith("""{"models":[{"id":"gpt-5","name":"GPT-5"}]}""")
+
+            repo.fetchModels(
+                ApiProvider.OPENAI,
+                credential = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                baseUrl = "https://proxy.example.test/v1",
+            )
+
+            val body = capturedBody.orEmpty()
+            assertTrue(body.contains(""""credentialId":"cred-1""""), body)
+            assertTrue(!body.contains("baseUrl"), body)
+        }
+
+    @Test
+    fun `fetchModels does not forward baseUrl for google typed key`() =
+        runTest {
+            val repo = repoWith("""{"models":[{"id":"gemini-test","name":"Gemini"}]}""")
+
+            repo.fetchModels(
+                ApiProvider.GOOGLE,
+                credential = "goog-key",
+                baseUrl = "https://proxy.example.test/v1beta",
+            )
+
+            val body = capturedBody.orEmpty()
+            assertTrue(body.contains(""""apiKey":"goog-key""""), body)
+            assertTrue(!body.contains("baseUrl"), body)
+        }
+
+    @Test
     fun `fetchModels marks google tts row non-chat`() =
         runTest {
             val repo =

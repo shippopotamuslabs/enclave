@@ -12,6 +12,7 @@ import com.browntowndev.enclave.application.port.inference.ByokVaultPort
 import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.settings.SettingsPreferenceKeys
 import kotlinx.coroutines.CoroutineScope
@@ -335,7 +336,18 @@ class CacCredentialPortImplTest {
             label: String,
             apiKey: String,
             supersedesCredentialId: String?,
-        ): ByokVaultCredential = delegate.enroll(provider, label, apiKey, supersedesCredentialId)
+            baseUrl: String?,
+            openaiApiMode: OpenAiApiMode?,
+        ): ByokVaultCredential =
+            delegate.enroll(provider, label, apiKey, supersedesCredentialId, baseUrl, openaiApiMode)
+
+        override suspend fun updateMetadata(
+            vaultCredentialId: String,
+            provider: ApiProvider,
+            label: String?,
+            baseUrl: String?,
+            openaiApiMode: OpenAiApiMode?,
+        ): ByokVaultCredential = delegate.updateMetadata(vaultCredentialId, provider, label, baseUrl, openaiApiMode)
 
         override suspend fun enrollWithServerProviderId(
             serverProviderId: String,

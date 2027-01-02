@@ -8,7 +8,10 @@ import com.browntowndev.enclave.application.port.inference.CacBackupCredential
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.config.byokVaultProviderId
+import com.browntowndev.enclave.domain.model.config.supportsByokCustomBaseUrl
+import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
@@ -49,17 +52,56 @@ class ByokVaultPortImpl
             label: String,
             apiKey: String,
             supersedesCredentialId: String?,
+            baseUrl: String?,
+            openaiApiMode: OpenAiApiMode?,
         ): ByokVaultCredential {
             val providerId =
                 provider.byokVaultProviderId
                     ?: throw InferenceModelNotConfiguredException(
                         "${provider.displayName} credentials cannot be stored in the BYOK vault.",
                     )
-            val text = delegate.executeEnroll(providerId, label, apiKey, supersedesCredentialId)
-            val root = delegate.parseObject(text)
-            return delegate.parseMetadata(root)
-                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
+            val text =
+                delegate.executeEnroll(
+                    providerId = providerId,
+                    label = label,
+                    apiKey = apiKey,
+                    supersedesCredentialId = supersedesCredentialId,
+                    baseUrl = baseUrl,
+                    openaiApiMode = openaiApiMode,
+                )
+            return parseMetadataOrThrow(text)
         }
+
+        override suspend fun updateMetadata(
+            vaultCredentialId: String,
+            provider: ApiProvider,
+            label: String?,
+            baseUrl: String?,
+            openaiApiMode: OpenAiApiMode?,
+        ): ByokVaultCredential {
+            val text =
+                delegate.executeUpdate(
+                    vaultCredentialId = vaultCredentialId,
+                    label = label?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Unchanged,
+                    baseUrl =
+                        if (!provider.supportsByokCustomBaseUrl) {
+                            VaultUpdateField.Unchanged
+                        } else {
+                            baseUrl?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear
+                        },
+                    openaiApiMode =
+                        if (!provider.supportsOpenAiApiMode) {
+                            VaultUpdateField.Unchanged
+                        } else {
+                            openaiApiMode?.let { VaultUpdateField.Set(it) } ?: VaultUpdateField.Clear
+                        },
+                )
+            return parseMetadataOrThrow(text)
+        }
+
+        private fun parseMetadataOrThrow(text: String): ByokVaultCredential =
+            delegate.parseMetadata(delegate.parseObject(text))
+                ?: throw ProvidedInferenceException.Upstream(HTTP_OK, "malformed_response")
 
         override suspend fun enrollWithServerProviderId(
             serverProviderId: String,
@@ -67,7 +109,13 @@ class ByokVaultPortImpl
             apiKey: String,
             supersedesCredentialId: String?,
         ): String {
-            val text = delegate.executeEnroll(serverProviderId, label, apiKey, supersedesCredentialId)
+            val text =
+                delegate.executeEnroll(
+                    providerId = serverProviderId,
+                    label = label,
+                    apiKey = apiKey,
+                    supersedesCredentialId = supersedesCredentialId,
+                )
             val id =
                 (delegate.parseObject(text)["id"] as? JsonPrimitive)
                     ?.contentOrNull

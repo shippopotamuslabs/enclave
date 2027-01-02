@@ -38,6 +38,7 @@ class ApiModelAssetUiMapper
                 configurations = asset.configurations.map(::mapConfig),
                 byokVaultCredentialId =
                     asset.credentials.byokVaultCredentialId.takeIf { asset.credentials.isByokVaultProxyEligible },
+                openaiApiMode = asset.credentials.openaiApiMode?.toAssignmentUi() ?: OpenAiApiModeUi.RESPONSES,
             )
 
         fun mapReusable(asset: ApiModelAsset): ReusableApiCredentialUi =

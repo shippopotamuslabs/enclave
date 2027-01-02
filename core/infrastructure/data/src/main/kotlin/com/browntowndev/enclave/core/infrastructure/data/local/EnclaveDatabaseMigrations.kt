@@ -355,6 +355,13 @@ object EnclaveDatabaseMigrations {
             }
         }
 
+    val MIGRATION_21_22 =
+        object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE api_credentials ADD COLUMN openai_api_mode TEXT")
+            }
+        }
+
     /** Canonical ordered migration chain; DataModule and certification tests both derive from this list. */
     val ALL_MIGRATIONS: List<Migration> =
         listOf(
@@ -378,6 +385,7 @@ object EnclaveDatabaseMigrations {
             MIGRATION_18_19,
             MIGRATION_19_20,
             MIGRATION_20_21,
+            MIGRATION_21_22,
         )
 
     /** Current schema version, derived from the chain tail (never hand-maintained separately). */

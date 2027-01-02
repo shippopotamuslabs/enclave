@@ -1,9 +1,11 @@
 package com.browntowndev.enclave.core.infrastructure.data.byok
 import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_ENROLL_FUNCTION
+import com.browntowndev.enclave.application.port.inference.BYOK_CREDENTIAL_UPDATE_FUNCTION
 import com.browntowndev.enclave.application.port.inference.ProvidedEndpointsPort
 import com.browntowndev.enclave.application.port.inference.ProvidedInferenceTokenPort
 import com.browntowndev.enclave.core.support.debuglog.DebugLog
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.config.apiProviderForByokVaultServerId
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
@@ -26,16 +28,29 @@ import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal sealed interface VaultUpdateField<out T> {
+    data object Unchanged : VaultUpdateField<Nothing>
+
+    data object Clear : VaultUpdateField<Nothing>
+
+    data class Set<T>(
+        val value: T,
+    ) : VaultUpdateField<T>
+}
+
 internal class ByokVaultPortImplDelegate(
     private val tokenPort: ProvidedInferenceTokenPort,
     private val endpointPort: ProvidedEndpointsPort,
     private val okHttpClient: OkHttpClient,
 ) {
+    @Suppress("LongParameterList")
     suspend fun executeEnroll(
         providerId: String,
         label: String,
         apiKey: String,
         supersedesCredentialId: String? = null,
+        baseUrl: String? = null,
+        openaiApiMode: OpenAiApiMode? = null,
     ): String {
         val body =
             buildJsonObject {
@@ -45,8 +60,40 @@ internal class ByokVaultPortImplDelegate(
                 supersedesCredentialId
                     ?.takeIf { it.isNotBlank() }
                     ?.let { put("supersedesCredentialId", it) }
+                baseUrl
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { put("baseUrl", it) }
+                openaiApiMode?.let { put("openaiApiMode", it.toWire()) }
             }
         return executeAuthorized(BYOK_CREDENTIAL_ENROLL_FUNCTION, body.toString())
+    }
+
+    suspend fun executeUpdate(
+        vaultCredentialId: String,
+        label: VaultUpdateField<String>,
+        baseUrl: VaultUpdateField<String>,
+        openaiApiMode: VaultUpdateField<OpenAiApiMode>,
+    ): String {
+        val body =
+            buildJsonObject {
+                put("credentialId", vaultCredentialId)
+                when (label) {
+                    VaultUpdateField.Unchanged -> Unit
+                    VaultUpdateField.Clear -> put("label", JsonPrimitive(null))
+                    is VaultUpdateField.Set -> put("label", label.value)
+                }
+                when (baseUrl) {
+                    VaultUpdateField.Unchanged -> Unit
+                    VaultUpdateField.Clear -> put("baseUrl", JsonPrimitive(null))
+                    is VaultUpdateField.Set -> put("baseUrl", baseUrl.value)
+                }
+                when (openaiApiMode) {
+                    VaultUpdateField.Unchanged -> Unit
+                    VaultUpdateField.Clear -> put("openaiApiMode", JsonPrimitive(null))
+                    is VaultUpdateField.Set -> put("openaiApiMode", openaiApiMode.value.toWire())
+                }
+            }
+        return executeAuthorized(BYOK_CREDENTIAL_UPDATE_FUNCTION, body.toString())
     }
 
     suspend fun buildAuthorizedRequest(
@@ -159,6 +206,8 @@ internal class ByokVaultPortImplDelegate(
             provider = provider,
             label = (obj["label"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
             createdAtMs = (obj["createdAtMs"] as? JsonPrimitive)?.longOrNull ?: 0L,
+            baseUrl = (obj["baseUrl"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() },
+            openaiApiMode = openAiApiModeFromWire((obj["openaiApiMode"] as? JsonPrimitive)?.contentOrNull),
         )
     }
 
@@ -170,3 +219,16 @@ internal class ByokVaultPortImplDelegate(
             JsonObject(emptyMap())
         }
 }
+
+private fun OpenAiApiMode.toWire(): String =
+    when (this) {
+        OpenAiApiMode.RESPONSES -> "responses"
+        OpenAiApiMode.CHAT_COMPLETIONS -> "chat_completions"
+    }
+
+private fun openAiApiModeFromWire(wire: String?): OpenAiApiMode? =
+    when (wire) {
+        "responses" -> OpenAiApiMode.RESPONSES
+        "chat_completions" -> OpenAiApiMode.CHAT_COMPLETIONS
+        else -> null
+    }

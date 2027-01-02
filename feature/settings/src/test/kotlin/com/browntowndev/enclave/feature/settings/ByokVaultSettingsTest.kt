@@ -8,17 +8,22 @@ import com.browntowndev.enclave.core.testing.FakeApiModelPort
 import com.browntowndev.enclave.core.testing.FakeByokVaultPort
 import com.browntowndev.enclave.core.testing.MainDispatcherRule
 import com.browntowndev.enclave.core.ui.component.assignment.ApiModelAssetUi
+import com.browntowndev.enclave.core.ui.component.assignment.OpenAiApiModeUi
+import com.browntowndev.enclave.core.ui.component.byok.ApiConnectionTestStatus
 import com.browntowndev.enclave.domain.model.config.ApiCredentials
 import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ApiModelConfigurationId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
+import com.browntowndev.enclave.domain.model.config.OpenAiApiMode
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
 import com.browntowndev.enclave.domain.model.config.isByokVaulted
+import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.error.ProvidedInferenceException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import com.browntowndev.enclave.domain.model.inference.ModelType
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -447,93 +452,55 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
     @Test
     fun `typed-key save on an existing device-key row migrates the row in place`() =
         runTest {
-            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
-            val vaultPort = FakeByokVaultPort()
-            val repository = seededVaultRepository()
-            apiProviderUseCases.getApiModelAssets.flow =
-                MutableStateFlow(listOf(domainAsset("local-9", ByokVaultCredentialMarker.aliasFor("cred-1"))))
-            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
-            val apiState =
-                MutableStateFlow(
-                    ApiProvidersTransientState(
-                        assetDraft = draftUi(credentialsId = "local-9"),
-                    ),
+            val fixture =
+                vaultSaveFixture(
+                    repository = seededVaultRepository(),
+                    draft = draftUi(credentialsId = "local-9"),
                 )
-            var succeeded = false
-            var snackbar: String? = null
+            val save = runCredentialSave(fixture.coordinator, fixture.apiState, apiKey = "sk-device")
 
-            coordinator.onSaveApiCredentials(
-                scope = this,
-                apiState = apiState,
-                currentApiKey = MutableStateFlow("sk-device"),
-                callbacks =
-                    VaultSaveCallbacks(
-                        onSuccess = { _, _ -> succeeded = true },
-                        onShowSnackbar = { snackbar = it },
-                    ),
-                isSignedIn = true,
-            )
-            advanceUntilIdle()
-
-            assertTrue(succeeded)
-            assertEquals("Credentials saved", snackbar)
-            assertEquals(1, vaultPort.enrollCalls.size)
-            assertTrue(vaultPort.deleteCalls.isEmpty())
-            assertTrue(apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
-            assertEquals(1, repository.getAllCredentials().size)
-            assertEquals(ApiCredentialsId("local-9"), repository.getAllCredentials().single().id)
+            assertTrue(save.succeeded)
+            assertEquals("Credentials saved", save.snackbar)
+            assertEquals(1, fixture.vaultPort.enrollCalls.size)
+            assertTrue(fixture.vaultPort.deleteCalls.isEmpty())
+            assertTrue(fixture.apiProviderUseCases.saveApiProviderDraft.calls.isEmpty())
+            assertEquals(1, fixture.repository.getAllCredentials().size)
+            assertEquals(ApiCredentialsId("local-9"), fixture.repository.getAllCredentials().single().id)
             assertEquals(
                 ByokVaultCredentialMarker.aliasFor("cred-1"),
-                repository.getAllCredentials().single().credentialAlias,
+                fixture.repository.getAllCredentials().single().credentialAlias,
             )
         }
 
     @Test
     fun `blank legacy re-save keeps the vaulted row untouched`() =
         runTest {
-            val apiProviderUseCases = FakeSettingsApiProviderUseCases()
-            apiProviderUseCases.saveApiProviderDraft.result =
+            val fixture =
+                vaultSaveFixture(
+                    repository = seededVaultRepository(),
+                    draft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
+                )
+            fixture.apiProviderUseCases.saveApiProviderDraft.result =
                 Result.success(
                     ApiProviderDraftSaveResult(
                         persistedAsset = domainAsset("local-9", ByokVaultCredentialMarker.aliasFor("cred-1")),
                     ),
                 )
-            val vaultPort = FakeByokVaultPort()
-            val repository = seededVaultRepository()
-            val coordinator = coordinator(apiProviderUseCases, vaultPort, repository)
-            val apiState =
-                MutableStateFlow(
-                    ApiProvidersTransientState(
-                        assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1"),
-                    ),
-                )
-            var succeeded = false
+            val save =
+                runCredentialSave(fixture.coordinator, fixture.apiState, apiKey = "", isSignedIn = false)
 
-            coordinator.onSaveApiCredentials(
-                scope = this,
-                apiState = apiState,
-                currentApiKey = MutableStateFlow(""),
-                callbacks =
-                    VaultSaveCallbacks(
-                        onSuccess = { _, _ -> succeeded = true },
-                        onShowSnackbar = {},
-                    ),
-                isSignedIn = false,
-            )
-            advanceUntilIdle()
-
-            assertTrue(succeeded)
-            assertTrue(vaultPort.deleteCalls.isEmpty())
+            assertTrue(save.succeeded)
+            assertTrue(fixture.vaultPort.deleteCalls.isEmpty())
             assertEquals(
                 ByokVaultCredentialMarker.aliasFor("cred-1"),
-                apiProviderUseCases.saveApiProviderDraft.calls
+                fixture.apiProviderUseCases.saveApiProviderDraft.calls
                     .single()
                     .credentialAlias,
             )
         }
 
     @Test
-    fun `vault enroll ignores a custom base URL and uses the canonical provider base`() =
+    fun `vault enroll forwards a custom base URL and endpoint mode`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val vaultPort = FakeByokVaultPort()
@@ -561,12 +528,73 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
             )
             advanceUntilIdle()
 
+            assertEquals(listOf("https://custom.example.test/v1"), vaultPort.enrollBaseUrlCalls)
+            assertEquals(listOf(OpenAiApiMode.RESPONSES), vaultPort.enrollModeCalls)
             val saved = repository.saveCredentialsCalls.single()
-            assertEquals(ApiProvider.OPENAI.defaultBaseUrl(), saved.credentials.baseUrl)
+            assertEquals("https://custom.example.test/v1", saved.credentials.baseUrl)
+            assertEquals(OpenAiApiMode.RESPONSES, saved.credentials.openaiApiMode)
         }
 
     @Test
-    fun `test connection is a no-op for a saved vaulted asset`() =
+    fun `blank-key edit of a saved vaulted credential updates vault metadata instead of enrolling`() =
+        runTest {
+            val fixture =
+                vaultSaveFixture(
+                    repository = seededVaultRepository(),
+                    draft =
+                        draftUi(
+                            credentialsId = "local-9",
+                            vaultId = "cred-1",
+                            baseUrl = "https://custom.example.test/v1",
+                        ),
+                )
+            val save = runCredentialSave(fixture.coordinator, fixture.apiState, apiKey = "")
+
+            assertTrue(save.succeeded)
+            assertTrue(fixture.vaultPort.enrollCalls.isEmpty())
+            val update = fixture.vaultPort.updateCalls.single()
+            assertEquals("cred-1", update.vaultCredentialId)
+            assertEquals("Main", update.label)
+            assertEquals("https://custom.example.test/v1", update.baseUrl)
+            assertEquals(OpenAiApiMode.RESPONSES, update.openaiApiMode)
+            val stored = fixture.repository.getCredentialsById(ApiCredentialsId("local-9"))
+            assertEquals("https://custom.example.test/v1", stored?.baseUrl)
+            assertEquals(OpenAiApiMode.RESPONSES, stored?.openaiApiMode)
+        }
+
+    @Test
+    fun `blank-key edit clearing the base URL stores null`() =
+        runTest {
+            val repository =
+                FakeApiModelPort().apply {
+                    seedCredentials(
+                        listOf(
+                            ApiCredentials(
+                                id = ApiCredentialsId("local-9"),
+                                displayName = "Main",
+                                provider = ApiProvider.OPENAI,
+                                baseUrl = "https://custom.example.test/v1",
+                                credentialAlias = ByokVaultCredentialMarker.aliasFor("cred-1"),
+                                encryptedApiKey = null,
+                                openaiApiMode = OpenAiApiMode.CHAT_COMPLETIONS,
+                            ),
+                        ),
+                    )
+                }
+            val fixture =
+                vaultSaveFixture(
+                    repository = repository,
+                    draft = draftUi(credentialsId = "local-9", vaultId = "cred-1", baseUrl = null),
+                )
+
+            runCredentialSave(fixture.coordinator, fixture.apiState, apiKey = "")
+
+            assertNull(fixture.vaultPort.updateCalls.single().baseUrl)
+            assertNull(repository.getCredentialsById(ApiCredentialsId("local-9"))?.baseUrl)
+        }
+
+    @Test
+    fun `test connection runs for a saved vaulted asset with its vault alias`() =
         runTest {
             val apiProviderUseCases = FakeSettingsApiProviderUseCases()
             val coordinator =
@@ -584,8 +612,279 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
             )
             advanceUntilIdle()
 
-            assertTrue(apiProviderUseCases.testApiProviderConnection.calls.isEmpty())
+            val call = apiProviderUseCases.testApiProviderConnection.calls.single()
+            assertEquals(ApiProvider.OPENAI, call.provider)
+            assertEquals("", call.currentApiKey)
+            assertEquals(ByokVaultCredentialMarker.aliasFor("cred-1"), call.credentialAlias)
         }
+
+    @Test
+    fun `vaulted test success is invalidated by editing the draft base URL`() =
+        runTest {
+            val fixtures = FakeSettingsApiProviderUseCases()
+            val coordinator = coordinator(fixtures, FakeByokVaultPort(), FakeApiModelPort())
+            val currentApiKey = MutableStateFlow("")
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(assetDraft = draftUi(credentialsId = "local-9", vaultId = "cred-1")),
+                )
+
+            coordinator.onTestApiProviderConnection(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = currentApiKey,
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+            assertEquals(ApiConnectionTestStatus.SUCCESS, apiState.value.connectionTestStatus)
+
+            coordinator.onApiProviderAssetDraftChange(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = currentApiKey,
+                asset =
+                    draftUi(
+                        credentialsId = "local-9",
+                        vaultId = "cred-1",
+                        baseUrl = "https://draft-only.example.test/v1",
+                    ),
+            )
+            advanceUntilIdle()
+
+            assertEquals(ApiConnectionTestStatus.IDLE, apiState.value.connectionTestStatus)
+        }
+
+    @Test
+    fun `vaulted test is skipped when the draft base URL differs from the saved asset`() =
+        runTest {
+            val fixtures = FakeSettingsApiProviderUseCases()
+            val coordinator = coordinator(fixtures, FakeByokVaultPort(), FakeApiModelPort())
+            val saved =
+                draftUi(
+                    credentialsId = "local-9",
+                    vaultId = "cred-1",
+                    baseUrl = "https://proxy.example.test/v1",
+                )
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        selectedAsset = saved,
+                        assetDraft =
+                            saved.copy(baseUrl = "https://other.example.test/v1"),
+                    ),
+                )
+
+            coordinator.onTestApiProviderConnection(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow(""),
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+
+            assertTrue(fixtures.testApiProviderConnection.calls.isEmpty())
+        }
+
+    @Test
+    fun `vaulted test is skipped when the draft mode differs from the saved asset`() =
+        runTest {
+            val fixtures = FakeSettingsApiProviderUseCases()
+            val coordinator = coordinator(fixtures, FakeByokVaultPort(), FakeApiModelPort())
+            val saved =
+                draftUi(
+                    credentialsId = "local-9",
+                    vaultId = "cred-1",
+                    baseUrl = "https://proxy.example.test/v1",
+                )
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        selectedAsset = saved,
+                        assetDraft = saved.copy(openaiApiMode = OpenAiApiModeUi.CHAT_COMPLETIONS),
+                    ),
+                )
+
+            coordinator.onTestApiProviderConnection(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow(""),
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+
+            assertTrue(fixtures.testApiProviderConnection.calls.isEmpty())
+        }
+
+    @Test
+    fun `vaulted test runs when the draft base URL matches the saved asset after normalization`() =
+        runTest {
+            val fixtures = FakeSettingsApiProviderUseCases()
+            val coordinator = coordinator(fixtures, FakeByokVaultPort(), FakeApiModelPort())
+            val saved =
+                draftUi(
+                    credentialsId = "local-9",
+                    vaultId = "cred-1",
+                    baseUrl = "https://proxy.example.test/v1",
+                )
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        selectedAsset = saved,
+                        assetDraft = saved.copy(baseUrl = "https://proxy.example.test/v1/"),
+                    ),
+                )
+
+            coordinator.onTestApiProviderConnection(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow(""),
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, fixtures.testApiProviderConnection.calls.size)
+        }
+
+    @Test
+    fun `typed key test runs with an edited draft base URL`() =
+        runTest {
+            val fixtures = FakeSettingsApiProviderUseCases()
+            val coordinator = coordinator(fixtures, FakeByokVaultPort(), FakeApiModelPort())
+            val saved =
+                draftUi(
+                    credentialsId = "local-9",
+                    vaultId = "cred-1",
+                    baseUrl = "https://proxy.example.test/v1",
+                )
+            val apiState =
+                MutableStateFlow(
+                    ApiProvidersTransientState(
+                        selectedAsset = saved,
+                        assetDraft = saved.copy(baseUrl = "https://other.example.test/v1"),
+                    ),
+                )
+
+            coordinator.onTestApiProviderConnection(
+                scope = this,
+                apiState = apiState,
+                currentApiKey = MutableStateFlow("sk-secret"),
+                onShowSnackbar = {},
+            )
+            advanceUntilIdle()
+
+            assertEquals(1, fixtures.testApiProviderConnection.calls.size)
+        }
+
+    @Test
+    fun `vaulted draft difference predicate ignores a typed key`() {
+        val saved =
+            draftUi(
+                credentialsId = "local-9",
+                vaultId = "cred-1",
+                baseUrl = "https://proxy.example.test/v1",
+            )
+        val draft = saved.copy(baseUrl = "https://other.example.test/v1")
+        assertTrue(
+            vaultedDraftDiffersFromSaved(draft, saved, apiKey = "", credentialAlias = saved.credentialAlias),
+        )
+        assertFalse(
+            vaultedDraftDiffersFromSaved(draft, saved, apiKey = "sk-secret", credentialAlias = saved.credentialAlias),
+        )
+        assertFalse(
+            vaultedDraftDiffersFromSaved(saved, saved, apiKey = "", credentialAlias = saved.credentialAlias),
+        )
+    }
+
+    private class VaultSaveFixture(
+        val apiProviderUseCases: FakeSettingsApiProviderUseCases,
+        val vaultPort: FakeByokVaultPort,
+        val repository: FakeApiModelPort,
+        val coordinator: ByokProvidersCoordinator,
+        val apiState: MutableStateFlow<ApiProvidersTransientState>,
+    )
+
+    private fun vaultSaveFixture(
+        repository: FakeApiModelPort,
+        draft: ApiModelAssetUi,
+        vaultPort: FakeByokVaultPort = FakeByokVaultPort(),
+    ): VaultSaveFixture {
+        val apiProviderUseCases = FakeSettingsApiProviderUseCases()
+        apiProviderUseCases.getApiModelAssets.flow =
+            MutableStateFlow(listOf(domainAsset("local-9", ByokVaultCredentialMarker.aliasFor("cred-1"))))
+        return VaultSaveFixture(
+            apiProviderUseCases = apiProviderUseCases,
+            vaultPort = vaultPort,
+            repository = repository,
+            coordinator = coordinator(apiProviderUseCases, vaultPort, repository),
+            apiState = MutableStateFlow(ApiProvidersTransientState(assetDraft = draft)),
+        )
+    }
+
+    private data class RecordedSave(
+        val succeeded: Boolean,
+        val snackbar: String?,
+    )
+
+    private fun TestScope.runCredentialSave(
+        coordinator: ByokProvidersCoordinator,
+        apiState: MutableStateFlow<ApiProvidersTransientState>,
+        apiKey: String,
+        isSignedIn: Boolean = true,
+    ): RecordedSave {
+        var succeeded = false
+        var snackbar: String? = null
+        coordinator.onSaveApiCredentials(
+            scope = this,
+            apiState = apiState,
+            currentApiKey = MutableStateFlow(apiKey),
+            callbacks =
+                VaultSaveCallbacks(
+                    onSuccess = { _, _ -> succeeded = true },
+                    onShowSnackbar = { snackbar = it },
+                ),
+            isSignedIn = isSignedIn,
+        )
+        advanceUntilIdle()
+        return RecordedSave(succeeded = succeeded, snackbar = snackbar)
+    }
+
+    @Test
+    fun `credentials save is disabled for a non-https base URL`() {
+        val editor = ApiProviderEditorUiState()
+        assertFalse(
+            isCredentialsSaveEnabled(editor, draftUi(baseUrl = "http://proxy.example.test/v1"), "sk-secret"),
+        )
+        assertTrue(
+            isCredentialsSaveEnabled(editor, draftUi(baseUrl = "https://proxy.example.test/v1"), "sk-secret"),
+        )
+        assertTrue(isCredentialsSaveEnabled(editor, draftUi(baseUrl = null), "sk-secret"))
+    }
+
+    @Test
+    fun `credentials save ignores a legacy base URL on a vault provider without custom base URL support`() {
+        val vaultEditor = ApiProviderEditorUiState(vaultEnrollmentApplies = true)
+        assertTrue(
+            isCredentialsSaveEnabled(
+                vaultEditor,
+                draftUi(provider = ApiProvider.GOOGLE, baseUrl = "http://legacy.example.test/v1"),
+                "sk-secret",
+            ),
+        )
+        assertFalse(
+            isCredentialsSaveEnabled(
+                vaultEditor,
+                draftUi(provider = ApiProvider.ANTHROPIC, baseUrl = "http://proxy.example.test/v1"),
+                "sk-secret",
+            ),
+        )
+        assertFalse(
+            isCredentialsSaveEnabled(
+                ApiProviderEditorUiState(vaultEnrollmentApplies = false),
+                draftUi(provider = ApiProvider.GOOGLE, baseUrl = "http://legacy.example.test/v1"),
+                "sk-secret",
+            ),
+        )
+    }
 
     @Test
     fun `merged vault error copy is identical for shared failures and distinct per operation`() {
@@ -603,6 +902,48 @@ class ByokVaultSettingsTest : ByokVaultTestSupport {
         assertEquals(
             "Vault storage is not available for this account.",
             byokVaultErrorMessage(ProvidedInferenceException.EntitlementRequired("entitlement_required"), ByokVaultOperation.STORE),
+        )
+    }
+
+    @Test
+    fun `vault error copy names the base URL for an invalid store request`() {
+        assertEquals(
+            "That base URL isn't valid. Use a public https:// URL without query parameters.",
+            byokVaultErrorMessage(
+                ProvidedInferenceException.Upstream(400, "invalid_request"),
+                ByokVaultOperation.STORE,
+            ),
+        )
+        assertTrue(
+            byokVaultErrorMessage(
+                ProvidedInferenceException.Upstream(400, "invalid_request"),
+                ByokVaultOperation.DELETE,
+            ).contains("delete"),
+        )
+        assertTrue(
+            byokVaultErrorMessage(
+                ProvidedInferenceException.Upstream(400, "other_error"),
+                ByokVaultOperation.STORE,
+            ).contains("store"),
+        )
+    }
+
+    @Test
+    fun `vault error copy surfaces a not-configured message`() {
+        val message = "Cannot update a vault credential under a different provider."
+        assertEquals(
+            message,
+            byokVaultErrorMessage(
+                InferenceModelNotConfiguredException(message),
+                ByokVaultOperation.STORE,
+            ),
+        )
+        assertEquals(
+            message,
+            byokVaultErrorMessage(
+                InferenceModelNotConfiguredException(message),
+                ByokVaultOperation.DELETE,
+            ),
         )
     }
 }

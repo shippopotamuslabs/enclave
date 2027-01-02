@@ -8,6 +8,7 @@ import com.browntowndev.enclave.application.usecase.byok.VaultEnrollPersistenceE
 import com.browntowndev.enclave.application.usecase.byok.VaultLegacyKeyClearException
 import com.browntowndev.enclave.application.usecase.byok.VaultRowShape
 import com.browntowndev.enclave.application.usecase.byok.blockedSaveReason
+import com.browntowndev.enclave.application.usecase.byok.shouldBlankSaveUpdateVaultMetadata
 import com.browntowndev.enclave.application.usecase.byok.vaultBlockedReasonCode
 import com.browntowndev.enclave.application.usecase.byok.vaultSaveRowShapeCode
 import com.browntowndev.enclave.application.usecase.settings.ApiPresetDraft
@@ -23,6 +24,7 @@ import com.browntowndev.enclave.domain.model.config.ApiCredentialsId
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredential
 import com.browntowndev.enclave.domain.model.config.ByokVaultCredentialMarker
 import com.browntowndev.enclave.domain.model.config.byokVaultCredentialId
+import com.browntowndev.enclave.domain.model.config.supportsOpenAiApiMode
 import com.browntowndev.enclave.domain.model.error.InferenceModelNotConfiguredException
 import com.browntowndev.enclave.domain.model.inference.ApiProvider
 import kotlinx.coroutines.CancellationException
@@ -170,9 +172,11 @@ internal class ByokVaultProvidersCoordinator(
      * legacy device-key rows, which migrate inline per ENC-1172); a
      * typed key that cannot enroll is
      * [VaultedCredentialSaveOutcome.Blocked] carrying the reason
-     * computed here (the parent emits and shows it); a blank key is
-     * [VaultedCredentialSaveOutcome.NotApplicable] and the caller
-     * handles the blank-key edit / vault-marker sharing salvage.
+     * computed here (the parent emits and shows it); a blank key on
+     * a saved vaulted credential updates its vault metadata; any
+     * other blank key is [VaultedCredentialSaveOutcome.NotApplicable]
+     * and the caller handles the blank-key edit / vault-marker
+     * sharing salvage.
      */
     fun onSaveVaultedCredentialsIfWanted(
         session: VaultSaveSession,
@@ -189,7 +193,31 @@ internal class ByokVaultProvidersCoordinator(
                 isVaulted = draftVaultValues.isVaulted,
             )
         if (session.currentApiKey.value.isBlank()) {
-            return VaultedCredentialSaveOutcome.NotApplicable(provider = provider, rowShape = rowShape)
+            val isBlankVaultedEdit =
+                shouldBlankSaveUpdateVaultMetadata(
+                    isSignedIn = isSignedIn,
+                    credentialsId = ApiCredentialsId(existingCredentialsId.orEmpty()),
+                    vaultCredentialId = draftVaultValues.existingVaultCredentialId,
+                    hasReusableSelection =
+                        session.apiState.value.selectedReusableApiCredentialAlias != null,
+                )
+            if (!isBlankVaultedEdit) {
+                return VaultedCredentialSaveOutcome.NotApplicable(provider = provider, rowShape = rowShape)
+            }
+            onSaveVaultedCredentials(
+                session = session,
+                assetDraft = assetDraft,
+                target =
+                    VaultSaveTarget(
+                        provider = provider,
+                        rowShape = rowShape,
+                        existingCredentialsId = existingCredentialsId,
+                        existingVaultCredentialId = draftVaultValues.existingVaultCredentialId,
+                    ),
+                isSignedIn = isSignedIn,
+                callbacks = callbacks,
+            )
+            return VaultedCredentialSaveOutcome.Handled
         }
         // One owner (ENC-1168): the code-only gate defines refusal;
         // its absence is the wanted/in-scope predicate. The reason
@@ -278,13 +306,6 @@ internal class ByokVaultProvidersCoordinator(
     // already handled here.
     private suspend fun enrollVaultCredentialOrNull(args: SaveVaultedCredentialsNowArgs): ByokVaultCredential? =
         try {
-            // ENC-1345: the shared BYOK save owns the enroll call (and
-            // its baseUrl=null rule below via the enroll impl); this
-            // coordinator keeps only the post-enroll settings steps.
-            // The vault proxy drives the provider's canonical
-            // endpoint only, so a custom base URL is never forwarded
-            // — and custom headers are not forwarded by the proxy
-            // either.
             when (
                 val outcome =
                     saveByokCredentialUseCase(
@@ -295,20 +316,24 @@ internal class ByokVaultProvidersCoordinator(
                                 provider = args.provider,
                                 baseUrl = args.assetDraft.baseUrl,
                                 credentialAlias = args.assetDraft.credentialAlias,
+                                openaiApiMode =
+                                    if (args.provider.supportsOpenAiApiMode) {
+                                        args.assetDraft.openaiApiMode.toDomain()
+                                    } else {
+                                        null
+                                    },
                             ),
                         apiKey = args.currentApiKey.value,
                         isSignedIn = args.isSignedIn,
+                        hasReusableSelection =
+                            args.apiState.value.selectedReusableApiCredentialAlias != null,
                     )
             ) {
-                // Blocked/SavedLocally are unreachable here (the
-                // pre-launch gate above already refused blocked typed
-                // keys, and blank keys never reach this path); map
-                // them defensively through the one save-failure
-                // handler so no new user copy is invented.
                 is SaveByokCredentialOutcome.Enrolled -> outcome.metadata
+                is SaveByokCredentialOutcome.Updated -> outcome.metadata
                 is SaveByokCredentialOutcome.SavedLocally -> {
                     handleSaveFailure(
-                        IllegalStateException("Vault save returned a local-only save for a typed key."),
+                        IllegalStateException("Vault save returned a local-only save."),
                         args,
                     )
                     null

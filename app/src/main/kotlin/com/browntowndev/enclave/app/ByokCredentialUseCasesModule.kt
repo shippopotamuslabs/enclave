@@ -12,6 +12,8 @@ import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCa
 import com.browntowndev.enclave.application.usecase.byok.SaveApiCredentialsUseCaseImpl
 import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCase
 import com.browntowndev.enclave.application.usecase.byok.SaveByokCredentialUseCaseImpl
+import com.browntowndev.enclave.application.usecase.byok.UpdateByokVaultCredentialUseCase
+import com.browntowndev.enclave.application.usecase.byok.UpdateByokVaultCredentialUseCaseImpl
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -36,6 +38,12 @@ abstract class ByokCredentialUseCasesModule {
     @Binds
     @Singleton
     abstract fun bindSaveByokCredentialUseCase(impl: SaveByokCredentialUseCaseImpl): SaveByokCredentialUseCase
+
+    @Binds
+    @Singleton
+    abstract fun bindUpdateByokVaultCredentialUseCase(
+        impl: UpdateByokVaultCredentialUseCaseImpl,
+    ): UpdateByokVaultCredentialUseCase
 
     @Binds
     @Singleton
