@@ -11,17 +11,6 @@ import {
 import { nonNegativeFiniteNumber } from './byokShared';
 import { cachedTokensFromUsage } from './upstreamForwarding';
 
-/**
- * Shared adapter plumbing (ENC-1501 chomp, runner ENC-1502 chomp):
- * the upstream SSE stream pump, the adapter stream runner, usage
- * normalization, and message-text helpers used by all three wire
- * adapters. Each adapter keeps its own parser, terminal rules,
- * and usage/finish logic; only the transport envelope and the
- * field-name plumbing live here, so the adapters cannot drift
- * apart on abort handling, redaction boundaries, or token
- * counting.
- */
-
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -103,46 +92,22 @@ export async function* pumpUpstreamSse(
     }
 }
 
-// --- Adapter stream runner (ENC-1502 chomp) ---
-
-/**
- * Hooks one adapter's parser supplies to the shared stream runner:
- * the transport envelope (attempt, non-2xx throw, pump) is identical
- * across adapters; only the parser, its terminal rule, and its
- * final-usage mapping differ.
- */
 export interface UpstreamSseAdapterOptions<Parser> {
-    /** Prebuilt wire body for this turn (built once by the adapter). */
     body: Record<string, unknown>;
-    /** Performs the upstream POST and returns the attempt with its redactor. */
     callUpstream: (serializedBody: string, signal?: AbortSignal) => Promise<GatewayUpstreamAttempt>;
-    /** Error code for in-stream and truncated-stream terminal errors. */
     inStreamErrorCode: GatewayErrorCode;
     createParser: () => Parser;
     feed: (parser: Parser, text: string) => ServerTurnStreamEvent[];
     flush: (parser: Parser) => ServerTurnStreamEvent[];
-    /** True once the parser latched an in-stream error. */
     errored: (parser: Parser) => boolean;
-    /** True once the parser saw its protocol terminal event. */
     isTerminal: (parser: Parser) => boolean;
-    /** Pre-redaction terminal error message for this parser state. */
     errorMessage: (parser: Parser) => string;
-    /** Events to emit after a clean terminal, before usage/done. */
     finalize: (parser: Parser) => ServerTurnStreamEvent[];
     usage: (parser: Parser) => NormalizedUpstreamUsage | undefined;
     finishReason: (parser: Parser) => EnclaveFinishReason;
     resolvedModelId: (parser: Parser) => string | undefined;
 }
 
-/**
- * Runs one upstream adapter turn end to end: posts the serialized
- * body, throws `GatewayUpstreamHttpError` on a non-2xx response (the
- * handler applies the frozen JSON error taxonomy), pumps the SSE
- * body through the parser, then settles exactly one way — a terminal
- * redacted `error` event when the parser latched an in-stream error
- * or the stream ended without its terminal event, else the
- * adapter's final events, usage, and `done`.
- */
 export async function* runUpstreamSseAdapter<Parser>(
     options: UpstreamSseAdapterOptions<Parser>,
     signal?: AbortSignal,
@@ -189,15 +154,6 @@ export async function* runUpstreamSseAdapter<Parser>(
     };
 }
 
-// --- Usage normalization ---
-
-/**
- * Ordered raw-field candidates per adapter dialect. ChatCompletions
- * reads `prompt_tokens`/`completion_tokens` first; Responses reads
- * `input_tokens`/`output_tokens` first. Reasoning details follow the
- * same primary-first order. Cached tokens go through
- * `cachedTokensFromUsage`, which already accepts both detail shapes.
- */
 export interface UpstreamUsageKeyOrders {
     input: readonly string[];
     output: readonly string[];

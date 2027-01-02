@@ -8,7 +8,6 @@ import {
     ServerTurnMessage,
     ServerTurnRequest,
     ServerTurnStreamEvent,
-    ServerTurnUsage,
 } from './gatewayBoundary';
 import { SseLineFeed } from './sseLineFeed';
 import {
@@ -441,7 +440,6 @@ export function createChatCompletionsAdapter(
                 },
                 signal,
             );
->>>>>>> f8d777a4a (fix(functions): address chomp-local review findings (ENC-1502))
         },
     };
 }

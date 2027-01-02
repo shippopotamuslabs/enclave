@@ -14,7 +14,6 @@ import {
 } from './gatewayBoundary';
 import { jsonResponse, sseResponse } from './httpTestFakes';
 
-/** Wraps a Response in the attempt shape the adapter config expects. */
 function attempt(response: Response): GatewayUpstreamAttempt {
     return { response, redact: (text) => text };
 }
@@ -100,7 +99,6 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             role: 'user',
             content: [{ type: 'text', text: 'earlier' }],
         });
-        // Stable-history tail: second-to-last wire message carries the marker.
         expect(messages[1]).to.deep.equal({
             role: 'assistant',
             content: [
@@ -167,9 +165,6 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             }),
         );
         const messages = body.messages as Record<string, unknown>[];
-        // The trailing user text merges into the tool-result user
-        // message: consecutive same-role wire messages merge so the
-        // alternation the API requires holds.
         expect(messages).to.have.lengthOf(3);
         expect(messages[1]).to.deep.equal({
             role: 'assistant',
@@ -186,7 +181,6 @@ describe('Anthropic adapter body (ENC-1502)', () => {
                     id: 'toolu-2',
                     name: 'calc',
                     input: {},
-                    // Stable-tail cache marker on the last block.
                     cache_control: { type: 'ephemeral' },
                 },
             ],
@@ -264,8 +258,6 @@ describe('Anthropic adapter body (ENC-1502)', () => {
             }),
         );
         const withUserMessages = withUser.messages as Record<string, unknown>[];
-        // The leading assistant turn drops (user-first rule), leaving
-        // the live user message first with the volatile prepend.
         expect(withUserMessages).to.have.lengthOf(1);
         expect(withUserMessages[0].content).to.deep.equal([
             { type: 'text', text: 'volatile note\n\nlive question' },
@@ -332,7 +324,6 @@ describe('Anthropic adapter body (ENC-1502)', () => {
         expect(body).to.not.have.property('temperature');
         expect(body).to.not.have.property('top_p');
         expect(body).to.not.have.property('top_k');
-        // Historical bump: max_tokens <= budget -> budget + 4096.
         expect(body.max_tokens).to.equal(5120);
     });
 
@@ -534,7 +525,6 @@ describe('Anthropic adapter stream (ENC-1502)', () => {
         expect(events[1]).to.deep.equal({ type: 'thinking_delta', text: ' more' });
         expect(events[2]).to.deep.equal({ type: 'text_delta', text: 'Hel' });
         expect(events[3]).to.deep.equal({ type: 'text_delta', text: 'lo' });
-        // Delta usage overrides output only; input/cache reads survive from start.
         expect(events[4]).to.deep.equal({
             type: 'usage',
             usage: { inputTokens: 100, outputTokens: 50, cachedTokens: 40 },
@@ -777,7 +767,6 @@ describe('Anthropic adapter stream (ENC-1502)', () => {
         let caught: unknown;
         try {
             for await (const _event of adapter.streamTurn(serverRequest())) {
-                // collect
             }
         } catch (error) {
             caught = error;

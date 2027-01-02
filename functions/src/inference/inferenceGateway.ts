@@ -571,13 +571,6 @@ async function resolveByokBranch(params: {
     };
 }
 
-/**
- * Picks the wire adapter for a resolved branch: Provided always
- * streams Chat Completions over its prebuilt wire body (with the
- * catalog-owned OpenRouter routing block); BYOK uses the surface
- * chosen once at resolution. Explicit arms only — no fallback
- * probing between surfaces.
- */
 function createBranchAdapter(branch: GatewayBranchState): GatewayProviderAdapter {
     switch (branch.branch) {
         case 'provided':
@@ -627,7 +620,6 @@ async function streamBranchTurn(params: {
 }): Promise<void> {
     const { branch, res } = params;
     const adapter = createBranchAdapter(branch);
->>>>>>> f8d777a4a (fix(functions): address chomp-local review findings (ENC-1502))
     let headersSent = false;
     let sawGeneration = false;
     let completed = false;

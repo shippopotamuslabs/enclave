@@ -539,7 +539,6 @@ describe('inferenceGateway BYOK branch', () => {
 
     it('rejects an unsupported BYOK provider before unwrapping', async () => {
         const harness = makeDeps();
-        // ENC-1502: anthropic joined the gateway; google stays unsupported.
         await seedByok(harness.store, harness.kms, 'google');
         const res = await run(gatewayRequest(byokBody()), harness.deps);
         expect(res.statusCode).to.equal(400);
@@ -1137,14 +1136,12 @@ describe('inferenceGateway Anthropic routing (ENC-1502)', () => {
     });
 
     it('joins a custom /v1 base URL to /messages through the pinned fetch', async () => {
-        const pinnedCalls: { url: string; addresses: readonly string[] }[] = [];
+        const pinnedCalls: { url: string; addresses: readonly string[] | undefined }[] = [];
         const harness = makeDeps({
-            resolveCustomBaseUrl: async () => ({
-                normalized: 'https://proxy.example.com/v1',
-                addresses: ['93.184.216.34'],
-            }),
-            pinnedFetch: async (url, _init, addresses) => {
-                pinnedCalls.push({ url, addresses });
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix, _init) => {
+                pinnedCalls.push({ url: `${base.url}${pathSuffix}`, addresses: base.addresses });
                 return anthropicSse();
             },
         });
@@ -1165,12 +1162,10 @@ describe('inferenceGateway Anthropic routing (ENC-1502)', () => {
     it('joins a bare custom base URL to /v1/messages through the pinned fetch', async () => {
         const pinnedUrls: string[] = [];
         const harness = makeDeps({
-            resolveCustomBaseUrl: async () => ({
-                normalized: 'https://proxy.example.com',
-                addresses: ['93.184.216.34'],
-            }),
-            pinnedFetch: async (url) => {
-                pinnedUrls.push(url);
+            resolveCustomBaseUrl: async (value) =>
+                CustomBaseUrl.resolve(value, async () => ['93.184.216.34']),
+            pinnedFetch: async (base, pathSuffix) => {
+                pinnedUrls.push(`${base.url}${pathSuffix}`);
                 return anthropicSse();
             },
         });
